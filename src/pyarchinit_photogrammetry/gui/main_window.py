@@ -620,6 +620,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if i18n.current() != "it":  # the menu bar of macOS is native: its menus are never shown as widgets
             i18n.translate_menus(self)
         if check_updates if check_updates is not None else not os.environ.get("PPG_NO_UPDATE_CHECK"):
+            self._discard_stale_update()
             QTimer.singleShot(5000, self._auto_check_updates)
 
     # ================================================================ layout
@@ -11079,7 +11080,22 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             log.info("Aggiornamento: installazione di %s alla chiusura", self._pending_update)
         except Exception as exc:  # never block the exit
             log.error("Aggiornamento non installato: %s", exc)
+            try:  # the copy would never be used: the next download prepares a fresh one
+                updates.discard_prepared_update()
+            except Exception:
+                pass
         self._pending_update = None
+
+    def _discard_stale_update(self) -> None:
+        """At start-up: the new version an earlier run copied and never installed is removed (one prepared by a copy
+        of the program still running is kept)."""
+        try:
+            gone = updates.discard_stale_update()
+        except Exception as exc:  # never block the start
+            log.warning("Aggiornamento non installato non rimosso: %s", exc)
+            return
+        if gone is not None:
+            log.info("Aggiornamento preparato e mai installato rimosso: %s", gone)
 
     def about(self) -> None:
         message(self, "info", "Informazioni",

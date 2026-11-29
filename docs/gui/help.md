@@ -55,7 +55,7 @@ When a newer version exists a window shows its notes and offers:
 
 | Button | What it does |
 | --- | --- |
-| **Download and install** (macOS application) | the dmg is downloaded to the Downloads folder, the new application is copied out of it and, when the program closes (at once with *Restart now*, after the usual request to save the project), it replaces the old one in its folder and opens. The old copy is kept until the new one is in place. If the folder cannot be written by the user, the disk image opens for a manual drag to *Applications* |
+| **Download and install** (macOS application) | the dmg is downloaded to the Downloads folder, the new application is copied out of it and, when the program closes (at once with *Restart now*, after the usual request to save the project), it replaces the old one in its folder and opens. The old copy is kept until the new one is in place. If the folder cannot be written by the user, the disk image opens for a manual drag to *Applications*. A new copy that was never installed (the program crashed, or the swap failed) is removed at the next start |
 | **Download** (Windows application) | the zip goes to the Downloads folder, to extract over the program folder after closing it |
 | **Copy the command** (Python installation) | `pip install --upgrade pyarchinit-photogrammetry` (or `git pull` in a source checkout) |
 | *Page of the version*, *Skip this version*, *Later* | a skipped version is not proposed again at start-up, but *Help > Check for updates...* still finds it |

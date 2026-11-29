@@ -5,7 +5,9 @@ that are published on PyPI).
 its User-Agent and nothing else (the interface makes it at most once a day, and it can be
 switched off). :func:`download` fetches the installer of this platform (the dmg on macOS, the
 zip on Windows). On macOS :func:`prepare_macos_update` copies the application out of the dmg
-and :func:`finish_macos_update` swaps it in once the running copy has quit, then starts it.
+and :func:`finish_macos_update` swaps it in once the running copy has quit, then starts it; a copy
+that is never installed is removed by :func:`discard_stale_update` at the next start-up (or by
+:func:`discard_prepared_update` when its installation fails).
 Python installations are updated with pip (:data:`PIP_COMMAND`), source checkouts with git.
 """
 from __future__ import annotations
@@ -262,6 +264,16 @@ def staging_folder() -> Path:
     return Path.home() / "Library" / "Caches" / "pyarchinit-photogrammetry" / "update"
 
 
+OWNER_FILE = "owner.pid"  # in the staging folder: the process that prepared the copy and will install it
+
+
+def prepared_update() -> Path | None:
+    """The application copied by :func:`prepare_macos_update` and not installed yet, ``None`` without one."""
+    folder = staging_folder()
+    apps = sorted(p for p in folder.glob("*.app") if p.is_dir()) if folder.is_dir() else []
+    return apps[0] if apps else None
+
+
 def prepare_macos_update(dmg: str | os.PathLike, target: str | os.PathLike | None = None,
                          expected_version: str | None = None,
                          progress: ProgressCallback | Progress | None = None) -> Path:
@@ -303,6 +315,7 @@ def prepare_macos_update(dmg: str | os.PathLike, target: str | os.PathLike | Non
         if r.returncode != 0:
             shutil.rmtree(new, ignore_errors=True)
             raise UpdateError(f"the application could not be copied: {(r.stderr or r.stdout).strip()}", "install")
+        (staging / OWNER_FILE).write_text(str(os.getpid()))  # this process installs it when it quits
     finally:
         if _run(["/usr/bin/hdiutil", "detach", "-quiet", str(mount)], timeout=120).returncode != 0:
             _run(["/usr/bin/hdiutil", "detach", "-force", "-quiet", str(mount)], timeout=120)
@@ -356,6 +369,41 @@ def discard_prepared_update() -> None:
     shutil.rmtree(staging_folder(), ignore_errors=True)
 
 
+def _running(pid: int) -> bool:
+    if os.name == "nt":  # os.kill would end the process there; nothing is staged on Windows anyway
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # alive, owned by someone else
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def discard_stale_update() -> Path | None:
+    """At start-up: remove the copy :func:`prepare_macos_update` left that will never be installed -
+    the program that prepared it quit without installing it, crashed, or failed to install it (each
+    download prepares a fresh copy, so an old one is never used again). A copy prepared by a program
+    still running (another copy open at the same time) is kept: it is installed when that one quits.
+    Returns the application removed, ``None`` when nothing was."""
+    folder = staging_folder()
+    if not folder.exists():
+        return None
+    app = prepared_update()
+    try:
+        owner = int((folder / OWNER_FILE).read_text().strip())
+    except (OSError, ValueError):
+        owner = None
+    if owner is not None and _running(owner):  # this process too: it installs it when it quits
+        return None
+    discard_prepared_update()
+    return app
+
+
 __all__ = ["Release", "UpdateError", "Cancelled", "check", "latest_release", "is_newer", "version_key",
            "asset_for_platform", "download", "install_kind", "app_bundle", "prepare_macos_update",
-           "finish_macos_update", "PIP_COMMAND", "RELEASES_PAGE"]
+           "finish_macos_update", "prepared_update", "discard_prepared_update",
+           "discard_stale_update", "PIP_COMMAND", "RELEASES_PAGE"]
