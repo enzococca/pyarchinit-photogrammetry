@@ -289,6 +289,50 @@ def test_helper_started_keeps_the_copy_when_its_record_cannot_be_written(tmp_pat
     assert not new.exists() and target.is_dir()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="an update is staged on macOS only; on Windows a pid is never probed")
+def test_start_up_clean_up_never_removes_a_copy_prepared_meanwhile(tmp_path, monkeypatch):
+    """The clean-up of a stale copy at start-up runs in a thread: a copy this process prepares while that thread is
+    still removing the old one waits for it and is kept (issue #32)."""
+    import threading
+
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    stale = _staged(staging)  # left by a run that quit without installing it
+    target = tmp_path / "Applications" / stale.name
+    (target / "Contents").mkdir(parents=True)
+
+    def run(cmd, timeout=900.0):  # hdiutil and ditto, without a disk image
+        if cmd[1] == "attach":
+            mount = cmd[cmd.index("-mountpoint") + 1]
+            (updates.Path(mount) / stale.name / "Contents").mkdir(parents=True)
+        elif cmd[0].endswith("ditto"):
+            shutil.copytree(cmd[1], cmd[2])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(updates, "_run", run)
+    deciding, go = threading.Event(), threading.Event()
+    discard = updates.discard_prepared_update
+
+    def slow_discard():  # the thread has decided to remove the copy, and removes it slowly
+        deciding.set()
+        go.wait(30)
+        discard()
+
+    monkeypatch.setattr(updates, "discard_prepared_update", slow_discard)
+    cleaner = threading.Thread(target=updates.discard_stale_update)
+    cleaner.start()
+    assert deciding.wait(30)
+    prepared = []
+    preparer = threading.Thread(target=lambda: prepared.append(updates.prepare_macos_update("any.dmg", target)))
+    preparer.start()
+    preparer.join(0.5)  # it waits for the clean-up to end
+    go.set()
+    cleaner.join(30)
+    preparer.join(30)
+    assert prepared and prepared[0].is_dir() and (staging / updates.OWNER_FILE).read_text() == str(os.getpid())
+    assert updates.discard_stale_update() is None and prepared[0].is_dir()  # this process installs it when it quits
+
+
 def test_install_kind_of_this_checkout():
     assert updates.install_kind() in ("source", "pip")
     assert updates.app_bundle("/Applications/X.app/Contents/MacOS/X") == updates.Path("/Applications/X.app").resolve()
