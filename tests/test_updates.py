@@ -214,6 +214,7 @@ def _staged(folder, owner=None):
     return app
 
 
+@pytest.mark.skipif(os.name == "nt", reason="an update is staged on macOS only; on Windows a pid is never probed")
 def test_prepared_update_never_installed_is_discarded(tmp_path, monkeypatch):
     staging = tmp_path / "staging"
     monkeypatch.setattr(updates, "staging_folder", lambda: staging)
@@ -239,6 +240,7 @@ def test_prepared_update_never_installed_is_discarded(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the swap helper is a shell script of macOS")
+@pytest.mark.skipif(os.name == "nt", reason="an update is staged on macOS only; on Windows a pid is never probed")
 def test_copy_being_swapped_in_is_kept(tmp_path, monkeypatch):
     """While the helper puts the new version in place (the program that prepared it has quit), a copy of the program
     that starts never removes it: the helper owns it until it ends."""
