@@ -356,3 +356,27 @@ def test_photos_of_a_tiny_part_far_from_a_big_one(processed):
         assert 0 <= d["coverage"] <= 1 and 0 <= d["used"] <= 1
         if d["key"] in only_tiny:
             assert d["coverage"] < 0.01
+
+
+def test_a_part_half_off_the_surface_weighs_its_covered_half(processed):
+    """Every sample stands for its cell: a part of a selection half off the surface (beyond the model) weighs the half
+    the surface covers, as on one grid, not its whole area."""
+    import threading
+
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.engine.visibility import raycaster_for_chunk, readable_cameras
+
+    _doc, ch, _ = processed
+    with rasterio.open(ch.orthomosaic_path) as src:
+        b = src.bounds
+    w, h = b.right - b.left, b.top - b.bottom
+    cams, _bad = readable_cameras(ch, True)
+    raycaster, lock = raycaster_for_chunk(ch), threading.Lock()
+    inside = box(b.left + 0.3 * w, b.bottom + 0.3 * h, b.left + 0.4 * w, b.bottom + 0.4 * h)
+    half = box(b.right - 0.1 * w, b.bottom + 0.3 * h, b.right + 0.1 * w, b.bottom + 0.4 * h)  # half beyond the edge
+    full = P._area_samples(ch, inside, 32, None, cams, raycaster, lock)
+    part = P._area_samples(ch, half, 32, None, cams, raycaster, lock)
+    assert abs(full["weight"].sum() / inside.area - 1) < 0.1
+    share = part["weight"].sum() / half.area
+    assert 0.3 < share < 0.7, share

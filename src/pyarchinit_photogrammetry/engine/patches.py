@@ -429,7 +429,7 @@ def _frame_surface(chunk: Chunk, entry: dict, origin, shape, res: float, raycast
 
 
 def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
-    if np.allclose(weights, weights[0]):  # one polygon: the plain median
+    if np.allclose(weights, weights[0], rtol=1e-9, atol=0):  # one grid: the plain median (tiny weights too)
         return float(np.median(values))
     order = np.argsort(values)
     cum = np.cumsum(weights[order])
@@ -438,7 +438,7 @@ def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
 
 def _area_samples(chunk: Chunk, part, cells: int, entry, cams, raycaster, lock) -> dict | None:
     """The points of the surface inside the polygon ``part`` on a grid of ``cells`` a side over its bounds, for
-    :func:`photos_for_area`: ``pts`` (internal frame), ``weight`` (the area of each point's cell), ``ctx`` (the
+    :func:`photos_for_area`: ``pts`` (internal frame), ``weight`` (the area each point stands for), ``ctx`` (the
     orthomosaic's context at that resolution), ``near`` (the photos that may frame it), and the photo the orthomosaic
     takes for each point (``got``, ``keys``). ``None`` when no point of the surface falls inside."""
     from shapely import contains_xy
@@ -463,8 +463,10 @@ def _area_samples(chunk: Chunk, part, cells: int, entry, cams, raycaster, lock) 
             return None
         X, Y, zz = np.array([c.x]), np.array([c.y]), np.array([z[cr, cc]])
         ok = np.ones(1, bool)
+        cell = part.area  # the one point stands for the whole part
     else:
         zz = z.ravel()
+        cell = res * res  # each point stands for its cell: a part partly off the surface weighs what it covers
     if entry is None:
         world = np.column_stack([X[ok], Y[ok], zz[ok]])
         meta = chunk.meta.get("orthomosaic") or {}
@@ -488,7 +490,7 @@ def _area_samples(chunk: Chunk, part, cells: int, entry, cams, raycaster, lock) 
     else:
         near = list(ctx.cams)
     _c, got, keys = _colour(ctx, pts, near, want_choice=True, colours=False)
-    weight = np.full(len(pts), part.area / len(pts))  # each part weighs its area, whatever its grid
+    weight = np.full(len(pts), cell)
     return {"pts": pts, "weight": weight, "ctx": ctx, "near": near, "got": got, "keys": keys}
 
 
@@ -512,7 +514,8 @@ def photos_for_area(chunk: Chunk, polygon, limit: int = 12, skip_unreadable: boo
     lock = threading.Lock()
     entry = None if frame is None else entry_of(chunk, frame)
     # each part of a selection of several polygons on a grid of its own: on one grid over the bounds of all, a part
-    # smaller than its cells would get no sample (and which photos frame a part would depend on the others)
+    # smaller than its cells would get no sample (and which photos frame a part would depend on the others). Each part
+    # builds its own surface and context: a selection of many polygons costs as many areas.
     parts = [p for p in getattr(geom, "geoms", [geom]) if not p.is_empty and p.area > 0]
     samples = [s for s in (_area_samples(chunk, part, cells, entry, cams, raycaster, lock) for part in parts)
                if s is not None]
@@ -521,6 +524,7 @@ def photos_for_area(chunk: Chunk, polygon, limit: int = 12, skip_unreadable: boo
     total = sum(s["weight"].sum() for s in samples)
     near: dict[int, object] = {}
     for s in samples:
+        s["near_keys"] = {int(cam.key) for cam in s["near"]}
         for cam in s["near"]:
             near.setdefault(int(cam.key), cam)
     used: dict[int, float] = {}
@@ -534,6 +538,8 @@ def photos_for_area(chunk: Chunk, polygon, limit: int = 12, skip_unreadable: boo
         framed = seen = 0.0
         nadirs, offs, gsds, weights = [], [], [], []
         for s in samples:
+            if int(cam.key) not in s["near_keys"]:  # each part with its own candidates, as when it is alone
+                continue
             pts, w, ctx = s["pts"], s["weight"], s["ctx"]
             px, depth, inside = project_valid(chunk, cam, pts)
             if not inside.any():
