@@ -333,6 +333,41 @@ def test_start_up_clean_up_never_removes_a_copy_prepared_meanwhile(tmp_path, mon
     assert updates.discard_stale_update() is None and prepared[0].is_dir()  # this process installs it when it quits
 
 
+def test_closing_never_waits_for_a_copy_being_prepared(window, monkeypatch, tmp_path):
+    """An installation that fails at closing while another download copies its new version (the staging folder is
+    busy) closes at once and leaves that copy alone: the next start-up cleans up (issue #32)."""
+    import threading
+
+    w, app = window
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    w._pending_update = _staged(staging, owner=os.getpid())
+
+    def broken(new):
+        raise updates.UpdateError("the helper did not start", "install")
+
+    monkeypatch.setattr(updates, "finish_macos_update", broken)
+    held, release = threading.Event(), threading.Event()
+
+    def copying():  # stands for prepare_macos_update copying a second download
+        with updates._STAGING_LOCK:
+            held.set()
+            release.wait(30)
+
+    other = threading.Thread(target=copying)
+    other.start()
+    try:
+        assert held.wait(30)
+        done = threading.Thread(target=w._install_pending_update)
+        done.start()
+        done.join(5)
+        assert not done.is_alive() and w._pending_update is None and staging.exists()
+    finally:
+        release.set()
+        other.join(30)
+    updates.discard_prepared_update()
+
+
 def test_install_kind_of_this_checkout():
     assert updates.install_kind() in ("source", "pip")
     assert updates.app_bundle("/Applications/X.app/Contents/MacOS/X") == updates.Path("/Applications/X.app").resolve()

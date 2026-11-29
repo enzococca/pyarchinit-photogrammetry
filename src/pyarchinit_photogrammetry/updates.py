@@ -375,10 +375,17 @@ def finish_macos_update(new: str | os.PathLike, target: str | os.PathLike | None
     return helper
 
 
-def discard_prepared_update() -> None:
-    """Remove a new version copied by :func:`prepare_macos_update` and never installed."""
-    with _STAGING_LOCK:
+def discard_prepared_update(wait: bool = True) -> bool:
+    """Remove a new version copied by :func:`prepare_macos_update` and never installed. With ``wait`` false
+    (closing the program) nothing is removed while the staging folder is busy - a copy being prepared or cleaned up
+    in another thread - and ``False`` is returned: the next start-up removes a copy left over."""
+    if not _STAGING_LOCK.acquire(blocking=wait):
+        return False
+    try:
         shutil.rmtree(staging_folder(), ignore_errors=True)
+    finally:
+        _STAGING_LOCK.release()
+    return True
 
 
 def _running(pid: int) -> bool:
