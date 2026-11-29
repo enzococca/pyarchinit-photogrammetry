@@ -133,13 +133,16 @@ def check_core(folder: str | Path) -> str | None:
     notice = " ".join((folder / "NOTICE.txt").read_text(encoding="utf-8").split())
     if "GPL-3.0-or-later" not in notice or CORE not in notice:
         return "NOTICE.txt does not state the native core GPL-3.0-or-later"
+    # the name as the metadata of the core writes it (hyphens, underscores, capitals): compared canonical
     rows = [r for r in (folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8").splitlines()
-            if r.startswith(CORE + " ")]
+            if " " in r and _canonical(r.split(" ", 1)[0]) == CORE]
     if not rows:
         return None
     if not rows[0].split(": ", 1)[-1].startswith("GPL-3.0-or-later"):
         return f"THIRD-PARTY-NOTICES.txt states {rows[0]!r}"
-    notices = list((folder / "third-party").glob(f"{CORE}-*/NOTICE"))
+    third = folder / "third-party"
+    notices = sorted(d / "NOTICE" for d in (third.iterdir() if third.is_dir() else [])
+                     if "-" in d.name and _canonical(d.name.rsplit("-", 1)[0]) == CORE and (d / "NOTICE").is_file())
     if not notices or "GPL-3.0-or-later" not in " ".join(notices[0].read_text(encoding="utf-8").split()):
         return "the NOTICE of the native core does not state GPL-3.0-or-later"
     return None

@@ -241,3 +241,38 @@ def test_the_licences_of_the_application_follow_what_it_includes(tmp_path):
             assert "GPL-2.0-or-later" in notices.check_core(folder)
     finally:
         sys.modules.pop("ppg_notices", None)
+
+
+@pytest.fixture
+def notices():
+    """``packaging/notices.py``, the module the spec imports (it is not part of the package)."""
+    import importlib.util
+    import sys
+
+    module = importlib.util.spec_from_file_location("ppg_notices", ROOT / "packaging" / "notices.py")
+    loaded = importlib.util.module_from_spec(module)
+    sys.modules["ppg_notices"] = loaded
+    try:
+        module.loader.exec_module(loaded)
+        yield loaded
+    finally:
+        sys.modules.pop("ppg_notices", None)
+
+
+def test_the_check_of_the_core_reads_its_name_however_it_is_written(tmp_path, notices):
+    """A core whose metadata writes its name with underscores (``pyarchinit_photogrammetry_core``) is still checked:
+    a row or a NOTICE stating GPL-2.0-or-later is refused, not passed over (issue #32)."""
+    folder = tmp_path / "licenses"
+    folder.mkdir()
+    (folder / "NOTICE.txt").write_text((ROOT / "packaging" / "licenses" / "NOTICE.txt").read_text())
+    core = folder / "third-party" / "pyarchinit_photogrammetry_core-0.10.0"
+    core.mkdir(parents=True)
+    (core / "NOTICE").write_text((ROOT / "native" / "NOTICE").read_text())
+    rows = folder / "THIRD-PARTY-NOTICES.txt"
+    rows.write_text("numpy 2.0.0: BSD-3-Clause\npyarchinit_photogrammetry_core 0.10.0: GPL-2.0-or-later\n")
+    assert "GPL-2.0-or-later" in (notices.check_core(folder) or "")
+    rows.write_text("pyarchinit_photogrammetry_core 0.10.0: GPL-3.0-or-later AND BSD-2-Clause\n")
+    assert notices.check_core(folder) is None
+    (core / "NOTICE").write_text("Copyright (C) Enzo Cocca. Licensed under the GNU General Public License, version 2 "
+                                 "or later.\n")
+    assert "NOTICE" in (notices.check_core(folder) or "")
