@@ -19,10 +19,12 @@ ROOT = HERE.parent
 LICENCE_NAME = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|AUTHORS|COPYRIGHT)", re.IGNORECASE)
 
 
-def distributions_of(modules: Iterable[str]) -> list[metadata.Distribution]:
+def distributions_of(modules: Iterable[str], paths: set[str] | None = None) -> list[metadata.Distribution]:
     """The installed distributions that provide the top-level ``modules`` (names such as ``numpy``
     or ``cv2``), each once, sorted by name. Modules of no distribution (the standard library) are
-    left out."""
+    left out. With ``paths`` (the files of the application, :func:`bundled_paths`) a distribution
+    none of whose files is among them is left out too: e.g. the PySide6 modules the build excludes,
+    which share the top-level ``PySide6`` with the ones it includes."""
     owners = metadata.packages_distributions()
     names = sorted({d for m in modules for d in owners.get(m, [])}, key=str.lower)
     out, seen = [], set()
@@ -32,6 +34,9 @@ def distributions_of(modules: Iterable[str]) -> list[metadata.Distribution]:
         except metadata.PackageNotFoundError:
             continue
         key = _canonical(dist.metadata["Name"] or name)
+        if paths is not None and dist.files is not None and not any(str(f).replace("\\", "/") in paths
+                                                                    for f in dist.files):
+            continue
         if key not in seen:
             seen.add(key)
             out.append(dist)
@@ -78,9 +83,16 @@ def licence_files(dist: metadata.Distribution) -> list[Path]:
     return [found[k] for k in sorted(found)]
 
 
-def write_licences(folder: str | Path, modules: Iterable[str]) -> Path:
-    """Fill ``folder`` with the licences of an application that includes the top-level ``modules``;
-    returns ``folder``."""
+CORE = "pyarchinit-photogrammetry-core"
+CORE_LICENCE = "GPL-3.0-or-later AND BSD-2-Clause"  # its wheels, whatever the metadata of an older core says
+CORE_FILES = ("NOTICE", "LICENSE-GPL-3.0", "LICENSE-APACHE-2.0", "vendor/rtklib/license.txt")
+
+
+def write_licences(folder: str | Path, modules: Iterable[str], paths: set[str] | None = None) -> Path:
+    """Fill ``folder`` with the licences of an application that includes the top-level ``modules``
+    (and the files ``paths``, see :func:`distributions_of`); returns ``folder``. The native core is
+    stated as its wheels are (:data:`CORE_LICENCE`) with the notice and the texts of ``native/``,
+    also when the core installed was released with the metadata of before."""
     folder = Path(folder)
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -90,12 +102,17 @@ def write_licences(folder: str | Path, modules: Iterable[str]) -> Path:
     lines = ["Third-party software included in PyArchInit Photogrammetry", "",
              "Each Python distribution the application includes, its version and the licence it states.",
              "Their licence files are in third-party/<name>-<version>/.", ""]
-    for dist in distributions_of(modules):
+    for dist in distributions_of(modules, paths):
         name, version = dist.metadata["Name"], dist.version
         if _canonical(name) == "pyarchinit-photogrammetry":
             continue  # the program itself: NOTICE.txt
-        lines.append(f"{name} {version}: {licence_of(dist)}")
-        files = licence_files(dist)
+        if _canonical(name) == CORE:
+            lines.append(f"{name} {version}: {CORE_LICENCE} (the wheels of the native core; see NOTICE.txt and "
+                         f"third-party/{name}-{version}/NOTICE)")
+            files = [ROOT / "native" / f for f in CORE_FILES]
+        else:
+            lines.append(f"{name} {version}: {licence_of(dist)}")
+            files = licence_files(dist)
         if files:
             out = folder / "third-party" / f"{name}-{version}"
             for f in files:
@@ -106,6 +123,41 @@ def write_licences(folder: str | Path, modules: Iterable[str]) -> Path:
                 shutil.copy2(f, dest)
     (folder / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return folder
+
+
+def check_core(folder: str | Path) -> str | None:
+    """What contradicts, in the licences ``folder`` of an application, the statement of NOTICE.txt that
+    the native core is GPL-3.0-or-later (its line in THIRD-PARTY-NOTICES.txt, its NOTICE); ``None``
+    when they agree or the application has no core."""
+    folder = Path(folder)
+    notice = " ".join((folder / "NOTICE.txt").read_text(encoding="utf-8").split())
+    if "GPL-3.0-or-later" not in notice or CORE not in notice:
+        return "NOTICE.txt does not state the native core GPL-3.0-or-later"
+    rows = [r for r in (folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8").splitlines()
+            if r.startswith(CORE + " ")]
+    if not rows:
+        return None
+    if not rows[0].split(": ", 1)[-1].startswith("GPL-3.0-or-later"):
+        return f"THIRD-PARTY-NOTICES.txt states {rows[0]!r}"
+    notices = list((folder / "third-party").glob(f"{CORE}-*/NOTICE"))
+    if not notices or "GPL-3.0-or-later" not in " ".join(notices[0].read_text(encoding="utf-8").split()):
+        return "the NOTICE of the native core does not state GPL-3.0-or-later"
+    return None
+
+
+def bundled_paths(toc) -> set[str]:
+    """The files of PyInstaller TOC entries as paths of a site-packages folder: the destinations of
+    binaries and data (``cv2/cv2.abi3.so``) and, for modules (``a.b``), ``a/b.py`` and ``a/b/__init__.py``."""
+    out = set()
+    for entry in toc:
+        name = str(entry[0]).replace("\\", "/")
+        kind = entry[2] if len(entry) > 2 else ""
+        if kind in ("PYMODULE", "PYSOURCE") or ("/" not in name and not name.endswith((".so", ".pyd", ".dylib"))):
+            base = name.replace(".", "/")
+            out |= {base + ".py", base + "/__init__.py", base + ".pyc"}
+        else:
+            out.add(name)
+    return out
 
 
 def top_level_modules(toc) -> set[str]:
@@ -120,4 +172,5 @@ def top_level_modules(toc) -> set[str]:
     return tops
 
 
-__all__ = ["distributions_of", "licence_of", "licence_files", "write_licences", "top_level_modules"]
+__all__ = ["distributions_of", "licence_of", "licence_files", "write_licences", "top_level_modules", "bundled_paths",
+           "check_core"]

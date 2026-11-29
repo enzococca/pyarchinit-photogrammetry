@@ -90,10 +90,10 @@ a.binaries = [b for b in a.binaries if not any(k in b[0] for k in ("open3d_tf_op
 # the licences, in licenses/ of the application: the source GPL-2.0-or-later, the application GPL-3.0-or-later (it
 # includes Apache-2.0 components such as OpenCV), the list of the Python distributions it includes and their licence files
 sys.path.insert(0, str(ROOT / "packaging"))
-from notices import top_level_modules, write_licences  # noqa: E402
+from notices import bundled_paths, top_level_modules, write_licences  # noqa: E402
 
-LICENCES = write_licences(ROOT / "packaging" / "build" / "licenses",
-                          top_level_modules(list(a.pure) + list(a.binaries) + list(a.datas)))
+_TOC = list(a.pure) + list(a.binaries) + list(a.datas)
+LICENCES = write_licences(ROOT / "packaging" / "build" / "licenses", top_level_modules(_TOC), bundled_paths(_TOC))
 a.datas += [(str(Path("licenses") / f.relative_to(LICENCES)), str(f), "DATA")
             for f in sorted(LICENCES.rglob("*")) if f.is_file()]
 pyz = PYZ(a.pure)

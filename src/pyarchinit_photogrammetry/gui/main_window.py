@@ -536,6 +536,17 @@ def chunk_alignment_lines(report: dict, reference: str, metric: bool) -> list[st
             lines.append("    " + tr("nessuna sovrapposizione con {0}", reference))
     return lines
 
+
+def licences_url() -> str:
+    """Where the texts of the licences are: the folder ``licenses/`` of the packaged application (GPL 3 and 2, the
+    third-party notices), else the licence of the source on GitHub."""
+    base = getattr(sys, "_MEIPASS", None)
+    if base:  # macOS: the data in Contents/Resources (linked from Frameworks, _MEIPASS); Windows: _internal
+        for folder in (Path(base) / "licenses", Path(sys.executable).resolve().parents[1] / "Resources" / "licenses"):
+            if folder.is_dir():
+                return QUrl.fromLocalFile(str(folder)).toString()
+    return "https://github.com/enzococca/pyarchinit-photogrammetry/blob/main/LICENSE"
+
 class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, WallPathActions, QMainWindow):
     refreshed = Signal()  # the window shows the project again (a plugin's Context.on_refresh)
     features_deleted = Signal(str, object)  # layer, attributes of the features the user deleted (on_features_deleted)
@@ -11108,10 +11119,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         message(self, "info", "Informazioni",
                 tr("<b>{0} {1}</b><br>Fotogrammetria open source per l'archeologia e il BIM, integrata con "
                    "PyArchInit.<br><br>Visualizzatore 3D: {2}<br>Licenza: il codice sorgente GNU GPL v2 o "
-                   "successiva; le applicazioni per macOS e Windows e il nucleo nativo GNU GPL v3 o successiva, "
-                   "perché includono componenti con la licenza Apache 2.0<br>Autore: Enzo Cocca<br>"
-                   "<a href='{3}'>{4}</a>",
-                   APP_TITLE, __version__, self.model_view.backend, DOCS_URL, DOCS_URL))
+                   "successiva; le applicazioni per macOS e Windows e i wheel del nucleo nativo GNU GPL v3 o "
+                   "successiva, perché includono componenti con la licenza Apache 2.0 (<a href='{5}'>testi delle "
+                   "licenze</a>)<br>Autore: Enzo Cocca<br><a href='{3}'>{4}</a>",
+                   APP_TITLE, __version__, self.model_view.backend, DOCS_URL, DOCS_URL, licences_url()))
 
     # ---------------------------------------------------------------- drawing tools
     def _apply_draw_options(self) -> None:

@@ -237,11 +237,19 @@ def licences_folder(bundle: Path) -> Path | None:
 
 
 def check_licences(bundle: Path) -> None:
-    """The application carries its licences: GPL-3.0-or-later, the GPL-2.0-or-later of the source, the third-party list."""
+    """The application carries its licences: GPL-3.0-or-later, the GPL-2.0-or-later of the source, the third-party list,
+    and they agree on the native core (GPL-3.0-or-later)."""
     folder = licences_folder(bundle)
     if folder is None:
         raise SystemExit(f"the application has no licences folder with {', '.join(LICENCE_FILES)}")
+    sys.path.insert(0, str(ROOT / "packaging"))
+    from notices import check_core
+
+    problem = check_core(folder)
+    if problem:
+        raise SystemExit(f"licences of the application: {problem}")
     print("licences:", folder, flush=True)
+    print((folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8"), flush=True)
 
 
 def make_dmg(folder: Path, out: Path, attempts: int = 5) -> None:

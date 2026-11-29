@@ -196,3 +196,47 @@ def test_the_application_carries_its_licences(tmp_path):
     assert "unknown" not in listed.split("numpy", 1)[1].splitlines()[0]
     assert "pyarchinit-photogrammetry " not in listed  # the program itself is NOTICE.txt
     assert any((folder / "third-party").glob(f"numpy-{numpy.__version__}/*"))
+    assert notices.check_core(folder) is None
+
+
+def test_the_licences_of_the_application_follow_what_it_includes(tmp_path):
+    """The native core is stated GPL-3.0-or-later with the NOTICE of ``native/`` whatever the metadata of the core
+    installed says (an older release said GPL-2.0-or-later); a distribution none of whose files is in the application
+    (a PySide6 module the build excludes) is left out; the build refuses a core stated otherwise."""
+    import importlib.util
+    import sys
+    from importlib import metadata
+
+    module = importlib.util.spec_from_file_location("ppg_notices", ROOT / "packaging" / "notices.py")
+    notices = importlib.util.module_from_spec(module)
+    sys.modules["ppg_notices"] = notices
+    try:
+        module.loader.exec_module(notices)
+        toc = [("numpy", "x", "PYMODULE"), ("numpy.linalg", "x", "PYMODULE"), ("shapely/lib.so", "x", "EXTENSION")]
+        paths = notices.bundled_paths(toc)
+        assert {"numpy/__init__.py", "numpy/linalg/__init__.py", "shapely/lib.so"} <= paths
+        assert [d.metadata["Name"] for d in notices.distributions_of({"numpy", "shapely"}, {"numpy/__init__.py"})] \
+            == ["numpy"]
+        try:
+            core = metadata.distribution(notices.CORE)
+        except metadata.PackageNotFoundError:
+            core = None
+        modules = {"numpy", "ppg_core"} if core is not None else {"numpy"}
+        folder = notices.write_licences(tmp_path / "licenses", modules)
+        listed = (folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+        if core is not None:
+            row = next(r for r in listed.splitlines() if r.startswith(notices.CORE + " "))
+            assert row.startswith(f"{notices.CORE} {core.version}: GPL-3.0-or-later AND BSD-2-Clause")
+            copied = folder / "third-party" / f"{notices.CORE}-{core.version}"
+            assert (copied / "NOTICE").read_text() == (ROOT / "native" / "NOTICE").read_text()
+            assert (copied / "LICENSE-GPL-3.0").is_file() and (copied / "LICENSE-APACHE-2.0").is_file()
+        assert notices.check_core(folder) is None
+        (folder / "THIRD-PARTY-NOTICES.txt").write_text(listed + f"{notices.CORE} 0.10.0: GPL-2.0-or-later\n")
+        if core is None:
+            assert "GPL-2.0-or-later" in notices.check_core(folder)
+        else:  # the first row of the core is the one stated
+            assert notices.check_core(folder) is None
+            (folder / "THIRD-PARTY-NOTICES.txt").write_text(listed.replace(": GPL-3.0-or-later AND", ": GPL-2.0-or-later AND"))
+            assert "GPL-2.0-or-later" in notices.check_core(folder)
+    finally:
+        sys.modules.pop("ppg_notices", None)

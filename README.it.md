@@ -472,8 +472,9 @@ applicazioni, alcuni crate Rust del nucleo nativo), compatibile con la versione 
 con la versione 2.
 
 I testi sono in `LICENSE` (GPL-2.0), `native/LICENSE-GPL-3.0` e, nelle applicazioni, nella cartella
-`licenses/` (con l'elenco dei componenti di terze parti e delle loro licenze). Il nucleo nativo segue
-la struttura del SIFT di VLFeat (BSD a 2 clausole) e degli stimatori di COLMAP senza includerne i
-file; le loro note sono in `native/NOTICE`.
+`licenses/` (con l'elenco dei componenti di terze parti e delle loro licenze). I motori di terze parti
+mantengono le loro licenze (COLMAP BSD, OpenMVS AGPL quando usato come programma esterno, SAM 2.1
+Apache 2.0). Il nucleo nativo segue la struttura del SIFT di VLFeat (BSD a 2 clausole) e degli
+stimatori di COLMAP senza includerne i file; le loro note sono in `native/NOTICE`.
 
 Autore: Enzo Cocca

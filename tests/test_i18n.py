@@ -437,6 +437,7 @@ def test_about_window_states_both_licences(qapp, tmp_path, monkeypatch, language
         i18n.set_current("it")
     text = shown[0]
     if language == "it":
-        assert "codice sorgente GNU GPL v2 o successiva" in text and "nucleo nativo GNU GPL v3 o successiva" in text
+        assert "codice sorgente GNU GPL v2 o successiva" in text and "i wheel del nucleo nativo GNU GPL v3" in text
     else:
-        assert "source code GNU GPL v2 or later" in text and "native core GNU GPL v3 or later" in text
+        assert "source code GNU GPL v2 or later" in text and "native core wheels GNU GPL v3 or later" in text
+    assert "blob/main/LICENSE" in text  # not packaged: the licence of the source; the application: its licenses/
