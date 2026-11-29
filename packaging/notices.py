@@ -173,8 +173,11 @@ def core_metadata(folder: str | Path) -> list[tuple[str, str]]:
         return []
     info = next((Path(str(dist.locate_file(f))).parent for f in dist.files or []
                  if Path(str(f)).name == "METADATA" and Path(str(f)).parent.name.endswith(".dist-info")), None)
-    if info is None or not info.is_dir():
-        return []
+    if info is None:  # no RECORD (an editable or development install): the folder the distribution was read from
+        path = getattr(dist, "_path", None)
+        info = Path(str(path)) if path is not None and str(path).endswith(".dist-info") else None
+    if info is None or not (info / "METADATA").is_file():
+        raise SystemExit(f"{CORE} {dist.version} is installed but its metadata (.dist-info) was not found")
     out = Path(folder) / info.name
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(info, out)

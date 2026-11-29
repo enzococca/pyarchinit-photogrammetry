@@ -369,3 +369,34 @@ def test_the_metadata_of_the_core_in_the_application_states_what_its_licences_do
     assert (copied / "licenses" / "NOTICE").read_text() == (ROOT / "native" / "NOTICE").read_text()
     for name in notices.CORE_FILES:
         assert (copied / "licenses" / name).read_bytes() == (ROOT / "native" / name).read_bytes(), name
+
+
+def test_the_core_metadata_is_found_without_a_record(tmp_path, notices, monkeypatch):
+    """A core installed without a RECORD (an editable or development install) still gives its metadata to the
+    application, from the folder of the distribution; a core whose metadata cannot be found stops the build
+    (issue #32)."""
+    from importlib import metadata
+
+    info = tmp_path / "site" / "pyarchinit_photogrammetry_core-9.9.9.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.4\nName: pyarchinit-photogrammetry-core\nVersion: 9.9.9\n")
+    dist = metadata.PathDistribution(info)
+    assert dist.files is None
+    monkeypatch.setattr(notices.metadata, "distribution", lambda name: dist)
+    datas = notices.core_metadata(tmp_path / "build")
+    assert [Path(s).name for s, _ in datas] == [info.name]
+    copied = Path(datas[0][0])
+    assert (copied / "METADATA").is_file()
+    assert (copied / "licenses" / "NOTICE").read_text() == (ROOT / "native" / "NOTICE").read_text()
+
+    class Nowhere(metadata.Distribution):  # installed, but no metadata folder to copy
+        def read_text(self, filename):
+            return "Name: pyarchinit-photogrammetry-core\nVersion: 9.9.9\n" if filename == "METADATA" else None
+
+        def locate_file(self, path):
+            return tmp_path / "nowhere" / path
+
+    monkeypatch.setattr(notices.metadata, "distribution", lambda name: Nowhere())
+    with pytest.raises(SystemExit):
+        notices.core_metadata(tmp_path / "build")
+
