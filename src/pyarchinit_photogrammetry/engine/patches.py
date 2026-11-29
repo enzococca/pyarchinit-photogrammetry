@@ -428,6 +428,70 @@ def _frame_surface(chunk: Chunk, entry: dict, origin, shape, res: float, raycast
     return _on_grid(surf, origin, shape, res)
 
 
+def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
+    if np.allclose(weights, weights[0]):  # one polygon: the plain median
+        return float(np.median(values))
+    order = np.argsort(values)
+    cum = np.cumsum(weights[order])
+    return float(values[order][min(int(np.searchsorted(cum, 0.5 * cum[-1])), len(order) - 1)])
+
+
+def _area_samples(chunk: Chunk, part, cells: int, entry, cams, raycaster, lock) -> dict | None:
+    """The points of the surface inside the polygon ``part`` on a grid of ``cells`` a side over its bounds, for
+    :func:`photos_for_area`: ``pts`` (internal frame), ``weight`` (the area of each point's cell), ``ctx`` (the
+    orthomosaic's context at that resolution), ``near`` (the photos that may frame it), and the photo the orthomosaic
+    takes for each point (``got``, ``keys``). ``None`` when no point of the surface falls inside."""
+    from shapely import contains_xy
+
+    from .ortho import _colour, _context, _on_grid, _surface, stored_blending
+
+    origin, shape, res = _area_grid(part, cells)
+    if entry is None:
+        surf = _on_grid(_surface(chunk, res, _surface_kind(chunk), raycaster, lock), origin, shape, res)
+    else:
+        surf = _frame_surface(chunk, entry, origin, shape, res, raycaster, lock)
+    z = surf.tile(0, 0, *shape)
+    rows, cols = np.mgrid[0:shape[0], 0:shape[1]]
+    X = origin[0] + (cols.ravel() + 0.5) * res
+    Y = origin[1] - (rows.ravel() + 0.5) * res
+    ok = contains_xy(part, X, Y) & np.isfinite(z.ravel())
+    if not ok.any():  # a part thinner than a cell: its centre stands for it
+        c = part.representative_point()
+        cr = min(max(int((origin[1] - c.y) / res), 0), shape[0] - 1)
+        cc = min(max(int((c.x - origin[0]) / res), 0), shape[1] - 1)
+        if not np.isfinite(z[cr, cc]):
+            return None
+        X, Y, zz = np.array([c.x]), np.array([c.y]), np.array([z[cr, cc]])
+        ok = np.ones(1, bool)
+    else:
+        zz = z.ravel()
+    if entry is None:
+        world = np.column_stack([X[ok], Y[ok], zz[ok]])
+        meta = chunk.meta.get("orthomosaic") or {}
+        ctx = _context(chunk, res, cams, surf, raycaster, stored_blending(meta)[0], meta.get("max_angle", 70.0),
+                       meta.get("max_cameras", 8), 1, None, None, 512, lock)
+    else:
+        from .elevation import entry_settings
+
+        world = surf.frame.point(X[ok], Y[ok], zz[ok])
+        settings = entry_settings(entry)
+        ctx = _context(chunk, res, cams, surf, raycaster, settings["blending"], settings["max_angle"],
+                       settings["max_cameras"], 1, None, None, 512, lock)
+        ctx.frame = surf.frame
+        # the photos look at the area from its viewer side, not from above (as the tiles of an elevation do)
+        view = ctx.inv[:3, :3] @ surf.frame.view(np.array([X[ok].mean()]), np.array([Y[ok].mean()]))[0]
+        ctx.up_int = view / np.linalg.norm(view)
+    pts = world @ ctx.inv[:3, :3].T + ctx.inv[:3, 3]
+    if entry is None:
+        x0, y0, x1, y1 = part.bounds
+        near = [ctx.cams[i] for i in ctx.footprints.candidates((x0, y0, x1, y1), float(np.median(world[:, 2])))]
+    else:
+        near = list(ctx.cams)
+    _c, got, keys = _colour(ctx, pts, near, want_choice=True, colours=False)
+    weight = np.full(len(pts), part.area / len(pts))  # each part weighs its area, whatever its grid
+    return {"pts": pts, "weight": weight, "ctx": ctx, "near": near, "got": got, "keys": keys}
+
+
 def photos_for_area(chunk: Chunk, polygon, limit: int = 12, skip_unreadable: bool = True,
                     cells: int = 32, frame: str | None = None) -> list[dict]:
     """The photos that frame the surface inside ``polygon``, best first (the share of the area
@@ -439,9 +503,6 @@ def photos_for_area(chunk: Chunk, polygon, limit: int = 12, skip_unreadable: boo
     vehicle comes out whole, as that photo shows it. On the elevation ``frame`` (``polygon`` in
     its (u, v) metres) the surface is its relief, every photo is a candidate, "angle" is measured
     from the direction the area is seen from and "used" is the share its orthophoto takes."""
-    from shapely import contains_xy
-
-    from .ortho import _colour, _context, _on_grid, _surface, stored_blending
     from .visibility import project_valid, raycaster_for_chunk, readable_cameras
 
     refuse_rasters(chunk, frame)
@@ -449,62 +510,54 @@ def photos_for_area(chunk: Chunk, polygon, limit: int = 12, skip_unreadable: boo
     cams, _bad = readable_cameras(chunk, skip_unreadable)
     raycaster = raycaster_for_chunk(chunk)
     lock = threading.Lock()
-    origin, shape, res = _area_grid(geom, cells)
     entry = None if frame is None else entry_of(chunk, frame)
-    if entry is None:
-        surf = _on_grid(_surface(chunk, res, _surface_kind(chunk), raycaster, lock), origin, shape, res)
-    else:
-        surf = _frame_surface(chunk, entry, origin, shape, res, raycaster, lock)
-    z = surf.tile(0, 0, *shape)
-    rows, cols = np.mgrid[0:shape[0], 0:shape[1]]
-    X = origin[0] + (cols.ravel() + 0.5) * res
-    Y = origin[1] - (rows.ravel() + 0.5) * res
-    ok = contains_xy(geom, X, Y) & np.isfinite(z.ravel())
-    if not ok.any():
+    # each part of a selection of several polygons on a grid of its own: on one grid over the bounds of all, a part
+    # smaller than its cells would get no sample (and which photos frame a part would depend on the others)
+    parts = [p for p in getattr(geom, "geoms", [geom]) if not p.is_empty and p.area > 0]
+    samples = [s for s in (_area_samples(chunk, part, cells, entry, cams, raycaster, lock) for part in parts)
+               if s is not None]
+    if not samples:
         return []
-    if entry is None:
-        world = np.column_stack([X[ok], Y[ok], z.ravel()[ok]])
-        meta = chunk.meta.get("orthomosaic") or {}
-        ctx = _context(chunk, res, cams, surf, raycaster, stored_blending(meta)[0], meta.get("max_angle", 70.0),
-                       meta.get("max_cameras", 8), 1, None, None, 512, lock)
-    else:
-        from .elevation import entry_settings
-
-        world = surf.frame.point(X[ok], Y[ok], z.ravel()[ok])
-        settings = entry_settings(entry)
-        ctx = _context(chunk, res, cams, surf, raycaster, settings["blending"], settings["max_angle"],
-                       settings["max_cameras"], 1, None, None, 512, lock)
-        ctx.frame = surf.frame
-        # the photos look at the area from its viewer side, not from above (as the tiles of an elevation do)
-        view = ctx.inv[:3, :3] @ surf.frame.view(np.array([X[ok].mean()]), np.array([Y[ok].mean()]))[0]
-        ctx.up_int = view / np.linalg.norm(view)
-    pts = world @ ctx.inv[:3, :3].T + ctx.inv[:3, 3]
-    if entry is None:
-        x0, y0, x1, y1 = geom.bounds
-        near = [ctx.cams[i] for i in ctx.footprints.candidates((x0, y0, x1, y1), float(np.median(world[:, 2])))]
-    else:
-        near = list(ctx.cams)
-    _c, got, keys = _colour(ctx, pts, near, want_choice=True, colours=False)
-    used = {int(k): float(np.mean(keys == k)) for k in np.unique(keys[got])}
+    total = sum(s["weight"].sum() for s in samples)
+    near: dict[int, object] = {}
+    for s in samples:
+        for cam in s["near"]:
+            near.setdefault(int(cam.key), cam)
+    used: dict[int, float] = {}
+    for s in samples:
+        keys, w = s["keys"], s["weight"]
+        for k in np.unique(keys[s["got"]]):
+            used[int(k)] = used.get(int(k), 0.0) + float(w[keys == k].sum() / total)
     out = []
-    for cam in near:
-        px, depth, inside = project_valid(chunk, cam, pts)
-        if not inside.any():
-            continue
-        visible = 1.0
-        if raycaster is not None:
-            idx = np.nonzero(inside)[0]
-            visible = float(raycaster.visible_from(cam.center, pts[idx], abs_tol=ctx.abs_tol).mean())
+    for cam in near.values():
         sensor = chunk.sensor(cam)
-        ray = pts[inside] - cam.center
-        ray /= np.linalg.norm(ray, axis=1, keepdims=True)
-        nadir = np.clip(-(ray @ ctx.up_int), 0, 1)
-        off = np.hypot(px[inside, 0] / sensor.width - 0.5, px[inside, 1] / sensor.height - 0.5)
-        gsd = depth[inside] / sensor.focal_px * chunk.scale
-        out.append({"label": cam.label, "key": cam.key, "coverage": float(inside.mean()), "visible": visible,
-                    "angle": float(np.degrees(np.arccos(np.clip(np.mean(nadir), 0, 1)))),
-                    "gsd": float(np.median(gsd)),
-                    "score": float(np.mean((nadir ** 2) * (1 - off) / np.maximum(gsd, 1e-12))),
+        framed = seen = 0.0
+        nadirs, offs, gsds, weights = [], [], [], []
+        for s in samples:
+            pts, w, ctx = s["pts"], s["weight"], s["ctx"]
+            px, depth, inside = project_valid(chunk, cam, pts)
+            if not inside.any():
+                continue
+            framed += float(w[inside].sum())
+            if raycaster is not None:
+                idx = np.nonzero(inside)[0]
+                seen += float((raycaster.visible_from(cam.center, pts[idx], abs_tol=ctx.abs_tol) * w[idx]).sum())
+            else:
+                seen += float(w[inside].sum())
+            ray = pts[inside] - cam.center
+            ray /= np.linalg.norm(ray, axis=1, keepdims=True)
+            nadirs.append(np.clip(-(ray @ ctx.up_int), 0, 1))
+            offs.append(np.hypot(px[inside, 0] / sensor.width - 0.5, px[inside, 1] / sensor.height - 0.5))
+            gsds.append(depth[inside] / sensor.focal_px * chunk.scale)
+            weights.append(w[inside])
+        if not weights:
+            continue
+        nadir, off, gsd, wi = (np.concatenate(a) for a in (nadirs, offs, gsds, weights))
+        out.append({"label": cam.label, "key": cam.key, "coverage": float(framed / total),
+                    "visible": float(seen / framed) if framed > 0 else 1.0,
+                    "angle": float(np.degrees(np.arccos(np.clip(np.average(nadir, weights=wi), 0, 1)))),
+                    "gsd": float(_weighted_median(gsd, wi)),
+                    "score": float(np.average((nadir ** 2) * (1 - off) / np.maximum(gsd, 1e-12), weights=wi)),
                     "used": used.get(int(cam.key), 0.0)})
     out.sort(key=lambda d: -d["coverage"] * d["score"])
     return out[:limit]

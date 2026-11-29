@@ -329,3 +329,30 @@ def test_command_line(processed, tmp_path):
     assert ok("patch", project, "--list") == ""
     again, _ = _read(ch.orthomosaic_path)
     assert np.array_equal(again, before)
+
+
+def test_photos_of_a_tiny_part_far_from_a_big_one(processed):
+    """Every part of a selection of several polygons is sampled: a part smaller than a cell of the grid of the whole
+    selection still counts (each part on a grid of its own), so the photos of a part alone are among those of the
+    selection, and the shares stay shares of the area (a tiny part weighs little)."""
+    from shapely.geometry import MultiPolygon, box
+
+    _doc, ch, _ = processed
+    with rasterio.open(ch.orthomosaic_path) as src:
+        b = src.bounds
+    w, h = b.right - b.left, b.top - b.bottom
+    big = box(b.left + 0.05 * w, b.bottom + 0.05 * h, b.left + 0.35 * w, b.bottom + 0.35 * h)
+    side = w / 400  # far smaller than a cell of the grid of both (1/32 of their extent)
+    tiny = box(b.right - 0.06 * w, b.top - 0.06 * h, b.right - 0.06 * w + side, b.top - 0.06 * h + side)
+    alone = {d["key"] for d in P.photos_for_area(ch, tiny, limit=100_000) if d["coverage"] > 0}
+    assert alone
+    rows = P.photos_for_area(ch, MultiPolygon([big, tiny]), limit=100_000)
+    both = {d["key"] for d in rows if d["coverage"] > 0}
+    assert alone <= both
+    assert both == {d["key"] for d in P.photos_for_area(ch, MultiPolygon([big, tiny]), limit=100_000)
+                    if d["coverage"] > 0}  # the same answer each time
+    only_tiny = alone - {d["key"] for d in P.photos_for_area(ch, big, limit=100_000) if d["coverage"] > 0}
+    for d in rows:  # a photo that frames only the tiny part frames a tiny share of the selection
+        assert 0 <= d["coverage"] <= 1 and 0 <= d["used"] <= 1
+        if d["key"] in only_tiny:
+            assert d["coverage"] < 0.01
