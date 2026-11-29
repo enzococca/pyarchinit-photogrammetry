@@ -6,6 +6,9 @@ The source code is licensed under the GNU General Public License, version 2 or l
 version 3 or later (GPL-3.0-or-later), because they include Rust crates under the Apache License 2.0
 only, which is compatible with version 3 of the GPL but not with version 2 (see below). The text of
 the GPL version 3 is in LICENSE-GPL-3.0, that of the Apache License 2.0 in LICENSE-APACHE-2.0.
+The package metadata (License-Expression) states the licence of the source, GPL-2.0-or-later AND
+BSD-2-Clause, for the sdist and the wheels alike: one field serves both. For the wheels this notice
+and LICENSE-GPL-3.0 state GPL-3.0-or-later.
 
 This package includes RTKLIB, built into the extension for the post-processing of GNSS
 observations (ppk_solve) and, from 0.8, for the conversion of raw receiver logs into RINEX

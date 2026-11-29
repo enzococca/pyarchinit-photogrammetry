@@ -151,7 +151,8 @@ def test_the_binaries_are_stated_gpl3_the_source_gpl2():
     source = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert source["license"] == "GPL-2.0-or-later" and "Version 2, June 1991" in (ROOT / "LICENSE").read_text()
     core = tomllib.loads((ROOT / "native" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert core["license"].startswith("GPL-3.0-or-later")
+    assert core["license"].startswith("GPL-2.0-or-later")  # the source; the wheels: NOTICE and LICENSE-GPL-3.0
+    assert "LICENSE-GPL-3.0" in core["license-files"]
     for name in core["license-files"]:
         assert (ROOT / "native" / name).is_file(), name
     assert GPL3 in (ROOT / "native" / "LICENSE-GPL-3.0").read_text()

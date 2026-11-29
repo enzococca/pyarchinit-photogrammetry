@@ -7,7 +7,7 @@ name = "pyarchinit-photogrammetry-core"
 version = "0.10.0"
 description = "Native kernels (Rust) of pyarchinit-photogrammetry: depth maps (PatchMatch MVS), orthomosaic, confidence, GPU, GNSS post-processing (RTKLIB), Hatanaka-compressed RINEX, TIN (constrained Delaunay)"
 readme = "README.md"
-license = "GPL-3.0-or-later AND BSD-2-Clause"  # the wheels (Apache-2.0-only crates); the source is GPL-2.0-or-later
+license = "GPL-2.0-or-later AND BSD-2-Clause"  # the source; the wheels are GPL-3.0-or-later: see NOTICE
 license-files = ["NOTICE", "LICENSE-GPL-3.0", "LICENSE-APACHE-2.0", "vendor/rtklib/license.txt"]
 authors = [{ name = "Enzo Cocca", email = "enzo.ccc@gmail.com" }]
 requires-python = ">=3.10"
