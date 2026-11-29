@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import weakref
@@ -11086,16 +11087,22 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 pass
         self._pending_update = None
 
-    def _discard_stale_update(self) -> None:
+    def _discard_stale_update(self) -> threading.Thread:
         """At start-up: the new version an earlier run copied and never installed is removed (one prepared by a copy
-        of the program still running is kept)."""
-        try:
-            gone = updates.discard_stale_update()
-        except Exception as exc:  # never block the start
-            log.warning("Aggiornamento non installato non rimosso: %s", exc)
-            return
-        if gone is not None:
-            log.info("Aggiornamento preparato e mai installato rimosso: %s", gone)
+        of the program still running is kept), in a thread of its own - a whole application, about 1 GB - that
+        touches no widget."""
+        def work():
+            try:
+                gone = updates.discard_stale_update()
+            except Exception as exc:  # never block the start
+                log.warning("Aggiornamento non installato non rimosso: %s", exc)
+                return
+            if gone is not None:
+                log.info("Aggiornamento preparato e mai installato rimosso: %s", gone)
+
+        self._discard_thread = threading.Thread(target=work, name="ppg-discard-update", daemon=True)
+        self._discard_thread.start()
+        return self._discard_thread
 
     def about(self) -> None:
         message(self, "info", "Informazioni",

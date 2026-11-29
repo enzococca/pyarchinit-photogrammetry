@@ -289,6 +289,7 @@ def prepare_macos_update(dmg: str | os.PathLike, target: str | os.PathLike | Non
         raise UpdateError(f"{target.parent} cannot be written by this user", "install")
     staging = staging_folder()
     staging.mkdir(parents=True, exist_ok=True)
+    (staging / OWNER_FILE).write_text(str(os.getpid()))  # before the copy: a start-up meanwhile leaves it alone
     new = staging / target.name
     mount = Path(tempfile.mkdtemp(prefix="ppg-update-"))
     prog(0.05, "Opening the disk image")
@@ -315,7 +316,6 @@ def prepare_macos_update(dmg: str | os.PathLike, target: str | os.PathLike | Non
         if r.returncode != 0:
             shutil.rmtree(new, ignore_errors=True)
             raise UpdateError(f"the application could not be copied: {(r.stderr or r.stdout).strip()}", "install")
-        (staging / OWNER_FILE).write_text(str(os.getpid()))  # this process installs it when it quits
     finally:
         if _run(["/usr/bin/hdiutil", "detach", "-quiet", str(mount)], timeout=120).returncode != 0:
             _run(["/usr/bin/hdiutil", "detach", "-force", "-quiet", str(mount)], timeout=120)
@@ -359,9 +359,12 @@ def finish_macos_update(new: str | os.PathLike, target: str | os.PathLike | None
     script = Path(tempfile.mkstemp(prefix="ppg-update-", suffix=".sh")[1])
     script.write_text(_SWAP_SCRIPT.replace("{lsregister}", LSREGISTER))
     script.chmod(0o700)
-    return subprocess.Popen(["/bin/bash", str(script), str(pid or os.getpid()), str(new), str(target), str(old),
-                             "1" if relaunch else "0"], close_fds=False, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    helper = subprocess.Popen(["/bin/bash", str(script), str(pid or os.getpid()), str(new), str(target), str(old),
+                               "1" if relaunch else "0"], close_fds=False, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # the helper owns the copy now: a copy of the program started while it swaps never removes it
+    (new.parent / OWNER_FILE).write_text(str(helper.pid))
+    return helper
 
 
 def discard_prepared_update() -> None:
@@ -387,7 +390,8 @@ def discard_stale_update() -> Path | None:
     """At start-up: remove the copy :func:`prepare_macos_update` left that will never be installed -
     the program that prepared it quit without installing it, crashed, or failed to install it (each
     download prepares a fresh copy, so an old one is never used again). A copy prepared by a program
-    still running (another copy open at the same time) is kept: it is installed when that one quits.
+    still running (another copy open at the same time, or the helper of :func:`finish_macos_update` swapping it in)
+    is kept. A pid reused by an unrelated process keeps a stale copy until that process ends (never the reverse).
     Returns the application removed, ``None`` when nothing was."""
     folder = staging_folder()
     if not folder.exists():

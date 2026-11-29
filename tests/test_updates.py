@@ -238,6 +238,28 @@ def test_prepared_update_never_installed_is_discarded(tmp_path, monkeypatch):
     assert not staging.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the swap helper is a shell script of macOS")
+def test_copy_being_swapped_in_is_kept(tmp_path, monkeypatch):
+    """While the helper puts the new version in place (the program that prepared it has quit), a copy of the program
+    that starts never removes it: the helper owns it until it ends."""
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    new = _staged(staging, owner=999_999_999)  # the quitting program: gone
+    target = tmp_path / "Applications" / new.name
+    (target / "Contents").mkdir(parents=True)
+    quitting = subprocess.Popen(["/bin/sleep", "2"], close_fds=False)
+    helper = updates.finish_macos_update(new, target, pid=quitting.pid, relaunch=False)
+    try:
+        assert (staging / updates.OWNER_FILE).read_text() == str(helper.pid)
+        assert updates.discard_stale_update() is None and new.exists()  # a start-up during the swap
+    finally:
+        quitting.wait()
+        helper.wait(timeout=30)
+    assert not new.exists() and target.is_dir()
+    assert updates.discard_stale_update() is None or not staging.exists()  # the helper gone: only its record left
+    assert not staging.exists()
+
+
 def test_install_kind_of_this_checkout():
     assert updates.install_kind() in ("source", "pip")
     assert updates.app_bundle("/Applications/X.app/Contents/MacOS/X") == updates.Path("/Applications/X.app").resolve()
@@ -361,6 +383,7 @@ def test_prepared_update_discarded_by_the_window(window, monkeypatch, tmp_path):
     monkeypatch.setattr(MainWindow, "_auto_check_updates", lambda self: None)  # never GitHub from the tests
     other = MainWindow(Document(), autoconnect=False, check_updates=True)
     try:
+        other._discard_thread.join(timeout=30)  # off the interface thread
         assert not stale.exists()
     finally:
         other.setWindowModified(False)
