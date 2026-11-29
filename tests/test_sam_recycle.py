@@ -103,7 +103,112 @@ def test_limits_from_the_environment(fake, monkeypatch):
 
 def test_close_after_recycling_is_quiet(fake):
     seg = fake(max_requests=1, memory_limit_mb=0)
+    seg.segment_auto(_image(0), points_per_side=16, min_area=10)
+    assert seg._due  # replaced at the start of the next request, not while this one returns
+    seg.close()
+    assert seg._proc is None
+    seg.close()
+
+
+@pytest.fixture
+def spawned(monkeypatch):
+    """Every worker process the segmenter starts."""
+    procs = []
+    real = sam_env.subprocess.Popen
+
+    def popen(*a, **kw):
+        p = real(*a, **kw)
+        procs.append(p)
+        return p
+
+    monkeypatch.setattr(sam_env.subprocess, "Popen", popen)
+    return procs
+
+
+def test_replacement_that_fails_to_start_is_retried(fake, spawned, monkeypatch, tmp_path):
+    seg = fake(max_requests=1, memory_limit_mb=0)
+    reference = seg.segment_auto(_image(1), points_per_side=16, min_area=10)
+    flag = tmp_path / "fail-init"
+    flag.write_text("x")
+    monkeypatch.setenv("PPG_SAM_FAKE_FAIL_INIT", str(flag))  # the next worker fails its init once
+    with pytest.raises(RuntimeError, match="init failed"):
+        seg.segment_auto(_image(1), points_per_side=16, min_area=10)
+    assert seg.restarts == 0
+    again = seg.segment_auto(_image(1), points_per_side=16, min_area=10)  # a new worker, not "init first"
+    assert all(np.array_equal(x, y) for x, y in zip(again, reference))
+    assert seg.restarts == 1
+    live = [p for p in spawned if p.poll() is None]
+    assert live == [seg._proc] or (seg._due and live in ([], [seg._proc]))
+
+
+def test_dead_worker_is_replaced(fake):
+    seg = fake(max_requests=0, memory_limit_mb=0)
+    box = seg.segment_box(_image(0), [10, 10, 50, 40])
+    first = seg._proc.pid
+    seg._proc.kill()
+    seg._proc.wait()
+    assert np.array_equal(seg.segment_box(_image(0), [10, 10, 50, 40]), box)
+    assert seg._proc.pid != first and seg.restarts == 1
+
+
+def test_worker_dying_in_a_request_raises_then_is_replaced(fake, monkeypatch, tmp_path):
+    flag = tmp_path / "die"
+    monkeypatch.setenv("PPG_SAM_FAKE_DIE", str(flag))  # the worker exits in a request while the file exists
+    seg = fake(max_requests=0, memory_limit_mb=0)
     seg.segment_box(_image(0), [10, 10, 50, 40])
-    assert seg._proc is None  # recycled: the next request starts a new worker
-    seg.close()
-    seg.close()
+    flag.write_text("x")
+    with pytest.raises(RuntimeError, match="SAM 2.1"):  # not retried: the request may be what killed it
+        seg.segment_box(_image(0), [10, 10, 50, 40])
+    flag.unlink()
+    assert seg.segment_box(_image(0), [10, 10, 50, 40]).sum() == 40 * 30
+    assert seg.restarts == 1
+
+
+def test_only_automatic_requests_count(fake):
+    seg = fake(max_requests=2, memory_limit_mb=0)
+    for _ in range(6):  # clicks: cheap, the memory limit covers them
+        seg.segment_points(_image(0), [[30, 30]], [1])
+    assert seg.restarts == 0 and not seg._due
+    _auto_all(seg, 3)
+    assert seg.restarts == 1
+
+
+def test_no_thrashing_when_a_fresh_worker_is_over_the_limit(fake, caplog):
+    seg = fake(max_requests=0, memory_limit_mb=1)  # below any Python
+    with caplog.at_level("INFO", logger="pyarchinit_photogrammetry.ai.sam_env"):
+        _auto_all(seg, 6)
+    assert seg.restarts == 0
+    assert seg._limit > seg.memory_limit
+    assert any("limit" in r.getMessage() for r in caplog.records)
+
+
+def test_recycling_is_logged(fake, caplog):
+    seg = fake(max_requests=2, memory_limit_mb=0)
+    with caplog.at_level("INFO", logger="pyarchinit_photogrammetry.ai.sam_env"):
+        _auto_all(seg, 3)
+    msgs = [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+    assert any("replaced" in m and "2 automatic" in m and "MB" in m for m in msgs)
+
+
+@pytest.mark.parametrize("value", ["inf", "-5", "abc", "nan"])
+def test_invalid_environment_values_fall_back(fake, monkeypatch, caplog, value):
+    monkeypatch.setenv("PPG_SAM_MAX_REQUESTS", value)
+    monkeypatch.setenv("PPG_SAM_MEMORY_LIMIT_MB", value)
+    with caplog.at_level("WARNING", logger="pyarchinit_photogrammetry.ai.sam_env"):
+        seg = fake()
+    assert seg.max_requests == sam_env.MAX_REQUESTS
+    assert seg.memory_limit == sam_env.MEMORY_LIMIT_MB * 2 ** 20
+    assert sum("PPG_SAM_" in r.getMessage() for r in caplog.records) == 2
+
+
+def test_install_closes_the_old_segmenter():
+    pytest.importorskip("PySide6")
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    closed = []
+    win = SimpleNamespace(sam=SimpleNamespace(close=lambda: closed.append(1)))
+    MainWindow._drop_sam(win)
+    assert closed == [1] and win.sam is None
+    MainWindow._drop_sam(win)  # nothing to close

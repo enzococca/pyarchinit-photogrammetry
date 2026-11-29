@@ -21,7 +21,9 @@ request the worker drops what it held for it and returns the GPU allocator's cac
 0.3 GB per automatic segmentation on MPS (issue #33).
 
 ``PPG_SAM_FAKE=1`` answers with simple synthetic masks without loading torch (tests);
-``PPG_SAM_FAKE_LEAK_MB`` makes that fake keep so many megabytes per request (a leaking worker).
+``PPG_SAM_FAKE_LEAK_MB`` makes that fake keep so many megabytes per request (a leaking worker);
+``PPG_SAM_FAKE_FAIL_INIT`` and ``PPG_SAM_FAKE_DIE`` name files: while the first exists the fake's
+init fails once (it deletes the file), while the second exists the fake exits in a request.
 """
 from __future__ import annotations
 
@@ -55,7 +57,9 @@ def _write(stream, obj) -> None:
 def memory_bytes(pid: int | None = None) -> int | None:
     """The memory of process ``pid`` (None: this one): the physical footprint on macOS
     (``proc_pid_rusage``, the figure of Activity Monitor, Apple GPU memory included), the
-    resident set on Linux and Windows; None when it cannot be read."""
+    resident set on Linux and Windows (the working set), None when it cannot be read. The
+    memory of an NVIDIA card (CUDA) is not in it: there the cache emptied after each request
+    and the count of requests keep the worker in bounds."""
     pid = os.getpid() if pid is None else int(pid)
     try:
         if sys.platform == "darwin":
@@ -83,6 +87,8 @@ def memory_bytes(pid: int | None = None) -> int | None:
             k32 = ctypes.WinDLL("kernel32")
             k32.OpenProcess.restype = wintypes.HANDLE
             k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k32.CloseHandle.argtypes = [wintypes.HANDLE]
+            k32.CloseHandle.restype = wintypes.BOOL
             psapi = ctypes.WinDLL("psapi")
             psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
             handle = k32.OpenProcess(0x1000 | 0x0010, False, pid)  # QUERY_LIMITED_INFORMATION | VM_READ
@@ -124,10 +130,17 @@ class _Fake:
     device = "fake"
 
     def __init__(self):
+        flag = os.environ.get("PPG_SAM_FAKE_FAIL_INIT")
+        if flag and os.path.exists(flag):
+            os.remove(flag)
+            raise RuntimeError("fake init failed")
         self._kept = []  # PPG_SAM_FAKE_LEAK_MB: what a leaking worker keeps
         self._leak = int(float(os.environ.get("PPG_SAM_FAKE_LEAK_MB", "0") or 0) * 2 ** 20)
 
     def _grow(self):
+        flag = os.environ.get("PPG_SAM_FAKE_DIE")
+        if flag and os.path.exists(flag):
+            os._exit(3)
         if self._leak:
             block = bytearray(self._leak)
             block[::4096] = b"\x01" * len(block[::4096])  # touched: really resident
@@ -143,6 +156,11 @@ class _Fake:
         return (xx - x) ** 2 + (yy - y) ** 2 < (min(h, w) * 0.1) ** 2
 
     def box(self, image, box):
+        self._grow()
+        return self._rect(image, box)
+
+    @staticmethod
+    def _rect(image, box):
         import numpy as np
 
         m = np.zeros(image.shape[:2], bool)
@@ -153,7 +171,7 @@ class _Fake:
     def auto(self, image, points_per_side, min_area, **options):
         self._grow()
         h, w = image.shape[:2]
-        return [self.box(image, (w * 0.1, h * 0.1, w * 0.4, h * 0.4)), self.box(image, (w * 0.5, h * 0.5, w * 0.9, h * 0.9))]
+        return [self._rect(image, (w * 0.1, h * 0.1, w * 0.4, h * 0.4)), self._rect(image, (w * 0.5, h * 0.5, w * 0.9, h * 0.9))]
 
 
 class _Sam:
