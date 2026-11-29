@@ -13,5 +13,7 @@ The source code is at https://github.com/enzococca/pyarchinit-photogrammetry.
 
 THIRD-PARTY-NOTICES.txt lists the Python distributions this application includes, each with its
 version and licence; their licence files are in the folder third-party/. The native core carries
-its own notice (RTKLIB, VLFeat, COLMAP, the Rust crates) in the licences of its distribution
-(pyarchinit_photogrammetry_core-*.dist-info).
+its own notice (RTKLIB, VLFeat, COLMAP) and the notices and licence texts of its Rust crates, in
+third-party/pyarchinit-photogrammetry-core-*/ (NOTICE, THIRD-PARTY-NOTICES) and in the licences
+of its distribution (pyarchinit_photogrammetry_core-*.dist-info): both are the files of the source
+of this release (native/), whichever release of the core the application includes.

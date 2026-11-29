@@ -333,3 +333,39 @@ def test_the_crate_notices_of_the_core_follow_cargo_lock(tmp_path, notices):
     except SystemExit as exc:  # no cargo, or the crates not fetched: CI's rust workflow compares it
         pytest.skip(str(exc))
     assert made == text.replace("\r\n", "\n"), "run python tools/crate_notices.py"
+
+
+def test_the_metadata_of_the_core_in_the_application_states_what_its_licences_do(tmp_path, notices):
+    """The metadata of the core the application carries (for its version) holds the NOTICE and the texts of
+    ``native/``, not those of the core installed when they differ (0.10.0 still said GPL-2.0-or-later); the build
+    refuses a core metadata whose NOTICE does not state GPL-3.0-or-later (issue #32)."""
+    from importlib import metadata
+
+    spec = (ROOT / "packaging" / "ppg_gui.spec").read_text()
+    assert "core_metadata(" in spec and 'copy_metadata("pyarchinit-photogrammetry-core")' not in spec
+    resources = tmp_path / "Resources"
+    folder = resources / "licenses"
+    folder.mkdir(parents=True)
+    (folder / "NOTICE.txt").write_text((ROOT / "packaging" / "licenses" / "NOTICE.txt").read_text())
+    (folder / "THIRD-PARTY-NOTICES.txt").write_text("numpy 2.0.0: BSD-3-Clause\n")
+    stale = resources / "pyarchinit_photogrammetry_core-0.10.0.dist-info" / "licenses"
+    stale.mkdir(parents=True)
+    (stale / "NOTICE").write_text("Copyright (C) Enzo Cocca. Licensed under the GNU General Public License, "
+                                  "version 2 or later.\n")
+    assert "dist-info" in (notices.check_core(folder) or "")
+    (stale / "NOTICE").write_text((ROOT / "native" / "NOTICE").read_text())
+    assert notices.check_core(folder) is None
+    try:
+        core = metadata.distribution(notices.CORE)
+    except metadata.PackageNotFoundError:
+        assert notices.core_metadata(tmp_path / "build") == []  # no core, nothing to state
+        return
+    datas = notices.core_metadata(tmp_path / "build")
+    assert len(datas) == 1
+    source, dest = datas[0]
+    copied = Path(source)
+    assert dest == copied.name and copied.name.endswith(".dist-info")
+    assert (copied / "METADATA").is_file() and metadata.PathDistribution(copied).version == core.version
+    assert (copied / "licenses" / "NOTICE").read_text() == (ROOT / "native" / "NOTICE").read_text()
+    for name in notices.CORE_FILES:
+        assert (copied / "licenses" / name).read_bytes() == (ROOT / "native" / name).read_bytes(), name

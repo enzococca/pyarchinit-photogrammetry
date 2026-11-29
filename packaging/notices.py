@@ -162,10 +162,34 @@ def write_licences(folder: str | Path, modules: Iterable[str], paths: set[str] |
     return folder
 
 
+def core_metadata(folder: str | Path) -> list[tuple[str, str]]:
+    """The metadata (``.dist-info``) of the native core installed, for the ``datas`` of the spec (the application
+    reads the core's version from it), copied under ``folder`` with the licence files of ``native/``
+    (:data:`CORE_FILES`) in place of those the core was released with: a core released before them (0.10.0 said
+    GPL-2.0-or-later in its NOTICE) would contradict NOTICE.txt. ``[]`` without a core."""
+    try:
+        dist = metadata.distribution(CORE)
+    except metadata.PackageNotFoundError:
+        return []
+    info = next((Path(str(dist.locate_file(f))).parent for f in dist.files or []
+                 if Path(str(f)).name == "METADATA" and Path(str(f)).parent.name.endswith(".dist-info")), None)
+    if info is None or not info.is_dir():
+        return []
+    out = Path(folder) / info.name
+    shutil.rmtree(out, ignore_errors=True)
+    shutil.copytree(info, out)
+    shutil.rmtree(out / "licenses", ignore_errors=True)
+    for name in CORE_FILES:
+        dest = out / "licenses" / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "native" / name, dest)
+    return [(str(out), out.name)]
+
+
 def check_core(folder: str | Path) -> str | None:
     """What contradicts, in the licences ``folder`` of an application, the statement of NOTICE.txt that
     the native core is GPL-3.0-or-later (its line in THIRD-PARTY-NOTICES.txt, its NOTICE); ``None``
-    when they agree or the application has no core."""
+    when they agree or the application has no core. The metadata of the core next to ``folder`` is read too."""
     folder = Path(folder)
     notice = " ".join((folder / "NOTICE.txt").read_text(encoding="utf-8").split())
     if "GPL-3.0-or-later" not in notice or CORE not in notice:
@@ -174,7 +198,7 @@ def check_core(folder: str | Path) -> str | None:
     rows = [r for r in (folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8").splitlines()
             if " " in r and _canonical(r.split(" ", 1)[0]) == CORE]
     if not rows:
-        return None
+        return _check_core_metadata(folder.parent)
     if not rows[0].split(": ", 1)[-1].startswith("GPL-3.0-or-later"):
         return f"THIRD-PARTY-NOTICES.txt states {rows[0]!r}"
     third = folder / "third-party"
@@ -182,6 +206,19 @@ def check_core(folder: str | Path) -> str | None:
                      if "-" in d.name and _canonical(d.name.rsplit("-", 1)[0]) == CORE and (d / "NOTICE").is_file())
     if not notices or "GPL-3.0-or-later" not in " ".join(notices[0].read_text(encoding="utf-8").split()):
         return "the NOTICE of the native core does not state GPL-3.0-or-later"
+    return _check_core_metadata(folder.parent)
+
+
+def _check_core_metadata(resources: Path) -> str | None:
+    """The NOTICE in the metadata of the core the application carries (next to ``licenses/``, see
+    :func:`core_metadata`) states GPL-3.0-or-later too."""
+    infos = [i for d in (resources, resources.parent / "Frameworks") for i in sorted(d.glob("*.dist-info"))]
+    for info in infos:  # in Contents/Resources of a macOS application (linked from Frameworks), in _internal
+        if _canonical(info.name[:-len(".dist-info")].rsplit("-", 1)[0]) != CORE:
+            continue
+        notice = info / "licenses" / "NOTICE"
+        if not notice.is_file() or "GPL-3.0-or-later" not in " ".join(notice.read_text(encoding="utf-8").split()):
+            return f"{info.name}/licenses/NOTICE does not state GPL-3.0-or-later"
     return None
 
 
@@ -217,4 +254,4 @@ def top_level_modules(toc) -> set[str]:
 
 
 __all__ = ["distributions_of", "licence_of", "licence_files", "write_licences", "top_level_modules", "bundled_paths",
-           "check_core"]
+           "check_core", "core_metadata"]

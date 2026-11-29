@@ -4,8 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from PyInstaller.compat import importlib_metadata
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 NAME = "PyArchInit Photogrammetry"
@@ -54,10 +53,12 @@ datas = ([(str(ROOT / "src" / "pyarchinit_photogrammetry" / "ai" / name), "pyarc
          # the guide the assistant reads (Markdown of docs/) and its evaluation set, in their folders; already in
          # collect_data_files("pyarchinit_photogrammetry"), named here so that a change of that line cannot drop them
          + collect_data_files("pyarchinit_photogrammetry.assistant", includes=["guide/**/*.md", "evaluation/*.json"]))
-try:  # the native core carries RTKLIB (BSD 2-clause): its notice goes with the application, in the core's
-    datas += copy_metadata("pyarchinit-photogrammetry-core")  # dist-info (licenses/NOTICE, license.txt)
-except importlib_metadata.PackageNotFoundError:  # no core, no RTKLIB
-    pass
+# the metadata of the native core (its version, read at run time), with the notice and the licence texts of native/
+# (RTKLIB, the Rust crates, GPL-3.0-or-later): never those of an older core, which would contradict licenses/
+sys.path.insert(0, str(ROOT / "packaging"))
+from notices import core_metadata  # noqa: E402
+
+datas += core_metadata(ROOT / "packaging" / "build" / "core-metadata")
 binaries = collect_dynamic_libs("pycolmap")
 for optional in ("open3d", "ifcopenshell", "pye57", "psycopg", "rawpy"):  # pye57: E57 laser scans (its xerces
     try:  # library); psycopg: PostgreSQL without psycopg2 (ARM64); rawpy: camera raw files (LibRaw)
@@ -89,7 +90,6 @@ a.binaries = [b for b in a.binaries if not any(k in b[0] for k in ("open3d_tf_op
 # fix_private_dylibs() in build.py, which makes every package load its own private libraries.
 # the licences, in licenses/ of the application: the source GPL-2.0-or-later, the application GPL-3.0-or-later (it
 # includes Apache-2.0 components such as OpenCV), the list of the Python distributions it includes and their licence files
-sys.path.insert(0, str(ROOT / "packaging"))
 from notices import bundled_paths, top_level_modules, write_licences  # noqa: E402
 
 _TOC = list(a.pure) + list(a.binaries) + list(a.datas)
