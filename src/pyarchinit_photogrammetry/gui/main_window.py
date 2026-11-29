@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import weakref
@@ -535,6 +536,17 @@ def chunk_alignment_lines(report: dict, reference: str, metric: bool) -> list[st
             lines.append("    " + tr("nessuna sovrapposizione con {0}", reference))
     return lines
 
+
+def licences_url() -> str:
+    """Where the texts of the licences are: the folder ``licenses/`` of the packaged application (GPL 3 and 2, the
+    third-party notices), else the licence of the source on GitHub."""
+    base = getattr(sys, "_MEIPASS", None)
+    if base:  # macOS: the data in Contents/Resources (linked from Frameworks, _MEIPASS); Windows: _internal
+        for folder in (Path(base) / "licenses", Path(sys.executable).resolve().parents[1] / "Resources" / "licenses"):
+            if folder.is_dir():
+                return QUrl.fromLocalFile(str(folder)).toString()
+    return "https://github.com/enzococca/pyarchinit-photogrammetry/blob/main/LICENSE"
+
 class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, WallPathActions, QMainWindow):
     refreshed = Signal()  # the window shows the project again (a plugin's Context.on_refresh)
     features_deleted = Signal(str, object)  # layer, attributes of the features the user deleted (on_features_deleted)
@@ -620,6 +632,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if i18n.current() != "it":  # the menu bar of macOS is native: its menus are never shown as widgets
             i18n.translate_menus(self)
         if check_updates if check_updates is not None else not os.environ.get("PPG_NO_UPDATE_CHECK"):
+            self._discard_stale_update()
             QTimer.singleShot(5000, self._auto_check_updates)
 
     # ================================================================ layout
@@ -11079,14 +11092,37 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             log.info("Aggiornamento: installazione di %s alla chiusura", self._pending_update)
         except Exception as exc:  # never block the exit
             log.error("Aggiornamento non installato: %s", exc)
+            try:  # the copy would never be used: the next download prepares a fresh one
+                updates.discard_prepared_update()
+            except Exception:
+                pass
         self._pending_update = None
+
+    def _discard_stale_update(self) -> threading.Thread:
+        """At start-up: the new version an earlier run copied and never installed is removed (one prepared by a copy
+        of the program still running is kept), in a thread of its own - a whole application, about 1 GB - that
+        touches no widget."""
+        def work():
+            try:
+                gone = updates.discard_stale_update()
+            except Exception as exc:  # never block the start
+                log.warning("Aggiornamento non installato non rimosso: %s", exc)
+                return
+            if gone is not None:
+                log.info("Aggiornamento preparato e mai installato rimosso: %s", gone)
+
+        self._discard_thread = threading.Thread(target=work, name="ppg-discard-update", daemon=True)
+        self._discard_thread.start()
+        return self._discard_thread
 
     def about(self) -> None:
         message(self, "info", "Informazioni",
                 tr("<b>{0} {1}</b><br>Fotogrammetria open source per l'archeologia e il BIM, integrata con "
-                   "PyArchInit.<br><br>Visualizzatore 3D: {2}<br>Licenza GNU GPL v2 o successiva<br>Autore: Enzo "
-                   "Cocca<br><a href='{3}'>{4}</a>",
-                   APP_TITLE, __version__, self.model_view.backend, DOCS_URL, DOCS_URL))
+                   "PyArchInit.<br><br>Visualizzatore 3D: {2}<br>Licenza: il codice sorgente GNU GPL v2 o "
+                   "successiva; le applicazioni per macOS e Windows e i wheel del nucleo nativo GNU GPL v3 o "
+                   "successiva, perché includono componenti con la licenza Apache 2.0 (<a href='{5}'>testi delle "
+                   "licenze</a>)<br>Autore: Enzo Cocca<br><a href='{3}'>{4}</a>",
+                   APP_TITLE, __version__, self.model_view.backend, DOCS_URL, DOCS_URL, licences_url()))
 
     # ---------------------------------------------------------------- drawing tools
     def _apply_draw_options(self) -> None:

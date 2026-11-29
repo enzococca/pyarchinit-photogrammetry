@@ -55,7 +55,7 @@ Quando c'è una versione più nuova una finestra mostra le sue note e propone:
 
 | Pulsante | Cosa fa |
 | --- | --- |
-| **Scarica e installa** (applicazione per macOS) | il dmg viene scaricato nella cartella Download, la nuova applicazione viene copiata fuori e, quando il programma si chiude (subito con *Riavvia ora*, dopo la solita richiesta di salvare il progetto), sostituisce la vecchia nella sua cartella e si apre. La copia vecchia resta finché la nuova non è al suo posto. Se la cartella non è scrivibile dall'utente, si apre l'immagine disco per trascinarla a mano in *Applicazioni* |
+| **Scarica e installa** (applicazione per macOS) | il dmg viene scaricato nella cartella Download, la nuova applicazione viene copiata fuori e, quando il programma si chiude (subito con *Riavvia ora*, dopo la solita richiesta di salvare il progetto), sostituisce la vecchia nella sua cartella e si apre. La copia vecchia resta finché la nuova non è al suo posto. Se la cartella non è scrivibile dall'utente, si apre l'immagine disco per trascinarla a mano in *Applicazioni*. Una copia nuova mai installata (il programma si è chiuso per un errore o la sostituzione non è riuscita) viene rimossa all'avvio successivo |
 | **Scarica** (applicazione per Windows) | lo zip va nella cartella Download, da estrarre sopra la cartella del programma dopo averlo chiuso |
 | **Copia il comando** (installazione Python) | `pip install --upgrade pyarchinit-photogrammetry` (o `git pull` in una copia dei sorgenti) |
 | *Pagina della versione*, *Salta questa versione*, *Piu' tardi* | una versione saltata non viene più proposta all'avvio, ma *Aiuto > Controlla aggiornamenti...* la trova ancora |

@@ -413,3 +413,31 @@ def test_every_message_of_the_gnss_engine_has_its_italian():
             left.append(problem)
     assert not left, "\n".join(left)
     assert seen >= 130, seen
+
+
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_about_window_states_both_licences(qapp, tmp_path, monkeypatch, language):
+    """*Aiuto > Informazioni*: the source GPL v2 or later, the applications and the native core GPL v3 or later (#27)."""
+    from PySide6.QtCore import QSettings
+
+    from pyarchinit_photogrammetry.core.document import Document
+    from pyarchinit_photogrammetry.gui import main_window as mw
+
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
+    i18n.set_current(language)
+    try:
+        w = mw.MainWindow(Document(), autoconnect=False, check_updates=False)
+        shown = []
+        monkeypatch.setattr(mw, "message", lambda parent, kind, title, text, *a, **k: shown.append(text))
+        w.about()
+        w.setWindowModified(False)
+        w.close()
+    finally:
+        i18n.set_current("it")
+    text = shown[0]
+    if language == "it":
+        assert "codice sorgente GNU GPL v2 o successiva" in text and "i wheel del nucleo nativo GNU GPL v3" in text
+    else:
+        assert "source code GNU GPL v2 or later" in text and "native core wheels GNU GPL v3 or later" in text
+    assert "blob/main/LICENSE" in text  # not packaged: the licence of the source; the application: its licenses/

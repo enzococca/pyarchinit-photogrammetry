@@ -188,10 +188,14 @@ def test_photos_of_the_selected_area(win, monkeypatch):
     one = {c.key for c in win.photos.visible_cameras()}
     assert 0 < len(one) < len(ch.cameras)
     other = box(b.right - w8, b.top - h8, b.right, b.top)
+    monkeypatch.setattr(win, "_selected_polygon", lambda: other)
+    win._photos_in_selected_area()
+    two = {c.key for c in win.photos.visible_cameras()}
     monkeypatch.setattr(win, "_selected_polygon", lambda: MultiPolygon([corner, other]))
     win._photos_in_selected_area()
     both = {c.key for c in win.photos.visible_cameras()}
-    assert one <= both
+    # each part sampled on its own grid: the photos of the two together are those of each part, every time
+    assert both == one | two
 
 
 def test_patch_tool_on_an_elevation(win, qapp, monkeypatch):

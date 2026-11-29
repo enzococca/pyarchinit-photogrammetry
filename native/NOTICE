@@ -1,5 +1,14 @@
 pyarchinit-photogrammetry-core (ppg_core)
-Copyright (C) Enzo Cocca. Licensed under the GNU General Public License, version 2 or later.
+Copyright (C) Enzo Cocca.
+
+The source code is licensed under the GNU General Public License, version 2 or later
+(GPL-2.0-or-later). The wheels built from it are distributed under the GNU General Public License,
+version 3 or later (GPL-3.0-or-later), because they include Rust crates under the Apache License 2.0
+only, which is compatible with version 3 of the GPL but not with version 2 (see below). The text of
+the GPL version 3 is in LICENSE-GPL-3.0, that of the Apache License 2.0 in LICENSE-APACHE-2.0.
+The package metadata (License-Expression) states the licence of the source, GPL-2.0-or-later AND
+BSD-2-Clause, for the sdist and the wheels alike: one field serves both. For the wheels this notice
+and LICENSE-GPL-3.0 state GPL-3.0-or-later.
 
 This package includes RTKLIB, built into the extension for the post-processing of GNSS
 observations (ppk_solve) and, from 0.8, for the conversion of raw receiver logs into RINEX
@@ -31,8 +40,13 @@ Moon (an option that is not built; SOFA has a licence of its own). See vendor/rt
 
 The Rust crates compiled into the extension (PyO3, numpy, rayon, wgpu, spade for the constrained
 Delaunay triangulation of the TIN, nalgebra for the linear algebra of the two-view solvers, and
-their dependencies) are distributed under the MIT or the Apache-2.0 license, both compatible with
-the GPL.
+their dependencies) are distributed under permissive licences: most under MIT or Apache-2.0 at the
+user's choice, some under BSD-2-Clause, ISC, Zlib, Unicode-3.0, CC0-1.0 or the Unlicense (the
+licences native/deny.toml allows). Some are under the Apache License 2.0 only: nalgebra, simba and
+approx (linear algebra) and, in the GPU layer of wgpu, codespan-reporting and spirv, with
+gl_generator, khronos_api and glutin_wgl_sys on Windows (`cargo deny list` in native/ lists them all).
+The Apache License 2.0 is compatible with version 3 of the GPL, not with version 2: hence the
+GPL-3.0-or-later of the wheels.
 
 The SIFT kernels of the extension - native/engine/src/gpu_sift.rs (on the GPU, wgpu) and
 native/engine/src/sift_cpu.rs (its twin on the CPU) - follow the structure and the identifiers of

@@ -464,8 +464,17 @@ poligoni delle US, quote, tracce di sezione e computi metrici. Dettagli in
 
 ## Licenza
 
-GNU GPL v2 o successiva, come PyArchInit. Il nucleo nativo segue la struttura del SIFT di VLFeat
-(BSD a 2 clausole) e degli stimatori di COLMAP senza includerne i file; le loro note sono in
-`native/NOTICE`.
+Il codice sorgente è distribuito con la licenza GNU GPL versione 2 o successiva (GPL-2.0-or-later),
+come PyArchInit. Le applicazioni costruite da esso (i pacchetti per macOS e Windows) e i wheel del
+nucleo nativo (`pyarchinit-photogrammetry-core`) sono distribuiti con la licenza GNU GPL versione 3
+o successiva (GPL-3.0-or-later), perché includono componenti con la licenza Apache 2.0 (OpenCV nelle
+applicazioni, alcuni crate Rust del nucleo nativo), compatibile con la versione 3 della GPL ma non
+con la versione 2.
+
+I testi sono in `LICENSE` (GPL-2.0), `native/LICENSE-GPL-3.0` e, nelle applicazioni, nella cartella
+`licenses/` (con l'elenco dei componenti di terze parti e delle loro licenze). I motori di terze parti
+mantengono le loro licenze (COLMAP BSD, OpenMVS AGPL quando usato come programma esterno, SAM 2.1
+Apache 2.0). Il nucleo nativo segue la struttura del SIFT di VLFeat (BSD a 2 clausole) e degli
+stimatori di COLMAP senza includerne i file; le loro note sono in `native/NOTICE`.
 
 Autore: Enzo Cocca

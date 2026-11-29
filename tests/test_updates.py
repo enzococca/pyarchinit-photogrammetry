@@ -177,6 +177,8 @@ def test_macos_application_is_swapped_after_quitting(tmp_path, monkeypatch, stan
     assert e.value.kind == "install"
     new = updates.prepare_macos_update(dmg, target, expected_version="9.9.9")
     assert updates.bundle_version(new) == "9.9.9" and updates.bundle_version(target) == "0.6.1"
+    assert updates.prepared_update() == new and (new.parent / "owner.pid").read_text() == str(os.getpid())
+    assert updates.discard_stale_update() is None and new.exists()  # this process will install it
     # a mount point for each call, the refused one too: the image detached and the folder removed
     assert len(mounts) == 2 and not any(os.path.exists(m) for m in mounts)
 
@@ -202,6 +204,62 @@ def test_macos_update_refused_where_the_user_cannot_write(tmp_path, monkeypatch,
     finally:
         os.chmod(target.parent, 0o755)
         shutil.rmtree(target.parent)
+
+
+def _staged(folder, owner=None):
+    app = folder / "PyArchInit Photogrammetry.app"
+    (app / "Contents").mkdir(parents=True)
+    if owner is not None:
+        (folder / "owner.pid").write_text(str(owner))
+    return app
+
+
+@pytest.mark.skipif(os.name == "nt", reason="an update is staged on macOS only; on Windows a pid is never probed")
+def test_prepared_update_never_installed_is_discarded(tmp_path, monkeypatch):
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    assert updates.prepared_update() is None and updates.discard_stale_update() is None  # nothing staged
+    # staged by a version before the owner was recorded, or by a run that quit or crashed without installing it
+    app = _staged(staging)
+    assert updates.prepared_update() == app
+    assert updates.discard_stale_update() == app and not staging.exists()
+    gone = subprocess.Popen(["/bin/sleep", "0"] if os.name != "nt" else [sys.executable, "-c", ""], close_fds=False)
+    gone.wait()
+    app = _staged(staging, owner=gone.pid)
+    assert updates.discard_stale_update() == app and not staging.exists()
+    # staged by a copy of the program still running (a second window): installed when that one quits, kept
+    running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], close_fds=False)
+    try:
+        app = _staged(staging, owner=running.pid)
+        assert updates.discard_stale_update() is None and app.exists()
+    finally:
+        running.kill()
+        running.wait()
+    updates.discard_prepared_update()
+    assert not staging.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the swap helper is a shell script of macOS")
+@pytest.mark.skipif(os.name == "nt", reason="an update is staged on macOS only; on Windows a pid is never probed")
+def test_copy_being_swapped_in_is_kept(tmp_path, monkeypatch):
+    """While the helper puts the new version in place (the program that prepared it has quit), a copy of the program
+    that starts never removes it: the helper owns it until it ends."""
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    new = _staged(staging, owner=999_999_999)  # the quitting program: gone
+    target = tmp_path / "Applications" / new.name
+    (target / "Contents").mkdir(parents=True)
+    quitting = subprocess.Popen(["/bin/sleep", "2"], close_fds=False)
+    helper = updates.finish_macos_update(new, target, pid=quitting.pid, relaunch=False)
+    try:
+        assert (staging / updates.OWNER_FILE).read_text() == str(helper.pid)
+        assert updates.discard_stale_update() is None and new.exists()  # a start-up during the swap
+    finally:
+        quitting.wait()
+        helper.wait(timeout=30)
+    assert not new.exists() and target.is_dir()
+    assert updates.discard_stale_update() is None or not staging.exists()  # the helper gone: only its record left
+    assert not staging.exists()
 
 
 def test_install_kind_of_this_checkout():
@@ -313,3 +371,31 @@ def test_checker_reports_in_the_interface_thread(window):
     assert (release, None, True) in got
     err = [e for _, e, _ in got if e is not None]
     assert err and err[0].kind == "offline" and not ok.running and not bad.running
+
+
+def test_prepared_update_discarded_by_the_window(window, monkeypatch, tmp_path):
+    from pyarchinit_photogrammetry.core.document import Document
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    w, app = window
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    # at start-up, a copy left by an earlier run is removed (only by a window that looks for updates)
+    stale = _staged(staging)
+    monkeypatch.setattr(MainWindow, "_auto_check_updates", lambda self: None)  # never GitHub from the tests
+    other = MainWindow(Document(), autoconnect=False, check_updates=True)
+    try:
+        other._discard_thread.join(timeout=30)  # off the interface thread
+        assert not stale.exists()
+    finally:
+        other.setWindowModified(False)
+        other.close()
+    # an installation that fails at closing: the copy would never be used, it is removed
+    w._pending_update = _staged(staging, owner=os.getpid())
+
+    def broken(new):
+        raise updates.UpdateError("the helper did not start", "install")
+
+    monkeypatch.setattr(updates, "finish_macos_update", broken)
+    w._install_pending_update()
+    assert w._pending_update is None and not staging.exists()
