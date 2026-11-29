@@ -8,6 +8,7 @@ application includes, with its version and licence) and the licence files of eac
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from importlib import metadata
@@ -23,23 +24,58 @@ def distributions_of(modules: Iterable[str], paths: set[str] | None = None) -> l
     """The installed distributions that provide the top-level ``modules`` (names such as ``numpy``
     or ``cv2``), each once, sorted by name. Modules of no distribution (the standard library) are
     left out. With ``paths`` (the files of the application, :func:`bundled_paths`) a distribution
-    none of whose files is among them is left out too: e.g. the PySide6 modules the build excludes,
-    which share the top-level ``PySide6`` with the ones it includes."""
+    none of whose own files is among them is left out too: e.g. the PySide6 modules the build excludes
+    (WebEngine, Pdf), which share the top-level ``PySide6`` with the ones it includes. A file that several
+    distributions list (``PySide6/__init__.py``, in every PySide6 wheel) counts only for a distribution that has
+    no file of its own (the ``PySide6`` one, made of such files)."""
     owners = metadata.packages_distributions()
     names = sorted({d for m in modules for d in owners.get(m, [])}, key=str.lower)
-    out, seen = [], set()
+    found = []
     for name in names:
         try:
-            dist = metadata.distribution(name)
+            found.append(metadata.distribution(name))
         except metadata.PackageNotFoundError:
             continue
-        key = _canonical(dist.metadata["Name"] or name)
-        if paths is not None and dist.files is not None and not any(str(f).replace("\\", "/") in paths
-                                                                    for f in dist.files):
-            continue
+    if paths is not None:
+        files = {id(dist): _files_of(dist) for dist in found}
+        claims: dict[str, int] = {}
+        for listed in files.values():
+            for f in listed or ():
+                claims[f] = claims.get(f, 0) + 1
+    out, seen = [], set()
+    for dist in found:
+        key = _canonical(dist.metadata["Name"] or "")
+        if paths is not None and files[id(dist)] is not None:
+            listed = files[id(dist)]
+            info = {f for f in listed if _in_metadata(f)}  # its metadata, in the application through copy_metadata
+            own = {f for f in listed - info if claims[f] == 1}
+            if not any(f in paths for f in (own or listed) | info):
+                continue
         if key not in seen:
             seen.add(key)
             out.append(dist)
+    return out
+
+
+def _in_metadata(path: str) -> bool:
+    return any(part.endswith((".dist-info", ".egg-info")) for part in re.split(r"[\\/]", path))
+
+
+def _path_key(path) -> str:
+    return os.path.normcase(os.path.realpath(str(path)))
+
+
+def _files_of(dist: metadata.Distribution) -> set[str] | None:
+    """The files of ``dist`` as :func:`bundled_paths` writes them: each as a path of site-packages (``a/b.py``) and
+    as the file on disk; ``None`` for a distribution that does not list its files."""
+    if dist.files is None:
+        return None
+    out = set()
+    for f in dist.files:
+        rel = str(f).replace("\\", "/")
+        if rel.startswith("../"):  # scripts and data outside site-packages, never in the application
+            continue
+        out |= {rel, _path_key(dist.locate_file(f))}
     return out
 
 
@@ -149,12 +185,16 @@ def check_core(folder: str | Path) -> str | None:
 
 
 def bundled_paths(toc) -> set[str]:
-    """The files of PyInstaller TOC entries as paths of a site-packages folder: the destinations of
+    """The files of PyInstaller TOC entries: where each comes from (its source file, as :func:`_path_key` writes it:
+    what decides, wherever the application puts it) and, as paths of a site-packages folder, the destinations of
     binaries and data (``cv2/cv2.abi3.so``) and, for modules (``a.b``), ``a/b.py`` and ``a/b/__init__.py``."""
     out = set()
     for entry in toc:
         name = str(entry[0]).replace("\\", "/")
+        source = entry[1] if len(entry) > 1 else None
         kind = entry[2] if len(entry) > 2 else ""
+        if isinstance(source, (str, os.PathLike)) and os.path.isabs(str(source)):
+            out.add(_path_key(source))
         if kind in ("PYMODULE", "PYSOURCE") or ("/" not in name and not name.endswith((".so", ".pyd", ".dylib"))):
             base = name.replace(".", "/")
             out |= {base + ".py", base + "/__init__.py", base + ".pyc"}

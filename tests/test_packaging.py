@@ -276,3 +276,36 @@ def test_the_check_of_the_core_reads_its_name_however_it_is_written(tmp_path, no
     (core / "NOTICE").write_text("Copyright (C) Enzo Cocca. Licensed under the GNU General Public License, version 2 "
                                  "or later.\n")
     assert "NOTICE" in (notices.check_core(folder) or "")
+
+
+def test_the_licences_follow_the_files_the_application_takes(notices):
+    """Which distributions are in the application is read from the files PyInstaller takes, by where they come from:
+    a library put elsewhere in the application (``Frameworks/...``) still counts, and the files every PySide6 wheel
+    carries (``PySide6/__init__.py``) do not bring in the modules the build excludes, WebEngine and Pdf (issue #32)."""
+    import os
+    from importlib import metadata
+
+    pytest.importorskip("PySide6")
+    pytest.importorskip("shiboken6")
+
+    def file_of(dist, name):
+        d = metadata.distribution(dist)
+        f = next(f for f in d.files if str(f).replace("\\", "/").startswith(name)
+                 and str(f).endswith((".so", ".pyd")))
+        return str(d.locate_file(f))
+
+    core = file_of("PySide6_Essentials", "PySide6/QtCore.")
+    shiboken = file_of("shiboken6", "shiboken6/Shiboken.")
+    toc = [("PySide6", os.path.join(os.path.dirname(core), "__init__.py"), "PYMODULE"),
+           ("PySide6/" + os.path.basename(core), core, "EXTENSION"),
+           ("Frameworks/" + os.path.basename(shiboken), shiboken, "BINARY")]  # put elsewhere: found by its source
+    names = {notices._canonical(d.metadata["Name"]) for d in
+             notices.distributions_of({"PySide6", "shiboken6"}, notices.bundled_paths(toc))}
+    assert {"pyside6-essentials", "shiboken6"} <= names
+    assert "pyside6" in names  # the distribution named after the package: none of its files is its own
+    for excluded in ("pyside6-webengine", "pyside6-pdf", "pyside6-addons"):
+        try:
+            metadata.distribution(excluded)
+        except metadata.PackageNotFoundError:
+            continue
+        assert excluded not in names, excluded
