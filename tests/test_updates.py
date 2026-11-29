@@ -262,6 +262,33 @@ def test_copy_being_swapped_in_is_kept(tmp_path, monkeypatch):
     assert not staging.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the swap helper is a shell script of macOS")
+def test_helper_started_keeps_the_copy_when_its_record_cannot_be_written(tmp_path, monkeypatch):
+    """Once the helper runs it moves the copy in: a record of its pid that cannot be written (a full disk) is no reason
+    to fail, which would make the window discard the copy the helper is about to move (issue #32)."""
+    staging = tmp_path / "staging"
+    monkeypatch.setattr(updates, "staging_folder", lambda: staging)
+    new = _staged(staging, owner=os.getpid())
+    target = tmp_path / "Applications" / new.name
+    (target / "Contents").mkdir(parents=True)
+    write_text = updates.Path.write_text
+
+    def full_disk(self, *args, **kwargs):
+        if self.name == updates.OWNER_FILE:
+            raise OSError(28, "No space left on device")
+        return write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(updates.Path, "write_text", full_disk)
+    quitting = subprocess.Popen(["/bin/sleep", "1"], close_fds=False)
+    helper = updates.finish_macos_update(new, target, pid=quitting.pid, relaunch=False)
+    try:
+        assert new.exists() and helper.poll() is None
+    finally:
+        quitting.wait()
+        helper.wait(timeout=30)
+    assert not new.exists() and target.is_dir()
+
+
 def test_install_kind_of_this_checkout():
     assert updates.install_kind() in ("source", "pip")
     assert updates.app_bundle("/Applications/X.app/Contents/MacOS/X") == updates.Path("/Applications/X.app").resolve()

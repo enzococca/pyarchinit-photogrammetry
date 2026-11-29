@@ -363,7 +363,10 @@ def finish_macos_update(new: str | os.PathLike, target: str | os.PathLike | None
                                "1" if relaunch else "0"], close_fds=False, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # the helper owns the copy now: a copy of the program started while it swaps never removes it
-    (new.parent / OWNER_FILE).write_text(str(helper.pid))
+    try:
+        (new.parent / OWNER_FILE).write_text(str(helper.pid))
+    except OSError:  # never a failure once the helper runs: the caller would discard the copy the helper is about
+        pass  # to move; the record of this process stays (the only cost: a start-up during the swap may remove it)
     return helper
 
 
