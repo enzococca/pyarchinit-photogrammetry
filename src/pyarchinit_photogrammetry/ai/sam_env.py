@@ -202,43 +202,130 @@ def remove(env: Path | None = None) -> None:
     shutil.rmtree(env or env_dir(), ignore_errors=True)
 
 
-class ExternalSam2Segmenter:
-    """SAM 2.1 running in the SAM environment (see module docstring)."""
+# a worker is replaced by a fresh one after so many requests, or when its memory before a request is above
+# the limit (issue #33: the memory of a long run of automatic segmentations kept growing); 0 turns either off
+MAX_REQUESTS = 50
+MEMORY_LIMIT_MB = 6144
 
-    def __init__(self, model: str = "small", device: str | None = None, python: str | Path | None = None):
-        python = str(python or env_python())
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(float(os.environ.get(name, "") or default))
+    except ValueError:
+        return default
+
+
+class ExternalSam2Segmenter:
+    """SAM 2.1 running in the SAM environment (see module docstring).
+
+    The worker is recycled transparently: after ``max_requests`` requests, or when its memory
+    before a request is above ``memory_limit_mb``, it is closed and the request goes to a new one
+    with the same model and device (a few seconds to load the weights again). The memory is read
+    from outside the worker just before each request (:func:`sam_worker.memory_bytes`: on macOS the
+    physical footprint, Apple GPU included), when what Metal frees at the end of a request has gone
+    back: read inside the worker right after a request it was up to twice as large. Defaults from
+    ``PPG_SAM_MAX_REQUESTS`` and ``PPG_SAM_MEMORY_LIMIT_MB``, else :data:`MAX_REQUESTS` and
+    :data:`MEMORY_LIMIT_MB`; 0 turns either off. ``memory`` is the last figure read (bytes, None
+    when unknown), ``restarts`` how many times the worker was replaced."""
+
+    def __init__(self, model: str = "small", device: str | None = None, python: str | Path | None = None,
+                 max_requests: int | None = None, memory_limit_mb: float | None = None):
+        self._python = str(python or env_python())
+        self._model = model
+        self._want_device = device
+        self.max_requests = _env_int("PPG_SAM_MAX_REQUESTS", MAX_REQUESTS) if max_requests is None else int(max_requests)
+        limit = _env_int("PPG_SAM_MEMORY_LIMIT_MB", MEMORY_LIMIT_MB) if memory_limit_mb is None else memory_limit_mb
+        self.memory_limit = int(float(limit) * 2 ** 20)
+        self.memory: int | None = None
+        self.restarts = 0
+        self._lock = threading.Lock()
+        self._stderr: list[str] = []
+        self._proc = None
+        with self._lock:
+            self._start()
+        self.device = self._device
+        from .sam_worker import memory_bytes
+
+        self.memory = memory_bytes(self._proc.pid)
+
+    def _start(self) -> None:
         worker = Path(__file__).with_name("sam_worker.py")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "VIRTUAL_ENV"))}
         env["PYTHONNOUSERSITE"] = "1"
         env.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # Apple GPU, CPU for the few operations it lacks
-        self._lock = threading.Lock()
-        self._proc = subprocess.Popen([python, "-u", str(worker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE, env=env, close_fds=False)
-        self._stderr: list[str] = []
-        threading.Thread(target=self._drain, daemon=True).start()
-        self.device = self._call({"op": "init", "model": model, "device": device})["device"]
+        proc = subprocess.Popen([self._python, "-u", str(worker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, env=env, close_fds=False)
+        threading.Thread(target=self._drain, args=(proc,), daemon=True).start()
+        self._proc = proc
+        self._served = 0
+        reply = self._exchange({"op": "init", "model": self._model, "device": self._want_device})
+        self._device = reply["device"]
+        self._want_device = self._device  # a new worker runs where the first one did
 
-    def _drain(self) -> None:
-        for line in self._proc.stderr:
+    def _drain(self, proc) -> None:
+        for line in proc.stderr:
             self._stderr.append(line.decode("utf-8", "replace").rstrip())
             del self._stderr[:-200]
 
-    def _call(self, req: dict) -> dict:
+    def _exchange(self, req: dict) -> dict:
         import pickle
 
-        with self._lock:
-            if self._proc.poll() is not None:
-                raise RuntimeError("il processo di SAM 2.1 si è chiuso:\n" + "\n".join(self._stderr[-20:]))
-            data = pickle.dumps(req, protocol=4)
-            self._proc.stdin.write(struct.pack(">Q", len(data)) + data)
-            self._proc.stdin.flush()
-            head = self._proc.stdout.read(8)
-            if len(head) < 8:
-                raise RuntimeError("SAM 2.1 non ha risposto:\n" + "\n".join(self._stderr[-20:]))
-            (n,) = struct.unpack(">Q", head)
-            reply = pickle.loads(self._proc.stdout.read(n))
+        if self._proc.poll() is not None:
+            raise RuntimeError("il processo di SAM 2.1 si è chiuso:\n" + "\n".join(self._stderr[-20:]))
+        data = pickle.dumps(req, protocol=4)
+        self._proc.stdin.write(struct.pack(">Q", len(data)) + data)
+        self._proc.stdin.flush()
+        head = self._proc.stdout.read(8)
+        if len(head) < 8:
+            raise RuntimeError("SAM 2.1 non ha risposto:\n" + "\n".join(self._stderr[-20:]))
+        (n,) = struct.unpack(">Q", head)
+        reply = pickle.loads(self._proc.stdout.read(n))
         if not reply.get("ok"):
             raise RuntimeError("SAM 2.1: " + reply.get("error", "errore"))
+        return reply
+
+    def _stop(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        import pickle
+
+        try:
+            data = pickle.dumps({"op": "quit"}, protocol=4)
+            proc.stdin.write(struct.pack(">Q", len(data)) + data)
+            proc.stdin.flush()
+            proc.wait(timeout=10)
+        except Exception:
+            pass
+        try:
+            proc.kill()
+            proc.wait(timeout=10)
+        except Exception:
+            pass
+        for stream in (proc.stdin, proc.stdout):
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    def _call(self, req: dict) -> dict:
+        from .sam_worker import memory_bytes  # standard library only: no PyTorch here
+
+        with self._lock:
+            if self._proc is not None and self._served:
+                self.memory = memory_bytes(self._proc.pid)
+                if self.memory_limit > 0 and self.memory is not None and self.memory > self.memory_limit:
+                    self._stop()
+            if self._proc is None:  # recycled
+                self._start()
+                self.restarts += 1
+                self.memory = memory_bytes(self._proc.pid)
+            try:
+                reply = self._exchange(req)
+            finally:
+                self._served += 1
+            if self.max_requests > 0 and self._served >= self.max_requests:
+                self._stop()
         return reply
 
     def segment_points(self, image, points, labels):
@@ -259,14 +346,8 @@ class ExternalSam2Segmenter:
         return [np.unpackbits(m)[: h * w].reshape(h, w).astype(bool) for m in r["masks"]]
 
     def close(self) -> None:
-        try:
-            self._call({"op": "quit"})
-        except Exception:
-            pass
-        try:
-            self._proc.kill()
-        except Exception:
-            pass
+        with self._lock:
+            self._stop()
 
     def __del__(self):  # pragma: no cover
         try:
@@ -287,4 +368,4 @@ def make_segmenter(model: str = "small"):
 
 
 __all__ = ["available", "install", "is_installed", "env_dir", "env_python", "make_segmenter",
-           "ExternalSam2Segmenter", "remove", "find_uv", "torch_backend_args", "installed_device", "DEVICE_NAMES"]
+           "ExternalSam2Segmenter", "MAX_REQUESTS", "MEMORY_LIMIT_MB", "remove", "find_uv", "torch_backend_args", "installed_device", "DEVICE_NAMES"]
