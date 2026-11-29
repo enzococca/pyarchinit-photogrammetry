@@ -121,7 +121,8 @@ def licence_files(dist: metadata.Distribution) -> list[Path]:
 
 CORE = "pyarchinit-photogrammetry-core"
 CORE_LICENCE = "GPL-3.0-or-later AND BSD-2-Clause"  # its wheels, whatever the metadata of an older core says
-CORE_FILES = ("NOTICE", "LICENSE-GPL-3.0", "LICENSE-APACHE-2.0", "vendor/rtklib/license.txt")
+CORE_FILES = ("NOTICE", "LICENSE-GPL-3.0", "LICENSE-APACHE-2.0", "THIRD-PARTY-NOTICES",  # the crates
+              "vendor/rtklib/license.txt")
 
 
 def write_licences(folder: str | Path, modules: Iterable[str], paths: set[str] | None = None) -> Path:

@@ -46,7 +46,9 @@ licences native/deny.toml allows). Some are under the Apache License 2.0 only: n
 approx (linear algebra) and, in the GPU layer of wgpu, codespan-reporting and spirv, with
 gl_generator, khronos_api and glutin_wgl_sys on Windows (`cargo deny list` in native/ lists them all).
 The Apache License 2.0 is compatible with version 3 of the GPL, not with version 2: hence the
-GPL-3.0-or-later of the wheels.
+GPL-3.0-or-later of the wheels. THIRD-PARTY-NOTICES lists every crate with its version and licence
+and holds the copyright notices and licence texts they publish (made by tools/crate_notices.py
+from Cargo.lock).
 
 The SIFT kernels of the extension - native/engine/src/gpu_sift.rs (on the GPU, wgpu) and
 native/engine/src/sift_cpu.rs (its twin on the CPU) - follow the structure and the identifiers of

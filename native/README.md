@@ -70,7 +70,7 @@ integer ambiguities of a kinematic solution hang on the last bit of the arithmet
 compilers, which fuse by default, would otherwise fix other epochs than the x86 builds of the
 same project (on RTKLIB's test data 115 of 120 instead of about 40).
 
-License: GPL-2.0-or-later. The extension includes RTKLIB-EX v2.5.1
+License: GPL-2.0-or-later (the source; the wheels are GPL-3.0-or-later, see `NOTICE`). The extension includes RTKLIB-EX v2.5.1
 (https://github.com/rtklibexplorer/RTKLIB, commit 62d4677ed8425a4e2748c6d390b500d1afb493fc),
 Copyright (c) 2007-2020, T. Takasu, distributed under the BSD 2-clause license: its text is in
 `vendor/rtklib/license.txt` and in `NOTICE`, which come with the package. Of RTKLIB's receiver
@@ -83,5 +83,8 @@ The SIFT of the native matching (`gpu_sift.rs`, `sift_cpu.rs`) follows the struc
 estimators (BSD 3-clause); no file of either is compiled into the extension. Their notices are in
 `NOTICE`.
 
-The Rust crates built into the extension are under licences compatible with the GPL (MIT or
-Apache-2.0: PyO3, numpy, rayon, wgpu, spade and their dependencies).
+The Rust crates built into the extension are under licences compatible with version 3 of the GPL
+(MIT or Apache-2.0: PyO3, numpy, rayon, wgpu, spade and their dependencies; some Apache-2.0 only,
+hence the GPL-3.0-or-later of the wheels, see `NOTICE`). `THIRD-PARTY-NOTICES`, which comes with
+the package, lists them with their licences and holds the copyright notices and licence texts they
+publish.

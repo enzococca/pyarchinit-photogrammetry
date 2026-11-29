@@ -309,3 +309,27 @@ def test_the_licences_follow_the_files_the_application_takes(notices):
         except metadata.PackageNotFoundError:
             continue
         assert excluded not in names, excluded
+
+
+def test_the_crate_notices_of_the_core_follow_cargo_lock(tmp_path, notices):
+    """``native/THIRD-PARTY-NOTICES`` (the notices and licence texts of the Rust crates, made by
+    ``tools/crate_notices.py``) is made from the ``Cargo.lock`` of the tree and goes with the wheels of the core and
+    with the applications (issue #32). With cargo and the crates at hand, the whole file is compared."""
+    import importlib.util
+
+    tomllib = pytest.importorskip("tomllib")
+    module = importlib.util.spec_from_file_location("ppg_crate_notices", ROOT / "tools" / "crate_notices.py")
+    crates = importlib.util.module_from_spec(module)
+    module.loader.exec_module(crates)
+    text = (ROOT / "native" / "THIRD-PARTY-NOTICES").read_text(encoding="utf-8")
+    assert crates.stated_hash(text) == crates.lock_hash(), "run python tools/crate_notices.py"
+    for crate in ("pyo3", "rayon", "wgpu", "spade", "nalgebra"):
+        assert f"\n{crate} " in text, crate
+    assert "Permission is hereby granted" in text and "Apache License" in text  # the MIT and Apache texts
+    core = tomllib.loads((ROOT / "native" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert "THIRD-PARTY-NOTICES" in core["license-files"] and "THIRD-PARTY-NOTICES" in notices.CORE_FILES
+    try:
+        made = crates.render(crates.crate_metadata(offline=True), crates.lock_hash())
+    except SystemExit as exc:  # no cargo, or the crates not fetched: CI's rust workflow compares it
+        pytest.skip(str(exc))
+    assert made == text.replace("\r\n", "\n"), "run python tools/crate_notices.py"

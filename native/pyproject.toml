@@ -8,7 +8,8 @@ version = "0.10.0"
 description = "Native kernels (Rust) of pyarchinit-photogrammetry: depth maps (PatchMatch MVS), orthomosaic, confidence, GPU, GNSS post-processing (RTKLIB), Hatanaka-compressed RINEX, TIN (constrained Delaunay)"
 readme = "README.md"
 license = "GPL-2.0-or-later AND BSD-2-Clause"  # the source; the wheels are GPL-3.0-or-later: see NOTICE
-license-files = ["NOTICE", "LICENSE-GPL-3.0", "LICENSE-APACHE-2.0", "vendor/rtklib/license.txt"]
+license-files = ["NOTICE", "LICENSE-GPL-3.0", "LICENSE-APACHE-2.0", "THIRD-PARTY-NOTICES",
+                 "vendor/rtklib/license.txt"]  # THIRD-PARTY-NOTICES: the crates (tools/crate_notices.py)
 authors = [{ name = "Enzo Cocca", email = "enzo.ccc@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
