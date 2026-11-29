@@ -545,9 +545,17 @@ chunk; photo paths inside the project folder are stored relative, so projects ca
 
 ## License
 
-GNU GPL v2 or later, like PyArchInit. Third-party engines keep their licences (COLMAP BSD,
-OpenMVS AGPL when used as an external program, SAM 2.1 Apache 2.0). The native core follows the
-structure of VLFeat's SIFT (BSD 2-clause) and of COLMAP's estimators without including their files;
-their notices are in `native/NOTICE`.
+The source code is licensed under the GNU GPL version 2 or later (GPL-2.0-or-later), like
+PyArchInit. The applications built from it (the macOS and Windows packages) and the wheels of the
+native core (`pyarchinit-photogrammetry-core`) are distributed under the GNU GPL version 3 or later
+(GPL-3.0-or-later), because they include components under the Apache License 2.0 (OpenCV in the
+applications, some Rust crates of the native core), which is compatible with version 3 of the GPL
+but not with version 2.
+
+The texts are in `LICENSE` (GPL-2.0), `native/LICENSE-GPL-3.0` and, in the applications, the folder
+`licenses/` (with the list of the third-party components and their licences). Third-party engines
+keep their licences (COLMAP BSD, OpenMVS AGPL when used as an external program, SAM 2.1 Apache 2.0).
+The native core follows the structure of VLFeat's SIFT (BSD 2-clause) and of COLMAP's estimators
+without including their files; their notices are in `native/NOTICE`.
 
 Author: Enzo Cocca

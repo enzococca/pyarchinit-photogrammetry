@@ -7,7 +7,8 @@ From photos to georeferenced point clouds, meshes, DEMs and orthophotos, with th
 excavation needs: coded targets and ground control, sections and plans, contour lines and volumes,
 stratigraphic units and spot heights with the fields of PyArchInit, pottery profiles, point classes,
 Segment Anything 2.1, IFC export. A desktop application, a command line (`ppg`) and a Python
-library on the same engine, running on the CPU (Apple Silicon included). GPL-2.0-or-later.
+library on the same engine, running on the CPU (Apple Silicon included). Source code GPL-2.0-or-later; the macOS and Windows
+applications and the native core wheels GPL-3.0-or-later ([licence](#licence)).
 
 [:material-heart: Support the project on PayPal](https://paypal.me/enzococca){ .md-button }
 
@@ -69,3 +70,12 @@ library on the same engine, running on the CPU (Apple Silicon included). GPL-2.0
 Version 1.7 - desktop application, command line and library. The source, the issues and the
 releases are on [GitHub](https://github.com/enzococca/pyarchinit-photogrammetry); the plan of the
 next versions is in the [roadmap](roadmap.md).
+
+## Licence { #licence }
+
+The source code is licensed under the GNU GPL version 2 or later (GPL-2.0-or-later), like
+PyArchInit. The applications built from it (the macOS and Windows packages) and the wheels of the
+native core (`pyarchinit-photogrammetry-core`) are distributed under the GNU GPL version 3 or later
+(GPL-3.0-or-later), because they include components under the Apache License 2.0 (OpenCV in the
+applications, some Rust crates of the native core), which is compatible with version 3 of the GPL
+but not with version 2.

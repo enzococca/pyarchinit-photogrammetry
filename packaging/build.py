@@ -14,7 +14,9 @@ binary with the hardened runtime (``packaging/entitlements.plist``); with
 ``PPG_CODESIGN_IDENTITY=-`` makes an ad-hoc signature (local tests).
 
 The icons (``.icns``, ``.ico``, ``.png``) are rendered from ``gui/resources/logo.svg``.
-After building, the application is started with ``--check`` (offscreen) as a smoke test.
+After building, the application is started with ``--check`` (offscreen) as a smoke test. It carries
+its licences in ``licenses/`` (``packaging/notices.py``): it is distributed under GPL-3.0-or-later,
+the source under GPL-2.0-or-later.
 """
 from __future__ import annotations
 
@@ -222,6 +224,26 @@ def smoke_test(bundle: Path) -> None:
         raise SystemExit("E57 scans (pye57) do not work in the packaged application")
 
 
+LICENCE_FILES = ("NOTICE.txt", "GPL-3.0.txt", "LICENSE-GPL-2.0.txt", "THIRD-PARTY-NOTICES.txt")
+
+
+def licences_folder(bundle: Path) -> Path | None:
+    """The folder of the licences in the application (``licenses/`` of ``ppg_gui.spec``), ``None`` if missing."""
+    for folder in (bundle / "Contents" / "Resources" / "licenses", bundle / "_internal" / "licenses",
+                   bundle / "licenses"):
+        if all((folder / name).is_file() for name in LICENCE_FILES):
+            return folder
+    return None
+
+
+def check_licences(bundle: Path) -> None:
+    """The application carries its licences: GPL-3.0-or-later, the GPL-2.0-or-later of the source, the third-party list."""
+    folder = licences_folder(bundle)
+    if folder is None:
+        raise SystemExit(f"the application has no licences folder with {', '.join(LICENCE_FILES)}")
+    print("licences:", folder, flush=True)
+
+
 def make_dmg(folder: Path, out: Path, attempts: int = 5) -> None:
     """``hdiutil create`` with retries: on CI runners it fails now and then with "Resource
     busy" while the system scans the new volume."""
@@ -286,6 +308,7 @@ def main() -> int:
     identity = os.environ.get("PPG_CODESIGN_IDENTITY")
     if sys.platform == "darwin" and identity:
         sign_bundle(bundle, identity)
+    check_licences(bundle)
     if not args.no_smoke:
         smoke_test(bundle)
     out = package(bundle)

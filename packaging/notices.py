@@ -1,0 +1,123 @@
+"""The licences that go with the desktop application (``ppg_gui.spec``).
+
+:func:`write_licences` fills a folder that the application carries as ``licenses/``: the statement
+of the licences (``NOTICE.txt``: the source GPL-2.0-or-later, the application GPL-3.0-or-later), the
+texts of the two licences, ``THIRD-PARTY-NOTICES.txt`` (every Python distribution whose modules the
+application includes, with its version and licence) and the licence files of each of them under
+``third-party/<name>-<version>/``.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+from importlib import metadata
+from pathlib import Path
+from typing import Iterable
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+LICENCE_NAME = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|AUTHORS|COPYRIGHT)", re.IGNORECASE)
+
+
+def distributions_of(modules: Iterable[str]) -> list[metadata.Distribution]:
+    """The installed distributions that provide the top-level ``modules`` (names such as ``numpy``
+    or ``cv2``), each once, sorted by name. Modules of no distribution (the standard library) are
+    left out."""
+    owners = metadata.packages_distributions()
+    names = sorted({d for m in modules for d in owners.get(m, [])}, key=str.lower)
+    out, seen = [], set()
+    for name in names:
+        try:
+            dist = metadata.distribution(name)
+        except metadata.PackageNotFoundError:
+            continue
+        key = _canonical(dist.metadata["Name"] or name)
+        if key not in seen:
+            seen.add(key)
+            out.append(dist)
+    return out
+
+
+def _canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def licence_of(dist: metadata.Distribution) -> str:
+    """The licence a distribution states: its SPDX expression (``License-Expression``), else a short
+    ``License`` field, else its ``License ::`` classifiers; ``unknown`` without any."""
+    meta = dist.metadata
+    expression = (meta.get("License-Expression") or "").strip()
+    if expression:
+        return expression
+    field = (meta.get("License") or "").strip()
+    if field and "\n" not in field and len(field) <= 120:
+        return field
+    classifiers = [c.split("::")[-1].strip() for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
+    if classifiers:
+        return "; ".join(classifiers)
+    if field:  # the whole text in the field: its first line names it
+        return field.splitlines()[0].strip()[:120]
+    return "unknown"
+
+
+def licence_files(dist: metadata.Distribution) -> list[Path]:
+    """The licence files of a distribution: those its metadata names (``License-File``) and the
+    files of its ``.dist-info`` folder whose name says licence, copying, notice or authors."""
+    found: dict[str, Path] = {}
+    named = set(dist.metadata.get_all("License-File") or [])
+    for f in dist.files or []:
+        parts = Path(str(f)).parts
+        in_info = parts and parts[0].endswith(".dist-info")
+        if not in_info:
+            continue
+        if str(f) in named or Path(str(f)).name in named or LICENCE_NAME.search(Path(str(f)).name) \
+                or (len(parts) > 1 and parts[1] == "licenses"):
+            path = Path(str(dist.locate_file(f)))
+            if path.is_file():
+                found[str(f)] = path
+    return [found[k] for k in sorted(found)]
+
+
+def write_licences(folder: str | Path, modules: Iterable[str]) -> Path:
+    """Fill ``folder`` with the licences of an application that includes the top-level ``modules``;
+    returns ``folder``."""
+    folder = Path(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    shutil.copy2(HERE / "licenses" / "NOTICE.txt", folder / "NOTICE.txt")
+    shutil.copy2(HERE / "licenses" / "GPL-3.0.txt", folder / "GPL-3.0.txt")
+    shutil.copy2(ROOT / "LICENSE", folder / "LICENSE-GPL-2.0.txt")
+    lines = ["Third-party software included in PyArchInit Photogrammetry", "",
+             "Each Python distribution the application includes, its version and the licence it states.",
+             "Their licence files are in third-party/<name>-<version>/.", ""]
+    for dist in distributions_of(modules):
+        name, version = dist.metadata["Name"], dist.version
+        if _canonical(name) == "pyarchinit-photogrammetry":
+            continue  # the program itself: NOTICE.txt
+        lines.append(f"{name} {version}: {licence_of(dist)}")
+        files = licence_files(dist)
+        if files:
+            out = folder / "third-party" / f"{name}-{version}"
+            for f in files:
+                dest = out / f.name
+                if dest.exists():  # two files of the same name in different folders of the dist-info
+                    dest = out / f"{f.parent.name}-{f.name}"
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, dest)
+    (folder / "THIRD-PARTY-NOTICES.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return folder
+
+
+def top_level_modules(toc) -> set[str]:
+    """The top-level module names of PyInstaller TOC entries (``a.pure``: dotted names;
+    ``a.binaries``: paths such as ``cv2/cv2.abi3.so``)."""
+    tops = set()
+    for entry in toc:
+        name = str(entry[0]).replace("\\", "/")
+        first = name.split("/")[0] if "/" in name else name.split(".")[0]
+        if first:
+            tops.add(first)
+    return tops
+
+
+__all__ = ["distributions_of", "licence_of", "licence_files", "write_licences", "top_level_modules"]

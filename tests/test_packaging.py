@@ -138,3 +138,61 @@ def test_the_libraries_of_the_engine_have_a_ceiling():
         assert found, f"{name} is not a requirement"
         assert len({str(r.specifier) for r in found}) == 1, f"{name} has different ranges: {found}"
         assert any(s.operator == "<" for s in found[0].specifier), f"{name} has no ceiling: {found[0]}"
+
+
+GPL3 = "GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007"
+APACHE2 = "Apache License\n                           Version 2.0, January 2004"
+
+
+def test_the_binaries_are_stated_gpl3_the_source_gpl2():
+    """The source stays GPL-2.0-or-later; the applications and the wheels of the native core are GPL-3.0-or-later (they
+    include Apache-2.0 components) and carry the texts of the licences (issue #27)."""
+    tomllib = pytest.importorskip("tomllib")
+    source = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert source["license"] == "GPL-2.0-or-later" and "Version 2, June 1991" in (ROOT / "LICENSE").read_text()
+    core = tomllib.loads((ROOT / "native" / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert core["license"].startswith("GPL-3.0-or-later")
+    for name in core["license-files"]:
+        assert (ROOT / "native" / name).is_file(), name
+    assert GPL3 in (ROOT / "native" / "LICENSE-GPL-3.0").read_text()
+    assert APACHE2 in (ROOT / "native" / "LICENSE-APACHE-2.0").read_text()
+    assert (ROOT / "packaging" / "licenses" / "GPL-3.0.txt").read_text() == (ROOT / "native" / "LICENSE-GPL-3.0").read_text()
+    for path in (ROOT / "native" / "NOTICE", ROOT / "packaging" / "licenses" / "NOTICE.txt"):
+        text = " ".join(path.read_text().split())
+        assert "GPL-2.0-or-later" in text and "GPL-3.0-or-later" in text and "Apache License 2.0" in text, path
+    for readme in ("README.md", "README.it.md", "docs/index.md", "docs/index.it.md"):
+        text = " ".join((ROOT / readme).read_text(encoding="utf-8").split())
+        assert "(GPL-2.0-or-later)" in text and "(GPL-3.0-or-later)" in text and "Apache" in text, readme
+
+
+def test_the_application_carries_its_licences(tmp_path):
+    """``packaging/notices.py`` (called by the spec) puts in ``licenses/`` the statement, the GPL 3 and 2 texts and every
+    Python distribution the application includes, with its licence and its licence files."""
+    import importlib.util
+    import sys
+
+    spec = (ROOT / "packaging" / "ppg_gui.spec").read_text()
+    assert "write_licences(" in spec and '"licenses"' in spec
+    module = importlib.util.spec_from_file_location("ppg_notices", ROOT / "packaging" / "notices.py")
+    notices = importlib.util.module_from_spec(module)
+    sys.modules["ppg_notices"] = notices
+    try:
+        module.loader.exec_module(notices)
+        toc = [("numpy.linalg", "x", "PYMODULE"), ("shapely/lib.so", "x", "BINARY"), ("json", "x", "PYMODULE"),
+               ("pyarchinit_photogrammetry.gui", "x", "PYMODULE")]
+        tops = notices.top_level_modules(toc)
+        assert {"numpy", "shapely", "json"} <= tops
+        folder = notices.write_licences(tmp_path / "licenses", tops)
+    finally:
+        sys.modules.pop("ppg_notices", None)
+    for name in ("NOTICE.txt", "GPL-3.0.txt", "LICENSE-GPL-2.0.txt", "THIRD-PARTY-NOTICES.txt"):
+        assert (folder / name).is_file(), name
+    assert GPL3 in (folder / "GPL-3.0.txt").read_text()
+    listed = (folder / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+    import numpy
+    import shapely
+
+    assert f"numpy {numpy.__version__}: " in listed and f"shapely {shapely.__version__}: " in listed
+    assert "unknown" not in listed.split("numpy", 1)[1].splitlines()[0]
+    assert "pyarchinit-photogrammetry " not in listed  # the program itself is NOTICE.txt
+    assert any((folder / "third-party").glob(f"numpy-{numpy.__version__}/*"))

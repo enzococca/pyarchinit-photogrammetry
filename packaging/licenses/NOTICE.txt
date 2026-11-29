@@ -1,0 +1,17 @@
+PyArchInit Photogrammetry
+Copyright (C) Enzo Cocca.
+
+The source code is licensed under the GNU General Public License, version 2 or later
+(GPL-2.0-or-later): see LICENSE-GPL-2.0.txt. The applications built from it (the macOS and
+Windows packages, this one included) and the wheels of the native core
+(pyarchinit-photogrammetry-core) are distributed under the GNU General Public License, version 3
+or later (GPL-3.0-or-later): see GPL-3.0.txt. They include components under the Apache License 2.0
+(OpenCV in the applications, some Rust crates of the native core), which is compatible with
+version 3 of the GPL but not with version 2.
+
+The source code is at https://github.com/enzococca/pyarchinit-photogrammetry.
+
+THIRD-PARTY-NOTICES.txt lists the Python distributions this application includes, each with its
+version and licence; their licence files are in the folder third-party/. The native core carries
+its own notice (RTKLIB, VLFeat, COLMAP, the Rust crates) in the licences of its distribution
+(pyarchinit_photogrammetry_core-*.dist-info).

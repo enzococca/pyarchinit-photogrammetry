@@ -7,7 +7,8 @@ Dalle foto a nuvole di punti, modelli, DEM e ortofoto georeferenziati, con gli s
 in uno scavo: target codificati e punti di controllo, sezioni e piante, curve di livello e volumi,
 unità stratigrafiche e quote con i campi di PyArchInit, profili ceramici, classi dei punti, Segment
 Anything 2.1, esportazione IFC. Un'applicazione desktop, una riga di comando (`ppg`) e una libreria
-Python sullo stesso motore, che gira sulla CPU (anche Apple Silicon). Licenza GPL-2.0-or-later.
+Python sullo stesso motore, che gira sulla CPU (anche Apple Silicon). Codice sorgente GPL-2.0-or-later; le applicazioni
+per macOS e Windows e i wheel del nucleo nativo GPL-3.0-or-later ([licenza](#licence)).
 
 [:material-heart: Sostieni il progetto su PayPal](https://paypal.me/enzococca){ .md-button }
 
@@ -70,3 +71,12 @@ Python sullo stesso motore, che gira sulla CPU (anche Apple Silicon). Licenza GP
 Versione 1.7: applicazione desktop, riga di comando e libreria. Sorgenti, segnalazioni e versioni
 sono su [GitHub](https://github.com/enzococca/pyarchinit-photogrammetry); il piano delle prossime
 versioni è nella [roadmap](roadmap.md).
+
+## Licenza { #licence }
+
+Il codice sorgente è distribuito con la licenza GNU GPL versione 2 o successiva (GPL-2.0-or-later),
+come PyArchInit. Le applicazioni costruite da esso (i pacchetti per macOS e Windows) e i wheel del
+nucleo nativo (`pyarchinit-photogrammetry-core`) sono distribuiti con la licenza GNU GPL versione 3
+o successiva (GPL-3.0-or-later), perché includono componenti con la licenza Apache 2.0 (OpenCV nelle
+applicazioni, alcuni crate Rust del nucleo nativo), compatibile con la versione 3 della GPL ma non
+con la versione 2.

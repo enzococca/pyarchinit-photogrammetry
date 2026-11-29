@@ -11100,8 +11100,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def about(self) -> None:
         message(self, "info", "Informazioni",
                 tr("<b>{0} {1}</b><br>Fotogrammetria open source per l'archeologia e il BIM, integrata con "
-                   "PyArchInit.<br><br>Visualizzatore 3D: {2}<br>Licenza GNU GPL v2 o successiva<br>Autore: Enzo "
-                   "Cocca<br><a href='{3}'>{4}</a>",
+                   "PyArchInit.<br><br>Visualizzatore 3D: {2}<br>Licenza: il codice sorgente GNU GPL v2 o "
+                   "successiva; le applicazioni per macOS e Windows e il nucleo nativo GNU GPL v3 o successiva, "
+                   "perché includono componenti con la licenza Apache 2.0<br>Autore: Enzo Cocca<br>"
+                   "<a href='{3}'>{4}</a>",
                    APP_TITLE, __version__, self.model_view.backend, DOCS_URL, DOCS_URL))
 
     # ---------------------------------------------------------------- drawing tools
