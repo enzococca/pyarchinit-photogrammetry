@@ -400,3 +400,14 @@ def test_the_core_metadata_is_found_without_a_record(tmp_path, notices, monkeypa
     with pytest.raises(SystemExit):
         notices.core_metadata(tmp_path / "build")
 
+
+def test_the_crates_sort_with_any_version():
+    """Two versions of a crate with a pre-release at the same place sort without comparing a number with a word."""
+    import importlib.util
+
+    module = importlib.util.spec_from_file_location("ppg_crate_notices", ROOT / "tools" / "crate_notices.py")
+    crates = importlib.util.module_from_spec(module)
+    module.loader.exec_module(crates)
+    versions = ["1.0.0-alpha", "1.0.0-1", "1.0.0", "0.9.10", "0.9.2", "1.0.0+sdk-1.3.268.0"]
+    ordered = sorted(versions, key=crates._version_key)
+    assert ordered.index("0.9.2") < ordered.index("0.9.10") < ordered.index("1.0.0")

@@ -80,7 +80,8 @@ def shipped_packages(meta: dict) -> list[dict]:
 
 
 def _version_key(version: str) -> tuple:
-    return tuple(int(x) if x.isdigit() else x for x in re.split(r"[.+-]", version))
+    """Numbers in order (0.9.2 before 0.9.10), words after numbers: never a number compared with a word."""
+    return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"[.+-]", version))
 
 
 def licence_texts(package: dict) -> list[tuple[str, str]]:
