@@ -109,6 +109,11 @@ is refused by the dynamic loader of macOS 26/27 ("mis-aligned LINKEDIT string po
 aarch64) and, on a `core-v*` tag, publishes them to PyPI; the `tests` workflow runs Python 3.12
 with the native core and 3.11 without it; the `desktop` workflow bundles it in the applications.
 
+The wheels and the applications carry `native/THIRD-PARTY-NOTICES`, the notices and licence texts
+of the Rust crates, made from `native/Cargo.lock`. Any change to `Cargo.lock` (a new crate, a
+`cargo update`) needs `python tools/crate_notices.py` in the same commit: otherwise the `deny` job
+of the `rust` workflow and `tests/test_packaging.py` fail.
+
 
 ## New versions of pycolmap and Open3D
 

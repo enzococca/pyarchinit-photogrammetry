@@ -109,6 +109,11 @@ workflow `native` costruisce le wheel (macOS arm64 e x86-64, Windows x64, Linux 
 aarch64) e, su un tag `core-v*`, le pubblica su PyPI; il workflow `tests` esegue Python 3.12
 con il nucleo nativo e 3.11 senza; il workflow `desktop` lo include nelle applicazioni.
 
+Le wheel e le applicazioni portano `native/THIRD-PARTY-NOTICES`, le note di copyright e i testi
+delle licenze dei crate Rust, ricavati da `native/Cargo.lock`. Ogni modifica di `Cargo.lock` (un
+crate nuovo, un `cargo update`) richiede `python tools/crate_notices.py` nello stesso commit:
+altrimenti falliscono il job `deny` del workflow `rust` e `tests/test_packaging.py`.
+
 
 ## Nuove versioni di pycolmap e Open3D
 
