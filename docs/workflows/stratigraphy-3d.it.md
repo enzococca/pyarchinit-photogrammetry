@@ -24,7 +24,8 @@ sito web.
 * I plugin **GeoAI** (con PyTorch, che installa da sé; consigliata una scheda grafica) e **Blender ed EMtools**
   ([Installare un plugin](../plugins/guides.md#install)); Blender 4.2 o successivo, EMtools 1.6 in Blender per la
   sincronizzazione dal vivo.
-* PyArchInit in QGIS, per esportare l'em.json del sito.
+* PyArchInit in QGIS, per esportare l'em.json del sito; o nemmeno quello: Blender ed EMtools 0.3.0 lo crea dal
+  database PyArchInit collegato.
 
 ## I passi
 
@@ -70,16 +71,23 @@ proxy come media 3D della sua US.
 
 ### 6. La matrice del sito, da PyArchInit
 
-In QGIS, PyArchInit esporta l'Extended Matrix del sito: *Extended Matrix → Esporta progetto EM per EMStudio…* scrive
-`<sito>.em.json` nella cartella `EM` di un progetto EM, *Extended Matrix → Esporta sito in em.json…* il file da solo.
-Questo passo si fa in PyArchInit, fuori dal programma; ripetilo quando le schede cambiano
-([In breve](../plugins/blender-em.md#in-breve)).
+Il plugin crea la matrice dalle schede US senza uscire dal programma: *Crea l'em.json da PyArchInit...* (nel suo
+menu o nel suo pannello) scrive `<sito>.ppg.em.json` - un'unità per scheda, un'epoca per periodo e fase, i rapporti
+delle schede come archi (*Copre* → `overlies`, *Taglia* → `cuts`, *Riempie* → `fills`, *Si appoggia a* → `abuts`,
+`>` → `is_after`, *Uguale a* → `equals`, *Si lega a* → `bonded_to`) - e lo collega al chunk. Ciò che non diventa un
+arco è elencato, mai indovinato, e un file che c'è già non è mai sovrascritto senza chiedere; rifallo quando le schede
+cambiano ([Crea l'em.json da PyArchInit](../plugins/blender-em.md#build)). Da riga di comando:
+`ppg plugin blender-em emjson PROGETTO [--site SITO] [--area AREA]`.
+
+Oppure esportalo da PyArchInit in QGIS: *Extended Matrix → Esporta progetto EM per EMStudio…* scrive `<sito>.em.json`
+nella cartella `EM` di un progetto EM, *Extended Matrix → Esporta sito in em.json…* il file da solo; ripetilo quando le
+schede cambiano ([In breve](../plugins/blender-em.md#in-breve)).
 
 ### 7. Blender ed EMtools
 
 *Plugin > Blender ed EMtools > Pannello Blender ed EMtools*:
 
-1. *Collega em.json...*: le unità della matrice, ciascuna con il suo proxy ([Collega l'em.json](../plugins/blender-em.md#link));
+1. *Collega em.json...* (già fatto se l'ha creato il plugin): le unità della matrice, ciascuna con il suo proxy ([Collega l'em.json](../plugins/blender-em.md#link));
 2. *Apri in Blender (aggiornato dal vivo)*: i proxy in `EM/proxies`, il rilievo in `RB`, Blender aperto su di loro
    ([Apri in Blender](../plugins/blender-em.md#blender));
 3. *Sincronizza con EMtools*, dopo *Sync* in EMtools: un proxy scelto in Blender seleziona la sua unità nel pannello, e
@@ -117,7 +125,7 @@ volumi delle unità vanno nella vista 3D. Con l'em.json collegato, i volumi sono
   ([Ambito della prima versione](../plugins/geoai.md#ambito-della-prima-versione)).
 * **I proxy sono 2.5D**: una quota sopra e una sotto per cella; aggetti e nicchie non sono rappresentati
   ([Limiti](../bim.md#limiti)).
-* **L'em.json si legge, non si scrive mai**: esportalo di nuovo da PyArchInit dopo che le schede cambiano, e il plugin
-  lo rilegge da solo.
+* **L'em.json di PyArchInit si legge, non si scrive mai**: il plugin scrive solo il suo `<sito>.ppg.em.json`. Dopo che
+  le schede cambiano, rifallo o esportalo di nuovo da PyArchInit; il plugin lo rilegge da solo.
 * **Un proxy già pubblicato in PyArchInit** che torna cambiato da Blender viene segnalato nel rapporto, da pubblicare di
   nuovo.

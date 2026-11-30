@@ -37,13 +37,15 @@ Built only from the steps of these pages: what one tool makes, which tool takes 
 | the orthophoto, or a relief visualisation of the DEM | Samgeo | proposals that become units, classes of the cloud, a GeoPackage |
 | the units drawn and reviewed | GeoAI | a model applied to another survey, proposals that become units |
 | units in plan and the DEMs | the program (*3D proxies of the units...*) | closed solids with volume |
-| the proxies, the active model, the em.json exported by PyArchInit | Blender and EMtools | an EM project in Blender; virtual units back as proxies with volume |
+| the US forms of the PyArchInit database connected | Blender and EMtools (*Build em.json from PyArchInit...*) | `<site>.ppg.em.json` with units, epochs and relations, linked to the chunk |
+| the proxies, the active model, the em.json (exported by PyArchInit or built by the plugin) | Blender and EMtools | an EM project in Blender; virtual units back as proxies with volume |
 | the proxies and the em.json linked | the web site | unit volumes grouped by epoch |
 | the proxies or the units | the program (*Export IFC (BIM)...*) | IFC4 with quantities and relationships |
-| a plane or cylinder elevation of the program | Masonry, Conservation | faces, stones, USM; decay, cracks, interventions |
+| an elevation of the program on a plane, a cylinder or a wall traced on the plan | Masonry, Conservation | faces, stones, USM; decay, cracks, interventions |
 | an elevation shown, the orthophoto or the DEM | PhotoCAD | a vector drawing in place; outlines into US or USM |
+| the stones of a PhotoCAD conversion of an elevation | Masonry (*Measure the stones*) | sizes, courses and mortar share, with the stones of the stone tool and those drawn by hand |
 | USM in the drawings of an elevation (drawn, or from PhotoCAD) | Masonry (*Propose relationships...*) | relationships written into PyArchInit |
-| a Masonry wall | Conservation (*IFC 4.3...*) | surface features on that wall, with its GlobalId |
+| a Masonry wall | Conservation (*IFC 4.3...*) | surface features on that wall (on the wall of each stretch along a traced wall), with its GlobalId |
 | the model and the sections of the chunk | Architectural elements | parametric solids, STEP and IFC |
 | the masks of the photos and the dense cloud | Spirula | a splat that leaves the masked parts out |
 | a splat | Spirula (*Mesh from the splat...*) | a mesh kept as a version of the model |

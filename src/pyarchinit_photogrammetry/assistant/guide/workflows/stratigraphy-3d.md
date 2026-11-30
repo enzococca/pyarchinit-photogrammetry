@@ -24,7 +24,8 @@ Matrix of the site, in an IFC model and on the web site.
 * The plugins **GeoAI** (with PyTorch, which it installs; a graphics card is recommended) and **Blender and
   EMtools** ([Installing a plugin](../plugins/guides.md#install)); Blender 4.2 or later, EMtools 1.6 in Blender
   for the live sync.
-* PyArchInit in QGIS, to export the em.json of the site.
+* PyArchInit in QGIS, to export the em.json of the site - or not even that: Blender and EMtools 0.3.0 builds it from
+  the PyArchInit database connected.
 
 ## Steps
 
@@ -70,16 +71,23 @@ PyArchInit* registers each proxy as a 3D media of its US.
 
 ### 6. The matrix of the site, from PyArchInit
 
-In QGIS, PyArchInit exports the Extended Matrix of the site: *Extended Matrix → Esporta progetto EM per
-EMStudio…* writes `<site>.em.json` into the `EM` folder of an EM project, *Extended Matrix → Esporta sito in
-em.json…* the file alone. This step happens in PyArchInit, outside the program; repeat it when the forms change
-([In short](../plugins/blender-em.md#in-short)).
+The plugin builds the matrix from the US forms without leaving the program: *Build em.json from PyArchInit...*
+(in its menu or its pane) writes `<site>.ppg.em.json` - a unit per form, an epoch per period and phase, the relations of the
+forms as edges (*Copre* → `overlies`, *Taglia* → `cuts`, *Riempie* → `fills`, *Si appoggia a* → `abuts`, `>` →
+`is_after`, *Uguale a* → `equals`, *Si lega a* → `bonded_to`) - and links it to the chunk. What cannot become an edge
+is listed, never guessed, and a file already there is never written over without asking; build it again when the
+forms change ([Build em.json from PyArchInit](../plugins/blender-em.md#build)). On the command line:
+`ppg plugin blender-em emjson PROJECT [--site SITE] [--area AREA]`.
+
+Or export it from PyArchInit in QGIS: *Extended Matrix → Esporta progetto EM per EMStudio…* writes
+`<site>.em.json` into the `EM` folder of an EM project, *Extended Matrix → Esporta sito in em.json…* the file
+alone; repeat it when the forms change ([In short](../plugins/blender-em.md#in-short)).
 
 ### 7. Blender and EMtools
 
 *Plugins > Blender and EMtools > Blender and EMtools pane*:
 
-1. *Link em.json...*: the units of the matrix, each with its proxy ([Link the em.json](../plugins/blender-em.md#link));
+1. *Link em.json...* (already done when the plugin built it): the units of the matrix, each with its proxy ([Link the em.json](../plugins/blender-em.md#link));
 2. *Open in Blender (kept up to date)*: proxies in `EM/proxies`, the survey in `RB`, Blender opened on them
    ([Open in Blender](../plugins/blender-em.md#blender));
 3. *Sync with EMtools*, after *Sync* in EMtools: a proxy picked in Blender selects its unit in the pane, and
@@ -117,7 +125,7 @@ the volumes of the units go to the 3D view. With the em.json linked, the volumes
   ([Scope and validation](../plugins/geoai.md#scope-and-validation)).
 * **Proxies are 2.5D**: one top and one bottom per cell; overhangs and niches are not represented
   ([Limits](../bim.md#limits)).
-* **The em.json is read, never written**: export it again from PyArchInit after the forms change, and the plugin
-  reads it again by itself.
+* **PyArchInit's em.json is read, never written**: the plugin writes only its own `<site>.ppg.em.json`. After the
+  forms change, build it again or export it again from PyArchInit; the plugin reads it again by itself.
 * **A proxy already published in PyArchInit** that comes back changed from Blender is named in the report, to
   publish again.

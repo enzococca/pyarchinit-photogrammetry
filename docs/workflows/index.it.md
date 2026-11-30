@@ -36,13 +36,15 @@ Costruita solo dai passi di queste pagine: che cosa produce uno strumento, quale
 | l'ortofoto, o una visualizzazione del rilievo del DEM | Samgeo | proposte che diventano unità, classi della nuvola, un GeoPackage |
 | le unità disegnate e controllate | GeoAI | un modello applicato a un altro rilievo, proposte che diventano unità |
 | le unità in pianta e i DEM | il programma (*Proxy 3D delle US...*) | solidi chiusi con il loro volume |
-| i proxy, il modello attivo, l'em.json esportato da PyArchInit | Blender ed EMtools | un progetto EM in Blender; unità virtuali di ritorno come proxy con volume |
+| le schede US del database PyArchInit collegato | Blender ed EMtools (*Crea l'em.json da PyArchInit...*) | `<sito>.ppg.em.json` con unità, epoche e rapporti, collegato al chunk |
+| i proxy, il modello attivo, l'em.json (esportato da PyArchInit o creato dal plugin) | Blender ed EMtools | un progetto EM in Blender; unità virtuali di ritorno come proxy con volume |
 | i proxy e l'em.json collegato | il sito web | volumi delle unità raggruppati per epoca |
 | i proxy o le unità | il programma (*Esporta IFC (BIM)...*) | IFC4 con quantità e rapporti |
-| un prospetto del programma su un piano o un cilindro | Murature, Conservazione | facce, pietre, USM; degrado, lesioni, interventi |
+| un prospetto del programma su un piano, un cilindro o un muro tracciato in pianta | Murature, Conservazione | facce, pietre, USM; degrado, lesioni, interventi |
 | un prospetto mostrato, l'ortofoto o il DEM | PhotoCAD | un disegno vettoriale al suo posto; contorni in US o USM |
+| le pietre di una conversione PhotoCAD di un prospetto | Murature (*Misura le pietre*) | dimensioni, filari e quota di malta, con le pietre dello strumento e quelle disegnate a mano |
 | USM nei disegni di un prospetto (disegnate, o da PhotoCAD) | Murature (*Proponi rapporti...*) | rapporti scritti in PyArchInit |
-| un muro di Murature | Conservazione (*IFC 4.3...*) | surface feature su quel muro, con il suo GlobalId |
+| un muro di Murature | Conservazione (*IFC 4.3...*) | surface feature su quel muro (sul muro di ogni tratto lungo un muro tracciato), con il suo GlobalId |
 | il modello e le sezioni del chunk | Elementi architettonici | solidi parametrici, STEP e IFC |
 | le maschere delle foto e la nuvola densa | Spirula | uno splat che lascia fuori le parti mascherate |
 | uno splat | Spirula (*Mesh dallo splat...*) | una mesh tenuta come versione del modello |

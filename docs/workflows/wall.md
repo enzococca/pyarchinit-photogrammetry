@@ -38,15 +38,18 @@ Align photos...*, *Build dense cloud...*, *Build model...*, *Build orthophoto...
 
 In the *Masonry* pane: **New wall...** (a name and a kind), then **Face on a plane...**, two points traced
 on the plan; for a round tower, a well or an apse **Face on a cylinder...**; for a polygonal tower
-**Polygonal tower...** ([Faces](../plugins/masonry.md#faces)). Each face is an elevation of the program.
-An elevation made before with the program's *Elevation* button, on a plane or a cylinder, can be taken as
-a face as it is (*Existing elevation*).
+**Polygonal tower...**; for a wall that turns corners **Face along a traced wall...**
+([Faces](../plugins/masonry.md#faces)). Each face is an elevation of the program. An elevation made before
+with the program's *Elevation* button - on a plane, on a cylinder or along a traced wall - can be taken as a
+face as it is (*Existing elevation*).
 
 !!! note "A wall that turns corners"
-    The program also unrolls a wall that bends round its corners into one elevation (*Workflow > Wall traced
+    The program unrolls a wall that bends round its corners into one elevation (*Workflow > Wall traced
     on the plan...*, [A wall traced on the plan](../gui/processing.md#a-wall-traced-on-the-plan)). Masonry
-    and Conservation work on elevations on a plane or on a cylinder: for a wall with corners, make one face
-    per straight stretch, or use *Polygonal tower...* for a tower.
+    0.2.0 and Conservation 0.3.0 take that elevation as a face, with the program 2.0.0: Masonry measures it
+    stretch by stretch (a plane, a lean and a bulge for each stretch, the angle at each corner) and writes one
+    IFC wall per stretch; Conservation maps it like any face and fixes its features to the wall of each
+    stretch.
 
 ### 3. Shape and stones
 
@@ -68,8 +71,11 @@ view, **Elevation shown...**, the area, and the confirmation with the credits it
 `PhotoCAD: <name>`. Select the closed outlines of the units and **Turn into US / USM...** with the kind
 USM: they become units in the drawings of the elevation shown, the same drawings Masonry reads
 ([Turn into US / USM](../plugins/photocad.md#turn-into-us-usm)). The stones PhotoCAD polygonises go to a
-layer of their own (`PhotoCAD: <name> (pietre)`): Masonry measures the stones of its stone tool and those
-drawn by hand.
+layer of their own (`PhotoCAD: <name> (pietre)`) and, with PhotoCAD 0.2.0, also among the stones of the
+elevation (layer «Pietre»), where **Measure the stones** in Masonry reads them with those of the stone tool
+and those drawn by hand. A new result of the conversion replaces only its own stones; a PhotoCAD stone that
+covers one already there by more than half is skipped
+([Stones of an elevation for Masonry](../plugins/photocad.md#stones-of-an-elevation-for-masonry)).
 
 ### 5. Relationships into PyArchInit
 
@@ -98,7 +104,7 @@ A feature is linked to the USM drawn on the face that cover at least a tenth of 
 | Where | Button | What it writes |
 |---|---|---|
 | Masonry | **Plate...**, **Export all...** | the plate in SVG and PDF; `_muratura.dxf` with the layers PIETRE, CORSI, USM, SEZIONI, BORDO, QUOTE; tables; the drawings of the face |
-| Masonry | **Wall IFC...** | an `IfcWall` with the USM as its parts and the relationships accepted |
+| Masonry | **Wall IFC...** | an `IfcWall` (one per stretch on a traced wall) with the USM as its parts and the relationships accepted |
 | Conservation | **Plate...**, **Tables...**, **Drawings...** | the plate with the legend; Excel and CSV; a DXF with a layer per family and GeoPackages |
 | Conservation | **Save in PyArchInit** | the plate and the DXF as media linked to the US forms; `stato_di_conservazione` from the CC class |
 | Conservation | **IFC 4.3...** | the features as surface features on the Masonry wall, with the same GlobalId as the Masonry file |

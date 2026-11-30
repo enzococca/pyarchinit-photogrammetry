@@ -1,7 +1,7 @@
 # Murature
 
 Il plugin *Murature* rileva muri, edifici e torri in pietra **per facce**. Ogni faccia è un prospetto del programma, su
-un piano o su un cilindro. Su una faccia il plugin misura:
+un piano, su un cilindro o lungo un muro tracciato in pianta che gira gli angoli. Su una faccia il plugin misura:
 
 - **la forma**: strapiombo, spanciamento, sezioni orizzontali, asse di una torre tonda, due rilievi a confronto;
 - **le pietre**: misure, filari, quota di malta e una riga sul tipo di muratura che le misure suggeriscono;
@@ -12,8 +12,9 @@ Produce la tavola in scala, il DXF, le tabelle e l'IFC del muro.
 Le misure dicono come sta un muro. Non lo giudicano mai: uno strapiombo è un numero con la sua direzione, e un tipo è
 quello che le misure *suggeriscono*, con le regole che lo suggeriscono.
 
-Questa pagina descrive la versione 0.1.3 del plugin, che **richiede pyarchinit-photogrammetry 1.7.0** (i disegni
-tenuti con i prospetti); corsi e giunti da un disegno classificato vogliono la 1.7.7. Il README e il codice sono nel [repository dei
+Questa pagina descrive la versione 0.2.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.0** (i disegni
+tenuti con i prospetti); corsi e giunti da un disegno classificato vogliono la 1.7.7, le facce lungo un muro tracciato
+in pianta la 2.0.0. Il README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/masonry).
 
 <figure markdown="span">
@@ -37,7 +38,8 @@ plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main
 
 1. **Nuovo muro...** nel pannello *Murature* (a destra): un nome e un tipo (muro, edificio, torre).
 2. **Faccia su un piano...**: traccia in pianta la faccia del muro con due punti. Per una torre tonda, un pozzo o
-   un'abside usa **Faccia su un cilindro...**; per una torre poligonale usa **Torre poligonale...**.
+   un'abside usa **Faccia su un cilindro...**; per una torre poligonale usa **Torre poligonale...**; per un muro che
+   gira gli angoli usa **Faccia lungo un muro tracciato...** (due o più punti).
 3. **Forma**: strapiombo e spanciamento, con lo spanciamento sopra il prospetto. Poi **Sezioni...** e **Asse della
    torre...**; **Confronta rilievi...** se un altro chunk contiene un secondo rilievo dello stesso muro.
 4. **Trova le pietre...** (lo strumento Pietre del programma sulla faccia), oppure disegna letti e giunti e usa
@@ -64,7 +66,8 @@ plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main
 | Pietre | pietre disegnate sulla faccia: dallo strumento Pietre del programma (serve SAM 2.1, installato dal programma) o a mano; una faccia con un prospetto più grossolano di **un quarto della pietra più piccola** viene rifiutata, con i numeri |
 | USM | almeno due unità disegnate sulla faccia (*Disegna US* del programma sul prospetto, `unita_tipo` USM); la regola *taglia* vuole anche le pietre misurate |
 | PyArchInit | il programma collegato a PyArchInit (menu *PyArchInit*) |
-| IFC | una faccia piana; per un muro rilevato da un solo lato serve lo spessore |
+| Facce lungo un muro tracciato | il programma 2.0.0 o successivo |
+| IFC | una faccia piana o lungo un muro tracciato; per un muro rilevato da un solo lato serve lo spessore |
 
 ## Facce
 
@@ -83,8 +86,17 @@ sopra funzionano gli strumenti del programma: pietre, disegno delle US, QGIS, es
   con la risoluzione che ci sta (`--force` da riga di comando la costruisce lo stesso).
 - **Torre poligonale**: il contorno della sezione a una quota viene semplificato in un poligono. Ogni lato più lungo
   del minimo (0,5 m di base) diventa una faccia sul suo piano, vista da fuori.
+- **Lungo un muro tracciato** (plugin 0.2.0, programma 2.0.0): *Faccia lungo un muro tracciato...*: traccia il muro
+  in pianta con due o più punti, uno per angolo. La faccia è il prospetto del programma che segue il muro negli
+  angoli (gli angoli arrotondati; `u` è la lunghezza lungo il muro, `v` la quota), visto dal lato delle foto o da
+  quello che scegli (a sinistra o a destra della traccia). La traccia si aggancia alla faccia del modello se non
+  togli la spunta (`--no-snap`); la fascia di profondità è mezzo metro per parte, come quella del programma. Da riga
+  di comando `ppg plugin masonry face PROGETTO MURO --trace X1,Y1,X2,Y2,X3,Y3 --side left|right [--no-snap]`. Forma,
+  sezioni, pietre, corsi, USM, tavole e confronto fra due rilievi lavorano come su un piano, nelle sue `(u, v)`; la
+  forma e l'IFC si fanno **tratto per tratto** (vedi sotto).
 - **Prospetto esistente** (plugin 0.1.1): un prospetto già fatto dal programma con il pulsante *Prospetto* o con
-  `ppg elevation` (su un piano o un cilindro, anche sviluppato sull'asse della torre) diventa una faccia così com'è:
+  `ppg elevation` (su un piano o un cilindro, anche sviluppato sull'asse della torre, o lungo un muro tracciato in
+  pianta) diventa una faccia così com'è:
   non si ricostruisce niente, le sue patch, i suoi disegni e la sua risoluzione restano quelli del programma. Da
   riga di comando `ppg plugin masonry face PROGETTO MURO --existing "nome o id"`. Le sezioni e i prospetti senza
   ortofoto vengono rifiutati; un prospetto può essere faccia di un solo muro.
@@ -135,6 +147,11 @@ punti). Rimuovere una faccia la toglie dal muro. Il suo prospetto resta nel prog
   rimasti, o quando i centri scivolano di più di tan 10° per metro di altezza (anelli tirati di lato da un crollo),
   l'asse non viene dato: la sintesi dice perché ed elenca le quote da evitare, così tagli più in alto, e la tabella
   del raggio per quota resta.
+- **Lungo un muro tracciato**: la forma si misura **tratto per tratto**. Ogni tratto ha un piano adattato alla sua
+  parte dritta (fuori gli archi degli angoli), con il suo strapiombo e l'azimut verso cui guarda; a ogni spigolo
+  l'angolo misurato fra i piani dei suoi due tratti si dà accanto a quello tracciato; lo spanciamento è la distanza
+  dal piano di ogni tratto (nell'arco di un angolo, il più vicino dei due). L'asse di una torre lì non ha senso: senza
+  quote è rifiutato con il motivo.
 - **Due rilievi**: la superficie del modello dell'altro chunk sulla stessa griglia della faccia. La differenza viene
   scritta come raster (cm, positiva dove l'altro rilievo sta verso chi guarda), con la mediana e il 90° percentile del
   suo valore assoluto.
@@ -315,11 +332,16 @@ attesa: *USM 2 copre USM 1*.
     rifiutano la coppia; senza modello decidono le prime due regole). Lo spessore è allora **misurato** fra le due
     superfici, anche su un muro inclinato o spanciato. Ogni altra faccia - un muro rilevato da una parte sola, i lati
     di una torre o di una stessa sezione poligonale (i lati opposti non sono mai le due facce di un muro) - fa un
-    `IfcWall` suo con lo spessore che indichi; senza, si nominano le facce che lo richiedono;
+    `IfcWall` suo con lo spessore che indichi; senza, si nominano le facce che lo richiedono. Dalla 0.2.0 due facce,
+    per essere abbinate, devono anche **correre una accanto all'altra**, e si prende la più vicina;
+  - su una **faccia lungo un muro tracciato**, **un `IfcWall` per tratto**, tagliato agli angoli della traccia e
+    unito da `IfcRelConnectsPathElements`. Le lastre non sono tagliate a 45°: in un angolo convesso due lastre
+    condividono un quadrato dello spessore, in uno rientrante quel quadrato manca. Lo spessore è quello indicato, o
+    misurato tratto per tratto contro la faccia più vicina rivolta all'opposto che corre accanto al tratto;
   - **`Pset_PyArchInit_Masonry`**: strapiombo, p90 dello spanciamento, pietre, filari, quota di malta, la riga del
     tipo, i conteggi, lo spessore e la sua origine;
   - le USM come **`IfcBuildingElementPart`** del muro, con `Pset_PyArchInit_US`, e i rapporti accettati come
-    `IfcRelConnectsElements`.
+    `IfcRelConnectsElements`, ognuno scritto una volta con un GlobalId stabile.
 
   L'IFC dell'esempio passa `ifcopenshell.validate` senza errori.
 - **Apri la faccia in QGIS**: un progetto QGIS nelle coordinate della faccia (spiegata). Contiene l'ortofoto, lo
@@ -338,6 +360,7 @@ disegni del programma non cambiano formato.
 ppg plugin masonry face PROGETTO "Muro nord" --line X1,Y1,X2,Y2 [--side X,Y] [--resolution 0.004]
 ppg plugin masonry face PROGETTO Torre --kind tower --slice 314.0 [--inside]      # oppure --circle X1,Y1,X2,Y2,X3,Y3
 ppg plugin masonry face PROGETTO Torre --kind tower --polygon 314.0 [--min-side 0.5]
+ppg plugin masonry face PROGETTO "Recinto" --trace X1,Y1,X2,Y2,X3,Y3 [--side left|right] [--no-snap]   # programma 2.0.0
 ppg plugin masonry shape PROGETTO "Muro nord" [FACCIA] [--sections Z1,Z2 --stations U1,U2] [--compare CHUNK]
 ppg plugin masonry shape PROGETTO Torre --axis [--heights Z1,Z2,Z3]
 ppg plugin masonry stones PROGETTO "Muro nord" [FACCIA] [--region "POLYGON((u v, ...))"] [--export CARTELLA]
@@ -360,7 +383,8 @@ ppg plugin masonry list|remove PROGETTO ["Muro nord" [FACCIA]] [--elevations]
 - La regola **taglia** vuole le pietre misurate e un filare interrotto. Un taglio che corre lungo un filare senza
   interromperlo non viene trovato.
 - Il **muro IFC** è un prisma: il contorno di una faccia estruso attraverso il muro. Strapiombo e spanciamento stanno
-  nel suo Pset, non nella sua forma. La faccia sviluppata di una torre tonda non diventa una lastra IFC.
+  nel suo Pset, non nella sua forma. La faccia sviluppata di una torre tonda non diventa una lastra IFC. Su un muro
+  tracciato in pianta l'IFC ha una lastra per tratto, senza taglio a 45° agli angoli.
 - Una seconda superficie, dietro la faccia o davanti, si mette da parte se sta a più di 10 cm dalla faccia e prende
   meno celle di lei; un arretramento minore fa parte della faccia e si vede nello spanciamento, e un ostacolo che
   copre più celle del muro diventa lui la faccia: disegna la faccia intorno.

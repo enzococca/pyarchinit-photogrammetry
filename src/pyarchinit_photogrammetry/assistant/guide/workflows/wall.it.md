@@ -37,15 +37,18 @@ Fotografa il paramento per tutta la sua lunghezza, da una distanza che dia il de
 
 Nel pannello *Murature*: **Nuovo muro...** (un nome e un tipo), poi **Faccia su un piano...**, due punti tracciati in
 pianta; per una torre tonda, un pozzo o un'abside **Faccia su un cilindro...**; per una torre poligonale **Torre
-poligonale...** ([Facce](../plugins/masonry.md#facce)). Ogni faccia è un prospetto del programma. Un prospetto fatto
-prima con il pulsante *Prospetto* del programma, su un piano o su un cilindro, può diventare una faccia così com'è
-(**Prospetto esistente**).
+poligonale...**; per un muro che gira gli angoli **Faccia lungo un muro tracciato...**
+([Facce](../plugins/masonry.md#facce)). Ogni faccia è un prospetto del programma. Un prospetto fatto prima con il
+pulsante *Prospetto* del programma - su un piano, su un cilindro o lungo un muro tracciato - può diventare una faccia
+così com'è (**Prospetto esistente**).
 
 !!! note "Un muro che gira gli angoli"
-    Il programma sa anche svolgere in un solo prospetto un muro che piega attorno ai suoi angoli (*Flusso di lavoro >
+    Il programma svolge in un solo prospetto un muro che piega attorno ai suoi angoli (*Flusso di lavoro >
     Muro tracciato in pianta...*, [Un muro tracciato in pianta](../gui/processing.md#un-muro-tracciato-in-pianta)).
-    Murature e Conservazione lavorano su prospetti su un piano o su un cilindro: per un muro con angoli fai una faccia
-    per ogni tratto dritto, oppure usa *Torre poligonale...* per una torre.
+    Murature 0.2.0 e Conservazione 0.3.0 prendono quel prospetto come faccia, con il programma 2.0.0: Murature lo
+    misura tratto per tratto (un piano, uno strapiombo e uno spanciamento per ogni tratto, l'angolo a ogni spigolo) e
+    scrive un muro IFC per tratto; Conservazione lo mappa come ogni faccia e fissa i suoi elementi al muro di ogni
+    tratto.
 
 ### 3. Forma e pietre
 
@@ -66,8 +69,11 @@ vista 2D, **Prospetto mostrato...**, l'area e la conferma con i crediti che serv
 Il disegno torna al suo posto sul prospetto come layer `PhotoCAD: <nome>`. Seleziona i contorni chiusi delle unità e
 **Converti in US / USM...** con il tipo USM: diventano unità nei disegni del prospetto mostrato, gli stessi disegni che
 legge Murature ([Converti in US / USM](../plugins/photocad.md#converti-in-us-usm)). Le pietre che PhotoCAD
-poligonizza vanno in un layer a parte (`PhotoCAD: <nome> (pietre)`): Murature misura le pietre del suo strumento e
-quelle disegnate a mano.
+poligonizza vanno in un layer a parte (`PhotoCAD: <nome> (pietre)`) e, con PhotoCAD 0.2.0, anche fra le pietre del
+prospetto (layer «Pietre»), dove **Misura le pietre** di Murature le legge insieme a quelle dello strumento e a quelle
+disegnate a mano. Un nuovo risultato della conversione sostituisce solo le sue pietre; una pietra PhotoCAD che ne
+copre per più di metà una già presente si salta
+([Pietre di un prospetto per Murature](../plugins/photocad.md#pietre-di-un-prospetto-per-murature)).
 
 ### 5. I rapporti in PyArchInit
 
@@ -95,7 +101,7 @@ Un elemento si collega alle USM disegnate sulla faccia che coprono almeno un dec
 | Dove | Pulsante | Che cosa scrive |
 |---|---|---|
 | Murature | **Tavola...**, **Esporta tutto...** | la tavola in SVG e PDF; `_muratura.dxf` con i layer PIETRE, CORSI, USM, SEZIONI, BORDO, QUOTE; tabelle; i disegni della faccia |
-| Murature | **IFC del muro...** | un `IfcWall` con le USM come sue parti e i rapporti accettati |
+| Murature | **IFC del muro...** | un `IfcWall` (uno per tratto su un muro tracciato) con le USM come sue parti e i rapporti accettati |
 | Conservazione | **Tavola...**, **Tabelle...**, **Disegni...** | la tavola con la legenda; Excel e CSV; un DXF con un layer per famiglia e i GeoPackage |
 | Conservazione | **Salva in PyArchInit** | tavola e DXF come media collegati alle schede US; `stato_di_conservazione` dalla classe CC |
 | Conservazione | **IFC 4.3...** | gli elementi come surface feature sul muro di Murature, con lo stesso GlobalId del file di Murature |

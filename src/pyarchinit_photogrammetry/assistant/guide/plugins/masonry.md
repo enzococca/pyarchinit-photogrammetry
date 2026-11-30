@@ -1,7 +1,7 @@
 # Masonry
 
 The *Masonry* plugin records walls, buildings and stone towers **by their faces**. Each face is an elevation of the
-program, on a plane or on a cylinder. On a face the plugin measures:
+program, on a plane, on a cylinder or along a wall traced on the plan round its corners. On a face the plugin measures:
 
 - **its shape**: lean, bulge, horizontal sections, the axis of a round tower, two surveys compared;
 - **its stones**: sizes, courses, mortar share, and a line on the masonry type that the measures suggest;
@@ -12,8 +12,9 @@ It makes the plate at scale, the DXF, the tables and the wall's IFC.
 The measures say how a wall stands. They never judge it: a lean is a number with its direction, and a type is what the
 measures *suggest*, with the rules that suggest it.
 
-This page describes version 0.1.3 of the plugin, which **requires pyarchinit-photogrammetry 1.7.0** (the drawings kept
-with the elevations); courses and joints from a classified drawing need 1.7.7. The README and the code are in the [plugin
+This page describes version 0.2.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.0** (the drawings kept
+with the elevations); courses and joints from a classified drawing need 1.7.7, faces along a wall traced on the plan
+need 2.0.0. The README and the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/masonry).
 
 <figure markdown="span">
@@ -36,7 +37,8 @@ repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/
 
 1. **New wall...** in the pane *Murature* / *Masonry* (on the right): a name and a kind (wall, building, tower).
 2. **Face on a plane...**: trace the face of the wall on the plan with two points. For a round tower, a well or an
-   apse, use **Face on a cylinder...**; for a polygonal tower, use **Polygonal tower...**.
+   apse, use **Face on a cylinder...**; for a polygonal tower, use **Polygonal tower...**; for a wall that turns
+   corners, use **Face along a traced wall...** (two or more points).
 3. **Shape**: lean and bulge, with the bulge shown over the elevation. Then **Sections...** and **Axis of the
    tower...**; **Compare surveys...** when another chunk holds a second survey of the same wall.
 4. **Find the stones...** (the program's stone tool on the face), or draw the beds and joints and use **Courses and
@@ -63,7 +65,8 @@ repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/
 | Stones | stones drawn on the face: by the program's stone tool (needs SAM 2.1, installed by the program) or by hand; a face whose elevation is coarser than **a quarter of its smallest stone** is refused, with the numbers |
 | USM | at least two units drawn on the face (the program's *Disegna US* on the elevation, `unita_tipo` USM); the rule *cuts* also needs the stones measured |
 | PyArchInit | the program connected to PyArchInit (menu *PyArchInit*) |
-| IFC | a plane face; a wall surveyed on one side only needs its thickness |
+| Faces along a traced wall | the program 2.0.0 or later |
+| IFC | a plane face or a face along a traced wall; a wall surveyed on one side only needs its thickness |
 
 ## Faces
 
@@ -82,8 +85,17 @@ tools work on it: stones, US drawing, QGIS, exports.
   fits (`--force` on the command line builds it anyway).
 - **Polygonal tower**: the outline of the slice at a height is simplified into a polygon. Each side longer than the
   minimum (0.5 m by default) becomes a face on its own plane, seen from outside.
+- **Along a traced wall** (plugin 0.2.0, program 2.0.0): *Face along a traced wall...*: trace the wall on the plan
+  with two or more points, one per corner. The face is the program's elevation that follows the wall round its
+  corners (the corners rounded; `u` is the length along the wall, `v` the height), seen from the side of the photos
+  or the one you choose (left or right of the trace). The trace is snapped onto the model's face unless you untick
+  it (`--no-snap`); the depth band is half a metre on both sides, as the program's. On the command line
+  `ppg plugin masonry face PROJECT WALL --trace X1,Y1,X2,Y2,X3,Y3 --side left|right [--no-snap]`. Shape, sections,
+  stones, courses, USM, plates and the comparison of two surveys work on it as on a plane, in its `(u, v)`; the
+  shape and the IFC are made **stretch by stretch** (see below).
 - **Existing elevation** (plugin 0.1.1): an elevation the program already made with its *Elevation* button or
-  `ppg elevation` (on a plane or a cylinder, also one developed on the tower's own axis) becomes a face as it is:
+  `ppg elevation` (on a plane or a cylinder, also one developed on the tower's own axis, or along a wall traced on the
+  plan) becomes a face as it is:
   nothing is rebuilt, its patches, drawings and resolution stay the program's. On the command line
   `ppg plugin masonry face PROJECT WALL --existing "name or id"`. Sections and elevations without their orthophoto
   are refused; an elevation can be the face of one wall only.
@@ -131,6 +143,11 @@ points). Removing a face takes it out of the wall. Its elevation stays in the pr
   rings left, or when the centres drift by more than tan 10° per metre of height (rings pulled sideways by a
   collapse), no axis is given: the summary says why and lists the heights to avoid, so you can slice higher, and
   the table of radius by height is kept.
+- **Along a traced wall**: the shape is measured **stretch by stretch**. Each stretch has a plane fitted to its
+  straight part (the arcs of the corners left out), with its lean and the azimuth it faces; at each corner the angle
+  measured between the planes of its two stretches is given beside the angle traced; the bulge is the distance from
+  the plane of each stretch (in a corner's arc, the nearer of the two). The axis of a tower has no meaning there:
+  without heights it is refused with the reason.
 - **Two surveys**: the surface of the other chunk's model on the same face grid. The difference is written as a raster
   (cm, positive where the other survey stands towards the viewer), with its median and the 90th percentile of its
   size.
@@ -309,11 +326,16 @@ In the example the two units, the coursed wall and the rubble lying on its whole
     without a model, the two first rules decide). The thickness is then **measured** between the two surfaces, on a
     leaning or bulging wall as well. Every other face - a wall surveyed on one side, the sides of a tower or of one
     polygonal slice (its opposite sides are never the two faces of one wall) - makes an `IfcWall` of its own with the
-    thickness you give; without it, the faces that need it are named;
+    thickness you give; without it, the faces that need it are named. Since 0.2.0 two faces must also **run beside
+    each other** to be paired, and the nearest one is taken;
+  - on a **face along a traced wall**, **one `IfcWall` per stretch**, cut at the corners of the trace and joined by
+    `IfcRelConnectsPathElements`. The slabs are not mitred: at a convex corner two slabs share a square of the
+    thickness, at a re-entrant one that square is left out. The thickness is the one you give, or measured stretch by
+    stretch against the nearest face looking the other way that runs beside the stretch;
   - **`Pset_PyArchInit_Masonry`**: lean, bulge p90, stones, courses, mortar share, the type line, the counts, the
     thickness and where it came from;
   - the USM as **`IfcBuildingElementPart`** of the wall, with `Pset_PyArchInit_US`, and the accepted relationships as
-    `IfcRelConnectsElements`.
+    `IfcRelConnectsElements`, each written once with a stable GlobalId.
 
   The example's IFC passes `ifcopenshell.validate` with no error.
 - **Open the face in QGIS**: a QGIS project in the face's coordinates (unfolded). It holds the orthophoto, the bulge
@@ -331,6 +353,7 @@ elevations and drawings keep their formats.
 ppg plugin masonry face PROJECT "North wall" --line X1,Y1,X2,Y2 [--side X,Y] [--resolution 0.004]
 ppg plugin masonry face PROJECT Tower --kind tower --slice 314.0 [--inside]      # or --circle X1,Y1,X2,Y2,X3,Y3
 ppg plugin masonry face PROJECT Tower --kind tower --polygon 314.0 [--min-side 0.5]
+ppg plugin masonry face PROJECT "Enclosure" --trace X1,Y1,X2,Y2,X3,Y3 [--side left|right] [--no-snap]   # program 2.0.0
 ppg plugin masonry shape PROJECT "North wall" [FACE] [--sections Z1,Z2 --stations U1,U2] [--compare CHUNK]
 ppg plugin masonry shape PROJECT Tower --axis [--heights Z1,Z2,Z3]
 ppg plugin masonry stones PROJECT "North wall" [FACE] [--region "POLYGON((u v, ...))"] [--export FOLDER]
@@ -353,7 +376,8 @@ ppg plugin masonry list|remove PROJECT ["North wall" [FACE]] [--elevations]
 - The rule **taglia** needs the stones measured and a course interrupted. A cut that runs along a course without
   breaking it is not found.
 - The **IFC wall** is a prism: the outline of one face extruded across the wall. The lean and the bulge are in its
-  Pset, not in its shape. The developed face of a round tower does not make an IFC slab.
+  Pset, not in its shape. The developed face of a round tower does not make an IFC slab. On a wall traced on the plan
+  the IFC has one slab per stretch, not mitred at the corners.
 - A second surface, behind the face or in front of it, is set aside when it is more than 10 cm from the face and
   takes fewer cells than the face; a set-back closer than that is part of the face and shows in the bulge, and an
   obstacle that covers more of the face than the wall becomes the face: draw the face around it.
