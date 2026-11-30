@@ -6306,7 +6306,11 @@ def web_build(project: Path,
               people: bool = typer.Option(False, "--people", help="publish the names of people too (who recorded, "
                                           "who drew, who directed); the accounts never"),
               usm_heights: UsmHeights = typer.Option(UsmHeights.none, "--usm-heights", help="the heights of a masonry unit (quota_min_usm, quota_max_usm) "
-                                              "of the records: none (left out), relative or absolute")):
+                                              "of the records: none (left out), relative or absolute"),
+              raster: Optional[list[str]] = typer.Option(None, "--raster", help="another raster of the chunks as "
+                                                         "a layer of the plan with its colours and legend (relief "
+                                                         "products, DEM versions, rasters of the plugins), by name "
+                                                         "or id, repeatable; ppg web rasters lists them")):
     """Write the site of a project: site.json, data/ and the page (see ppg web serve to look at it)."""
     doc = Document.open(project)
     dates, labels = _site_pairs(date, "--date"), _site_pairs(label, "--label")
@@ -6329,7 +6333,7 @@ def web_build(project: Path,
                                budget_mb=budget or None, cloud_points=cloud_points, cloud_copc=not no_copc,
                                labels=by_chunk(labels) or None, dates=by_chunk(dates) or None,
                                timeline=True if timeline or dates else None, unit_records=rows,
-                               people=people, usm_heights=usm_heights.value)
+                               people=people, usm_heights=usm_heights.value, rasters=raster or None)
     except (ValueError, FileExistsError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from None
@@ -6342,6 +6346,23 @@ def web_build(project: Path,
     if frame == "crs":
         typer.echo("the site holds the real coordinates of the survey")
     typer.echo(f"look at it: ppg web serve {path.parent}")
+
+
+@web_app.command("rasters")
+def web_rasters(project: Path,
+                chunk: Optional[list[str]] = typer.Option(None, "--chunk", help="a chunk (label or key), "
+                                                          "repeatable; default: every chunk")):
+    """List the other rasters a site can publish (ppg web build --raster NAME): name, kind, who made it, title."""
+    from .io import site_rasters
+
+    doc = Document.open(project)
+    chosen = [c for c in doc.chunks if not chunk or c.label in chunk or str(c.key) in chunk]
+    for ch in chosen:
+        found = site_rasters.available(ch)
+        typer.echo(f"{ch.label}: {len(found)} raster(s)")
+        for r in found:
+            mark = " *" if r["ticked"] else ""
+            typer.echo(f"  {r['name']}  [{r['kind']}, {r['owner']}]  {r['title']['en']}{mark}")
 
 
 @web_app.command("serve")

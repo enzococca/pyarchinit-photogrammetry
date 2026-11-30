@@ -10,6 +10,7 @@
         ortho.tif         the orthophoto, Cloud Optimized GeoTIFF, WebP with its alpha
         dem.tif           the DEM, COG float32 (deflate): the heights read on a click
         dem_hillshade.tif the shaded relief, COG 8 bit (WebP, transparent where the DEM is empty)
+        rasters/<name>.tif other rasters asked for (:mod:`.site_rasters`), in their colours: WebP COG
         units.geojson     the stratigraphic units of the plan with their attributes
         drawings.geojson  spot heights, break lines, measuring points and free drawings, each with its ``layer``
         model/            the 3D model as 3D Tiles 1.1 (tileset.json, tiles/*.glb, textures/*.jpg): the 3D view
@@ -653,6 +654,7 @@ def _size(path: Path) -> int:
         (Path(path).stat().st_size if Path(path).exists() else 0)
 
 
+RASTER_PREFIX = "raster:"  # the other rasters among the products of a record of the site (site_sources)
 LAYER_ORDER = ("ortho", "hillshade", "dem", "model", "cloud", "volumes", "sections", "units", "drawings")
 
 
@@ -662,7 +664,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 budget_mb: float | None = BUDGET_MB, cloud_points: int | None = CLOUD_POINTS,
                 cloud_copc: bool = True, labels: dict | None = None, dates: dict | None = None,
                 timeline: bool | None = None, people: bool = False, unit_records: list[dict] | None = None,
-                usm_heights: str = "none", progress=None) -> Path:
+                usm_heights: str = "none", rasters=None, progress=None) -> Path:
     """Build the web site of ``document`` in ``folder`` (see the module docstring) and return the path of its
     manifest, ``site.json``.
 
@@ -697,9 +699,15 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     without a site takes ``document.meta["sito"]``) gets its record: ``data/[<n>/]records.json`` and ``record`` on
     its features, the columns of :func:`.site_records.published_columns`. ``usm_heights``: among
     :data:`.site_records.USM_HEIGHTS`, what the heights of a masonry unit are in a local frame. None: no record,
-    the site as without them. A folder that holds anything but a site built here is refused."""
+    the site as without them.
+
+    ``rasters``: other rasters of the chunks (:mod:`.site_rasters`: the relief products, the kept DEM versions,
+    the rasters of the plugins in the register of the layers, :mod:`..core.layers`), by their name or the id of
+    their record (``ppg web rasters`` lists them); each goes as an image of the plan with its colours and legend,
+    off at first, in every chunk that has it. None (default): none. A folder that holds anything but a site built
+    here is refused."""
     from ..archaeo.terrain import hillshade
-    from . import site_cloud, site_plugins, site_sections
+    from . import site_cloud, site_plugins, site_rasters, site_sections
     from .web import export_3dtiles, export_cog
 
     progress = as_progress(progress)
@@ -782,6 +790,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                      "lowest": _lowest(units + drawn)})
     if not plan:
         raise ValueError("nothing to publish: no chunk has the products asked for")
+    extra = site_rasters.resolve([p["chunk"] for p in plan], rasters) if rasters else {}
     shift = _Shift()
     lows: list[float] = []
     if frame == "local":
@@ -865,6 +874,11 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                     layer["range"] = [round(lo - shift.dz, 3), round(hi - shift.dz, 3)]
                 layers["dem"] = layer
                 boxes.append(_raster_info(out)["bounds"])
+            if extra.get(id(ch)):
+                sub(0.7, f"{ch.label}: rasters")
+                for layer in site_rasters.write(ch, extra[id(ch)], data, rel, tmp, shift, frame == "crs", scrub,
+                                                notes, quality=max(int(quality), 90)):
+                    layers[layer["id"]] = layer
         section_list = []
         if item["sections"]:
             sub(0.75, f"{ch.label}: sections")
@@ -971,7 +985,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     total = sum(w for _, _, w in wants)
     left = (budget - fixed) if budget else None
     if budget and fixed > budget:
-        notes.append(f"the orthophotos, DEMs, sections and drawings alone take {fixed / 1e6:.0f} MB, over the "
+        notes.append(f"the orthophotos, DEMs, rasters, sections and drawings alone take {fixed / 1e6:.0f} MB, over the "
                      f"budget of {budget / 1e6:.0f} MB: the model and the cloud are kept to their least")
     if left is not None and total > left:
         for kind, item, want in wants:
@@ -1317,6 +1331,10 @@ def product_state(chunk, product: str):
     and their drawings)."""
     if product in ("orthomosaic", "dem"):
         return _file_state(_raster(chunk, product))
+    if product.startswith(RASTER_PREFIX):
+        from .site_rasters import source_state
+
+        return source_state(chunk, product[len(RASTER_PREFIX):])
     if product == "cloud":
         return _file_state(_cloud(chunk))
     if product == "sections":
@@ -1342,14 +1360,24 @@ def product_state(chunk, product: str):
     return _drawn_state(chunk, ("units",) if product == "units" else _DRAWN)
 
 
-def site_sources(document, chunks=None, products=None) -> dict:
-    """The state of what a site of ``chunks`` with ``products`` (as :func:`export_site` takes them) is made of, chunk
-    by chunk (by key): the transform of the chunk and :func:`product_state` of each of its products that goes in."""
+def site_sources(document, chunks=None, products=None, rasters=None) -> dict:
+    """The state of what a site of ``chunks`` with ``products`` and ``rasters`` (as :func:`export_site` takes them)
+    is made of, chunk by chunk (by key): the transform of the chunk and :func:`product_state` of each of its products
+    that goes in (a raster as ``raster:<name>``)."""
+    from .site_rasters import candidates
+
     products = tuple(DEFAULT_PRODUCTS if products is None else ([products] if isinstance(products, str)
                                                                  else products))
+    wanted = [rasters] if isinstance(rasters, str) else list(rasters or [])
     out = {}
     for ch in _chunks(document, chunks):
         had = [p for p in chunk_products(ch) if p in products]
+        if wanted:
+            names = {}
+            for c in candidates(ch):
+                names.setdefault(c["name"], c["name"])
+                names.setdefault(c["id"], c["name"])
+            had += [RASTER_PREFIX + names[n] for n in dict.fromkeys(wanted) if n in names]
         if not had:
             continue
         out[str(ch.key)] = {"label": str(ch.label), "placed": np.asarray(ch.transform, float).tolist(),
@@ -1425,7 +1453,8 @@ def site_stale(document, record: dict) -> list[str]:
             continue
         for product, state in (src.get("products") or {}).items():
             if json.loads(json.dumps(product_state(ch, product))) != state:
-                out.append(f"{label}: {product}")
+                out.append(f"{label}: raster {product[len(RASTER_PREFIX):]}" if product.startswith(RASTER_PREFIX)
+                           else f"{label}: {product}")
     return out
 
 

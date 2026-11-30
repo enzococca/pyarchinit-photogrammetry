@@ -211,6 +211,34 @@ momento della costruzione, il pannello costruisce il sito senza le schede e lo d
 schede US: ...*); la costruzione non si ferma. La riga di comando invece si ferma: `ppg web build --pyarchinit`
 termina con il codice 1 e non costruisce niente quando il database non si legge (sotto).
 
+## Altri raster
+
+Dalla 2.2.0 il sito può mostrare anche altri raster del chunk come livelli della pianta: i prodotti del rilievo
+(pendenza, esposizione, sky-view factor, apertura, modelli di rilievo locale), le versioni tenute del DEM e
+dell'ortofoto, gli indici multispettrali e l'ortofoto termica, i risultati del calcolatore raster e i raster dei
+plugin (le analisi del plugin Terreno, le mappe Sentinel-2, le griglie geofisiche...). Nel passo 1 del pannello, sotto
+*Prodotti*, la riga **Altri raster** elenca quelli che hanno i chunk spuntati, una casella ciascuno, **spente**; un
+raster che il suo plugin chiede di pubblicare è già spuntato (la scelta resta con il sito, come le altre opzioni). Non
+sono elencati: un raster in un sistema di riferimento diverso da quello del chunk, uno non orientato a nord, il DEM e
+l'ortofoto del chunk (sono già livelli del sito).
+
+Ogni raster va come immagine (`data/rasters/<nome>.tif`, un COG WebP trasparente dove il raster non ha dati) nel
+sistema del sito, come l'ortofoto: nel sistema locale spostato con tutto il resto e senza sistema di riferimento. I
+valori diventano colori alla costruzione - una rampa di colori per una banda, un colore per classe per le classi, i
+suoi colori per un raster RGB - così la pagina non deve fare analisi e non si pubblica nessun valore oltre agli estremi
+della rampa e alle classi. Nella pagina è un livello della pianta, spento all'apertura, con il suo interruttore e,
+sotto, la legenda: la rampa con i due estremi e l'unità, oppure le classi con i loro colori. Gli estremi di una
+versione del DEM sono quote del sito (nel sistema locale, dallo stesso zero del DEM del sito), non quelle vere.
+
+Come si mostra un raster viene dalla sua scheda nel registro dei livelli del progetto (la scrivono i plugin, vedi la
+guida dei plugin); senza scheda il programma sceglie da sé: una rampa fra il 2° e il 98° percentile, le classi per un
+raster di interi con pochi valori, i suoi colori per tre bande di byte. I raster contano nella dimensione del sito come
+l'ortofoto e il DEM: modello e nuvola hanno quello che resta del limite. I nomi dei livelli e delle classi passano per
+la stessa pulizia di ogni testo del sito (nessun percorso del computer).
+
+Dalla riga di comando: `ppg web rasters PROGETTO.ppg` elenca i nomi (`*` indica quelli che un plugin chiede di
+pubblicare), `ppg web build PROGETTO.ppg SITO --raster NOME` (ripetibile) li pubblica.
+
 ## Nomi delle persone
 
 Dalla 2.0.0 il sito non pubblica gli attributi in cui PyArchInit tiene il nome di una persona:

@@ -8,7 +8,8 @@ Every raster of a chunk has a name for the formulas (:func:`rasters`): a product
 (``dem_before_excavation``), the reflectance orthomosaic as ``reflectance`` with its bands by
 name, an index by its name (``ndvi``), and every other GeoTIFF of the chunk folder - those the
 plugins make - by its folder and file (``terrain_twi``), unless a plugin names its rasters itself
-(:func:`register`).
+(:func:`register`, or since 2.2.0 by publishing them in the register of the layers, :mod:`..core.layers`: named
+by their id, ``terrain:twi`` as ``terrain_twi``).
 
 The formulas are written as in the raster calculator of QGIS: a band as ``dem@1`` or
 ``orthomosaic@2`` (also between quotes, ``"dem@1"``, or by the name of the band,
@@ -228,6 +229,11 @@ def rasters(chunk) -> list[Raster]:
         found.append(Raster(unique, label, path, source, bands, width, height, res, integer))
 
     data = chunk.data_dir
+    from ..core import layers as register
+
+    for rec in register.stored(chunk):  # the register of the layers first (since 2.2.0), named by their id
+        if rec.get("kind") in register.RASTER_KINDS:
+            add(rec["id"], register.title(rec, "it"), data / rec["path"], "plugin")
     keys = sorted(chunk.products, key=lambda k: (PRODUCT_ORDER.index(k) if k in PRODUCT_ORDER else len(PRODUCT_ORDER), k))
     for key in keys:
         path = chunk.product_path(key)
