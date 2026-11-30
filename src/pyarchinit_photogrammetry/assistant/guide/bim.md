@@ -45,7 +45,8 @@ Placements are relative to that of their container (site, building, the wall an 
 their chunk and their kind (survey, unit, spot height), relationships and property sets ids derived
 from their owners. Export again and the new file replaces the elements of the previous one in a BIM
 tool; the IFC of one chunk and the project IFC give the same element the same id. The plugins of the
-suite (Masonry, Conservation, Shipwreck) use the same namespace, so their ids did not change.
+suite (Masonry, Conservation, Architecture from 0.3.0, Shipwreck) use the same namespace: Masonry's and
+Conservation's ids did not change, and Architecture's, random before, are now stable.
 
 The **report** is shown at the end and written beside the file (`<name>.ifc.json`): elements per writer,
 stand-ins, chunks left out, plugins that failed (an error of a plugin undoes everything it wrote in that
@@ -92,6 +93,13 @@ at its stage - `elements` (walls others are hosted on), `surfaces` (features on 
 containers, relative placements, the suite's stable ids, `create(...)` (which refuses a GlobalId already
 in the file), `element(gid)` and `wall_for(point, normal)` to find a host before writing a stand-in,
 `register_unit(...)` to take a unit's place. See [Plugins](plugins.md#in-the-ifc-of-the-project).
+
+**Who writes what.** Masonry 0.3.0 writes the walls (stage `elements`: registered as walls, the USM parts
+as units, so the program writes no proxy of them); Conservation 0.4.0 the surface features adhering to
+them (stage `surfaces`: a stand-in only for a face without a wall, one `IfcGroup` per campaign);
+Architecture 0.3.0 the elements and the openings voiding those walls (stage `openings`: a stand-in only
+for an opening no wall holds). Older versions of these plugins add nothing and are listed in the report
+with "update the plugin".
 
 ## Two kinds of elements
 

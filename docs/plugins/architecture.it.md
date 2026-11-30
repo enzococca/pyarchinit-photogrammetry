@@ -290,9 +290,10 @@ quelli ideali, le facce del muro su FACCE) e, accanto, il prospetto da fuori con
 
 ### IFC
 
-*Esporta IFC...* (anche *File > Esporta > Elementi architettonici (IFC)*) scrive IFC4 come l'esportazione IFC del
-programma: progetto, sito, metri, `IfcMapConversion` e `IfcProjectedCRS` sull'origine del chunk; la mesh del rilievo
-accanto agli elementi a richiesta (`IfcGeographicElement`). I solidi sono **parametrici**:
+*Esporta IFC...* (anche *File > Esporta > Elementi architettonici (IFC)*) scrive IFC 4.3 con lo scrittore IFC del
+programma (nome e sito del progetto, metri, `IfcMapConversion` e `IfcProjectedCRS` sull'origine di esportazione del
+chunk, così i file STEP si sovrappongono; IFC4 con un programma più vecchio della 2.2.0); la mesh del rilievo accanto
+agli elementi a richiesta (`IfcGeographicElement`). I solidi sono **parametrici**:
 
 | Elemento | Classe IFC | Solido |
 |---|---|---|
@@ -300,24 +301,29 @@ accanto agli elementi a richiesta (`IfcGeographicElement`). I solidi sono **para
 | Modanatura dritta | `IfcMember` (USERDEFINED, "Moulding") | `IfcExtrudedAreaSolid` |
 | Modanatura lungo un percorso | `IfcMember` (USERDEFINED, "Moulding") | `IfcFixedReferenceSweptAreaSolid` su un `IfcIndexedPolyCurve` |
 | Arco, volta | `IfcBuildingElementProxy` ("Arch", "Vault") | `IfcExtrudedAreaSolid` di linee e `IfcArcIndex` |
-| Apertura | `IfcOpeningElement` (OPENING), che svuota il muro sostitutivo | `IfcExtrudedAreaSolid` della pianta (`IfcArbitraryClosedProfileDef`) dalla soglia in su; con un arco, un secondo del vuoto sotto l'intradosso |
+| Apertura | `IfcOpeningElement` (OPENING), che fora il muro che il file ha lì | `IfcExtrudedAreaSolid` della pianta (`IfcArbitraryClosedProfileDef`) dalla soglia in su; con un arco, un secondo del vuoto sotto l'intradosso |
 | Porta, finestra | `IfcDoor` (DOOR), `IfcWindow` (WINDOW), che riempiono l'apertura | lo stesso solido; `OverallWidth`, `OverallHeight` |
-| Muro sostitutivo | `IfcWall` "Muro (porzione misurata)" | `IfcExtrudedAreaSolid` del muro intorno all'apertura |
+| Muro sostitutivo | `IfcWall` "Muro (porzione misurata)" | `IfcExtrudedAreaSolid` del muro intorno all'apertura; solo se nessun muro del file contiene l'apertura, con `PyArchInit_StandIn` |
 
-`Pset_PyArchInit_Element`: `Kind`, `Method`, `Name`, ogni parametro come `P_<nome>` (metri, gradi), `Fit_median_m`,
+`PyArchInit_Element`: `Kind`, `Method`, `Name`, ogni parametro come `P_<nome>` (metri, gradi), `Fit_median_m`,
 `Fit_p90_m`, `Fit_max_m`, `Fit_points`, `Fit_candidates` (archi), `Warnings`, `Source`, `Representation`, `Frames`
 (quali valori sono coordinate del mondo e quali stanno nel piano della sezione; gli archi portano anche `P_world_apex` e
 i punti d'imposta nel mondo, le modanature gli estremi del percorso) e una nota che il solido è un'interpretazione del
 modello misurato (le aperture anche `P_sill`, `P_lintel`, `P_reveal_depth`, `P_splay_left`, `P_splay_right` e `Host`);
-`Qto_PyArchInit_Element` con volume e superficie.
+`PyArchInit_Element_Quantities` con volume e superficie (`Pset_` e `Qto_` sono riservati a buildingSMART: un abaco
+costruito sui file vecchi vuole i nomi nuovi).
 
-L'IFC vuole un'apertura in un muro (`IfcRelVoidsElement`), e la sua porta o finestra nell'apertura
-(`IfcRelFillsElement`). Il programma non ha ancora un elemento muro, così il plugin scrive un **muro sostitutivo**: la
-porzione di muro misurata intorno all'apertura (spessore misurato o dato, mezzo metro oltre ogni stipite, dal suolo del
-DEM davanti alla soglia, o da mezzo metro sotto la soglia, a mezzo metro sopra l'architrave). Le aperture le cui
-porzioni si sovrappongono nello stesso muro ne condividono uno. Il suo insieme di proprietà dice che è sostitutivo, non
-un muro rilevato: il muro vero lo farà il plugin delle murature. Il file passa `ifcopenshell.validate` (provato). Un IFC
-riletto da IfcOpenShell dà il volume del solido di CadQuery entro l'1 % (provato, anche con le cornici inclinate).
+L'IFC vuole un'apertura in un muro (`IfcRelVoidsElement`) e la sua porta o finestra nell'apertura
+(`IfcRelFillsElement`). Dalla 0.3.0 l'apertura fora il muro che il file ha già lì: nell'IFC del progetto (*File >
+Esporta > IFC del progetto (IFC 4.3)*, `ppg ifc-project`, programma 2.2.0) il muro del plugin Murature, o la lastra
+scritta dal plugin Conservazione, e `Host` lo nomina. Solo se nessun muro contiene l'apertura il plugin scrive un
+**muro sostitutivo**: la porzione di muro misurata intorno all'apertura (spessore misurato o dato, mezzo metro oltre
+ogni stipite, dal suolo del DEM alla soglia, o mezzo metro sotto il davanzale, a mezzo metro sopra l'architrave); le
+aperture le cui porzioni si sovrappongono nello stesso muro ne condividono uno, che porta `PyArchInit_StandIn`. I
+GlobalId sono stabili (casuali prima della 0.3.0) e gli stessi nel file del plugin e in quello del progetto, così una
+nuova esportazione sostituisce i vecchi elementi in un modello BIM. Il file passa `ifcopenshell.validate` (provato).
+Un IFC riletto da IfcOpenShell dà il volume del solido di CadQuery entro l'1 % (provato, anche con le cornici
+inclinate).
 
 ### Quando il sistema del chunk cambia
 

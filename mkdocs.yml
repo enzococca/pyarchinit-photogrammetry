@@ -84,6 +84,7 @@ plugins:
             Masonry: Murature
             Conservation: Conservazione
             Flight plans: Piani di volo
+            Anomaly map: Mappa delle anomalie
             Workflows: Flussi di lavoro
             From the flight plan to the web site: Dal piano di volo al sito web
             A standing wall: Un muro in elevato
@@ -184,6 +185,7 @@ nav:
       - Conservation: plugins/conservation.md
       - PhotoCAD: plugins/photocad.md
       - Flight plans: plugins/flightplan.md
+      - Anomaly map: plugins/anomalies.md
   - Workflows:
       - workflows/index.md
       - From the flight plan to the web site: workflows/survey-to-site.md

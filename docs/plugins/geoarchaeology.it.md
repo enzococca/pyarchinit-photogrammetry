@@ -678,6 +678,10 @@ lavoro: il pannello segue il chunk attivo.
 * *Rimuovi*: nella scheda *Superfici* tutte le superfici e gli spessori (formano una pila sola); nella
   scheda *Sezioni* la sezione selezionata e i suoi disegni; nella scheda *Sondaggi* i sondaggi selezionati.
 
+### 9. Unità archeologiche e mappa delle anomalie { #archaeological }
+
+Nuovo nella versione 0.3.0. *Unità archeologiche...* (oppure `ppg plugin geoarchaeology archaeological PROGETTO US3,US5 --max-depth 2`) segna come archeologiche le unità spuntate e come naturali o sterili le altre; un'unità importata dopo resta non valutata. Ogni sondaggio riceve un esito: *positivo* quando incontra un'unità archeologica con il tetto entro la profondità massima (2 m dalla bocca per difetto: i ritrovamenti più profondi non contano contro una prospezione di superficie), *negativo* solo quando il suo log copre tutta quella profondità dalla bocca, senza lacune, con ogni unità valutata e nessuna archeologica, *sconosciuto* negli altri casi (un foro poco profondo, una lacuna nel log, un'unità non ancora valutata: un'unità importata dopo i segni resta non valutata ed è elencata nel pannello). Con il programma 2.2.0 i sondaggi entrano nel registro dei livelli come `geoarchaeology:validation`, un insieme di punti con ruolo `validation` (`geoarchaeology/validation.geojson`, nel sistema del chunk: id, x, y, profondità, esito, profondità della prima unità archeologica, unità incontrate), che la carta delle anomalie usa per verificare le sue anomalie; non vengono mai proposti al sito web pubblico. Ogni superficie di contatto e ogni spessore, e le superfici del modello implicito, entrano come livelli di contesto. Il file e i record seguono i sondaggi, i segni e le superfici, e vengono ritirati quando se ne vanno.
+
 ## Il modello implicito { #implicit }
 
 Le superfici dei passi precedenti sono una quota per punto, z(x, y), fra i sondaggi. Così non si può disegnare quello che si scava:

@@ -228,6 +228,19 @@ e *Rimuovi*. Il progetto QGIS del programma ([QGIS](../integrations.md)) ha la s
 l'area drenata di ogni simulazione (per un chunk georeferenziato); con il programma 1.4.0 o successivo
 gli strati sono anche nel calcolatore raster.
 
+**Il registro dei layer.** Dalla 0.2.0, con il programma 2.2.0 o successivo, ogni raster di una simulazione entra
+nel registro dei layer del progetto, con il nome nelle due lingue e la sua legenda: la superficie finale
+(`landscape:<simulazione>_final`) e le istantanee (`landscape:snap_<anni>`; `snap_<anni>_2`, `_3`... per gli stessi
+anni nelle simulazioni successive) come quote con i colori del terreno - un sito web in un sistema locale le trasla
+e non ne mostra i numeri -, dz (`landscape:<simulazione>_dz`) con colori divergenti simmetrici attorno allo zero,
+segnato come maschera per la mappa delle anomalie (ciò che sta in profondità sotto i depositi), l'area drenata
+(`landscape:<simulazione>_area`) in m² con i colori dell'acqua. Il sito web del rilievo (*Pubblica sul web*) li
+offre come layer della pianta e il calcolatore raster mantiene i nomi che dava prima: `landscape_<simulazione>_final`,
+`_dz`, `_area` e `landscape_snap_<anni>` (`_2`, `_3`... nell'ordine delle simulazioni), così le formule scritte prima
+continuano a funzionare. Rimuovere una simulazione toglie i suoi record; quelle fatte prima entrano quando il
+pannello si aggiorna. Fino ad allora - un progetto non più aperto nella finestra, la riga di comando - e con un
+programma più vecchio, i raster arrivano al calcolatore come prima, dal fornitore del plugin.
+
 ### 3. Una versione del DEM { #version }
 
 *Aggiungi come versione del DEM* copia la superficie finale fra le versioni conservate del DEM, con il

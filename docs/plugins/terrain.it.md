@@ -303,6 +303,15 @@ Seleziona un prodotto nella tabella, poi:
 *File > Esporta > Analisi del terreno (GeoPackage)...* scrive tutte le linee e i poligoni del chunk -
 reticolo, bacini, depressioni, rilievi - in un solo GeoPackage.
 
+**Il registro dei layer.** Dalla 0.2.0, con il programma 2.2.0 o successivo, ogni prodotto entra nel registro dei
+layer del progetto come `terrain:<id>`, con il nome nelle due lingue, i suoi colori e la sua legenda: metriche
+divergenti attorno allo zero, le dieci forme dei geomorphons, il viewshed, le unità di profondità e altezze. I valori
+sono relativi al terreno, non quote, quindi un sito web in un sistema locale ne pubblica gli estremi della legenda.
+Il sito web del rilievo (*Pubblica sul web*, `ppg web build --raster terrain_<id>`) offre ogni prodotto come layer
+della pianta con la sua legenda, e il calcolatore raster continua a chiamarlo `terrain_<id>`. Rimuovere un prodotto
+lo toglie; i prodotti fatti prima entrano quando il pannello si aggiorna. Con un programma più vecchio non cambia
+nulla.
+
 ## Dalla riga di comando { #cli }
 
 Le stesse analisi con `ppg plugin terrain COSA PROGETTO ...`. I comandi lavorano sul chunk attivo

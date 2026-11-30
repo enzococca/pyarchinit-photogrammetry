@@ -304,6 +304,15 @@ Select a product in the table, then:
 *File > Export > Terrain analyses (GeoPackage)...* writes every line and polygon of the chunk -
 network, basins, depressions, mounds - into one GeoPackage.
 
+**The register of the layers.** Since 0.2.0, with the program 2.2.0 or later, every product goes in the register
+of the layers of the project as `terrain:<id>`, with its name in both languages, its colours and legend: diverging
+metrics around zero, the ten landforms of the geomorphons, the viewshed, the units of depths and heights. The
+values are relative to the terrain, not heights, so a web site in a local frame publishes the ends of their
+legends. The web site of the survey (*Pubblica sul web*, `ppg web build --raster terrain_<id>`) offers each product
+as a layer of the plan with its legend, and the raster calculator keeps naming it `terrain_<id>`. Removing a
+product takes it out; products made before are put in when the pane refreshes. With an older program nothing
+changes.
+
 ## From the command line { #cli }
 
 The same analyses with `ppg plugin terrain WHAT PROJECT ...`. The commands work on the active chunk

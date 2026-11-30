@@ -49,6 +49,13 @@ pacchetti e le metriche accompagnano il modello. Un dataset o addestramento fall
 manifest pronto; ripeti in una nuova cartella. Annullare ferma il processo, ma può lasciare file
 parziali da ispezionare.
 
+**Il registro dei layer.** Dalla 0.3.0, con il programma 2.2.0 o successivo, il raster delle classi di ogni
+previsione entra nel registro dei layer del progetto come `geoai:<previsione>_classes`, categorico con le classi del
+modello nella legenda (sfondo e celle senza dati trasparenti), non quote. Il sito web del rilievo (*Pubblica sul
+web*) lo offre come layer della pianta e il calcolatore raster ne mantiene il nome (`geoai_<previsione>_classes`);
+le previsioni fatte prima entrano quando il pannello si aggiorna, e un modello del solo sfondo non ha record. Con un
+programma più vecchio non cambia nulla.
+
 ## DEM, multispettrale e termico opzionali
 
 Attiva **Raster opzionali: DEM, multispettrale, termico** e apri **Scegli raster e bande...**. Aggiungi i raster del chunk

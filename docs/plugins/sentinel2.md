@@ -335,6 +335,17 @@ The periods are written as the command line writes them:
 | `2023-04-01/2023-06-30` | a span of days |
 | `20230613_S2A` | one acquisition |
 
+**The register of the layers.** Since 0.2.0, with the program 2.2.0 or later, the copy of every product on the
+chunk's grid goes in the register of the layers of the project as `sentinel2:<id>_chunk`, with its name in both
+languages and the red-yellow-green colours of the pane: the web site of the survey (*Pubblica sul web*) offers it
+as a layer of the plan with its legend, and the raster calculator keeps its name (`sentinel2_<id>_chunk`). A
+crop-mark map is a z-score, never heights, and is marked as evidence for the anomaly map: weaker vegetation over a
+wall (-1), greener over a ditch (+1), one group per period, the share of clear dates of the period as reliability,
+5 m of positional uncertainty. A composite is context, coloured between its 10th and 90th percentiles. Removing a
+product takes it out; products made before are put in when the pane refreshes (a file that was missing is tried
+again once it is back). The UTM files and a chunk in a local system stay out; with an older program nothing
+changes.
+
 ### 7. QGIS and exports { #export }
 
 * *Overlay* on a product of the table (or a double click on it) shows it on the view.

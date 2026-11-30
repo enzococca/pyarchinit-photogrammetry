@@ -15,6 +15,7 @@ the 2D and 3D views, in the versions of the DEM and in the QGIS project of the p
 * topographic position, landforms, hollows and mounds, stream network;
 * contact surfaces, sections and a 3D model of the units from the boreholes;
 * scenarios of erosion and deposition over the years, kept as versions of the DEM;
+* an anomaly map where the sources agree, checked against the boreholes;
 * all of it in one QGIS project, and in GeoTIFF and GeoPackage files.
 
 ## What you need
@@ -22,7 +23,7 @@ the 2D and 3D views, in the versions of the DEM and in the QGIS project of the p
 * A chunk in a **projected reference system in metres** (a UTM zone, a national grid), with its DEM and
   orthophoto: Sentinel-2 needs a system on the Earth, the georeference of the grids needs a reference system,
   the boreholes must be measured in the same system.
-* The plugins **Sentinel-2**, **Geophysics**, **Terrain**, **Geoarchaeology** and **Landscape through time**;
+* The plugins **Sentinel-2**, **Geophysics**, **Terrain**, **Geoarchaeology**, **Landscape through time** and **Anomaly map**;
   **terrio** if you classify the ground with it ([Installing a plugin](../plugins/guides.md#install)).
 * The grids exported as numbers (Surfer GRD, XYZ or GeoTIFF), the pegs of the grid visible in the orthophoto or
   measured; the borehole logs as CSV tables.
@@ -79,7 +80,18 @@ a *Scenario*, the *Years*, then *Run the simulation* ([The scenario](../plugins/
 sections run on the simulated surface; make the ground model active again to go back. *Compare with another
 chunk...* sets the result against the DEM of a later survey ([Comparison](../plugins/landscape.md#compare)).
 
-### 7. Everything together
+### 7. The anomaly map
+
+With the program 2.2.0 every plugin above publishes its layers in the register of the layers. In the *Geoarchaeology*
+pane, *Archaeological units...* marks which units are archaeological, and each borehole becomes positive, negative or
+unknown ([Archaeological units](../plugins/geoarchaeology.md#archaeological)). Then *Plugins > Anomaly map* lists the
+crop marks, the grids and the relief, all ticked: choose the target (a buried wall or a ditch), the area and the masks,
+and run it ([Step by step](../plugins/anomalies.md#program)). The cells where at least two independent sources agree
+become anomaly polygons, each with its sources and, where there are boreholes, whether they confirm it
+([The check with the boreholes](../plugins/anomalies.md#boreholes)). The map stays off the public web site unless you
+tick it ([On the web site](../plugins/anomalies.md#site)).
+
+### 8. Everything together
 
 The *QGIS* or *Open in QGIS* button of Sentinel-2, Geophysics, Geoarchaeology and Terrain opens the QGIS project
 of the program with their products, hidden at first; the runs of Landscape are in it too, for a georeferenced
@@ -96,8 +108,9 @@ Compare there a crop mark, an anomaly and a hollow on the same ground.
 
 ## Pitfalls and time
 
-* **The plugins do not read each other's results**, except through the DEM (its active version) and the 3D view
-  of the ERT sections: a crop mark and an anomaly are compared by you, on the view or in QGIS.
+* **The plugins meet through the register of the layers** (program 2.2.0), the DEM (its active version) and the
+  3D view of the ERT sections. The anomaly map points to where the sources agree; it does not replace reading each
+  of them, on the view or in QGIS.
 * **The same reference system** for everything: the boreholes and the pegs of the grids measured in another one
   land in the wrong place. A median of the collar elevations far from the DEM means different height systems
   ([Elevations](../plugins/geoarchaeology.md#elevations)).

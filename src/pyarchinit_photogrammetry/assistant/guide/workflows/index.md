@@ -14,7 +14,7 @@ PyArchInit - the page says so.
 | [A standing wall](wall.md) | program elevations, Masonry, PhotoCAD, Conservation, PyArchInit | shape and stones of a face, USM with relationships, the map of its state, plates, DXF, IFC |
 | [A clean splat](splat.md) | masks with SAM 2.1, Spirula, Mesh (MeshLab), Blender and EMtools | a splat of an object without its background, a mesh from it, light enough for a presentation in Blender |
 | [Stratigraphy in 3D](stratigraphy-3d.md) | unit drawings, GeoAI, US proxies, PyArchInit, Blender and EMtools, IFC, web site | units drawn and learnt, their solids and volumes, the Extended Matrix in Blender, an IFC model |
-| [Landscape prospection](landscape.md) | terrio or the program's classification, Sentinel-2, Geophysics, Terrain, Geoarchaeology, Landscape through time | crop marks, geophysical anomalies, landforms, borehole surfaces and scenarios of the surface in one project |
+| [Landscape prospection](landscape.md) | terrio or the program's classification, Sentinel-2, Geophysics, Terrain, Geoarchaeology, Landscape through time, Anomaly map | crop marks, geophysical anomalies, an anomaly map checked against the boreholes, landforms, borehole surfaces and scenarios of the surface in one project |
 | [Underwater and wrecks](underwater.md) | Underwater, program, Shipwreck, Mesh (MeshLab) | a wreck survey with restored colours and depths, the drawings of the hull, the timber catalogue |
 | [Architecture and BIM](architecture-bim.md) | Architectural elements, Masonry, Conservation, the program's IFC | parametric elements, walls and their state as IFC files for a BIM program |
 | [Other instruments](other-instruments.md) | laser scans, terrio, Powerlines | scans and lidar with the photogrammetry, a ground model, overhead lines found and left out of the DEM |
@@ -34,6 +34,7 @@ Built only from the steps of these pages: what one tool makes, which tool takes 
 | the cloud classified as ground (program, or terrio) | the program (*Build DEM...*) | a ground model (DTM) |
 | the active DEM | Terrain, Landscape through time | hydrology, landforms, hollows and mounds; scenarios of erosion and deposition |
 | a run of Landscape through time | the versions of the DEM | a simulated surface that Terrain and the program's tools can use when it is active |
+| the crop marks of Sentinel-2, the grids of Geophysics, the relief of Terrain, the boreholes of Geoarchaeology (register of the layers) | Anomaly map | where independent sources agree, anomaly polygons checked against the boreholes |
 | the orthophoto, or a relief visualisation of the DEM | Samgeo | proposals that become units, classes of the cloud, a GeoPackage |
 | the units drawn and reviewed | GeoAI | a model applied to another survey, proposals that become units |
 | units in plan and the DEMs | the program (*3D proxies of the units...*) | closed solids with volume |

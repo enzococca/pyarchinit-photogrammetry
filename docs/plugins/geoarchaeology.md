@@ -671,6 +671,10 @@ boreholes, make their chunk the active one again in the workspace: the pane foll
 * *Remove*: on the *Surfaces* tab all the surfaces and thicknesses (they form one stack); on the
   *Sections* tab the selected section and its drawings; on the *Boreholes* tab the selected boreholes.
 
+### 9. Archaeological units and the anomaly map { #archaeological }
+
+New in version 0.3.0. *Unità archeologiche...* (or `ppg plugin geoarchaeology archaeological PROJECT US3,US5 --max-depth 2`) marks the units ticked as archaeological and the others as natural or sterile; a unit imported later stays unassessed. Every borehole gets an outcome: *positive* when it meets an archaeological unit whose top lies within the maximum depth (2 m below the collar by default: deeper finds do not count against a surface prospection), *negative* only when its log covers the whole depth from the collar, without gaps, every unit there assessed and none archaeological, *unknown* otherwise (a shallow hole, a gap in the log, a unit not yet assessed: a unit imported after the flags stays unassessed and is listed in the pane). With the program 2.2.0 the boreholes go in the register of the layers as `geoarchaeology:validation`, a set of points with role `validation` (`geoarchaeology/validation.geojson`, in the system of the chunk: id, x, y, depth, outcome, depth of the first archaeological unit, units met), which the anomaly map uses to check its anomalies; they are never offered to the public web site. Every contact surface and thickness, and the surfaces of the implicit model, go in as context layers. The file and the records follow the boreholes, the flags and the surfaces, and are withdrawn when they go.
+
 ## The implicit model { #implicit }
 
 The surfaces of the steps above are one height per point, z(x, y), between the boreholes. That cannot draw what you dig:

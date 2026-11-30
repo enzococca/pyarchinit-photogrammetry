@@ -49,6 +49,13 @@ spatial split, package versions and metrics. Loading uses a weights-only state d
 Dataset folders are immutable; failed preparation/training has no ready manifest and requires a new
 output folder. Cancellation stops the worker; a partial output may remain for inspection.
 
+**The register of the layers.** Since 0.3.0, with the program 2.2.0 or later, the class raster of every prediction
+goes in the register of the layers of the project as `geoai:<run>_classes`, categorical with the classes of the
+model in the legend (background and cells without data transparent), not heights. The web site of the survey
+(*Pubblica sul web*) offers it as a layer of the plan and the raster calculator keeps its name
+(`geoai_<run>_classes`); predictions made before are put in when the pane refreshes, and a model of the background
+alone has no record. With an older program nothing changes.
+
 ## Optional DEM, multispectral and thermal inputs
 
 Enable **Optional rasters: DEM, multispectral, thermal** and open **Choose rasters and bands...**.

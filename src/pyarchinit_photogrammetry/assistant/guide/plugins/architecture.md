@@ -282,9 +282,10 @@ ideal ones, the wall faces on FACCE) and, beside it, the elevation from outside 
 
 ### IFC
 
-*Export IFC...* (also *File > Export > Architectural elements (IFC)*) writes IFC4 as the program's IFC export does:
-project, site, metres, `IfcMapConversion` and `IfcProjectedCRS` on the chunk's origin; the survey mesh beside the
-elements on request (`IfcGeographicElement`). The solids are **parametric**:
+*Export IFC...* (also *File > Export > Architectural elements (IFC)*) writes IFC 4.3 through the program's IFC writer
+(the project's name and site, metres, `IfcMapConversion` and `IfcProjectedCRS` on the chunk's export origin, so the
+STEP files overlay; IFC4 with a program older than 2.2.0); the survey mesh beside the elements on request
+(`IfcGeographicElement`). The solids are **parametric**:
 
 | Element | IFC class | Solid |
 |---|---|---|
@@ -292,23 +293,27 @@ elements on request (`IfcGeographicElement`). The solids are **parametric**:
 | Moulding, straight | `IfcMember` (USERDEFINED, "Moulding") | `IfcExtrudedAreaSolid` |
 | Moulding, along a path | `IfcMember` (USERDEFINED, "Moulding") | `IfcFixedReferenceSweptAreaSolid` on an `IfcIndexedPolyCurve` |
 | Arch, vault | `IfcBuildingElementProxy` ("Arch", "Vault") | `IfcExtrudedAreaSolid` of lines and `IfcArcIndex` |
-| Opening | `IfcOpeningElement` (OPENING), voiding the stand-in wall | `IfcExtrudedAreaSolid` of the plan (`IfcArbitraryClosedProfileDef`) from the sill up; with an arch, a second one of the void under the intrados |
+| Opening | `IfcOpeningElement` (OPENING), voiding the wall the file holds there | `IfcExtrudedAreaSolid` of the plan (`IfcArbitraryClosedProfileDef`) from the sill up; with an arch, a second one of the void under the intrados |
 | Door, window | `IfcDoor` (DOOR), `IfcWindow` (WINDOW), filling the opening | the same solid; `OverallWidth`, `OverallHeight` |
-| Stand-in wall | `IfcWall` "Wall (measured stretch)" (in Italian "Muro (porzione misurata)") | `IfcExtrudedAreaSolid` of the wall around the opening |
+| Stand-in wall | `IfcWall` "Wall (measured stretch)" (in Italian "Muro (porzione misurata)") | `IfcExtrudedAreaSolid` of the wall around the opening; only when no wall of the file holds the opening, with `PyArchInit_StandIn` |
 
-`Pset_PyArchInit_Element`: `Kind`, `Method`, `Name`, every parameter as `P_<name>` (metres, degrees), `Fit_median_m`,
+`PyArchInit_Element`: `Kind`, `Method`, `Name`, every parameter as `P_<name>` (metres, degrees), `Fit_median_m`,
 `Fit_p90_m`, `Fit_max_m`, `Fit_points`, `Fit_candidates` (arches), `Warnings`, `Source`, `Representation`,
 `Frames` (which values are world coordinates and which are in the section plane; arches also carry `P_world_apex`
 and the world springing points, mouldings the world ends of the path) and a note that the solid is an interpretation of
 the measured model (openings also `P_sill`, `P_lintel`, `P_reveal_depth`, `P_splay_left`, `P_splay_right` and
-`Host`); `Qto_PyArchInit_Element` with the volume and the area.
+`Host`); `PyArchInit_Element_Quantities` with the volume and the area (`Pset_` and `Qto_` are reserved by
+buildingSMART: a schedule built on older files needs the new names).
 
 IFC wants an opening in a wall (`IfcRelVoidsElement`), and its door or window in the opening (`IfcRelFillsElement`).
-The program has no wall element yet, so the plugin writes a **stand-in wall**: the stretch of wall measured around the
-opening (its thickness measured or given, half a metre beyond each reveal, from the ground of the DEM at the threshold,
-or half a metre under the sill, to half a metre over the lintel). Openings whose stretches overlap in the same wall
-share one. Its property set says it is a stand-in, not a surveyed wall: the masonry plugin will make the real one. The
-file passes `ifcopenshell.validate` (tested). An IFC read back by IfcOpenShell gives the
+From 0.3.0 the opening voids the wall the file already holds there: in the IFC of the project (*File > Esporta > IFC
+del progetto (IFC 4.3)*, `ppg ifc-project`, program 2.2.0) the Masonry plugin's wall, or the slab the Conservation
+plugin wrote, and `Host` names it. Only when no wall holds the opening does the plugin write a **stand-in wall**: the
+stretch of wall measured around the opening (its thickness measured or given, half a metre beyond each reveal, from
+the ground of the DEM at the threshold, or half a metre under the sill, to half a metre over the lintel); openings
+whose stretches overlap in the same wall share one, which carries `PyArchInit_StandIn`. The GlobalIds are stable
+(random before 0.3.0) and the same in the plugin's own file and in the project's, so a new export replaces the old
+elements in a BIM model. The file passes `ifcopenshell.validate` (tested). An IFC read back by IfcOpenShell gives the
 volume of CadQuery's solid within 1 % (tested, raking mouldings included).
 
 ### When the chunk's system changes

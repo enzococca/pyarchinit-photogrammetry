@@ -343,6 +343,17 @@ I periodi si scrivono come li scrive la riga di comando:
 | `2023-04-01/2023-06-30` | un intervallo di giorni |
 | `20230613_S2A` | un'acquisizione |
 
+**Il registro dei layer.** Dalla 0.2.0, con il programma 2.2.0 o successivo, la copia di ogni prodotto sulla
+griglia del chunk entra nel registro dei layer del progetto come `sentinel2:<id>_chunk`, con il nome nelle due
+lingue e i colori rosso-giallo-verde del pannello: il sito web del rilievo (*Pubblica sul web*) la offre come layer
+della pianta con la sua legenda e il calcolatore raster ne mantiene il nome (`sentinel2_<id>_chunk`). Una mappa dei
+crop mark è uno z-score, mai quote, ed è segnata come indizio per la mappa delle anomalie: vegetazione più debole
+sopra un muro (-1), più verde sopra un fossato (+1), un gruppo per periodo, la quota di date serene del periodo come
+affidabilità, 5 m di incertezza di posizione. Un composito è contesto, colorato tra il suo 10° e 90° percentile.
+Rimuovere un prodotto lo toglie; i prodotti fatti prima entrano quando il pannello si aggiorna (un file che mancava
+viene riprovato quando torna). I file UTM e un chunk in un sistema locale restano fuori; con un programma più
+vecchio non cambia nulla.
+
 ### 7. QGIS ed esportazioni { #export }
 
 * *Sovrapponi* su un prodotto della tabella (o un doppio clic) lo mostra sulla vista.

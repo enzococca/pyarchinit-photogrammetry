@@ -14,7 +14,7 @@ PyArchInit - la pagina lo dice.
 | [Un muro in elevato](wall.md) | prospetti del programma, Murature, PhotoCAD, Conservazione, PyArchInit | forma e pietre di un paramento, USM con i rapporti, la mappa del suo stato, tavole, DXF, IFC |
 | [Uno splat pulito](splat.md) | maschere con SAM 2.1, Spirula, Mesh (MeshLab), Blender ed EMtools | uno splat di un oggetto senza il suo sfondo, una mesh da quello, abbastanza leggera da presentare in Blender |
 | [La stratigrafia in 3D](stratigraphy-3d.md) | disegni delle unità, GeoAI, proxy delle US, PyArchInit, Blender ed EMtools, IFC, sito web | unità disegnate e imparate, i loro solidi e volumi, l'Extended Matrix in Blender, un modello IFC |
-| [Prospezione del paesaggio](landscape.md) | terrio o la classificazione del programma, Sentinel-2, Geofisica, Terreno, Geoarcheologia, Paesaggio nel tempo | crop mark, anomalie geofisiche, forme del rilievo, superfici dai sondaggi e scenari della superficie in un solo progetto |
+| [Prospezione del paesaggio](landscape.md) | terrio o la classificazione del programma, Sentinel-2, Geofisica, Terreno, Geoarcheologia, Paesaggio nel tempo, Mappa delle anomalie | crop mark, anomalie geofisiche, una mappa delle anomalie verificata con i sondaggi, forme del rilievo, superfici dai sondaggi e scenari della superficie in un solo progetto |
 | [Subacqueo e relitti](underwater.md) | Subacqueo, programma, Relitto, Mesh (MeshLab) | il rilievo di un relitto con colori e profondità ripristinati, i disegni dello scafo, il catalogo dei legni |
 | [Architettura e BIM](architecture-bim.md) | Elementi architettonici, Murature, Conservazione, l'IFC del programma | elementi parametrici, muri e il loro stato come file IFC per un programma BIM |
 | [Altri strumenti](other-instruments.md) | scansioni laser, terrio, Linee elettriche | scansioni e lidar con la fotogrammetria, un modello del terreno, linee aeree trovate e tolte dal DEM |
@@ -33,6 +33,7 @@ Costruita solo dai passi di queste pagine: che cosa produce uno strumento, quale
 | la nuvola classificata come terreno (programma, o terrio) | il programma (*Costruisci DEM...*) | un modello del terreno (DTM) |
 | il DEM attivo | Terreno, Paesaggio nel tempo | idrologia, forme del rilievo, conche e rilievi; scenari di erosione e deposito |
 | una simulazione di Paesaggio nel tempo | le versioni del DEM | una superficie simulata che Terreno e gli strumenti del programma usano quando è attiva |
+| i crop mark di Sentinel-2, le griglie di Geofisica, il rilievo di Terreno, i sondaggi di Geoarcheologia (registro dei livelli) | Mappa delle anomalie | dove fonti indipendenti concordano, poligoni di anomalia verificati con i sondaggi |
 | l'ortofoto, o una visualizzazione del rilievo del DEM | Samgeo | proposte che diventano unità, classi della nuvola, un GeoPackage |
 | le unità disegnate e controllate | GeoAI | un modello applicato a un altro rilievo, proposte che diventano unità |
 | le unità in pianta e i DEM | il programma (*Proxy 3D delle US...*) | solidi chiusi con il loro volume |

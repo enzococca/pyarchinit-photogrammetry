@@ -431,13 +431,28 @@ Nothing is written to PyArchInit until you press **Save in PyArchInit**:
   open shell of the polygon lifted on the surface through the relief (a crack: a band as wide as its opening, 5 mm at
   least; a note: a 5 cm disc), placed relative to the host;
 - **properties**: `Qto_SurfaceFeatureBaseQuantities` (Area or Length), `Pset_Condition` (date, "CC n", "EN 16096",
-  term and notes) on every feature and on the host, `Pset_PyArchInit_Conservation` (codes, names in both languages,
+  term and notes) on every feature and on the host, `PyArchInit_Conservation` (codes, names in both languages,
   family, kind, intensity, extent, opening, depth, cause, urgency, campaign, surveyor, source, photos, technique,
   materials, done, US);
 - **GlobalIds** are stable: the same campaign exported twice gives the same identifiers, and the *Masonry* plugin
   (0.1.2) names the same wall with the same GlobalId;
 - the georeferencing follows the program's IFC (`IfcMapConversion` on the floor of the minimum) when the chunk has a
   CRS. No orthophoto or texture goes into the file.
+
+From 0.4.0, with the program 2.2.0, the file is written by the program's IFC writer (the same project, site and
+georeference as the program's IFC, checked with `ifcopenshell.validate`), each campaign is an `IfcGroup` of its
+features ("Campagna <name> (<date>)"), a stand-in wall carries `PyArchInit_StandIn` (why, by whom) and the plugin's set
+is named `PyArchInit_Conservation` (it was `Pset_PyArchInit_Conservation`: `Pset_` is reserved by buildingSMART; a
+schedule built on older files needs the new name).
+
+**In the IFC of the project** (*File > Esporta > IFC del progetto (IFC 4.3)*, `ppg ifc-project`, program 2.2.0):
+every campaign of the chunk on a face goes into the project's file, after the walls of the *Masonry* plugin. The
+features of a face adhere to the wall already in the file - the masonry wall with the same GlobalId, else the wall of
+another plugin that holds them where they are -, and a host is written only when the file holds none (the masonry
+wall's slab rebuilt with its GlobalId when that plugin did not write it, else a stand-in), so the project file never
+holds two walls for one face. A stand-in slab is registered as a wall: the *Architectural elements* plugin's doors and
+windows void it. With a program older than 2.2.0 the plugin's own file stays as it was and nothing goes into the
+project's.
 
 Viewers support surface features poorly: most show the shells as ordinary elements, some not at all.
 
