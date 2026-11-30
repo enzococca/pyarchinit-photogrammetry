@@ -196,6 +196,7 @@ the next start (`ppg plugin` lists its command at once).
 | `show_pane(widget)` | since 1.3.4: a pane of the plugin in front, also when the user closed it or floated it |
 | `add_rasters(provider)` | since 1.4.0: the plugin's rasters by name in the raster calculator (*Strumenti > Calcolatore raster*, `engine.rastercalc`): `provider(chunk)` returns dicts `{"name", "label", "path"}` (`name` in the formulas: letters, digits and `_`, made so if it is not). Without it the calculator finds every GeoTIFF of the chunk folder anyway, named by its folder and file (`terrain_twi`) or by its `ppg_name` tag; taken out with the plugin, also in the command line |
 | `add_site_contributions(provider)` | since 1.10.0: what the plugin adds to the web site of a survey (`ppg web build`, the pane *Pubblica sul web*): `provider(chunk)` returns a list of contributions - layers of the plan, tabs of cards, pages of text (see [On the web site of a survey](#on-the-web-site-of-a-survey)); taken out with the plugin, also in the command line |
+| `add_ifc_contributions(provider, stage="elements")` | since 2.2.0: what the plugin adds to the IFC 4.3 of the whole project (*File > Esporta > IFC del progetto*, `ppg ifc-project`): `provider(chunk, ifc)` at the stage `elements`, `surfaces` or `openings` (see [In the IFC of the project](#in-the-ifc-of-the-project)); `context.ifc_hook` 1; taken out with the plugin, also in the command line |
 | `rasters(chunk=None)` | since 1.4.0: every raster of `chunk` (the active one) the calculator reads, with its name in the formulas: dicts `name`, `label`, `path`, `source`, `bands`, `width`, `height`, `resolution`; a formula on them: `engine.rastercalc.calculate(chunk, formula, name)` |
 | `add_units(polygons, tipo="US", attributes=None, chunk=None)` | since 1.5.0: stratigraphic units made by the plugin, as if drawn in the window - in the live QGIS link, numbered by *Proponi US e rapporti*, in the US forms of PyArchInit. `polygons`: shapely (Multi)Polygons or vertex lists `(N, 2)` in the coordinates of the chunk (an invalid outline is made valid, one with no area left out); `attributes`: one dict for all or one per polygon - `us`, `area`, `tipo`, `sito` and the columns of `pyunitastratigrafiche`, any other key an attribute of the unit; the site is the project's when not given. On the active chunk they are drawn and are one entry of *Modifica > Annulla*; on another chunk, and in the command line, they go into `chunk.meta["drawings"]`. While the window shows an elevation they are in its `(u, v)` and join its drawings; since 1.10.0 `elevation=<id>` sends them to that elevation (in its `(u, v)`) whatever is shown. Only in the interface thread; returns how many were added |
 | `shown_elevation()` | since 1.10.0: the id of the elevation or section the 2D view shows, None on the plan and in the command line (use it in place of the window's `drawings_frame`) |
@@ -398,6 +399,73 @@ def site_with_frame(self, chunk, site):
     return out
 ```
 
+### In the IFC of the project
+
+Since 2.2.0 (`context.ifc_hook` 1) a plugin adds its elements to the IFC 4.3 file of the whole project
+(*File > Esporta > IFC del progetto*, `ppg ifc-project`, see [BIM](bim.md#the-ifc-of-the-project)) and to
+every IFC the program's writer builds, with `context.add_ifc_contributions(provider, stage="elements")`.
+`provider(chunk, ifc)` is called for every chunk in the file; `stage` is when, in the order in which
+hosts become available:
+
+1. the program, before: the skeleton (one project, one site, one origin and georeference), the survey
+   models, the spot heights;
+2. `"elements"`: surveyed building elements others can be hosted on (walls);
+3. `"surfaces"`: things on the faces of walls (decay, with a whole-face stand-in when no wall exists);
+4. `"openings"`: voids and fillings that need a wall;
+5. the program, after: the stratigraphic units (not those a plugin registered), groups, materials,
+   relations.
+
+Within a stage the plugins come in name order. `ifc` is a `bim.project.ProjectIfc`:
+
+| Member | What it gives |
+| --- | --- |
+| `file`, `schema` | the `ifcopenshell.file` (`IFC4X3_ADD2`) |
+| `origin`, `crs`, `local`, `to_file(points)` | the file's origin (world) and system; world -> file coordinates |
+| `contexts` | `{"Body", "Axis", "Box", "Annotation"}` |
+| `site`, `structure(name=None)`, `zone(area)` | the containers: the site, an `IfcBuilding` made on demand (*Strutture*, or one per name), the `IfcSpatialZone` of an excavation area |
+| `placement(origin=None, x_axis=None, z_axis=None, container=None)` | an `IfcLocalPlacement` at a world point with world axes, relative to the container's placement (the site, a building, the element it is part of) |
+| `global_id(*parts)`, `unit_global_id(tipo, us, area)` | the suite's stable id (a UUID 5 in `bim.project.SUITE_NAMESPACE`); the id of a unit from the `node_uuid` of its form, or None |
+| `create(ifc_class, gid, name=None, predefined_type=None, object_type=None, container=None, stand_in=False, placement=None)` | the entity with its GlobalId, contained in `container` (the site; a building; a zone: contained in the site, referenced in the zone; an element: a part of it; `False`: not contained, e.g. an opening), with `PyArchInit_Source` (chunk, plugin and version); `stand_in=True` or a reason adds `PyArchInit_StandIn`. Raises `ifc.Taken` when the GlobalId is already in the file |
+| `element(gid)` | the entity of a GlobalId, or None |
+| `register_wall(entity, slab)`, `wall_for(point, normal=None, tol=0.05)`, `slab(entity)` | walls with their slab (`origin`, `u`, `v`, `into`, `thickness`, `outline` in (u, v)); the wall whose slab holds a point of a face (a surveyed one before a stand-in) |
+| `register_unit(entity, tipo, us, area=None)`, `unit(tipo, us, area=None)` | the element that represents a stratigraphic unit: the program writes no proxy or surface for it, and its relations point at it |
+| `add_mesh(entity, vertices, faces, colour=None)`, `pset(entity, name, props)`, `quantities(entity, name, values)`, `style(rep, colour)`, `material(entity, name)`, `group(entity, name)` | the program's helpers (world vertices put in the entity's placement; one style, material, group per name) |
+| `options`, `language`, `note(text)` | the export's options (`options["plugins"][name]` for the plugin's own), its language, a line for the report |
+
+**One GlobalId, one element.** `create` refuses an id already in the file: look first with `element(gid)`
+(the id another plugin wrote, e.g. a wall's) and `wall_for(point, normal)`, and write a stand-in
+(`stand_in=...`, registered with `register_wall`) only when both find nothing, so that a later stage can
+host on it. Name the sets `PyArchInit_*`, not `Pset_`/`Qto_` (reserved by buildingSMART).
+
+**Failures.** Each call runs in a transaction of the file: a provider that raises is undone (nothing of it
+stays, its registrations are put back) and the report says "plugin X left out of chunk Y"; the error goes
+to the log. An installed plugin without the hook that writes IFC on its own is listed in the report as
+adding nothing, with "update the plugin". Taken out when the plugin is disabled; also in the command line.
+
+```python
+def activate(self, context):
+    if getattr(context, "ifc_hook", 0) >= 1:  # 2.2.0 and later
+        context.add_ifc_contributions(self.walls_ifc, stage="elements")
+
+def walls_ifc(self, chunk, ifc):
+    for wall in my_walls(chunk):
+        gid = ifc.global_id(chunk.key, wall.id)          # stable: the same id at every export
+        if ifc.element(gid) is not None:                  # already in the file: one GlobalId, one element
+            continue
+        box = ifc.structure()                             # IfcBuilding "Strutture", made on demand
+        e = ifc.create("IfcWall", gid, wall.name, predefined_type="SOLIDWALL", container=box,
+                       placement=ifc.placement(wall.origin, x_axis=wall.u, z_axis=wall.up, container=box))
+        ifc.add_mesh(e, wall.vertices, wall.faces, colour=(0.7, 0.6, 0.5))   # world coordinates
+        ifc.pset(e, "PyArchInit_Masonry", {"Tecnica": wall.technique})
+        ifc.register_wall(e, {"origin": wall.origin, "u": wall.u, "v": wall.up, "into": wall.into,
+                              "thickness": wall.thickness, "outline": wall.outline_uv})
+```
+
+A plugin's own IFC export can go through the same writer with only itself as contributor
+(`bim.project.write_contributions_ifc(chunk, path, [(name, stage, provider)], extent=points, options={"plugins":
+{name: selection}})`: the chunk's system and the project's site, the origin from `extent`, the world points of its
+elements), so that its file and the project file give an element the same GlobalId.
+
 ### Compatibility
 
 `Plugin.api` is the plugin API the plugin was written for (`pyarchinit_photogrammetry.plugins.API_VERSION`,
@@ -405,7 +473,7 @@ now 1): a program with an older API refuses the plugin with a message. The index
 oldest version of the program a plugin works with (`min_app`): a plugin that uses the methods marked
 "since 1.3.2" asks for `min_app` 1.3.2, one that uses `on_refresh` 1.3.3, one that uses those "since 1.3.4"
 1.3.4, `add_rasters` and `rasters` 1.4.0, `add_units` 1.5.0, `orient`, `on_transform_changed` and `free_drawings` 1.7.2, `add_rail_group` and `add_action` after `activate` 1.7.4, `add_site_contributions` 1.10.0 (1.7.3 and older
-ignore an action added later), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` and `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (units of the plan while an elevation is shown: they are drawn when the plan is shown again) and `supports(feature)` 1.10.1, the site contributions of the kind `unit_groups` (`site_hook` 3) 2.1.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (removing an elevation removes the drawings kept with it), `plan-units-while-elevation`; with an older program `getattr(context, "supports", None)` is None. The plugins written before 1.3.4 put their pane among the tabs of the window with
+ignore an action added later), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` and `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (units of the plan while an elevation is shown: they are drawn when the plan is shown again) and `supports(feature)` 1.10.1, the site contributions of the kind `unit_groups` (`site_hook` 3) 2.1.0, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (removing an elevation removes the drawings kept with it), `plan-units-while-elevation`; with an older program `getattr(context, "supports", None)` is None. The plugins written before 1.3.4 put their pane among the tabs of the window with
 `window.left_tabs.addTab(pane, icon, title)`, show it with `window.left_tabs.setCurrentWidget(pane)`
 followed by `window.d_work.show()` and `window.d_work.raise_()`, and take it away with
 `removeTab(indexOf(pane))`: since 1.3.4 every pane is a dock of its own, and these calls still work -
