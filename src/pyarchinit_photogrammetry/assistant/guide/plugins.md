@@ -438,8 +438,11 @@ Within a stage the plugins come in name order. `ifc` is a `bim.project.ProjectIf
 host on it. Name the sets `PyArchInit_*`, not `Pset_`/`Qto_` (reserved by buildingSMART).
 
 GlobalIds the plugin sets itself (with `create`, `fix`, or `GlobalId=` in `ifc.file.create_entity`) are
-kept as they are; only what the host's helpers make (property sets, containment, materials, groups) gets
-an id derived from its owner. A GlobalId already in the file, set by the plugin, makes the provider fail.
+kept as they are. What the host's helpers make (property sets, containment, materials, groups) and what
+IfcOpenShell gives a random id while the provider runs (`ifcopenshell.guid.new`: `api.pset.add_pset`,
+`api.root.create_entity` without an id, `api.aggregate.assign_object`...) get an id derived from their owners,
+so an export made again replaces and never adds. A GlobalId already in the file set by the plugin, or a change of
+an id already written (other than with `fix`), makes the provider fail.
 
 **Threads.** The providers run in a worker thread (the window exports in the background): never touch a
 widget from them - read the chunk, write the file.

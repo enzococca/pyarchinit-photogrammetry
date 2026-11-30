@@ -445,9 +445,11 @@ successiva può appoggiarsi a lui. Gli insiemi si chiamano `PyArchInit_*`, non `
 buildingSMART).
 
 I GlobalId che il plugin dà da sé (con `create`, `fix`, o `GlobalId=` in `ifc.file.create_entity`)
-restano come sono; solo quello che fanno gli aiuti del programma (insiemi di proprietà, contenimento,
-materiali, gruppi) riceve un id derivato dal suo proprietario. Un GlobalId già nel file, dato dal plugin,
-fa fallire il provider.
+restano come sono. Quello che fanno gli aiuti del programma (insiemi di proprietà, contenimento,
+materiali, gruppi) e quello a cui IfcOpenShell dà un id a caso mentre il provider gira (`ifcopenshell.guid.new`:
+`api.pset.add_pset`, `api.root.create_entity` senza id, `api.aggregate.assign_object`...) riceve un id derivato dai
+suoi proprietari, così una nuova esportazione sostituisce e non aggiunge. Un GlobalId già nel file dato dal
+plugin, o il cambio di un id già scritto (se non con `fix`), fa fallire il provider.
 
 **Thread.** I provider girano in un thread di lavoro (la finestra esporta in sottofondo): non toccare mai
 un widget da lì - leggere il chunk, scrivere il file.
