@@ -15,6 +15,7 @@ DEM e nel progetto QGIS del programma.
 * posizione topografica, forme del rilievo, conche e rilievi, reticolo idrografico;
 * superfici di contatto, sezioni e un modello 3D delle unità dai sondaggi;
 * scenari di erosione e deposito negli anni, tenuti come versioni del DEM;
+* una mappa delle anomalie dove le fonti concordano, verificata con i sondaggi;
 * tutto in un solo progetto QGIS, e in file GeoTIFF e GeoPackage.
 
 ## Che cosa serve
@@ -22,7 +23,7 @@ DEM e nel progetto QGIS del programma.
 * Un chunk in un **sistema di riferimento proiettato in metri** (un fuso UTM, una griglia nazionale), con il suo DEM e
   la sua ortofoto: Sentinel-2 vuole un sistema sulla Terra, la georeferenziazione delle griglie vuole un sistema di
   riferimento, i sondaggi vanno misurati nello stesso sistema.
-* I plugin **Sentinel-2**, **Geofisica**, **Terreno**, **Geoarcheologia** e **Paesaggio nel tempo**; **terrio** se
+* I plugin **Sentinel-2**, **Geofisica**, **Terreno**, **Geoarcheologia**, **Paesaggio nel tempo** e **Mappa delle anomalie**; **terrio** se
   classifichi il terreno con quello ([Installare un plugin](../plugins/guides.md#install)).
 * Le griglie esportate come numeri (Surfer GRD, XYZ o GeoTIFF), i picchetti della griglia visibili nell'ortofoto o
   misurati; i log dei sondaggi come tabelle CSV.
@@ -78,7 +79,18 @@ insieme a quelle unità e alle carote al loro posto ([La sezione](../plugins/geo
 lavorano sulla superficie simulata; rendi di nuovo attivo il modello del terreno per tornare indietro. *Confronta con
 un altro chunk...* mette il risultato a fronte del DEM di un rilievo successivo ([Confronto](../plugins/landscape.md#compare)).
 
-### 7. Tutto insieme
+### 7. La mappa delle anomalie
+
+Con il programma 2.2.0 ogni plugin qui sopra pubblica i suoi livelli nel registro dei livelli. Nel pannello
+*Geoarcheologia*, *Unità archeologiche...* segna quali unità sono archeologiche, e ogni sondaggio diventa positivo,
+negativo o sconosciuto ([Unità archeologiche](../plugins/geoarchaeology.md#archaeological)). Poi *Plugin > Mappa delle
+anomalie* elenca i crop mark, le griglie e il rilievo, tutti spuntati: scegli il bersaglio (un muro sepolto o un
+fossato), l'area e le maschere, e avvia ([Passo per passo](../plugins/anomalies.md#program)). Le celle dove almeno due
+fonti indipendenti concordano diventano poligoni di anomalia, ognuno con le sue fonti e, dove ci sono sondaggi, se lo
+confermano ([La verifica con i sondaggi](../plugins/anomalies.md#boreholes)). La mappa resta fuori dal sito web pubblico
+se non la spunti ([Sul sito web](../plugins/anomalies.md#site)).
+
+### 8. Tutto insieme
 
 Il pulsante *QGIS* o *Apri in QGIS* di Sentinel-2, Geofisica, Geoarcheologia e Terreno apre il progetto QGIS del
 programma con i loro prodotti, nascosti all'inizio; ci sono anche le simulazioni di Paesaggio, per un chunk
@@ -95,8 +107,9 @@ Lì confronti un crop mark, un'anomalia e una conca sullo stesso terreno.
 
 ## Attenzione, e quanto ci vuole
 
-* **I plugin non leggono i risultati l'uno dell'altro**, se non attraverso il DEM (la sua versione attiva) e la vista 3D
-  delle sezioni ERT: un crop mark e un'anomalia li confronti tu, sulla vista o in QGIS.
+* **I plugin si incontrano nel registro dei livelli** (programma 2.2.0), nel DEM (la sua versione attiva) e nella vista
+  3D delle sezioni ERT. La mappa delle anomalie indica dove le fonti concordano; non sostituisce la lettura di ognuna,
+  sulla vista o in QGIS.
 * **Lo stesso sistema di riferimento** per tutto: sondaggi e picchetti delle griglie misurati in un altro finiscono nel
   posto sbagliato. Una mediana delle quote dei collari lontana dal DEM vuol dire sistemi di quote diversi
   ([Quote](../plugins/geoarchaeology.md#elevations)).
