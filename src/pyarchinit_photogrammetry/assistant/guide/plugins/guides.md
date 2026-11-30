@@ -7,6 +7,8 @@ installs them by itself. These guides explain how to use them - the data they ne
 read the results - for archaeologists who do not write code. How plugins work, and how to write one, is
 in [Plugins](../plugins.md).
 
+Workflows that combine the program and several plugins, step by step, are in [Workflows](../workflows/index.md).
+
 ## Installing a plugin { #install }
 
 In the program:

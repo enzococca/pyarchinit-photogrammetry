@@ -7,6 +7,8 @@ li installa da solo. Queste guide spiegano come usarli - i dati che servono, i p
 risultati - per archeologi che non scrivono codice. Come funzionano i plugin, e come scriverne uno, sta in
 [Plugin](../plugins.md).
 
+I flussi di lavoro che uniscono il programma e più plugin, passo per passo, sono in [Flussi di lavoro](../workflows/index.md).
+
 ## Installare un plugin { #install }
 
 Nel programma:

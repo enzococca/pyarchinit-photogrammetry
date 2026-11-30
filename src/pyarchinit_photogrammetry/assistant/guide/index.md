@@ -45,6 +45,10 @@ applications and the native core wheels GPL-3.0-or-later ([licence](#licence)).
     Step by step for archaeologists: the data, the dialogs and the results of each plugin, starting
     with geoarchaeology (boreholes, contact surfaces, sections, a 3D model of the units).
 
+-   :material-transit-connection-variant: **[Workflows](workflows/index.md)**
+
+    The program and its plugins together, step by step, from the photos to the result.
+
 </div>
 
 ![The DEM view with units from PyArchInit, contour lines and a section](img/gui-layers.png)
