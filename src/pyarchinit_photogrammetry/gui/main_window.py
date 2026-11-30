@@ -17904,7 +17904,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     default=QMessageBox.StandardButton.Yes)
         if r == QMessageBox.StandardButton.Yes:
             def done(env):
-                self.sam = None
+                self._drop_sam()
                 self._info("Punti appresi", tr("PyTorch e kornia pronti in {0}.", env))
                 if then is not None:
                     then()
@@ -17917,13 +17917,21 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         from ..ai import sam_env
 
         def done(env):
-            self.sam = None
+            self._drop_sam()  # the old worker runs the old environment: close it, the next use starts a new one
             device = sam_env.DEVICE_NAMES.get(sam_env.installed_device(env) or "cpu")
             self._info("Segment Anything 2.1", tr("SAM 2.1 installato in {0}.\n\nCalcolo su: {1}.", env, device))
             if then is not None:
                 then()
 
         self.run_task("Installazione di SAM 2.1", lambda p: sam_env.install(progress=p), done, refresh=False, save=False)
+
+    def _drop_sam(self) -> None:
+        sam, self.sam = self.sam, None
+        if sam is not None and hasattr(sam, "close"):
+            try:
+                sam.close()
+            except Exception:  # noqa: BLE001 - a worker that is gone already
+                pass
 
     def remove_sam(self) -> None:
         from ..ai import sam_env

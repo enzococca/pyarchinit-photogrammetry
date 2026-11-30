@@ -405,6 +405,12 @@ aggiunge una parte, clic destro ne toglie una, ++enter++ salva, ++esc++ scarta).
   [proposta di US](archaeology.md#proposta-di-us-e-rapporti).
 * Il menu sceglie anche il **modello**, da *Molto veloce (tiny)* a *Molto accurato (large)*.
 * *Prompt sulle foto* segmenta un oggetto su una foto.
+* **Memoria nelle sessioni lunghe.** SAM gira in un processo a parte, che dopo ogni segmentazione restituisce la
+  memoria della scheda grafica e viene sostituito da uno nuovo (qualche secondo per ricaricare il modello) dopo 50
+  segmentazioni automatiche, oppure quando usa più di 6 GB (sul Mac conta anche la memoria della GPU Apple). Le
+  variabili d'ambiente `PPG_SAM_MAX_REQUESTS` e `PPG_SAM_MEMORY_LIMIT_MB` cambiano i due limiti, `0` ne disattiva
+  uno: per esempio `PPG_SAM_MEMORY_LIMIT_MB=4000` su un Mac con 16 GB, oppure un limite più alto per il modello
+  *large*. Ogni sostituzione viene scritta nel log.
 
 ### Disegno pietra per pietra
 

@@ -19,6 +19,8 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import logging
+import math
 import os
 import platform
 import shutil
@@ -202,43 +204,199 @@ def remove(env: Path | None = None) -> None:
     shutil.rmtree(env or env_dir(), ignore_errors=True)
 
 
-class ExternalSam2Segmenter:
-    """SAM 2.1 running in the SAM environment (see module docstring)."""
+# a worker is replaced by a fresh one after so many automatic segmentations, or when its memory before a
+# request is above the limit (issue #33: the memory of a long run of automatic segmentations kept growing);
+# 0 turns either off
+MAX_REQUESTS = 50
+MEMORY_LIMIT_MB = 6144
 
-    def __init__(self, model: str = "small", device: str | None = None, python: str | Path | None = None):
-        python = str(python or env_python())
+log = logging.getLogger(__name__)
+
+
+def _env_number(name: str, default: int) -> int:
+    """A limit from the environment: a whole number >= 0, else ``default`` with a warning."""
+    raw = os.environ.get(name, "")
+    if not raw.strip():
+        return default
+    try:
+        value = float(raw)
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(raw)
+        return int(value)
+    except (ValueError, OverflowError):
+        log.warning("%s=%r is not a number >= 0: %s used", name, raw, default)
+        return default
+
+
+class SamRequestError(RuntimeError):
+    """The worker answered the request with an error (it is still in step and keeps running)."""
+
+
+class ExternalSam2Segmenter:
+    """SAM 2.1 running in the SAM environment (see module docstring).
+
+    The worker is replaced transparently, with the same model and device (a few seconds to load
+    the weights again):
+
+    * after ``max_requests`` automatic segmentations (``segment_auto``, whose memory grew; the
+      clicks do not count);
+    * when its memory before a request is above ``memory_limit_mb``. It is read from outside
+      the worker just before each request (:func:`sam_worker.memory_bytes`: on macOS the physical
+      footprint, Apple GPU included), when what Metal frees at the end of a request has gone back:
+      read inside the worker right after a request it was up to twice as large. A worker already
+      over the limit after its first request (a large model, the CPU) is not replaced again and
+      again: the limit becomes one and a half times that figure, logged;
+    * when it died (closed between two requests, or during one: that request raises, it is not
+      sent again, since it may be what killed the worker), or when it failed to start: the next
+      request tries a new one.
+
+    Defaults from ``PPG_SAM_MAX_REQUESTS`` and ``PPG_SAM_MEMORY_LIMIT_MB``, else
+    :data:`MAX_REQUESTS` and :data:`MEMORY_LIMIT_MB`; 0 turns either off. Each replacement is
+    logged. ``memory`` is the last figure read (bytes, None when unknown), ``restarts`` how many
+    times a new worker took over."""
+
+    def __init__(self, model: str = "small", device: str | None = None, python: str | Path | None = None,
+                 max_requests: int | None = None, memory_limit_mb: float | None = None):
+        from .sam_worker import memory_bytes  # standard library only: no PyTorch here
+
+        self._python = str(python or env_python())
+        self._model = model
+        self._want_device = device
+        self.max_requests = _env_number("PPG_SAM_MAX_REQUESTS", MAX_REQUESTS) if max_requests is None \
+            else max(0, int(max_requests))
+        limit = _env_number("PPG_SAM_MEMORY_LIMIT_MB", MEMORY_LIMIT_MB) if memory_limit_mb is None \
+            else max(0.0, float(memory_limit_mb))
+        self.memory_limit = int(limit * 2 ** 20)
+        self._limit = self.memory_limit  # raised when a fresh worker is over it already
+        self.memory: int | None = None
+        self.restarts = 0
+        self._lock = threading.Lock()
+        self._stderr: list[str] = []
+        self._proc = None
+        self._due = False
+        self._served = self._auto = 0
+        with self._lock:
+            self._start()
+        self.device = self._device
+        self.memory = memory_bytes(self._proc.pid)
+
+    def _start(self) -> None:
         worker = Path(__file__).with_name("sam_worker.py")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "VIRTUAL_ENV"))}
         env["PYTHONNOUSERSITE"] = "1"
         env.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # Apple GPU, CPU for the few operations it lacks
-        self._lock = threading.Lock()
-        self._proc = subprocess.Popen([python, "-u", str(worker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE, env=env, close_fds=False)
-        self._stderr: list[str] = []
-        threading.Thread(target=self._drain, daemon=True).start()
-        self.device = self._call({"op": "init", "model": model, "device": device})["device"]
+        proc = subprocess.Popen([self._python, "-u", str(worker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, env=env, close_fds=False)
+        threading.Thread(target=self._drain, args=(proc,), daemon=True).start()
+        self._proc = proc
+        self._due = False
+        self._served = self._auto = 0
+        try:
+            reply = self._exchange({"op": "init", "model": self._model, "device": self._want_device})
+        except BaseException:
+            self._stop()  # never left half started: the next request tries a new worker
+            raise
+        self._device = reply["device"]
+        self._want_device = self._device  # a new worker runs where the first one did
 
-    def _drain(self) -> None:
-        for line in self._proc.stderr:
+    def _drain(self, proc) -> None:
+        for line in proc.stderr:
             self._stderr.append(line.decode("utf-8", "replace").rstrip())
             del self._stderr[:-200]
 
-    def _call(self, req: dict) -> dict:
+    def _tail(self) -> str:
+        return "\n".join(self._stderr[-20:])
+
+    def _exchange(self, req: dict) -> dict:
         import pickle
 
-        with self._lock:
-            if self._proc.poll() is not None:
-                raise RuntimeError("il processo di SAM 2.1 si è chiuso:\n" + "\n".join(self._stderr[-20:]))
-            data = pickle.dumps(req, protocol=4)
-            self._proc.stdin.write(struct.pack(">Q", len(data)) + data)
-            self._proc.stdin.flush()
-            head = self._proc.stdout.read(8)
-            if len(head) < 8:
-                raise RuntimeError("SAM 2.1 non ha risposto:\n" + "\n".join(self._stderr[-20:]))
-            (n,) = struct.unpack(">Q", head)
-            reply = pickle.loads(self._proc.stdout.read(n))
+        if self._proc.poll() is not None:
+            raise RuntimeError("il processo di SAM 2.1 si è chiuso:\n" + self._tail())
+        data = pickle.dumps(req, protocol=4)
+        self._proc.stdin.write(struct.pack(">Q", len(data)) + data)
+        self._proc.stdin.flush()
+        head = self._proc.stdout.read(8)
+        if len(head) < 8:
+            raise RuntimeError("SAM 2.1 non ha risposto:\n" + self._tail())
+        (n,) = struct.unpack(">Q", head)
+        reply = pickle.loads(self._proc.stdout.read(n))
         if not reply.get("ok"):
-            raise RuntimeError("SAM 2.1: " + reply.get("error", "errore"))
+            raise SamRequestError("SAM 2.1: " + reply.get("error", "errore"))
+        return reply
+
+    def _stop(self) -> None:
+        """Quit the worker, then kill it if it is still there after a moment: it keeps nothing worth
+        waiting for (the lock is held, and the caller is waiting for its request)."""
+        proc, self._proc = self._proc, None
+        self._due = False
+        if proc is None:
+            return
+        import pickle
+
+        try:
+            if proc.poll() is None:
+                data = pickle.dumps({"op": "quit"}, protocol=4)
+                proc.stdin.write(struct.pack(">Q", len(data)) + data)
+                proc.stdin.flush()
+                proc.wait(timeout=2)
+        except Exception:
+            pass
+        try:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+        except Exception:
+            pass
+        for stream in (proc.stdin, proc.stdout):
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    def _replace_if_needed(self) -> None:
+        from .sam_worker import memory_bytes
+
+        if self._proc is not None and self._proc.poll() is not None:
+            log.warning("SAM worker closed (exit code %s), starting a new one:\n%s", self._proc.returncode,
+                        self._tail())
+            self._stop()
+        elif self._proc is not None and self._due:
+            self.memory = memory_bytes(self._proc.pid)
+            log.info("SAM worker replaced after %d automatic segmentations (%s MB)", self._auto,
+                     _mb(self.memory))
+            self._stop()
+        elif self._proc is not None and self._served:
+            self.memory = memory_bytes(self._proc.pid)
+            if self._limit > 0 and self.memory is not None and self.memory > self._limit:
+                if self._served == 1:  # over the limit at rest already: replacing it would not help
+                    self._limit = int(self.memory * 1.5)
+                    log.warning("SAM worker uses %s MB after one request, above the limit of %s MB: limit raised "
+                                "to %s MB for this session", _mb(self.memory), _mb(self.memory_limit), _mb(self._limit))
+                else:
+                    log.info("SAM worker replaced at %s MB (limit %s MB) after %d requests, %d automatic",
+                             _mb(self.memory), _mb(self._limit), self._served, self._auto)
+                    self._stop()
+        if self._proc is None:
+            self._start()
+            self.restarts += 1
+            self.memory = memory_bytes(self._proc.pid)
+
+    def _call(self, req: dict) -> dict:
+        with self._lock:
+            self._replace_if_needed()
+            try:
+                reply = self._exchange(req)
+            except SamRequestError:
+                raise
+            except BaseException:
+                self._stop()  # dead, or out of step with the protocol: the next request gets a new worker
+                raise
+            finally:
+                self._served += 1
+            if req.get("op") == "auto":
+                self._auto += 1
+                if self.max_requests > 0 and self._auto >= self.max_requests:
+                    self._due = True  # replaced at the start of the next request
         return reply
 
     def segment_points(self, image, points, labels):
@@ -259,20 +417,18 @@ class ExternalSam2Segmenter:
         return [np.unpackbits(m)[: h * w].reshape(h, w).astype(bool) for m in r["masks"]]
 
     def close(self) -> None:
-        try:
-            self._call({"op": "quit"})
-        except Exception:
-            pass
-        try:
-            self._proc.kill()
-        except Exception:
-            pass
+        with self._lock:
+            self._stop()
 
     def __del__(self):  # pragma: no cover
         try:
             self._proc.kill()
         except Exception:
             pass
+
+
+def _mb(n) -> str:
+    return "?" if n is None else str(int(n) // 2 ** 20)
 
 
 def make_segmenter(model: str = "small"):
@@ -287,4 +443,4 @@ def make_segmenter(model: str = "small"):
 
 
 __all__ = ["available", "install", "is_installed", "env_dir", "env_python", "make_segmenter",
-           "ExternalSam2Segmenter", "remove", "find_uv", "torch_backend_args", "installed_device", "DEVICE_NAMES"]
+           "ExternalSam2Segmenter", "MAX_REQUESTS", "MEMORY_LIMIT_MB", "remove", "find_uv", "torch_backend_args", "installed_device", "DEVICE_NAMES"]

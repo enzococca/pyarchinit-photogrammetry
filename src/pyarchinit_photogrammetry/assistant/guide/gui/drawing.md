@@ -396,6 +396,12 @@ right click removes one, ++enter++ saves, ++esc++ discards).
   from SAM* without a US number, ready for the [US proposal](archaeology.md#us-proposal).
 * The menu also chooses the **model**, from *Very fast (tiny)* to *Very accurate (large)*.
 * *Prompts on the photos* segments an object on a photo.
+* **Memory over long sessions.** SAM runs in a process of its own, which gives back the graphics card's memory after
+  each segmentation and is replaced by a fresh one (a few seconds to load the model again) after 50 automatic
+  segmentations, or when it uses more than 6 GB (on the Mac the memory of the Apple GPU counts too). The environment
+  variables `PPG_SAM_MAX_REQUESTS` and `PPG_SAM_MEMORY_LIMIT_MB` change the two limits, `0` turns one off: for
+  example `PPG_SAM_MEMORY_LIMIT_MB=4000` on a Mac with 16 GB, or a higher limit for the *large* model. Each
+  replacement is written in the log.
 
 ### Stone-by-stone drawing
 
