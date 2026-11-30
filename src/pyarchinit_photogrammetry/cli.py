@@ -2841,7 +2841,9 @@ def ifc_project(project: Path, out: Path = typer.Option(..., "--out", help="the 
                 no_plugin: Optional[list[str]] = typer.Option(None, "--no-plugin", help="a plugin left out; repeat "
                                                                                        "for more"),
                 sito: Optional[str] = typer.Option(None, help="the PyArchInit site whose US forms to read (node_uuid, "
-                                                              "relations); none when not given")):
+                                                              "relations); the project's site when not given"),
+                no_pyarchinit: bool = typer.Option(False, "--no-pyarchinit", help="without the US forms of "
+                                                                                 "PyArchInit")):
     """One IFC 4.3 file for the whole project: every chunk in the same system, the survey models, the spot heights,
     the stratigraphic units and what the active plugins add (walls, surface features, openings). The report goes
     beside the file (``<name>.ifc.json``)."""
@@ -2856,11 +2858,10 @@ def ifc_project(project: Path, out: Path = typer.Option(..., "--out", help="the 
     for i in manager.plugins:
         if i.error:
             typer.echo(f"plugin {i.name} not loaded: {i.error}", err=True)
-    records = None
-    if sito:
-        from .pyarchinit import PyArchInit
+    from .bim.project import load_us_records
 
-        records = PyArchInit.connect().us_records(sito)
+    # the forms as the window and the assistant read them: the same GlobalIds from all three
+    records = None if no_pyarchinit else load_us_records(doc, site=sito)
     options = {"survey": not no_survey, "survey_faces": survey_faces or None, "units": units,
                "spot_heights": not no_spot_heights, "same_local_frame": same_local_frame,
                "no_plugins": list(no_plugin or []), "language": "en"}

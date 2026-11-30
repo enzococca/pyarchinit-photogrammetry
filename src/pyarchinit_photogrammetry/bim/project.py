@@ -254,15 +254,7 @@ class Report:
         if self.stand_ins:
             lines.append((f"Elementi sostitutivi: {len(self.stand_ins)}" if it else
                           f"Stand-ins: {len(self.stand_ins)}"))
-        for label, reason in self.left_out:
-            lines.append((f"Chunk {label} escluso: {reason}" if it else f"Chunk {label} left out: {reason}"))
-        for name, label in self.failed:
-            lines.append((f"Plugin {name} escluso dal chunk {label} (errore nel log)" if it else
-                          f"Plugin {name} left out of chunk {label} (error in the log)"))
-        for name in self.silent:
-            lines.append((f"Plugin {name}: nessun contributo al file del progetto, aggiorna il plugin" if it else
-                          f"Plugin {name}: nothing added to the project file, update the plugin"))
-        lines += list(self.notes)
+        lines += list(dict.fromkeys(self.notes))  # chunks left out, plugins failed or silent: said once, in the notes
         if self.errors:
             lines.append((f"Validazione: {len(self.errors)} errori" if it else
                           f"Validation: {len(self.errors)} errors"))
@@ -315,7 +307,8 @@ class ProjectIfc:
 
     ``file``, ``schema``; ``origin`` (world, the file's 0), ``crs``, ``local``; ``to_file(points)``; ``contexts``;
     ``site``, ``structure(name)``, ``zone(area)``; ``placement(...)``; ``global_id(*parts)``,
-    ``unit_global_id(tipo, us, area)``; ``create(...)``, ``element(gid)``; ``register_wall``/``wall_for``,
+    ``unit_global_id(tipo, us, area)``; ``create(...)``, ``element(gid)``, ``fix(entity, gid)``;
+    ``register_wall``/``wall_for``,
     ``register_unit``/``unit``; ``pset``, ``quantities``, ``style``, ``material``, ``group``, ``add_mesh``;
     ``options``, ``language``, ``note(text)``; ``chunk`` and ``writer`` of the call in progress."""
 
@@ -342,9 +335,12 @@ class ProjectIfc:
         self.origin = np.zeros(3) if origin is None else np.asarray(origin, float).reshape(3)
         self.report = report if report is not None else Report()
         self.us_records = us_records or {}
+        self._records = Records(us_records)
         self.chunk = None
         self.writer = "program"
-        self._fixed: set[str] = set()  # GlobalIds given on purpose (the rest are derived at the end)
+        self._fixed: set[str] = set()  # GlobalIds given on purpose by the host
+        self._derived: set[int] = set()  # step ids of what the host's helpers made: their GlobalIds derived at the end
+        self._site_inv = np.eye(4)  # file -> site frame (the site sits at the origin in a LOCAL file)
         self._units: dict = {}  # (tipo, us, area) -> (entity, writer)
         self._walls: dict = {}  # GlobalId -> Wall
         self._cache: dict = {"structures": {}, "zones": {}, "materials": {}, "groups": {}, "styles": {}}
@@ -376,8 +372,11 @@ class ProjectIfc:
                                                          target_view="GRAPH_VIEW", parent=model),
             "Box": ifcopenshell.api.context.add_context(f, context_type="Model", context_identifier="Box",
                                                         target_view="MODEL_VIEW", parent=model),
-            "Annotation": ifcopenshell.api.context.add_context(f, context_type="Plan", context_identifier="Annotation",
-                                                               target_view="PLAN_VIEW", parent=plan)}
+            "Annotation": ifcopenshell.api.context.add_context(f, context_type="Model",
+                                                               context_identifier="Annotation",
+                                                               target_view="MODEL_VIEW", parent=model),
+            "Plan": ifcopenshell.api.context.add_context(f, context_type="Plan", context_identifier="Annotation",
+                                                         target_view="PLAN_VIEW", parent=plan)}
         if not self.local:
             ifcopenshell.api.georeference.add_georeferencing(f)
             # a compound system (heights above a geoid, EPSG:7792+3855): the projected system of its plan and the
@@ -392,12 +391,18 @@ class ProjectIfc:
         site_name = site or name or "Sito"
         self.site = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSite", name=site_name)
         self._fix(self.site, stable_global_id("site", site_name))
-        self.site.ObjectPlacement = f.createIfcLocalPlacement(None, self._axis(np.zeros(3)))
-        ifcopenshell.api.aggregate.assign_object(f, products=[self.site], relating_object=self.project)
+        # georeferenced: the site at 0 and the origin in the map conversion; LOCAL: no conversion, the site placed at
+        # the origin, so that every file of the same frame (a plugin's own, the project's) overlays
+        at = self.origin if self.local else np.zeros(3)
+        self.site.ObjectPlacement = f.createIfcLocalPlacement(None, self._axis(at))
+        self._site_inv = np.eye(4)
+        self._site_inv[:3, 3] = -at
+        with self._helper():
+            ifcopenshell.api.aggregate.assign_object(f, products=[self.site], relating_object=self.project)
 
     # ------------------------------------------------------------------ coordinates and placements
     def to_file(self, points) -> np.ndarray:
-        """World coordinates -> file coordinates (minus :attr:`origin`), float64, the shape kept."""
+        """World coordinates -> coordinates in the site's frame (minus :attr:`origin`), float64, the shape kept."""
         p = np.asarray(points, float)
         return p - self.origin
 
@@ -415,7 +420,7 @@ class ProjectIfc:
             return np.eye(4)
         import ifcopenshell.util.placement
 
-        return np.asarray(ifcopenshell.util.placement.get_local_placement(placement), float)
+        return self._site_inv @ np.asarray(ifcopenshell.util.placement.get_local_placement(placement), float)
 
     def placement(self, origin=None, x_axis=None, z_axis=None, container=None):
         """An ``IfcLocalPlacement`` at ``origin`` (world coordinates; the container's origin when None) with the axes
@@ -449,18 +454,39 @@ class ProjectIfc:
 
     def unit_global_id(self, tipo, us, area=None) -> str | None:
         """The GlobalId of the unit from the ``node_uuid`` of its US form, None when the form has none."""
-        rec = self._record(us, area)
+        rec = self._records.get(us, area, tipo)
         return node_global_id(rec.get("node_uuid")) if rec else None
-
-    def _record(self, us, area=None) -> dict:
-        recs = self.us_records or {}
-        if us is None:
-            return {}
-        return recs.get((str(area), str(us))) or recs.get(str(us)) or {}
 
     def _fix(self, entity, gid: str) -> None:
         entity.GlobalId = gid
         self._fixed.add(gid)
+        self._derived.discard(entity.id())
+
+    def fix(self, entity, gid: str) -> None:
+        """Give ``entity`` (made by the plugin with IfcOpenShell) the GlobalId ``gid``, kept as it is when the file is
+        written. Raises :class:`Taken` when another entity holds it. A GlobalId the plugin sets by itself is kept as
+        well; only what the host's helpers make gets an id derived from its owners."""
+        if not gid or not _GID.match(str(gid)):
+            raise ValueError(f"not an IFC GlobalId: {gid!r}")
+        other = self.element(gid)
+        if other is not None and other != entity:
+            raise Taken(gid)
+        self._fix(entity, gid)
+
+    @contextlib.contextmanager
+    def _helper(self):
+        """What is made inside is the host's: its GlobalIds are derived from their owners when the file is written."""
+        before = self.file.get_max_id()
+        try:
+            yield
+        finally:
+            for i in range(before + 1, self.file.get_max_id() + 1):
+                try:
+                    e = self.file.by_id(i)
+                except RuntimeError:
+                    continue
+                if e.is_a("IfcRoot") and e.GlobalId not in self._fixed:
+                    self._derived.add(i)
 
     def element(self, gid: str):
         """The entity of the GlobalId ``gid`` in the file, or None."""
@@ -484,7 +510,8 @@ class ProjectIfc:
             b = ifcopenshell.api.root.create_entity(self.file, ifc_class="IfcBuilding", name=key)
             self._fix(b, stable_global_id("structure", key))
             b.ObjectPlacement = self.placement(container=self.site)
-            ifcopenshell.api.aggregate.assign_object(self.file, products=[b], relating_object=self.site)
+            with self._helper():
+                ifcopenshell.api.aggregate.assign_object(self.file, products=[b], relating_object=self.site)
             self._cache["structures"][key] = b
         return b
 
@@ -502,7 +529,8 @@ class ProjectIfc:
             z.ObjectType = ZONE_TYPE
             self._fix(z, stable_global_id("zone", key))
             z.ObjectPlacement = self.placement(container=self.site)
-            ifcopenshell.api.spatial.reference_structure(self.file, products=[z], relating_structure=self.site)
+            with self._helper():
+                ifcopenshell.api.spatial.reference_structure(self.file, products=[z], relating_structure=self.site)
             self._cache["zones"][key] = z
         return z
 
@@ -514,6 +542,13 @@ class ProjectIfc:
             return
         if container is None:
             container = self.site
+        with self._helper():
+            self._contain_in(entity, container)
+
+    def _contain_in(self, entity, container) -> None:
+        import ifcopenshell.api.aggregate
+        import ifcopenshell.api.spatial
+
         if container.is_a("IfcSpatialZone"):
             ifcopenshell.api.spatial.assign_container(self.file, products=[entity], relating_structure=self.site)
             ifcopenshell.api.spatial.reference_structure(self.file, products=[entity], relating_structure=container)
@@ -540,7 +575,8 @@ class ProjectIfc:
         kwargs = {"ifc_class": ifc_class, "name": name}
         if predefined_type:
             kwargs["predefined_type"] = predefined_type
-        e = ifcopenshell.api.root.create_entity(self.file, **kwargs)
+        with self._helper():
+            e = ifcopenshell.api.root.create_entity(self.file, **kwargs)
         self._fix(e, gid)
         if object_type is not None:
             e.ObjectType = object_type
@@ -573,10 +609,18 @@ class ProjectIfc:
         f = self.file
         v = self.to_local(entity, np.asarray(vertices, float).reshape(-1, 3))
         tri = np.asarray(faces, int).reshape(-1, 3) + 1
-        pts = f.createIfcCartesianPointList3D(v.tolist())
-        fs = f.createIfcTriangulatedFaceSet(pts, None, None, tri.tolist(), None)
+        transaction, f.transaction = f.transaction, None  # a contributor's: not a copy of every coordinate in it
+        try:
+            pts = f.createIfcCartesianPointList3D(v.tolist())
+            fs = f.createIfcTriangulatedFaceSet(pts, None, None, tri.tolist(), None)
+        finally:
+            f.transaction = transaction
+        if transaction is not None:  # enough for the rollback to remove them (by id)
+            transaction.operations.append({"action": "create", "value": {"id": pts.id()}})
+            transaction.operations.append({"action": "create", "value": {"id": fs.id()}})
         rep = f.createIfcShapeRepresentation(self.contexts[context], context, "Tessellation", [fs])
-        ifcopenshell.api.geometry.assign_representation(f, product=entity, representation=rep)
+        with self._helper():
+            ifcopenshell.api.geometry.assign_representation(f, product=entity, representation=rep)
         if colour is not None:
             self.style(rep, colour)
         return rep
@@ -662,8 +706,9 @@ class ProjectIfc:
                  if v is not None and not (drop_empty and v == "")}
         if not props:
             return None
-        pset = ifcopenshell.api.pset.add_pset(self.file, product=entity, name=name)
-        ifcopenshell.api.pset.edit_pset(self.file, pset=pset, properties=props)
+        with self._helper():
+            pset = ifcopenshell.api.pset.add_pset(self.file, product=entity, name=name)
+            ifcopenshell.api.pset.edit_pset(self.file, pset=pset, properties=props)
         return pset
 
     def quantities(self, entity, name: str, values: dict, method: str | None = None):
@@ -681,10 +726,11 @@ class ProjectIfc:
             qs.append(f.create_entity(cls, Name=qname, **{attr: float(val)}))
         if not qs:
             return None
-        qto = f.create_entity("IfcElementQuantity", GlobalId=ifcopenshell.guid.new(), Name=name,
-                              MethodOfMeasurement=method, Quantities=qs)
-        f.create_entity("IfcRelDefinesByProperties", GlobalId=ifcopenshell.guid.new(), RelatedObjects=[entity],
-                        RelatingPropertyDefinition=qto)
+        with self._helper():
+            qto = f.create_entity("IfcElementQuantity", GlobalId=ifcopenshell.guid.new(), Name=name,
+                                  MethodOfMeasurement=method, Quantities=qs)
+            f.create_entity("IfcRelDefinesByProperties", GlobalId=ifcopenshell.guid.new(), RelatedObjects=[entity],
+                            RelatingPropertyDefinition=qto)
         return qto
 
     def style(self, representation, colour, name: str | None = None):
@@ -712,7 +758,8 @@ class ProjectIfc:
         if mat is None:
             mat = ifcopenshell.api.material.add_material(self.file, name=name, category=category)
             self._cache["materials"][name] = mat
-        ifcopenshell.api.material.assign_material(self.file, products=[entity], material=mat)
+        with self._helper():
+            ifcopenshell.api.material.assign_material(self.file, products=[entity], material=mat)
         return mat
 
     def group(self, entity, name: str):
@@ -724,7 +771,8 @@ class ProjectIfc:
             grp = ifcopenshell.api.group.add_group(self.file, name=name)
             self._fix(grp, stable_global_id("group", name))
             self._cache["groups"][name] = grp
-        ifcopenshell.api.group.assign_group(self.file, products=[entity], group=grp)
+        with self._helper():
+            ifcopenshell.api.group.assign_group(self.file, products=[entity], group=grp)
         return grp
 
     def note(self, text: str) -> None:
@@ -735,11 +783,29 @@ class ProjectIfc:
     # ------------------------------------------------------------------ the transactions of the contributors
     def _state(self):
         return (dict(self._units), dict(self._walls), {k: dict(v) for k, v in self._cache.items()},
-                dict(self._counts), list(self._stand_ins), set(self._fixed), len(self.report.notes))
+                dict(self._counts), list(self._stand_ins), set(self._fixed), set(self._derived),
+                len(self.report.notes))
 
     def _restore(self, state) -> None:
-        (self._units, self._walls, self._cache, self._counts, self._stand_ins, self._fixed, n) = state
+        (self._units, self._walls, self._cache, self._counts, self._stand_ins, self._fixed, self._derived,
+         n) = state
         del self.report.notes[n:]
+
+    def _check_new_ids(self, before_max: int, ids_before: set) -> None:
+        """One GlobalId, one element: a GlobalId the provider set (not one the host derives) that the file held
+        already, or twice among what it made, fails the provider."""
+        seen = set()
+        for i in range(before_max + 1, self.file.get_max_id() + 1):
+            try:
+                e = self.file.by_id(i)
+            except RuntimeError:
+                continue
+            if not e.is_a("IfcRoot") or i in self._derived:
+                continue
+            gid = e.GlobalId
+            if gid in ids_before or gid in seen:
+                raise Taken(gid)
+            seen.add(gid)
 
     def run(self, contribution: Contribution, chunk) -> bool:
         """``contribution`` for ``chunk`` in a transaction: undone, its registrations put back and noted when it
@@ -749,17 +815,19 @@ class ProjectIfc:
         state = self._state()
         self.chunk, self.writer = chunk, contribution.writer or contribution.owner
         before = dict(self._counts)
+        before_max = self.file.get_max_id()
+        ids_before = {e.GlobalId for e in self.file.by_type("IfcRoot")}
         self.file.begin_transaction()
         try:
             contribution.provider(chunk, self)
+            self._check_new_ids(before_max, ids_before)
         except Cancelled:
-            self.file.end_transaction()
-            self.file.undo()
+            self.file.discard_transaction()
+            self._restore(state)
             raise
         except Exception:
             log.exception("IFC: the plugin %s failed on the chunk %s", contribution.owner, getattr(chunk, "label", ""))
-            self.file.end_transaction()
-            self.file.undo()
+            self.file.discard_transaction()  # rolled back, nothing kept for a redo
             self._restore(state)
             label = getattr(chunk, "label", "")
             self.report.failed.append((contribution.owner, label))
@@ -780,8 +848,14 @@ class ProjectIfc:
         """Ids derived from their owners for what was made without one (property sets, relationships, ...): the same
         file written again has the same GlobalIds."""
         f = self.file
-        used = set(self._fixed)
-        roots = [e for e in f.by_type("IfcRoot") if e.GlobalId not in self._fixed]
+        roots = []
+        for i in sorted(self._derived):
+            try:
+                roots.append(f.by_id(i))
+            except RuntimeError:  # removed since
+                continue
+        mine = {e.id() for e in roots}
+        used = {e.GlobalId for e in f.by_type("IfcRoot") if e.id() not in mine}  # kept as they are
 
         def rank(e):
             return 0 if e.is_a("IfcPropertyDefinition") else 1 if e.is_a("IfcObjectDefinition") else 2
@@ -916,7 +990,9 @@ def _write_element(ifc: ProjectIfc, el: Element, index: int, part: Part):
     if el.area not in (None, ""):
         import ifcopenshell.api.spatial
 
-        ifcopenshell.api.spatial.reference_structure(ifc.file, products=[e], relating_structure=ifc.zone(el.area))
+        zone = ifc.zone(el.area)
+        with ifc._helper():
+            ifcopenshell.api.spatial.reference_structure(ifc.file, products=[e], relating_structure=zone)
     return e
 
 
@@ -1104,11 +1180,81 @@ def _unit_props(site, area, us, tipo, rec) -> dict:
     return {"Sito": site, "Area": area, "US": us, "Tipo": tipo, **{k: plain(v) for k, v in (rec or {}).items()}}
 
 
-def _record_of(us_records, us, area=None) -> dict:
-    if not us:
-        return {}
-    recs = us_records or {}
-    return recs.get((str(area), str(us))) or recs.get(str(us)) or {}
+def _record_of(us_records, us, area=None, tipo=None) -> dict:
+    recs = us_records if isinstance(us_records, Records) else Records(us_records)
+    return recs.get(us, area, tipo)
+
+
+def _text(v) -> str | None:
+    return None if v is None or str(v).strip() == "" else str(v).strip()
+
+
+class Records:
+    """The US forms of the units, found by area, number and type: two areas with the same number never share a form.
+
+    ``records``: the rows of ``us_table`` (a list of dicts with ``area``, ``us``, ``unita_tipo``...: what
+    :func:`load_us_records` gives), or a dict by US number (``{"12": {...}}``, as ``PyArchInit.us_records`` gives it;
+    keys ``(area, us)`` also work). A form without an area matches the unit of any area."""
+
+    def __init__(self, records=None):
+        self.rows: list[tuple] = []  # (area, us, tipo, record)
+        if isinstance(records, Records):
+            self.rows = list(records.rows)
+            return
+        if isinstance(records, dict):
+            for key, rec in records.items():
+                rec = rec or {}
+                if isinstance(key, tuple):
+                    area, us = (key + (None,))[:2] if len(key) == 1 else key[:2]
+                else:
+                    area, us = rec.get("area"), key
+                self.rows.append((_text(area), _text(us), _text(rec.get("unita_tipo")), rec))
+        else:
+            for rec in records or []:
+                self.rows.append((_text(rec.get("area")), _text(rec.get("us")), _text(rec.get("unita_tipo")), rec))
+
+    def __bool__(self) -> bool:
+        return bool(self.rows)
+
+    def get(self, us, area=None, tipo=None) -> dict:
+        us, area, tipo = _text(us), _text(area), _text(tipo)
+        if us is None:
+            return {}
+        same = [r for r in self.rows if r[1] == us]
+        if area is not None:
+            exact = [r for r in same if r[0] == area]
+            same = exact or [r for r in same if r[0] is None]
+        if len(same) > 1 and tipo is not None:
+            same = [r for r in same if r[2] in (tipo, None)] or same
+        if len(same) > 1 and area is None:  # the same number in several areas: no way to tell which
+            return {}
+        return same[0][3] if same else {}
+
+
+def load_us_records(document, pa=None, site: str | None = None) -> list | None:
+    """The US forms of the project's site (``site``, else ``document.meta["sito"]``) as the window, the command line
+    and the assistant read them, so that a unit gets the same GlobalId from all three: from ``pa`` (a connected
+    :class:`..pyarchinit.PyArchInit`), else from PyArchInit's ``config.cfg`` when it exists. None without a site or a
+    database (the units then get their stable ids)."""
+    from ..pyarchinit.bridge import US_FIELDS
+
+    site = site or str(((document.meta or {}) if document is not None else {}).get("sito") or "") or None
+    if not site:
+        return None
+    try:
+        if pa is None:
+            from ..pyarchinit.config import pyarchinit_home
+
+            if not (pyarchinit_home() / "pyarchinit_DB_folder" / "config.cfg").exists():
+                return None
+            from ..pyarchinit import PyArchInit
+
+            pa = PyArchInit.connect()
+        rows = pa.stratigraphic_units(site)
+    except Exception as exc:  # noqa: BLE001 - no database: the units without their forms
+        log.warning("IFC: the US forms of %s not read: %s", site, exc)
+        return None
+    return [{k: r.get(k) for k in US_FIELDS if k in r} for r in rows]
 
 
 def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str | None = None):
@@ -1118,7 +1264,7 @@ def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str
 
     elements, declared = [], []
     for i, p in enumerate(proxies):
-        rec = _record_of(us_records, p.us, p.area)
+        rec = _record_of(us_records, p.us, p.area, p.tipo)
         per, fase = rec.get("periodo_iniziale"), rec.get("fase_iniziale")
         material = rec.get("formazione") or rec.get("d_stratigrafica") or None
         qty = {"NetVolume": p.volume_m3, "GrossArea": p.area_m2, "Height": p.z_top[1] - p.z_bottom[0],
@@ -1152,7 +1298,7 @@ def surface_elements(mesh_world, units, ckey: str, us_records: dict | None = Non
     for i, pieces in enumerate(parts.values()):
         u = pieces[0][0]
         sub = trimesh.util.concatenate([s for _, s in pieces]) if len(pieces) > 1 else pieces[0][1]
-        rec = _record_of(us_records, u.us, u.area)
+        rec = _record_of(us_records, u.us, u.area, u.tipo)
         per, fase = rec.get("periodo_iniziale"), rec.get("fase_iniziale")
         material = rec.get("formazione") or rec.get("d_stratigrafica") or None
         tipo = u.tipo or "US"
@@ -1220,6 +1366,31 @@ def _dem_extent(chunk) -> np.ndarray | None:
         return None
 
 
+def _chunk_extent(chunk) -> np.ndarray | None:
+    """World points the origin of a file of ``chunk`` covers: its DEM, else its model, else its region."""
+    ext = _dem_extent(chunk)
+    if ext is not None:
+        return ext
+    try:
+        mesh = chunk.model
+        if mesh is not None and len(mesh.vertices):
+            v = np.asarray(mesh.vertices, float)
+            box = np.array([v.min(0), v.max(0)])
+            corners = np.array([[x, y, z] for x in box[:, 0] for y in box[:, 1] for z in box[:, 2]])
+            t = np.asarray(chunk.transform, float)
+            return corners @ t[:3, :3].T + t[:3, 3]
+    except Exception:  # noqa: BLE001 - no model
+        pass
+    try:
+        region = chunk.region
+        if region is not None:
+            c, r = np.asarray(region.center, float), float(np.linalg.norm(region.size)) / 2
+            return np.array([c - r, c + r])
+    except Exception:  # noqa: BLE001 - no region
+        pass
+    return None
+
+
 def _has_content(chunk) -> bool:
     try:
         p = chunk.product_path("model")
@@ -1238,9 +1409,11 @@ def _has_content(chunk) -> bool:
 
 
 def choose_chunks(document, chunks=None, same_local_frame: bool = False, language: str = "it"):
-    """The chunks of the file and those left out ``[(label, reason)]``: every enabled chunk with a model or products
-    (or ``chunks``: keys, labels or chunks), all in the CRS of the first; LOCAL chunks only one, or several with
-    ``same_local_frame``."""
+    """The chunks of the file and those left out ``[(label, reason)]``, from every enabled chunk with a model or
+    products (or ``chunks``: keys, labels or chunks). The rule: a chunk in a geographic system (degrees) is left out
+    (IFC wants a projected one); among the georeferenced chunks, the system most of them share (the first of them in
+    order on a tie) is the file's and the others are left out; LOCAL chunks are left out when any chunk is
+    georeferenced, and otherwise only the first is kept - or all of them with ``same_local_frame``."""
     it = language != "en"
     if chunks is None:
         pool = [c for c in document.chunks if getattr(c, "enabled", True) and _has_content(c)]
@@ -1253,26 +1426,43 @@ def choose_chunks(document, chunks=None, same_local_frame: bool = False, languag
                 raise ValueError(f"no chunk {want!r}")
             if hit not in pool:
                 pool.append(hit)
-    kept, out = [], []
-    ref = None
+    out = []
+    usable = []
     for c in pool:
-        if not kept:
-            kept.append(c)
-            ref = c.crs
-            continue
-        if crs_mod.is_local(ref) or crs_mod.is_local(c.crs):
-            if crs_mod.is_local(ref) and crs_mod.is_local(c.crs) and same_local_frame:
+        if not crs_mod.is_local(c.crs) and _geographic(c.crs):
+            out.append((c.label, (f"sistema geografico {c.crs} (gradi): l'IFC vuole un sistema proiettato, "
+                                  "riproietta il chunk" if it else
+                                  f"geographic system {c.crs} (degrees): IFC needs a projected one, reproject the "
+                                  "chunk")))
+        else:
+            usable.append(c)
+    geo = [c for c in usable if not crs_mod.is_local(c.crs)]
+    if geo:
+        counts = [sum(_same_crs(c.crs, d.crs) for d in geo) for c in geo]
+        ref = geo[counts.index(max(counts))].crs  # the most shared system; the first of them on a tie
+        kept = []
+        for c in usable:
+            if crs_mod.is_local(c.crs):
+                out.append((c.label, (f"sistema locale, mentre il file è in {ref}" if it else
+                                      f"local frame, while the file is in {ref}")))
+            elif _same_crs(ref, c.crs):
                 kept.append(c)
             else:
-                out.append((c.label, "sistema locale: un solo chunk, o più chunk nello stesso sistema locale"
-                            if it else "local frame: one chunk, or several in the same local frame"))
-            continue
-        if _same_crs(ref, c.crs):
-            kept.append(c)
-        else:
-            out.append((c.label, (f"sistema {c.crs} diverso da {ref} (nessuna riproiezione nel file)" if it else
-                                  f"system {c.crs} other than {ref} (no reprojection in the file)")))
+                out.append((c.label, (f"sistema {c.crs} diverso da {ref} (nessuna riproiezione nel file)" if it else
+                                      f"system {c.crs} other than {ref} (no reprojection in the file)")))
+        return kept, out
+    kept = usable[:1] if not same_local_frame else list(usable)
+    for c in usable[len(kept):]:
+        out.append((c.label, "sistema locale: un solo chunk, o più chunk nello stesso sistema locale"
+                    if it else "local frame: one chunk, or several in the same local frame"))
     return kept, out
+
+
+def _geographic(crs) -> bool:
+    try:
+        return bool(crs_mod.is_geographic(crs_mod.horizontal(crs) or crs))
+    except Exception:  # noqa: BLE001 - a system PROJ does not know: not refused here
+        return False
 
 
 def _same_crs(a, b) -> bool:
@@ -1287,11 +1477,11 @@ def write_contributions_ifc(chunk, path, contributors, extent=None, options: dic
                             progress=None) -> Report:
     """A plugin's own IFC through the host: the skeleton of ``chunk`` (its system, the project's site) and only
     ``contributors`` (:class:`Contribution` or ``(owner, stage, provider)``), no content of the program. ``extent``:
-    world points the origin must cover (the plugin's elements; the chunk's DEM when None) - the origin is fixed
-    before the contributors run. The elements get the same GlobalIds as in the IFC of the project."""
+    world points the origin must cover (the plugin's elements; when None the chunk's DEM, else its model, else its
+    region) - the origin is fixed before the contributors run. The elements get the same GlobalIds as in the IFC of the project."""
     part = Part(chunk, extent=None if extent is None else np.asarray(extent, float).reshape(-1, 3))
     if part.extent is None:
-        part.extent = _dem_extent(chunk)
+        part.extent = _chunk_extent(chunk)
     doc = getattr(chunk, "document", None)
     site = site or (str((doc.meta or {}).get("sito") or "") or None if doc is not None else None)
     if name is None:

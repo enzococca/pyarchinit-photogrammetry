@@ -18428,18 +18428,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                    "spot_heights": bool(v["spots"]), "same_local_frame": bool(v["local"]),
                    "no_plugins": [o for o in owners if o not in (v.get("plugins") or [])],
                    "language": "en" if i18n_current() == "en" else "it"}
-        records = None
-        site = str((doc.meta or {}).get("sito") or "") or None
         chunks = [c for c in doc.chunks if c.label in v["chunks"]]
         plugins = getattr(self, "plugins", None)
 
         def job(p):
-            recs = records
-            if self.pa is not None and site:
-                try:
-                    recs = self.pa.us_records(site)
-                except Exception:  # noqa: BLE001 - no forms: the units without them
-                    recs = None
+            # the forms as the command line and the assistant read them: the same GlobalIds from all three
+            recs = bim_project.load_us_records(doc, pa=self.pa)
             return bim_project.write_project_ifc(doc, path, chunks=chunks, options=options, progress=p,
                                                  us_records=recs, plugins=plugins)
 

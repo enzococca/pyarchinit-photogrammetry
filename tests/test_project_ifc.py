@@ -109,6 +109,8 @@ def test_skeleton_one_project_one_site_one_origin(project, tmp_path):
     assert els["Rilievo fotogrammetrico - Scavo B"]["vertices"][:, 0].min() == pytest.approx(
         model.vertices[:, 0].min() + 10.0, abs=1e-3)
     (spot,) = f.by_type("IfcAnnotation")
+    (rep,) = spot.Representation.Representations
+    assert rep.ContextOfItems.ContextType == "Model"  # a 3D point, in a 3D context
     assert spot.PredefinedType == "SURVEY" and spot.ObjectType == "SpotHeight"
     import ifcopenshell.util.placement as up
 
@@ -273,6 +275,10 @@ def test_stages_host_by_id_and_by_wall(project, tmp_path):
     rel = [x for x in f.by_type("IfcRelConnectsElements") if x.Name == "Si appoggia a"]
     assert len(rel) == 1 and rel[0].RelatedElement == part
     assert sorted(r.contributors) == ["decay", "masonry", "zz-doors"]
+    # the GlobalIds the plugins set themselves are kept as they are
+    key = project.chunks[0].key
+    assert adh.GlobalId == P.stable_global_id(key, "degrado", 1, "adheres")
+    assert void.GlobalId == P.stable_global_id(key, "apertura", 1, "voids")
     assert r.writers["masonry 0.3.0"] == 2 and r.stand_ins == []
     _check_relative(r.path)
 
@@ -344,6 +350,8 @@ def test_old_plugins_listed_and_options(project, tmp_path):
     assert r.ok, r.errors[:3]
     assert r.silent == ["mine"]  # masonry and decay gave providers, architecture is off, terrio writes no IFC
     assert any("mine" in n and "aggiorna" in n for n in r.notes)
+    lines = r.text().splitlines()
+    assert len(lines) == len(set(lines)) and sum("mine" in x for x in lines) == 1  # each fact once
     f = ifcopenshell.open(str(r.path))
     assert not f.by_type("IfcGeographicElement") and not f.by_type("IfcAnnotation")
     assert not f.by_type("IfcOpeningElement")  # zz-doors left out on request
@@ -401,8 +409,10 @@ def test_wrappers_are_4x3_valid_and_share_ids(project, tmp_path):
     assert a[f"Rilievo fotogrammetrico - {ch.label}"] == b[f"Rilievo fotogrammetrico - {ch.label}"]
 
 
-def test_cli_ifc_project(project, tmp_path):
+def test_cli_ifc_project(project, tmp_path, monkeypatch):
     from typer.testing import CliRunner
+
+    monkeypatch.setenv("PYARCHINIT_HOME", str(tmp_path / "nessun_pyarchinit"))  # no database: no forms
 
     from pyarchinit_photogrammetry.cli import app
 
@@ -432,8 +442,10 @@ def test_a_plugins_own_file_through_the_host(project, tmp_path):
         w.GlobalId for w in ifcopenshell.open(str(whole.path)).by_type("IfcWall")}
 
 
-def test_assistant_exports_the_project_ifc(project, tmp_path):
+def test_assistant_exports_the_project_ifc(project, tmp_path, monkeypatch):
     from pyarchinit_photogrammetry.assistant import actions
+
+    monkeypatch.setenv("PYARCHINIT_HOME", str(tmp_path / "nessun_pyarchinit"))
 
     got = actions.export(project.chunks[1], None, "ifc_project", "ifc", path=tmp_path / "a.ifc")
     assert got["file"] == "a.ifc" and got["bytes"] > 0
@@ -474,3 +486,139 @@ def test_window_exports_the_project_ifc(trench, monkeypatch, tmp_path):
     assert called == []  # unticked in the dialog
     assert said and str(out) in said[-1] and (tmp_path / "progetto.ifc.json").exists()
     assert "IFC del progetto (IFC 4.3)..." in [a.text() for a in w.export_menu.actions()]
+
+
+# ------------------------------------------------------------------------------------------------ review fixes
+def test_ids_a_provider_sets_are_kept_and_never_twice(project, tmp_path):
+    import ifcopenshell.api.root
+
+    kept = []
+
+    def own(chunk, ifc):
+        if chunk.label != "Scavo A":
+            return
+        e = ifcopenshell.api.root.create_entity(ifc.file, ifc_class="IfcBuildingElementProxy", name="Mio")
+        ifc.fix(e, ifc.global_id("mio", 1))
+        ifc.file.create_entity("IfcRelContainedInSpatialStructure", GlobalId=ifc.global_id("mio", "dentro"),
+                               RelatedElements=[e], RelatingStructure=ifc.site)
+        with pytest.raises(P.Taken):
+            ifc.fix(e, ifc.site.GlobalId)
+        kept.append(e.GlobalId)
+
+    def twice(chunk, ifc):
+        if chunk.label != "Scavo A":
+            return
+        e = ifc.element(ifc.global_id("mio", 1))
+        ifc.file.create_entity("IfcRelAssignsToGroup", GlobalId=e.GlobalId, RelatedObjects=[e],
+                               RelatingGroup=ifc.file.create_entity("IfcGroup", GlobalId=ifc.global_id("g"),
+                                                                    Name="g"))
+
+    r = _write(project, tmp_path / "p.ifc", units="none", survey=False, spot_heights=False,
+               contributors=[P.Contribution("a-own", "elements", own), P.Contribution("b-twice", "surfaces", twice)])
+    assert r.ok, r.errors[:3]
+    f = ifcopenshell.open(str(r.path))
+    assert f.by_guid(P.stable_global_id("mio", 1)).Name == "Mio"
+    assert f.by_guid(P.stable_global_id("mio", "dentro")).is_a("IfcRelContainedInSpatialStructure")
+    assert r.failed == [("b-twice", "Scavo A")]  # its GlobalId was taken: nothing of it stays
+    assert not f.by_type("IfcGroup") and not f.by_type("IfcRelAssignsToGroup")
+
+
+def test_a_failing_provider_with_a_mesh_leaves_nothing(tmp_path):
+    def broken(chunk, ifc):
+        e = ifc.create("IfcWall", ifc.global_id("w"), "Muro")
+        ifc.add_mesh(e, np.random.default_rng(0).random((300, 3)) + ORIGIN, np.arange(297).reshape(-1, 3),
+                     colour=(0.5, 0.5, 0.5))
+        ifc.pset(e, "PyArchInit_Masonry", {"x": 1})
+        raise RuntimeError("no")
+
+    ifc = P.ProjectIfc("p", "EPSG:3004", origin=ORIGIN)
+    counts = {t: len(ifc.file.by_type(t)) for t in ("IfcRoot", "IfcRepresentationItem", "IfcRepresentation",
+                                                    "IfcPropertySet", "IfcStyledItem")}
+    n = len(list(ifc.file))
+    assert not ifc.run(P.Contribution("broken", "elements", broken), P._Label("c"))
+    assert {t: len(ifc.file.by_type(t)) for t in counts} == counts
+    assert len(list(ifc.file)) == n
+    assert not ifc.file.history and not ifc.file.future and ifc.file.transaction is None
+    assert not ifc._derived - {e.id() for e in ifc.file}  # the host's registries put back too
+
+
+def test_local_files_overlay_and_an_origin_without_extent(tmp_path):
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.bim.ifc import read_ifc_elements
+    from pyarchinit_photogrammetry.core import crs as crs_mod
+
+    doc = ppg.Document()
+    doc.save(tmp_path / "locale.ppg")
+    ch = _chunk_with_trench(doc, "Scavo A", crs=crs_mod.LOCAL, units=False)  # where the fake wall goes
+    whole = P.write_project_ifc(doc, tmp_path / "p.ifc", contributors=[("masonry", "elements", walls)],
+                                options={"units": "none", "survey": False})
+    own = P.write_contributions_ifc(ch, tmp_path / "own.ifc", [("masonry", "elements", walls)])
+    assert whole.ok and own.ok, (whole.errors[:2], own.errors[:2])
+    a = {e["name"]: e["vertices"] for e in read_ifc_elements(whole.path)}["Muro M1"]
+    b = {e["name"]: e["vertices"] for e in read_ifc_elements(own.path)}["Muro M1"]
+    assert np.allclose(a, b, atol=1e-6) and np.allclose(a.min(0), _world(WALL_X[0], WALL_Y[0], WALL_Z[0]))
+    f = ifcopenshell.open(str(own.path))
+    assert not f.by_type("IfcMapConversion")
+    site_at = f.by_type("IfcSite")[0].ObjectPlacement.RelativePlacement.Location.Coordinates
+    assert site_at[0] == np.floor(ORIGIN[0])  # the offset of the frame on the site, not in every coordinate
+    pts = np.array(f.by_type("IfcCartesianPointList3D")[0].CoordList)
+    assert np.abs(pts).max() < 100
+    # georeferenced, no extent, no DEM: the origin from the model
+    import pyarchinit_photogrammetry as ppg2
+
+    doc2 = ppg2.Document()
+    doc2.save(tmp_path / "geo.ppg")
+    ch2 = _chunk_with_trench(doc2, "Scavo A", units=False)
+    r = P.write_contributions_ifc(ch2, tmp_path / "geo.ifc", [("masonry", "elements", walls)])
+    conv = ifcopenshell.open(str(r.path)).by_type("IfcMapConversion")[0]
+    assert (conv.Eastings, conv.Northings) == (ORIGIN[0], ORIGIN[1])
+
+
+def test_the_system_of_most_chunks_and_no_degrees(tmp_path):
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.core import crs as crs_mod
+
+    doc = ppg.Document()
+    doc.save(tmp_path / "misto.ppg")
+    for label, crs in (("Locale", crs_mod.LOCAL), ("GB", "EPSG:3004"), ("U1", "EPSG:32633"), ("U2", "EPSG:32633"),
+                       ("Gradi", "EPSG:4326")):
+        _chunk_with_trench(doc, label, crs=crs, units=False)
+    kept, out = P.choose_chunks(doc)
+    assert [c.label for c in kept] == ["U1", "U2"]
+    why = dict(out)
+    assert set(why) == {"Locale", "GB", "Gradi"} and "geografico" in why["Gradi"] and "locale" in why["Locale"]
+    kept, _ = P.choose_chunks(doc, chunks=["Locale", "GB"])  # a LOCAL first chunk does not drop a georeferenced one
+    assert [c.label for c in kept] == ["GB"]
+
+
+def test_forms_by_area_number_and_type():
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    recs = P.Records([{"area": "1", "us": "1", "unita_tipo": "US", "node_uuid": a},
+                      {"area": "2", "us": "1", "unita_tipo": "US", "node_uuid": b},
+                      {"area": "2", "us": "5", "unita_tipo": "USM", "node_uuid": "c"}])
+    assert recs.get("1", "1", "US")["node_uuid"] == a and recs.get("1", "2")["node_uuid"] == b
+    assert recs.get("1") == {}  # the same number in two areas, no area given: not guessed
+    assert recs.get("5", "1") == {} and recs.get("5", "2", "USM")["node_uuid"] == "c"
+    old = P.Records({"7": {"node_uuid": a}})  # PyArchInit.us_records: by number, no area
+    assert old.get("7", "3")["node_uuid"] == a
+
+
+def test_the_same_unit_ids_from_window_command_line_and_assistant(pa_db, project, tmp_path):
+    from typer.testing import CliRunner
+
+    from pyarchinit_photogrammetry.assistant import actions
+    from pyarchinit_photogrammetry.cli import app
+
+    records = P.load_us_records(project)  # the project's site, Saggio, from PyArchInit's config
+    assert records and {r["us"] for r in records} >= {"1", "2"}
+    direct = P.write_project_ifc(project, tmp_path / "d.ifc", contributors=[], us_records=records,
+                                 options={"units": "surfaces"})
+    r = CliRunner().invoke(app, ["ifc-project", str(project.path), "--out", str(tmp_path / "c.ifc")])
+    assert r.exit_code == 0, r.output
+    actions.export(project.chunks[0], None, "ifc_project", "ifc", path=tmp_path / "a.ifc")
+
+    def units(path):
+        return {e.Name: e.GlobalId for e in ifcopenshell.open(str(path)).by_type("IfcGeographicElement")
+                if e.ObjectType in ("US", "USM")}
+
+    assert units(direct.path) == units(tmp_path / "c.ifc") == units(tmp_path / "a.ifc") and units(direct.path)

@@ -527,8 +527,11 @@ class Context:
         stratigraphic units after them (a unit registered by a plugin is not written again). Within a stage the
         plugins come in name order. A provider runs in a transaction of the file: one that raises is undone,
         nothing of it stays, and the report of the export says so (the error goes to the log). Taken out when the
-        plugin is disabled; also in the command line. A plugin finds the hook with ``getattr(context, "ifc_hook",
-        0)``."""
+        plugin is disabled; also in the command line. The providers run in a worker thread (the export runs in the
+        background in the window): never touch a widget from them - read the chunk and write the file only. A plugin
+        finds the hook with ``getattr(context, "ifc_hook", 0)``. ``ifc.fix(entity, gid)`` gives an entity the plugin
+        made with IfcOpenShell a GlobalId kept as it is; a GlobalId the plugin sets by itself is kept too, and one
+        already in the file makes the provider fail (one GlobalId, one element)."""
         from ..bim import project
 
         self.contributions.ifc.append(project.register(provider, owner=self.name, stage=stage,

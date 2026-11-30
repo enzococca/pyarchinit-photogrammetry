@@ -886,9 +886,10 @@ def _export_ifc(chunk, p, fmt, progress):
 
 
 def _export_ifc_project(chunk, p, fmt, progress):
-    from ..bim.project import write_project_ifc
+    from ..bim.project import load_us_records, write_project_ifc
 
-    return write_project_ifc(chunk.document, p, progress=progress).path
+    doc = chunk.document  # the forms as the window and the command line read them: the same GlobalIds
+    return write_project_ifc(doc, p, progress=progress, us_records=load_us_records(doc)).path
 
 
 _EXPORTERS = {
