@@ -399,6 +399,31 @@ def test_classes_found_in_a_raster_tell_no_true_heights(survey, tmp_path):
     assert [item["value"] for item in legend["items"]] == [312, 313, 315]
 
 
+def test_classes_alike_are_one_row_of_the_legend(survey, tmp_path):
+    """One class per object, all with the name and colour of their run (samgeo): one row in the legend, every
+    object painted all the same."""
+    from pyarchinit_photogrammetry.core import layers
+
+    doc, ch = survey
+    objects = np.zeros((H, W), "int32")
+    for k in range(1, 7):
+        objects[10:30, k * 15:k * 15 + 10] = k
+    objects[50:70, 10:20] = 7
+    _write(ch.data_dir / "prova/oggetti.tif", objects, dtype="int32", nodata=0)
+    run = [{"value": k, "title": {"it": "Fosse", "en": "Pits"}, "colour": "#ff0000"} for k in range(1, 7)]
+    layers.publish(ch, {"id": "prova:oggetti", "name": "Oggetti", "path": "prova/oggetti.tif", "kind": "categorical",
+                        "legend": run + [{"value": 7, "title": "Muro", "colour": "#0000ff"}]})
+    doc.save()
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_oggetti"])
+    lay = _layers(_manifest(path))["raster-prova_oggetti"]
+    assert [(i["title"]["it"], i["colour"]) for i in lay["legend"]["items"]] == [("Fosse", "#ff0000"),
+                                                                                 ("Muro", "#0000ff")]
+    rgba = _rgba(path.parent / lay["url"])
+    for k in range(1, 7):
+        assert rgba[:4, 20, k * 15 + 5].tolist() == [255, 0, 0, 255]
+    assert rgba[:4, 60, 15].tolist() == [0, 0, 255, 255]
+
+
 def test_the_list_follows_what_the_plugins_name(survey, tmp_path):
     from pyarchinit_photogrammetry.core import layers
     from pyarchinit_photogrammetry.engine import rastercalc

@@ -26,6 +26,7 @@ classes and of the layer go through the cleaning of every text of the site.
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import re
@@ -372,6 +373,15 @@ def _published_legend(legend: dict, style: dict, dz: float, local: bool = False,
         # local frame their colours alone, no value and no title
         if local and legend.get("found") and heights is not False:
             out["items"] = [{"colour": item["colour"]} for item in legend["items"]]
+        # classes with the same title and colour (one per object of a run) are one row; the colours of the image
+        # were painted class by class already
+        rows, seen = [], set()
+        for item in out["items"]:
+            key = (json.dumps(item.get("title"), sort_keys=True), item["colour"])
+            if key not in seen:
+                seen.add(key)
+                rows.append(item)
+        out["items"] = rows
         return out
     if legend["kind"] != "continuous":
         return out
