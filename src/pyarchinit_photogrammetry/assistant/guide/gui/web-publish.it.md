@@ -233,7 +233,9 @@ ha altre quote, dal metro intero sotto la cella più bassa della versione stessa
 locale una rampa mostra i numeri solo quando chi ha fatto il raster ha detto che i valori non sono quote (il
 programma per i suoi prodotti del rilievo, indici e raster termici; un plugin con `heights: false` nella scheda): un
 raster che nessuno descrive - un GeoTIFF trovato nella cartella del chunk, un risultato del calcolatore raster, che
-prende il suo nome e mai la sua formula - può contenere quote vere, e la sua rampa va senza numeri. Un chunk locale
+prende il suo nome e mai la sua formula - può contenere quote vere, e la sua rampa va senza numeri; e le classi che il
+programma trova in un raster così (un raster di interi con pochi valori, che può essere un DEM di interi) vanno come
+soli colori, senza i loro valori. Un chunk locale
 pubblica solo raster senza sistema di riferimento: uno in un sistema sta altrove.
 
 Come si mostra un raster viene dalla sua scheda nel registro dei livelli del progetto (la scrivono i plugin, vedi la

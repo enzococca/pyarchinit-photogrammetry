@@ -44,6 +44,7 @@ KINDS = ("continuous", "categorical", "rgb")
 MAX_CLASSES = 32  # an integer raster with more values is a ramp
 SAMPLE = 2048  # side of the reading the ends of a ramp are taken from
 BLOCK = 512  # rows rendered at a time
+MARGIN = 64 * 1024 * 1024  # free disk asked beyond the colours of a raster: its COG, compressed, and the rest
 CLASS_COLOURS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22",
                  "#17becf", "#aec7e8", "#ffbb78", "#98df8a", "#ff9896", "#c5b0d5", "#c49c94", "#f7b6d2", "#c7c7c7",
                  "#dbdb8d", "#9edae5"]
@@ -302,8 +303,9 @@ def _legend(src, style: dict, scrub) -> dict:
                                   "colour": CLASS_COLOURS[i % len(CLASS_COLOURS)]})
             else:
                 kind = "continuous"
-        if kind == "categorical":
-            return {"kind": "categorical", "band": band, "items": items}
+        if kind == "categorical":  # "found": the classes are the values of the raster, nobody named them
+            return {"kind": "categorical", "band": band, "items": items,
+                    "found": not (isinstance(declared, (list, tuple)) and declared)}
     lo, hi = _number(style.get("min")), _number(style.get("max"))
     if lo is None or hi is None:
         p2, p98 = _ends(_read(src, band, out_shape=sample))
@@ -363,10 +365,16 @@ def _published_legend(legend: dict, style: dict, dz: float, local: bool = False,
     so its ramp goes without numbers."""
     if legend["kind"] == "rgb":
         return {"kind": "rgb"}
-    out = {k: v for k, v in legend.items() if k != "band"}
+    out = {k: v for k, v in legend.items() if k not in ("band", "found")}
+    heights = style.get("heights")
+    if legend["kind"] == "categorical":
+        # classes found in the values of a raster nobody described may be true heights (an integer DEM): in the
+        # local frame their colours alone, no value and no title
+        if local and legend.get("found") and heights is not False:
+            out["items"] = [{"colour": item["colour"]} for item in legend["items"]]
+        return out
     if legend["kind"] != "continuous":
         return out
-    heights = style.get("heights")
     if local and (heights is None or (heights is True and not fixed)):
         return {"kind": "continuous", "colours": out["colours"]}
     lift = dz if heights is True else 0.0
@@ -465,9 +473,9 @@ def write(chunk, names, data: Path, rel: str, tmp: Path, shift, keep_crs: bool, 
         painted = tmp / f"{name}.rgba.tif"
         try:
             info = _raster_info(path)
-            # the colours are written once before the COG (4 bytes a cell, deflated) and the COG beside them: room
-            # for both, at most, before starting
-            need = info["width"] * info["height"] * 4 * 2
+            # the colours are written once before the COG: 4 bytes a cell at most (deflated, usually far less);
+            # the COG beside them is WebP, a fraction of it: the margin
+            need = info["width"] * info["height"] * 4 + MARGIN
             free = _free_bytes(tmp)
             if free < need:
                 raise _NoRoom(f"{need / 1e6:.0f} MB of free disk needed, {free / 1e6:.0f} MB free")
@@ -479,8 +487,9 @@ def write(chunk, names, data: Path, rel: str, tmp: Path, shift, keep_crs: bool, 
             classes = legend["kind"] == "categorical"  # lossless and never blended: the colours of the legend
             out = export_cog(vrt, data / FOLDER / f"{name}.tif", "webp", 100 if classes else quality,
                              resampling="NEAREST" if classes else None)
-        except _NoRoom as exc:
-            notes.append(f"{scrub(chunk.label)}: raster {name} left out, not enough free disk ({exc})")
+        except _NoRoom as exc:  # the figures of this computer's disk go to the log, not to the published notes
+            log.warning("raster %s of %s not published, not enough free disk: %s", name, chunk.label, exc)
+            notes.append(f"{scrub(chunk.label)}: raster {name} left out")
             continue
         except Exception as exc:  # noqa: BLE001 - one raster never takes the site down
             log.warning("raster %s of %s not published: %s", name, chunk.label, exc)

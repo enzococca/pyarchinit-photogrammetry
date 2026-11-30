@@ -38,7 +38,9 @@ from __future__ import annotations
 import math
 import os
 import re
+import threading
 import time
+import weakref
 from pathlib import Path
 
 KINDS = ("continuous", "categorical", "rgb", "points")
@@ -259,8 +261,9 @@ def _provider_owners(chunk) -> list[tuple[str, str]]:
     return out
 
 
-_CACHE: dict = {}  # id(chunk) -> (signature, virtual records)
+_CACHE: dict = {}  # (id(chunk), kind) -> (signature, value, weak reference to the chunk)
 _CACHE_SIZE = 32
+_LOCK = threading.Lock()  # the window's thread and a worker (a site being built) read the cache together
 
 
 def signature(chunk):
@@ -294,7 +297,23 @@ def signature(chunk):
         except OSError:
             products.append((key, str(path)))
     return (json.dumps(keys, sort_keys=True, default=str), tuple(products), tuple(files), str(chunk.crs),
-            tuple(id(p) for _o, p in rastercalc._PROVIDERS))
+            _named(chunk))
+
+
+def _named(chunk) -> tuple:
+    """What the providers of the plugins (``add_rasters``) name now: their names and files - they may name another
+    raster with no file changed."""
+    from ..engine import rastercalc
+
+    out = []
+    for owner, provider in list(rastercalc._PROVIDERS):
+        try:
+            items = list(provider(chunk) or [])
+        except Exception:  # noqa: BLE001 - said by the raster calculator when it lists them
+            items = []
+        out.append((str(owner), id(provider), tuple(
+            (str(it.get("name")), str(it.get("path")), str(it.get("label"))) for it in items if isinstance(it, dict))))
+    return tuple(out)
 
 
 def cached(chunk, kind: str, make):
@@ -302,13 +321,17 @@ def cached(chunk, kind: str, make):
     rasters opens every file, and the window asks for it often."""
     sig = signature(chunk)
     key = (id(chunk), kind)
-    hit = _CACHE.get(key)
-    if hit is not None and hit[0] == sig and hit[2] is chunk:
-        return hit[1]
-    value = make()
-    if len(_CACHE) >= _CACHE_SIZE:
-        _CACHE.pop(next(iter(_CACHE)))
-    _CACHE[key] = (sig, value, chunk)
+    with _LOCK:
+        for k in [k for k, v in _CACHE.items() if v[2]() is None]:  # chunks gone: their entries too
+            del _CACHE[k]
+        hit = _CACHE.get(key)
+        if hit is not None and hit[0] == sig and hit[2]() is chunk:
+            return hit[1]
+    value = make()  # outside the lock: it reads files
+    with _LOCK:
+        if len(_CACHE) >= _CACHE_SIZE:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[key] = (sig, value, weakref.ref(chunk))
     return value
 
 

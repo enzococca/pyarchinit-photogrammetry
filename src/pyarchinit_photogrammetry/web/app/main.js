@@ -280,7 +280,8 @@ function legendRows(box, def) {
       const row = el('div', null, 'layer group legend');
       const swatch = el('span', null, 'swatch');
       swatch.style.background = colourOf(item.colour, '#888');
-      row.append(swatch, el('span', title(item.title)));
+      row.append(swatch); // classes without a title: their colours alone (values the site does not tell)
+      if (item.title !== undefined && item.title !== null) row.append(el('span', title(item.title)));
       box.append(row);
     }
     return;

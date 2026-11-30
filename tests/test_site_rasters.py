@@ -374,8 +374,64 @@ def test_no_room_for_a_raster_is_said(survey, tmp_path, monkeypatch):
     path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_indice"])
     manifest = _manifest(path)
     assert "raster-prova_indice" not in _layers(manifest)
-    assert any("prova_indice" in n and "free" in n for n in manifest["build"]["notes"])
+    notes = [n for n in manifest["build"]["notes"] if "prova_indice" in n]
+    assert notes and all("MB" not in n and "free" not in n for n in notes)  # the figures of the disk stay home
     assert not list(path.parent.rglob("*.rgba.tif"))
+    # the room asked: the colours of the raster (4 bytes a cell) and a margin, not more
+    monkeypatch.setattr(site_rasters, "_free_bytes", lambda path: W * H * 4 + site_rasters.MARGIN)
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_indice"])
+    assert "raster-prova_indice" in _layers(_manifest(path))
+
+
+def test_classes_found_in_a_raster_tell_no_true_heights(survey, tmp_path):
+    """An integer DEM in the chunk folder (few values: true heights) becomes classes; in the local frame they go
+    as colours alone, with neither their value nor a title; in true coordinates with their values."""
+    doc, ch = survey
+    _write(ch.data_dir / "vecchio/dem_int.tif", _thirds(312, 313, 315, "int16"), dtype="int16", nodata=-32768)
+    doc.save()
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["vecchio_dem_int"])
+    legend = _layers(_manifest(path))["raster-vecchio_dem_int"]["legend"]
+    assert legend["kind"] == "categorical" and len(legend["items"]) == 3
+    assert all(set(item) == {"colour"} for item in legend["items"])
+    assert "312" not in json.dumps(legend) and "315" not in json.dumps(legend)
+    path = doc.export_site(tmp_path / "site", products=["dem"], frame="crs", rasters=["vecchio_dem_int"])
+    legend = _layers(_manifest(path))["raster-vecchio_dem_int"]["legend"]
+    assert [item["value"] for item in legend["items"]] == [312, 313, 315]
+
+
+def test_the_list_follows_what_the_plugins_name(survey, tmp_path):
+    from pyarchinit_photogrammetry.core import layers
+    from pyarchinit_photogrammetry.engine import rastercalc
+
+    _doc, ch = survey
+    named = {"name": "uno"}
+    entry = rastercalc.register(lambda c: [{"name": named["name"], "path": str(c.data_dir / "idro/twi.tif")}],
+                                owner="prova")
+    try:
+        assert "prova:uno" in {r["id"] for r in layers.list_layers(ch)}
+        named["name"] = "due"  # the plugin names it otherwise: no file changed
+        ids = {r["id"] for r in layers.list_layers(ch)}
+        assert "prova:due" in ids and "prova:uno" not in ids
+    finally:
+        rastercalc.unregister(entry)
+
+
+def test_the_cache_keeps_no_chunk_alive(tmp_path):
+    import gc
+
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.core import layers
+
+    doc = ppg.Document()
+    ch = doc.add_chunk("Breve")
+    doc.save(tmp_path / "breve.ppg")
+    layers.list_layers(ch)
+    key = id(ch)
+    assert any(k[0] == key for k in layers._CACHE)
+    del ch, doc
+    gc.collect()
+    layers.list_layers  # noqa: B018 - the entries of dead chunks go at the next use
+    assert not any(k[0] == key and v[2]() is not None for k, v in list(layers._CACHE.items()))
 
 
 def test_names_in_the_formulas_stay_as_they_were(survey):

@@ -222,7 +222,9 @@ heights, from the whole metre under the lowest cell of the DEM version itself), 
 frame a ramp shows its numbers only when whoever made the raster said its values are not heights (the program for
 its relief products, indices and thermal rasters; a plugin with `heights: false` in its record): a raster nobody
 describes - a GeoTIFF found in the chunk folder, a result of the raster calculator, which is named by its name and
-never by its formula - may hold true heights, so its ramp goes without numbers. A local chunk publishes only
+never by its formula - may hold true heights, so its ramp goes without numbers; and the classes the program finds
+in such a raster (an integer raster with few values, which may be an integer DEM) go as colours alone, without
+their values. A local chunk publishes only
 rasters without a reference system: one in a system lies elsewhere.
 
 How a raster is shown comes from its record in the register of the layers of the project (the plugins write it,
