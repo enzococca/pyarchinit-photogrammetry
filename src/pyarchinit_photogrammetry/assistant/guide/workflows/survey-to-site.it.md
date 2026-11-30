@@ -101,6 +101,10 @@ contenuti** (chunk, prodotti, lingue, **Sistema locale** o **Coordinate vere**; 
 da PyArchInit**), **Costruisci**, **Anteprima** nel browser, **Pubblica** su Cloudflare dopo **Controlla**
 ([Sito web](../gui/exports.md#sito-web-pubblica-sul-web), [Pubblicare il sito web](../gui/web-publish.md)).
 
+Facoltativo: spunta *Altri raster* nel passo 1 (prodotti del rilievo, versioni del DEM, raster dei plugin come le
+analisi del Terreno); ognuno diventa un livello della pianta con la sua legenda, spento all'apertura della pagina (riga
+di comando: `ppg web rasters` / `--raster NOME`).
+
 ## Alla fine
 
 * il piano di volo e il suo confronto con il volo, nel chunk;

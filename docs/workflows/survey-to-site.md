@@ -108,6 +108,10 @@ connected, **Unit records from PyArchInit**), **Build**, **Preview** in your bro
 Cloudflare after **Check** ([Web site](../gui/exports.md#web-site-publish-on-the-web),
 [Publishing the web site](../gui/web-publish.md)).
 
+Optional: tick *Other rasters* in step 1 (relief products, DEM versions, rasters of plugins such as the Terrain
+analyses); each becomes a layer of the plan with its legend, off when the page opens (CLI: `ppg web rasters` /
+`--raster NAME`).
+
 ## At the end
 
 * the flight plan and its comparison with the flight, in the chunk;
