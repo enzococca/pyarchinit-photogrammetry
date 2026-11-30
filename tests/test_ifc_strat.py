@@ -80,7 +80,7 @@ def test_units_keep_their_node_and_relations(tmp_path):
     assert set(els) == {"US 1", "US 2", "USM 3"}  # the two polygons of US 1 are one element
     assert els["US 1"]["global_id"] == ifcopenshell.guid.compress(uuid.UUID(n1).hex)
     assert ifcopenshell.guid.expand(els["US 2"]["global_id"]) == uuid.UUID(n2).hex
-    assert els["US 1"]["psets"]["Pset_PyArchInit_US"]["node_uuid"] == n1
+    assert els["US 1"]["psets"]["PyArchInit_US"]["node_uuid"] == n1
     assert els["US 1"]["vertices"][:, 0].max() > 2480002.5  # both parts
     f = ifcopenshell.open(str(path))
     rels = {(r.RelatingElement.Name, r.Name, r.RelatedElement.Name, r.Description)

@@ -104,7 +104,7 @@ VERSIONED = {"dem": "dem", "orthomosaic": "orthomosaic", "dense": "point_cloud",
 # what -> formats (the extension of the file, "cog" = a Cloud Optimized GeoTIFF)
 EXPORTS = {"orthomosaic": ("tif", "cog"), "dem": ("tif", "cog"), "model": ("obj", "ply", "glb"),
            "point_cloud": ("las", "laz", "ply"), "units": ("geojson", "dxf"), "stones": ("dxf", "svg", "geojson"),
-           "report": ("html", "pdf"), "ifc": ("ifc",), "tables": ("xlsx",)}
+           "report": ("html", "pdf"), "ifc": ("ifc",), "ifc_project": ("ifc",), "tables": ("xlsx",)}
 
 BY = ("area", "markers", "names", "all", "none")
 THEN = ("filter", "select", "enable", "disable")
@@ -807,7 +807,8 @@ def _contours(chunk, window, progress, interval=None, index_every: int = 5, smoo
 # ------------------------------------------------------------------ exports
 def export(chunk, window, what: str, format: str, path=None, progress=None) -> dict:  # noqa: A002 - the tool's word
     """``what`` of the chunk (:data:`EXPORTS`: "orthomosaic", "dem", "model", "point_cloud", "units", "stones",
-    "report", "ifc", "tables") written as ``format`` in ``path``; without ``path`` the window asks where (a save
+    "report", "ifc", "ifc_project" - the IFC 4.3 of the whole project with what the plugins add -, "tables") written
+    as ``format`` in ``path``; without ``path`` the window asks where (a save
     dialog: a cancelled one answers ``{"declined": True, ...}``), and headless ``path`` is required. Returns the file
     name and its size. The assistant's tool has no ``path``: it always goes through the save dialog, which asks
     before overwriting a file."""
@@ -884,12 +885,20 @@ def _export_ifc(chunk, p, fmt, progress):
     return export_chunk_ifc(chunk, p, units=_plan_units(chunk) or None, progress=progress)
 
 
+def _export_ifc_project(chunk, p, fmt, progress):
+    from ..bim.project import load_us_records, write_project_ifc
+
+    doc = chunk.document  # the forms as the window and the command line read them: the same GlobalIds
+    return write_project_ifc(doc, p, progress=progress, us_records=load_us_records(doc)).path
+
+
 _EXPORTERS = {
     "orthomosaic": lambda ch, p, fmt, pr: ch.export_orthomosaic(p, cog="auto" if fmt == "cog" else None),
     "dem": lambda ch, p, fmt, pr: ch.export_dem(p, cog="auto" if fmt == "cog" else None),
     "model": lambda ch, p, fmt, pr: ch.export_model(p),
     "point_cloud": lambda ch, p, fmt, pr: ch.export_point_cloud(p),
     "units": _export_units, "stones": _export_stones, "report": _export_report, "ifc": _export_ifc,
+    "ifc_project": _export_ifc_project,
     "tables": lambda ch, p, fmt, pr: ch.export_tables(p, progress=pr),
 }
 

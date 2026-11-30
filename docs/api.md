@@ -2012,7 +2012,7 @@ interpolated), how many aligned photos frame each cell (no occlusion: fast); a G
 | `engine.precision.precision_at(chunk, x, y)` | sigma Z of the DEM at a point |
 | `engine.precision.tie_point_precision(chunk)` | the tie points with theirs |
 | spot heights | the precision of the DEM where a spot height is taken is kept with it (`precisione_q`) |
-| `bim.ifc.export_chunk_ifc(..., quote=...)` | the spot heights in the IFC as `IfcAnnotation` (`SpotHeight`) with `Pset_PyArchInit_Quota` (Quota, Precisione, US, ...) |
+| `bim.ifc.export_chunk_ifc(..., quote=...)` | the spot heights in the IFC as `IfcAnnotation` (`SpotHeight`) (PredefinedType `SURVEY`) with `PyArchInit_Quota` (Quota, Precisione, US, ...) |
 | `bim.ifc.spot_heights(quote)` | the spot heights of the project as points for the IFC export |
 
 **`chunk.estimate_precision(...)`** sets the adjustment up as the camera optimisation does it

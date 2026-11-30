@@ -665,7 +665,7 @@ def test_ifc_reader_round_trip(processed, tmp_path):
                            site="Saggio", progress=lambda f, m: steps.append(f))
     els = read_ifc_elements(out)
     assert [e["name"] for e in els] == [f"Rilievo fotogrammetrico - {ch.label}", "US 7"]
-    assert els[1]["psets"]["Pset_PyArchInit_US"]["d_stratigrafica"] == "strato"
+    assert els[1]["psets"]["PyArchInit_US"]["d_stratigrafica"] == "strato"
     v = els[1]["vertices"]
     assert 2480001.0 < v[:, 0].min() and v[:, 0].max() < 2480003.0  # metres, in the CRS
     assert steps and max(steps) > 0.5

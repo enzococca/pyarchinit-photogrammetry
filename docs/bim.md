@@ -1,8 +1,97 @@
 # BIM: what the IFC export contains
 
-The export is IFC4 (`ifcopenshell`), in metres, georeferenced with `IfcMapConversion` and
-`IfcProjectedCRS` (EPSG of the chunk), and can be opened in Bonsai/BlenderBIM, Revit, Archicad,
-Solibri, BIMcollab Zoom, usBIM or any IFC viewer.
+Since 2.2 every IFC the program writes is **IFC 4.3** (`IFC4X3_ADD2`, `ifcopenshell`), in metres,
+georeferenced with `IfcMapConversion` and `IfcProjectedCRS` (EPSG of the chunk), and checked with
+`ifcopenshell.validate` (schema and WHERE rules) before it is reported as written. It can be opened in
+Bonsai/BlenderBIM, Revit, Archicad, Solibri, BIMcollab Zoom, usBIM or any IFC viewer. There are three
+exports, written by one writer (`bim/project.py`):
+
+* *Strumenti > Esporta IFC (BIM)* (`ppg ifc`): the model of one chunk, with its units;
+* the unit proxies (*Proxy solidi delle US* in the same dialog);
+* **the IFC of the project**, *File > Esporta > IFC del progetto (IFC 4.3)* (`ppg ifc-project`): every
+  chunk in one file, with what the plugins add (see [The IFC of the project](#the-ifc-of-the-project)).
+
+## The IFC of the project
+
+One `IfcProject`, one `IfcSite` (named after the site of the project) and **one origin** for the whole
+file - the floor of the minimum of what the chosen chunks hold (models, DEM, proxies, spot heights) -
+with one `IfcMapConversion`. The dialog chooses:
+
+* the **chunks**: by default every enabled chunk with a model or products. All must be in the same
+  system (there is no reprojection inside the file): the file takes the system most of the georeferenced
+  chunks share (the first of them on a tie) and the others are left out, with the reason in the report; a
+  chunk in a geographic system (degrees, EPSG:4326) is always left out - IFC wants a projected one. LOCAL
+  chunks go in only when no chunk is georeferenced: one, or several when *Chunk locali nello stesso
+  sistema* is ticked (chunks joined with ties). A LOCAL file has no map conversion: the origin is the
+  placement of the site, so every file of the same frame (a plugin's own, the project's) overlays;
+* the **survey models** (one `IfcGeographicElement` TERRAIN per chunk) and their triangle budget,
+  500 000 per chunk by default (0: the full model - several full meshes make files of gigabytes);
+* the **stratigraphic units**: the solid proxies when the chunk has them, else the model cut by the
+  units of the plan (or one of them, or none);
+* the **spot heights** (`IfcAnnotation`, PredefinedType `SURVEY`, ObjectType `SpotHeight`);
+* the **plugins** that contribute, one tick each.
+
+What the file holds besides the elements:
+
+| IFC entity | Content |
+| --- | --- |
+| `IfcBuilding` *Strutture* (no storeys) | the standing structures written by plugins (walls, towers), aggregated in the site; made only when a plugin asks for it |
+| `IfcSpatialZone` *Area N* (ObjectType *Area di scavo*) | one per excavation area that has units: the units are *referenced* in it (a viewer can filter by area), always contained in the site |
+| `PyArchInit_Source` | on every element: the chunk, its key and the writer (`program` or the plugin with its version) |
+| `PyArchInit_StandIn` | on an element a plugin wrote because the surveyed one was missing (a whole-face wall for a decay map): the reason and the writer |
+
+Placements are relative to that of their container (site, building, the wall an opening voids). The
+**GlobalIds are stable**: a unit keeps the `node_uuid` of its form, the other elements get a UUID 5 of
+their chunk and their kind (survey, unit, spot height), relationships and property sets ids derived
+from their owners. Export again and the new file replaces the elements of the previous one in a BIM
+tool; the IFC of one chunk and the project IFC give the same element the same id. The plugins of the
+suite (Masonry, Conservation, Shipwreck) use the same namespace, so their ids did not change.
+
+The **report** is shown at the end and written beside the file (`<name>.ifc.json`): elements per writer,
+stand-ins, chunks left out, plugins that failed (an error of a plugin undoes everything it wrote in that
+chunk; the error text goes to the log) and installed plugins that write IFC on their own but add nothing
+to the project file (*update the plugin*). Command line:
+
+```bash
+ppg ifc-project scavo.ppg --out scavo.ifc [--chunk "Saggio 1"]... [--no-survey] [--survey-faces 0] \
+    [--units auto|proxies|surfaces|none] [--no-spot-heights] [--same-local-frame] [--no-plugin NAME]... \
+    [--sito SITE] [--no-pyarchinit]
+```
+
+The US forms (`node_uuid`, relations, periods) are read the same way from the window, the command line
+and the assistant - the site of the project in the PyArchInit database of `config.cfg` (the connected one
+in the window; `--sito` names another, `--no-pyarchinit` reads none) - so a unit gets the same GlobalId
+from all three. A form is found by area, number and type: two areas with the same US number never share
+a form.
+
+### Property sets renamed in 2.2
+
+`Pset_` and `Qto_` are reserved for buildingSMART's own sets (the bSI validation service flags any
+other set with those prefixes), so the program's sets are named `PyArchInit_*` since 2.2. A schedule
+or a filter built on a 2.1 file must use the new names:
+
+| Up to 2.1 | Since 2.2 |
+| --- | --- |
+| `Pset_PyArchInit_US` | `PyArchInit_US` |
+| `Qto_PyArchInit_US` | `PyArchInit_US_Quantities` |
+| `Pset_Photogrammetry` | `PyArchInit_Photogrammetry` |
+| `Pset_PyArchInit_Quota` | `PyArchInit_Quota` |
+| `Pset_PyArchInit_Element`, `Qto_PyArchInit_Element` (Architecture) | `PyArchInit_Element`, `PyArchInit_Element_Quantities` |
+| `Pset_PyArchInit_Masonry` (Masonry) | `PyArchInit_Masonry` |
+| `Pset_PyArchInit_Conservation` (Conservation) | `PyArchInit_Conservation` |
+
+The standard sets (`Pset_Condition`, `Qto_SurfaceFeatureBaseQuantities`) keep their names. Files of
+2.1 and older (IFC4) stay readable.
+
+### For plugin authors: adding to the project IFC
+
+A plugin adds its elements with `context.add_ifc_contributions(provider, stage=...)` (since 2.2.0,
+`getattr(context, "ifc_hook", 0) >= 1`); `provider(chunk, ifc)` is called for every chunk in the file
+at its stage - `elements` (walls others are hosted on), `surfaces` (features on their faces),
+`openings` (voids and fillings) - between the program's survey and its units. `ifc` gives the file, the
+containers, relative placements, the suite's stable ids, `create(...)` (which refuses a GlobalId already
+in the file), `element(gid)` and `wall_for(point, normal)` to find a host before writing a stand-in,
+`register_unit(...)` to take a unit's place. See [Plugins](plugins.md#in-the-ifc-of-the-project).
 
 ## Two kinds of elements
 
@@ -17,9 +106,9 @@ Solibri, BIMcollab Zoom, usBIM or any IFC viewer.
 
 | IFC entity | Content |
 | --- | --- |
-| `IfcGeographicElement` (`USERDEFINED`), name `US12` / `USM3` | watertight `IfcTriangulatedFaceSet`, colour per unit |
-| `Pset_PyArchInit_US` | site, area, US, type and the fields of the PyArchInit US form (description, interpretation, period, phase, formation, ...) |
-| `IfcElementQuantity` `Qto_PyArchInit_US` | `NetVolume` (m³), `GrossArea` (plan area, m²), `Height`, `TopElevationMax`, `TopElevationMin`, `BottomElevationMin` |
+| `IfcGeographicElement` (`USERDEFINED`, ObjectType `US` / `USM`...), name `US12` / `USM3` | watertight `IfcTriangulatedFaceSet`, colour per unit |
+| `PyArchInit_US` | site, area, US, type and the fields of the PyArchInit US form (description, interpretation, period, phase, formation, ...) |
+| `IfcElementQuantity` `PyArchInit_US_Quantities` | `NetVolume` (m³), `GrossArea` (plan area, m²), `Height`, `TopElevationMax`, `TopElevationMin`, `BottomElevationMin` |
 | `IfcMaterial` | the formation (`formazione`) or the stratigraphic definition of the unit |
 | `IfcGroup` | `Periodo X - Fase Y`, one per chronological phase |
 | `IfcRelConnectsElements` | one per stratigraphic relationship, named after it (*Copre*, *Taglia*, *Si appoggia a*...) and described by its edge of the Extended Matrix (see below) |
@@ -36,9 +125,10 @@ Matrix (the graph that PyArchInit and EMStudio build with s3dgraphy, and that St
 and `entity_uuid` is the persistent identifier of the form. An element of a unit whose form has a
 `node_uuid` takes that UUID as its `GlobalId` (the 22 characters IFC uses for a UUID:
 `ifcopenshell.guid.expand(GlobalId)` gives it back), and both UUIDs are also in
-`Pset_PyArchInit_US` (`node_uuid`, `entity_uuid`). A unit therefore has one identifier in the
+`PyArchInit_US` (`node_uuid`, `entity_uuid`). A unit therefore has one identifier in the
 database, in the matrix and in the BIM model. Units without a form, or forms without `node_uuid`,
-get a new `GlobalId`; if two elements carry the same unit, the second gets a new one.
+get a stable `GlobalId` of their chunk, type, area and number; if two elements carry the same unit (two
+chunks), the first keeps the `node_uuid` and the next gets its stable one.
 
 ## Stratigraphic relationships
 
@@ -71,8 +161,11 @@ same identifiers and relationships; the polygons of one unit make one element.
 
 * Solids are 2.5D: one top and one bottom height per DEM cell. Overhangs, niches and
   tunnels are not represented; walls get vertical faces along their plan.
-* No parametric objects (no `IfcWall` with layers): archaeological units are not
-  building components, and an editable parametric wall would be a re-interpretation.
+* No parametric objects from the program (no `IfcWall` with layers): archaeological units are not
+  building components, and an editable parametric wall would be a re-interpretation. Walls, openings
+  and surface features come from plugins (Masonry, Architecture, Conservation) in the project IFC.
+* Units stay `IfcGeographicElement` (read by every viewer) rather than IFC 4.3's
+  `IfcGeotechnicalStratum`, which few tools show.
 * Relationships use `IfcRelConnectsElements` with the relationship name and the Extended Matrix
   edge; there is no standard IFC vocabulary for stratigraphy, so other tools show them as
   generic connections.

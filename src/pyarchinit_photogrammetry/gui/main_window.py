@@ -41,7 +41,7 @@ from .elevation_drawing_actions import ElevationDrawingActions
 from .free_drawing_actions import FREE_KINDS, LAYER_PREFIX, FreeDrawingActions  # noqa: F401 - names kept here
 from .model_measure_actions import ModelMeasureActions
 from .wall_path_actions import PROPOSALS_LAYER, TRACE_PREVIEW_LAYER, WallPathActions
-from .i18n import decimal_comma, engine, number, thousands_points, tr, translate
+from .i18n import current as i18n_current, decimal_comma, engine, number, thousands_points, tr, translate
 from .icons import app_icon, icon
 from .image_views import RASTER_TITLES, RELIEF_KINDS, US_COLORS, PhotoView, RasterView
 from .model_view import ModelView
@@ -1036,6 +1036,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._act(exp, tr("Pacchetto QField (tablet in trincea)..."), self.export_qfield, processing=True,
                   icon_name="export", tip=tr("Ortofoto, DEM, unità e quote del chunk in una cartella per QField: si "
                                              "disegna sul tablet, poi File > Importa > Modifiche da QField"))
+        self._act(exp, tr("IFC del progetto (IFC 4.3)..."), self.export_project_ifc, processing=True, icon_name="ifc",
+                  tip=tr("Un solo file IFC 4.3 per tutto il progetto: i chunk nello stesso sistema, i modelli del "
+                         "rilievo, le quote, le unità stratigrafiche e quello che aggiungono i plugin (muri, degradi, "
+                         "aperture)"))
         self.a_export_free = self._act(
             exp, tr("Disegni 3D..."), self.export_free_drawings, icon_name="export",
             tip=tr("I disegni liberi (linee, poligoni, punti in 3D) in DXF 3D, GeoPackage con Z, GeoJSON o CSV dei "
@@ -18307,8 +18311,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       refresh=False, save=False)
 
     def export_ifc(self) -> None:
-        """IFC4 of the model, one element per stratigraphic unit (drawn here or loaded from
-        PyArchInit), with progress and a preview of what was written."""
+        """IFC 4.3 of the model of the active chunk, one element per stratigraphic unit (drawn here or loaded from
+        PyArchInit), with progress and a preview of what was written (the whole project: :meth:`export_project_ifc`)."""
         if not self._need_chunk(product="model"):
             return
         drawn = [u for u in self.units if u.us]
@@ -18327,7 +18331,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("units", "Elementi per unità stratigrafica", choices[0][0], choices=choices),
             Field("survey", "Includi anche il modello intero", True)],
             intro="Il modello viene tagliato in pianta con i poligoni delle US: ogni US diventa un IfcGeographicElement "
-                  "con gli attributi della scheda (Pset_PyArchInit_US). Georeferenziazione con IfcMapConversion.")
+                  "con gli attributi della scheda (PyArchInit_US). Georeferenziazione con IfcMapConversion (IFC 4.3).")
         if not v or not v["path"]:
             return
         from ..bim.ifc import export_chunk_ifc, read_ifc_elements
@@ -18381,6 +18385,71 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             IfcPreviewDialog(out, elements, self).exec()
 
         self.run_task("Esportazione IFC", job, done, refresh=False, save=False)
+
+    def export_project_ifc(self) -> None:
+        """*File > Esporta > IFC del progetto (IFC 4.3)*: one file for the whole project (:mod:`..bim.project`), the
+        chunks chosen, the survey models with their triangle budget, the units, the spot heights and the plugins
+        that contribute; the report shown and written beside the file."""
+        from ..bim import project as bim_project
+
+        doc = self.doc
+        if doc is None or not doc.chunks:
+            self._warn(tr("Il progetto non ha chunk."))
+            return
+        labels = [c.label for c in doc.chunks if c.enabled and bim_project._has_content(c)]
+        if not labels:
+            self._warn(tr("Nessun chunk ha un modello o prodotti da esportare."))
+            return
+        owners = sorted({c.owner for c in bim_project.contributions()})
+        stem = doc.path.stem if doc.path else "progetto"
+        fields = [Field("path", tr("File IFC"), str(Path(self._last_dir()) / f"{stem}.ifc"), kind="file_save",
+                        filter="IFC (*.ifc)"),
+                  Field("chunks", tr("Chunk"), labels, choices=[(lb, lb) for lb in labels], kind="checklist"),
+                  Field("survey", tr("Modelli del rilievo"), True),
+                  Field("faces", tr("Triangoli per modello (0: tutti)"), bim_project.SURVEY_FACES, minimum=0,
+                        maximum=50_000_000, decimals=0),
+                  Field("units", tr("Unità stratigrafiche"), "auto",
+                        choices=[("auto", tr("Proxy solidi se ci sono, altrimenti superfici")),
+                                 ("proxies", tr("Proxy solidi")), ("surfaces", tr("Superfici del modello")),
+                                 ("none", tr("Nessuna"))]),
+                  Field("spots", tr("Quote"), True),
+                  Field("local", tr("Chunk locali nello stesso sistema (uniti con i legami)"), False)]
+        if owners:
+            fields.append(Field("plugins", tr("Plugin che contribuiscono"), owners,
+                                choices=[(o, o) for o in owners], kind="checklist"))
+        v = ParamDialog.ask(self, tr("IFC del progetto (IFC 4.3)"), fields,
+                            intro=tr("Un solo file per tutto il progetto: un IfcProject, un IfcSite, un'origine e una "
+                                     "georeferenziazione; i chunk in un altro sistema restano fuori. Il rapporto "
+                                     "dell'esportazione va accanto al file (.ifc.json)."))
+        if not v or not v["path"] or not v["chunks"]:
+            return
+        path = v["path"]
+        options = {"survey": bool(v["survey"]), "survey_faces": int(v["faces"]) or None, "units": v["units"],
+                   "spot_heights": bool(v["spots"]), "same_local_frame": bool(v["local"]),
+                   "no_plugins": [o for o in owners if o not in (v.get("plugins") or [])],
+                   "language": "en" if i18n_current() == "en" else "it"}
+        chunks = [c for c in doc.chunks if c.label in v["chunks"]]
+        plugins = getattr(self, "plugins", None)
+
+        pa = self.pa
+        if pa is None and (doc.meta or {}).get("sito"):  # the window never opens PyArchInit by itself
+            options["notes"] = [tr("Schede US non lette: PyArchInit non è collegato (le US hanno id stabili propri)")]
+
+        def job(p):
+            # the forms of the connected database, read as the command line and the assistant read them
+            recs = bim_project.load_us_records(doc, pa=pa) if pa is not None else None
+            return bim_project.write_project_ifc(doc, path, chunks=chunks, options=options, progress=p,
+                                                 us_records=recs, plugins=plugins)
+
+        def done(report):
+            self.log_pane.info(tr("IFC del progetto salvato in {0}", report.path))
+            text = report.text("en" if i18n_current() == "en" else "it")
+            if report.errors:
+                self._warn(tr("Il file IFC è stato scritto ma la validazione ha trovato {0} errori (dettagli nel "
+                              "log).", len(report.errors)))
+            self._info(tr("IFC del progetto (IFC 4.3)"), f"{report.path}\n\n{text}")
+
+        self.run_task(tr("IFC del progetto"), job, done, refresh=False, save=False)
 
     def assistant_settings(self) -> None:
         """*Strumenti > Assistente > Impostazioni dell'assistente...*: the model that answers, its keys and models."""

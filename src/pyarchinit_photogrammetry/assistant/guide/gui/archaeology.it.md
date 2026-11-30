@@ -326,8 +326,11 @@ Una cella dove un raster non ha dati resta senza dati nel risultato. Tutto sulle
 
 *Strumenti > Esporta IFC (BIM)...*: scegli le unità (disegnate qui, i poligoni US di un sito PyArchInit, o i solidi dei
 proxy) e se includere tutto il rilievo. L'esportazione mostra il suo avanzamento e, alla fine, una finestra con gli
-elementi, i loro attributi (`Pset_PyArchInit_US`) e una vista 3D di ciò che è stato scritto. IFC4 in metri con
+elementi, i loro attributi (`PyArchInit_US`) e una vista 3D di ciò che è stato scritto. IFC 4.3 in metri con
 `IfcMapConversion`; con i proxy il file porta quantità, materiali, gruppi e relazioni: vedi [BIM e IFC](../bim.md).
+Tutto il progetto in un file, con i muri, i degradi e le aperture che aggiungono i plugin: *File > Esporta > IFC del
+progetto (IFC 4.3)...* (`ppg ifc-project`).
 
 ??? example "Riga di comando e API"
-    `ppg ifc scavo.ppg rilievo.ifc`; `bim.ifc.export_chunk_ifc(...)`, `export_proxies_ifc(...)`, `read_ifc_elements(path)`
+    `ppg ifc scavo.ppg rilievo.ifc`; `ppg ifc-project scavo.ppg --out scavo.ifc`; `bim.ifc.export_chunk_ifc(...)`,
+    `export_proxies_ifc(...)`, `bim.project.write_project_ifc(document, path)`, `read_ifc_elements(path)`

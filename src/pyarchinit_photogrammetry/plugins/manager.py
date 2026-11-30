@@ -192,7 +192,7 @@ class Manager:
             info.title = plugin.title or info.title
             info.version = plugin.version or info.version
             info.description = plugin.description or info.description
-            context = Context(info.name, self.folder / "_data" / info.name, self.window)
+            context = Context(info.name, self.folder / "_data" / info.name, self.window, version=info.version)
             plugin.activate(context)
             taken = self.commands
             for name in list(context.contributions.commands):

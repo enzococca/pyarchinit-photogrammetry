@@ -128,7 +128,7 @@ def test_spot_heights_in_ifc(tmp_path):
     model = ifcopenshell.open(str(path))
     (a,) = model.by_type("IfcAnnotation")
     assert a.ObjectType == "SpotHeight" and a.Name == "Quota 99.734 US 2"
-    props = ue.get_psets(a)["Pset_PyArchInit_Quota"]
+    props = ue.get_psets(a)["PyArchInit_Quota"]
     assert props["Quota"] == pytest.approx(99.734) and props["Precisione"] == pytest.approx(0.0012)
     assert props["US"] == "2" and props["RilievoOriginale"] == "Fotogrammetria (±1,2 mm)"
     place = a.ObjectPlacement.RelativePlacement.Location.Coordinates

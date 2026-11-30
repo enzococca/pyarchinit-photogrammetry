@@ -2814,7 +2814,7 @@ def classify_apply(project: Path, model: Path = typer.Argument(..., help="classi
 @app.command()
 def ifc(project: Path, out: Path, sito: Optional[str] = None, pyarchinit_units: bool = False,
         chunk: Optional[str] = None):
-    """Export the model to IFC4 (optionally one element per US from PyArchInit)."""
+    """Export the model of one chunk to IFC 4.3 (optionally one element per US from PyArchInit)."""
     from .bim.ifc import export_chunk_ifc
 
     _, ch = _open(project, chunk)
@@ -2825,6 +2825,60 @@ def ifc(project: Path, out: Path, sito: Optional[str] = None, pyarchinit_units: 
         pa = PyArchInit.connect()
         units, records = pa.us_polygons(sito, crs=ch.crs), pa.us_records(sito)
     typer.echo(str(export_chunk_ifc(ch, out, units=units, us_records=records, site=sito)))
+
+
+@app.command("ifc-project")
+def ifc_project(project: Path, out: Path = typer.Option(..., "--out", help="the IFC file to write"),
+                chunk: Optional[list[str]] = typer.Option(None, "--chunk", help="a chunk (label or key); repeat for "
+                                                                                "more (default: every enabled chunk "
+                                                                                "with a model or products)"),
+                no_survey: bool = typer.Option(False, "--no-survey", help="without the survey models"),
+                survey_faces: int = typer.Option(500_000, help="triangles of each survey model (0: the full model)"),
+                units: str = typer.Option("auto", help="the stratigraphic units: auto, proxies, surfaces or none"),
+                no_spot_heights: bool = typer.Option(False, "--no-spot-heights", help="without the spot heights"),
+                same_local_frame: bool = typer.Option(False, help="several LOCAL chunks in one frame (joined "
+                                                                   "with ties)"),
+                no_plugin: Optional[list[str]] = typer.Option(None, "--no-plugin", help="a plugin left out; repeat "
+                                                                                       "for more"),
+                sito: Optional[str] = typer.Option(None, help="the PyArchInit site whose US forms to read (node_uuid, "
+                                                              "relations); the project's site when not given"),
+                no_pyarchinit: bool = typer.Option(False, "--no-pyarchinit", help="without the US forms of "
+                                                                                 "PyArchInit")):
+    """One IFC 4.3 file for the whole project: every chunk in the same system, the survey models, the spot heights,
+    the stratigraphic units and what the active plugins add (walls, surface features, openings). The report goes
+    beside the file (``<name>.ifc.json``)."""
+    from .bim.project import write_project_ifc
+    from .plugins import Manager
+
+    doc = Document.open(project)
+    if not doc.chunks:
+        raise typer.BadParameter("the project has no chunks")
+    manager = Manager()
+    manager.load()  # the plugins register their providers
+    for i in manager.plugins:
+        if i.error:
+            typer.echo(f"plugin {i.name} not loaded: {i.error}", err=True)
+    from .bim.project import load_us_records
+
+    # the forms as the window and the assistant read them: the same GlobalIds from all three
+    records = None if no_pyarchinit else load_us_records(doc, site=sito)
+    options = {"survey": not no_survey, "survey_faces": survey_faces or None, "units": units,
+               "spot_heights": not no_spot_heights, "same_local_frame": same_local_frame,
+               "no_plugins": list(no_plugin or []), "language": "en"}
+    try:
+        report = write_project_ifc(doc, out, chunks=list(chunk) if chunk else None, options=options,
+                                   progress=print_progress, us_records=records, plugins=manager)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    finally:
+        manager.unload()
+    typer.echo(str(report.path))
+    typer.echo("chunks: " + ", ".join(report.chunks))
+    text = report.text("en")
+    if text:
+        typer.echo(text)
+    if report.errors:
+        raise typer.Exit(1)
 
 
 @app.command()
