@@ -6,11 +6,12 @@ le camere allineate con le loro foto in [Blender](https://www.blender.org) e nel
 Matrix (E. Demetrescu, CNR-ISPC), e li tiene aggiornati mentre il lavoro va avanti, come il
 collegamento con QGIS tiene aggiornati i disegni in QGIS. Ciò che si modella in Blender torna nel
 programma come proxy della sua unità, con il suo volume. La matrice resta dove viene scritta: l'em.json
-del sito, esportato da PyArchInit o scritto da EMStudio ed EMtools. Il plugin lo legge, dà a ogni proxy
+del sito, esportato da PyArchInit, scritto da EMStudio ed EMtools, o creato dal plugin stesso dalle schede US
+del database PyArchInit collegato. Il plugin lo legge, dà a ogni proxy
 il nome della sua unità nella matrice (il nome con cui EMtools abbina un proxy) e scrive i file dove un
 progetto EM li tiene.
 
-Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 2.1.0 o
+Questa pagina descrive la versione 0.3.0 del plugin, che richiede pyarchinit-photogrammetry 2.1.0 o
 successiva. README e codice sorgente sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em).
 
@@ -47,7 +48,9 @@ successiva. README e codice sorgente sono nel
    sito PyArchInit, tra il DEM e una base).
 2. In PyArchInit (QGIS) esporta la matrice del sito: *Extended Matrix → Esporta progetto EM per
    EMStudio…* scrive `<sito>.em.json` nella cartella `EM` di un progetto EM, l'albero in cui il plugin
-   scrive (*Extended Matrix → Esporta sito in em.json…* scrive il file da solo).
+   scrive (*Extended Matrix → Esporta sito in em.json…* scrive il file da solo). Oppure, con il database
+   PyArchInit collegato nel programma, senza passare da QGIS: *Crea l'em.json da PyArchInit...* scrive
+   `<sito>.ppg.em.json` dalle schede US e lo collega al chunk ([sotto](#build)).
 3. Nel programma, *Plugin > Blender ed EMtools > Collega l'em.json del sito...*: il pannello elenca le
    unità della matrice e il proxy abbinato a ciascuna.
 4. *Apri in Blender (aggiornato dal vivo)*: i proxy vanno in `EM/proxies`, il rilievo in `RB`, e
@@ -66,6 +69,7 @@ successiva. README e codice sorgente sono nel
 
 | Passo | Che cosa dà | Utile per |
 |---|---|---|
+| Crea l'em.json da PyArchInit | `<sito>.ppg.em.json` dalle schede US del database collegato: unità, epoche, rapporti; collegato al chunk | una matrice per Blender, EMtools e il sito web senza esportare da QGIS |
 | Collega l'em.json | le unità della matrice con la loro epoca, e il proxy del chunk abbinato a ciascuna; i proxy che la matrice non ha, e quelli ambigui, detti | controllare che ogni proxy abbia la sua unità prima di andare in Blender |
 | Esporta nel progetto EM | `EM/proxies/<unità>.glb` per ogni proxy, con il nome del suo nodo; `RB/<chunk>/<chunk>.glb` il rilievo con i suoi colori o la texture; `ppg_scene.json` | EMtools, Heriverse, qualsiasi visualizzatore glTF; un progetto EM che tiene la sua geometria anche fuori da Blender |
 | Apri in Blender | Blender sul progetto EM con lo script dal vivo del plugin; l'em.json caricato in EMtools 1.6 | modellare la ricostruzione (le unità virtuali) sui proxy reali e sul rilievo; render; il flusso di lavoro EM |
@@ -85,7 +89,8 @@ ricostruzioni si modellano in Blender; i proxy delle unità scavate li costruisc
 * **I proxy delle unità nel chunk**, fatti con *Strumenti > Proxy 3D delle US...* (vedi
   [Proxy 3D delle US](../gui/archaeology.md#proxy-3d-delle-us)), e/o **un modello**. Senza nessuno dei due non c'è niente da mandare.
 * **L'em.json del sito**, consigliato. Lo scrive PyArchInit (*Extended Matrix → Esporta sito in em.json…*, s3dgraphy 1.6), come
-  EMStudio ed EMtools 1.6. Senza, i proxy tengono i nomi del programma (`US12`, `USM3`) ed EMtools li
+  EMStudio ed EMtools 1.6; il plugin lo crea dal database PyArchInit collegato
+  ([Crea l'em.json da PyArchInit](#build)). Senza, i proxy tengono i nomi del programma (`US12`, `USM3`) ed EMtools li
   abbina solo se la sua matrice usa quei nomi.
 * **Blender** 4.2 o successivo (provato con la 5.2), cercato dove è installato o scelto con *Scegli il
   programma Blender...* (o con la variabile `PPG_BLENDER`).
@@ -101,17 +106,56 @@ ricostruzioni si modellano in Blender; i proxy delle unità scavate li costruisc
 
 ### L'em.json { #emjson }
 
-Il plugin legge l'em.json, non lo scrive mai. Del file usa:
+Il plugin legge l'em.json; scrive solo il suo, `<sito>.ppg.em.json`, quando lo crei da PyArchInit
+([sotto](#build)), mai il file di PyArchInit o di EMtools. Del file usa:
 
 * le **unità** (i nodi stratigrafici: US, USVs, USVn, SF, VSF, USD, TSU, serie...): il loro id, il nome
   (PyArchInit scrive `area.tipoNUMERO`, `1.US12`) e US, area e tipo della scheda che PyArchInit
   conserva con loro;
 * la loro **epoca** (la prima), il cui colore diventa il colore del proxy;
-* lo **spostamento** del progetto (il suo nodo di georeferenziazione), quando c'è.
+* lo **spostamento** del progetto (il suo nodo di georeferenziazione), quando c'è;
+* i **rapporti** fra le unità (dalla 0.3.0).
 
 Un file con più grafi (PyArchInit ne scrive uno per saggio, se richiesto) è letto tutto; lo scaffale
 degli asset e il corpus della documentazione sono lasciati fuori. È letto anche un file nella forma di
 prima del contenitore (un grafo solo).
+
+### Crea l'em.json da PyArchInit { #build }
+
+Con il database PyArchInit collegato nel programma (il pannello *PyArchInit*), *Crea l'em.json da
+PyArchInit...* - nel menu del plugin, nel pannello (*Crea em.json da PyArchInit...*) e sulla voce *Progetto EM
+(Blender)* dello spazio di lavoro - crea l'em.json dalle schede US, così le unità arrivano a Blender, EMtools e al
+sito web senza esportare da QGIS. Prende il sito del progetto (altrimenti il sito dei proxy, quello mostrato nel
+pannello PyArchInit, o quello scelto), chiede dove scrivere **`<sito>.ppg.em.json`** (accanto al progetto di
+norma, accanto all'em.json già collegato, in `EM/` quando si sceglie la cartella di un progetto EM; mai con il nome
+del file di PyArchInit o di EMtools) e lo collega al chunk. Scrive la parte dell'*Esporta sito in em.json* di
+PyArchInit che il plugin legge ed EMtools mostra:
+
+* un'**unità** per scheda US, con il `node_uuid` della scheda come id e `<area>.<tipo><numero>` come nome
+  (`1.USM2`), la descrizione, US, area, tipo e periodi;
+* un'**epoca** per periodo e fase di `periodizzazione_table` (e quelli che le schede nominano), con le sue date e un
+  colore; ogni unità nella sua prima epoca, sopravvissuta nelle successive fino al suo ultimo periodo;
+* i **rapporti** delle schede come archi:
+
+    | Nella scheda | Arco |
+    |---|---|
+    | *Copre* / *Coperto da* | `overlies` |
+    | *Taglia* / *Tagliato da* | `cuts` |
+    | *Riempie* / *Riempito da* | `fills` |
+    | *Si appoggia a* / *Gli si appoggia* | `abuts` |
+    | `>` / `<` | `is_after` |
+    | *Uguale a* | `equals` |
+    | *Si lega a* | `bonded_to` |
+
+    Un rapporto scritto in tutte e due le schede (*Copre 2* nella US 1, *Coperto da 1* nella US 2) diventa un arco
+    solo.
+
+**Ciò che è elencato, non indovinato.** Alla fine un elenco dice ciò che non è diventato un arco (un'unità di un
+altro sito o di un'area esclusa, un'unità senza scheda, una parola che la tabella non conosce), le scelte fra due
+schede con lo stesso numero (US 2 e USM 2 della stessa area: la regola di PyArchInit, il tipo scritto nel rapporto,
+altrimenti la prima scheda), le schede scritte due volte, un `node_uuid` condiviso da due schede e i cicli
+dell'ordine nel tempo. Quegli archi sono scritti come dichiarati: la matrice si corregge in PyArchInit. Un file che
+c'è già **non è mai sovrascritto senza chiedere** (da riga di comando, `--force`).
 
 ### L'abbinamento dei proxy con le unità { #pairing }
 
@@ -176,7 +220,8 @@ nell'area di lavoro apre il pannello e ha le stesse azioni nel suo menu.
 
 ### 1. Collega l'em.json { #link }
 
-*Collega em.json...*: il `.em.json` del sito. Il pannello elenca le unità della matrice con il proxy
+*Collega em.json...*: il `.em.json` del sito; oppure *Crea l'em.json da PyArchInit...*, che scrive
+`<sito>.ppg.em.json` dal database collegato e lo collega ([Crea l'em.json da PyArchInit](#build)). Il pannello elenca le unità della matrice con il proxy
 abbinato a ciascuna, poi i proxy che la matrice non ha; un messaggio li nomina. Il collegamento è
 conservato con il chunk (anche relativo al progetto, così un progetto spostato insieme al suo progetto
 EM lo ritrova), e l'em.json è riletto ogni volta che cambia: esportato di nuovo da PyArchInit, salvato
@@ -349,6 +394,11 @@ ppg plugin blender-em open scavo.ppg --blender /Applications/Blender.app/Content
 # i proxy mandati da Blender nel chunk, e il progetto salvato
 ppg plugin blender-em take scavo.ppg
 
+# l'em.json creato dal database PyArchInit (quello collegato, o --db FILE|URL / --config),
+# <sito>.ppg.em.json collegato al chunk; --force sovrascrive un file che c'è già
+ppg plugin blender-em emjson scavo.ppg --db pyarchinit_DB_folder/scavo.sqlite
+ppg plugin blender-em emjson scavo.ppg --config config.cfg --site Scavo --area 1 --out EM/Scavo.ppg.em.json --force
+
 # i Blender trovati
 ppg plugin blender-em blender
 ```
@@ -361,7 +411,7 @@ pannello in Blender, *Scegli il manifest...*.
 ## Leggere i risultati { #reading }
 
 * **Non nella matrice.** Un proxy senza unità tiene il nome del programma: o l'unità manca
-  dall'em.json (esporta di nuovo l'em.json da PyArchInit dopo averne creato la scheda), o numero, tipo
+  dall'em.json (esporta di nuovo l'em.json da PyArchInit, o crealo di nuovo, dopo averne creato la scheda), o numero, tipo
   o area sono diversi.
 * **Più unità possibili.** Lo stesso numero di US in due aree, e un proxy senza area: dai l'area
   all'unità disegnata (o costruisci i proxy dal sito PyArchInit), o collega il database per il
@@ -408,6 +458,8 @@ pannello in Blender, *Scegli il manifest...*.
 * `ppg_scene.json` nella cartella del progetto: il manifest (revisione, sistema di riferimento,
   spostamento, em.json, gli oggetti con i loro file, le loro sorgenti e i loro checksum, le camere con
   posa e calibrazione), letto dallo script in Blender.
+* `<sito>.ppg.em.json` (con *Crea l'em.json da PyArchInit...*): l'em.json creato dalle schede di PyArchInit,
+  accanto al progetto se non si sceglie un altro posto.
 * `ppg_inbox/<oggetto>.glb` e `.json`: ciò che Blender ha mandato, finché il programma non lo prende
   (poi cancellato).
 * Nel chunk, `proxies/<unità>.ply` per ogni proxy preso da Blender, in doppia precisione, e la sua voce

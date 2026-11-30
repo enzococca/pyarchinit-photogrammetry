@@ -95,8 +95,8 @@ piante e volumi vengono dalla nuvola densa, dal modello, dal DEM e dall'ortofoto
 
 * **Punti di partenza**: la nuvola densa del chunk - fino a 2 milioni dei suoi punti, scelti a caso -
   oppure i punti di legame dell'allineamento. La nuvola densa dà una partenza più veloce e pulita.
-* **Maschere**: le maschere delle foto del chunk vanno a Spirula con le foto, a meno che *Usa le
-  maschere delle foto* non sia spuntato; le parti mascherate restano fuori dall'addestramento.
+* **Maschere**: le maschere delle foto del chunk vanno a Spirula con le foto, se *Usa le maschere delle
+  foto* resta spuntato (lo è di partenza); le parti mascherate restano fuori dall'addestramento.
 
 ## Passo per passo nel programma { #program }
 

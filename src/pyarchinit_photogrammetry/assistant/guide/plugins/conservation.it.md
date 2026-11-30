@@ -16,14 +16,15 @@ Il plugin non giudica al posto tuo. I termini vengono dai glossari delle norme e
 e di urgenza della EN 16096 sono tue, il plugin mostra solo un *suggerimento* con la regola che lo dà; quello che
 trovano i rilevatori automatici è una *proposta* finché non la accetti.
 
-Questa pagina descrive la versione 0.1.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.1** (i disegni
-legati ai prospetti). Il README e il codice sono nel [repository dei
+Questa pagina descrive la versione 0.3.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.1** (i disegni
+legati ai prospetti); i prospetti lungo un muro tracciato in pianta vogliono la 2.0.0. Il README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/conservation).
 
 ## In breve
 
 1. Fai un **prospetto** del paramento con il programma (pulsante *Prospetto* o `ppg elevation`): su un piano per un
-   muro, su un cilindro per una torre circolare o un'abside.
+   muro, su un cilindro per una torre circolare o un'abside, lungo un muro tracciato in pianta per un muro che gira gli
+   angoli.
 2. Nel pannello *Conservazione* (a destra) scegli il prospetto e premi **Nuova campagna...**: data, rilevatore,
    metodo, condizioni meteo, note.
 3. **Mappatura**: scegli un termine nell'elenco (per famiglia, con la ricerca in italiano, inglese o francese), poi
@@ -50,14 +51,14 @@ plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main
 
 | Passo | Serve |
 |---|---|
-| Campagna e mappatura | un prospetto del programma (piano, cilindro o sezione) con la sua ortofoto |
+| Campagna e mappatura | un prospetto del programma (piano, cilindro, muro tracciato in pianta o sezione) con la sua ortofoto; un muro tracciato vuole il programma 2.0.0 |
 | Proposte dal rilievo (lesioni, mancanze) | il rilievo del prospetto (`relief.tif`, scritto con ogni prospetto): lavorano dove ha valori e dicono quanta parte della finestra hanno coperto |
 | Proposte dall'immagine (colori, SAM) | solo l'ortofoto; SAM 2.1 installato dal programma (*Strumenti > SAM*) |
 | Foto di un elemento | un chunk con le camere allineate |
 | US legate agli elementi | US o USM disegnate sullo stesso prospetto con *Disegna US* del programma |
 | QGIS | QGIS installato |
 | PyArchInit | il programma collegato a PyArchInit (menu *PyArchInit*) e il sito del progetto scelto |
-| IFC 4.3 | un prospetto su piano o su cilindro (le sezioni sono rifiutate); ifcopenshell, presente nell'app |
+| IFC 4.3 | un prospetto su piano, su cilindro o lungo un muro tracciato (le sezioni sono rifiutate); ifcopenshell, presente nell'app |
 | Confronto | due campagne dello stesso paramento; per un rilievo successivo, un secondo chunk **già allineato** al primo (*Allinea chunk*) |
 
 ## Le norme e cosa dà ciascuna
@@ -256,6 +257,11 @@ viene proposta la data del chunk. **Mostra** mostra il prospetto con gli element
 *Lesioni*, *Interventi* e *Note* (e *Proposte*, tratteggiate). Quando il paramento appartiene a un muro del plugin
 *Murature*, prende il nome del muro.
 
+Un prospetto lungo un **muro tracciato in pianta** (plugin 0.3.0, programma 2.0.0) è un paramento come gli altri:
+campagne, elementi, tavole e tabelle lavorano nelle sue (u, v), e un elemento a cavallo di un angolo si misura sulla
+faccia. Il GeoPackage 3D segue la traccia attorno agli angoli, e l'IFC fa aderire gli elementi al muro di *Murature*
+di ogni tratto (vedi [IFC 4.3](#ifc-43)).
+
 <figure markdown="span">
   ![Il pannello Conservazione](../img/plugins/conservation/pane.it.png){ width="420" }
   <figcaption>Il pannello: prospetto e campagna, la scelta dei termini, i pulsanti della mappatura, la tabella degli
@@ -384,7 +390,7 @@ un'altra cartella; `<nome>` sono i nomi del prospetto e della campagna.
 |---|---|
 | **Tavola...** | `<nome>_tavola.pdf` e `.svg` (A3, scala scelta fra 1:10 ... 1:1000) dell'area degli elementi con mezzo metro intorno, di un'area disegnata sulla vista o di tutta la faccia: ortofoto letta alla risoluzione che la scala chiede, elementi con colori e retini, lesioni con l'apertura (oltre 30 lesioni, le 30 più larghe; le altre con il numero della tabella *Lesioni*), la legenda dei termini presenti con i nomi ICOMOS-ISCS e UNI, il cartiglio (data, rilevatore, metodo, CC, UC, RC, fonti), la barra di scala, la direzione verso cui guarda il paramento quando il piano lo permette |
 | **Tabelle...** | `<nome>_tabelle.xlsx` (fogli *Elementi*, *Aree per termine*, *Aree per famiglia*, *Lesioni*, *Interventi*, *Rapporto EN 16096*), `<nome>_tabelle_elementi.csv`, `<nome>_tabelle_aree.csv` |
-| **Disegni...** | `<nome>.dxf` (un layer per famiglia, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; retini; un blocco per termine con codice e nomi), `<nome>_conservazione.gpkg` (spiegato, metri (u, v), con la colonna `geom_world`), `<nome>_conservazione_mondo.gpkg` (3D nel sistema del rilievo, sul piano del prospetto), gli stili QGIS `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml` |
+| **Disegni...** | `<nome>.dxf` (un layer per famiglia, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; retini; un blocco per termine con codice e nomi), `<nome>_conservazione.gpkg` (spiegato, metri (u, v), con la colonna `geom_world`), `<nome>_conservazione_mondo.gpkg` (3D nel sistema del rilievo, sul piano del prospetto; lungo un muro tracciato in pianta, seguendo la traccia attorno agli angoli), gli stili QGIS `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml` |
 | **Apri in QGIS** | il progetto QGIS del prospetto del programma con le tabelle del plugin e gli stili della legenda |
 | **Salva in PyArchInit** | vedi sotto |
 | **IFC 4.3...** | vedi sotto |
@@ -420,6 +426,11 @@ In PyArchInit non si scrive niente finché non premi **Salva in PyArchInit**:
   (stessa geometria e stesso GlobalId del file delle murature); altrimenti un `IfcWall` sostitutivo di nome
   "<prospetto> (parete di appoggio)": una lastra dietro un piano, o una fascia a facce del cilindro, dello spessore che
   indichi (0,5 m se non dici altro). Le sezioni sono rifiutate: una sezione è un taglio, non una faccia;
+- su un **muro tracciato in pianta** (0.3.0): quando il paramento appartiene a un muro di *Murature*, ogni elemento
+  aderisce all'`IfcWall` di Murature del **tratto che ne tiene la maggior parte** (Murature 0.2.0 ne fa uno per
+  tratto, con lo stesso GlobalId); un elemento a cavallo di un angolo è detto nel log. Senza Murature il muro di
+  appoggio è una fascia sostitutiva lungo la traccia, a facce attorno agli angoli e più sottile dove dietro un angolo
+  si ripiegherebbe (detto nel log);
 - **elementi**: ciascuno un `IfcSurfaceFeature` (*DEFECT* per degrado, lesioni e note; *TREATMENT* per gli
   interventi; `ObjectType` = il codice del termine) attaccato al suo muro con `IfcRelAdheresToElement`. La forma è un
   guscio aperto del poligono portato sulla superficie attraverso il rilievo (una lesione: una striscia larga quanto la
@@ -448,6 +459,7 @@ paramento:
   prospetti del programma sullo stesso piano e con le stesse impostazioni (fusione, correzione del colore, angolo,
   filtro dei fantasmi, buchi riempiti), così le due griglie coincidono. Quando un prospetto trovato lì è stato
   dipinto in altro modo, il riepilogo del confronto dice quali impostazioni sono diverse: cambiano anche il colore.
+  Lungo un muro tracciato in pianta si rifà sulla stessa traccia con la stessa mappa di `u`.
   Uno sviluppo misurato sul muro (*scala sul muro*) non si rifà uguale: fai il secondo sul cilindro, o confronta
   campagne dello stesso prospetto.
 
@@ -517,7 +529,8 @@ prospetto, da WKT (testo o file) o da una tabella di un GeoPackage.
   di un pixel non ha un'apertura affidabile.
 - La **profondità** di una mancanza è misurata rispetto a una superficie del muro intorno (scala 1 m): una mancanza
   più grande di quella scala non si distingue dalla forma del muro e resta «da verificare».
-- Il **GeoPackage nel mondo** mette gli elementi sul piano del prospetto (come i disegni del programma); l'**IFC** li
+- Il **GeoPackage nel mondo** mette gli elementi sul piano del prospetto (lungo la traccia, per un muro tracciato in
+  pianta), come i disegni del programma; l'**IFC** li
   porta sulla superficie attraverso il rilievo, sul piano dove il rilievo non ha valore (lo dice il log).
 - Le **classi EN 16096** sono tue; le soglie del suggerimento sono valori predefiniti del plugin, non della norma.
 - **Confronto**: il plugin verifica l'allineamento, non allinea. Due campagne disegnate da due persone differiscono

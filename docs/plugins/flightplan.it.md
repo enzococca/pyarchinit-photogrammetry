@@ -232,7 +232,7 @@ stessi nomi vengono sostituiti, e l'esportazione dice quanti. Vedi [Esportazioni
 
 ### 9. Dopo il volo
 
-Aggiungi al chunk le foto del volo (*File > Aggiungi foto*), poi **Confronta**:
+Aggiungi al chunk le foto del volo (*Flusso di lavoro > Aggiungi foto...*), poi **Confronta**:
 
 - **Distanza massima**: quanto lontana dallo scatto previsto può essere la foto che lo fa; *automatica* = metà del passo
   della tratta.

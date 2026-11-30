@@ -10,7 +10,7 @@ layer della vista 2D, un DXF georeferenziato, un GeoPackage e un SVG; i suoi con
     qualche conversione gratuita). Prima di ogni invio il plugin ti dice i crediti e le conversioni gratuite rimasti e
     la dimensione dell'immagine, e aspetta il tuo sì. Non inviare ciò che non può essere condiviso.
 
-Questa pagina descrive la versione 0.1.1 del plugin, che **richiede pyarchinit-photogrammetry 1.7.1**. Il README e il
+Questa pagina descrive la versione 0.2.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.1**. Il README e il
 codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/photocad).
 
@@ -61,7 +61,8 @@ plugin. Restano anche le voci di menu del plugin.
     - **Mostra/Nascondi**: i layer di quella conversione nella vista 2D;
     - **Recupera...**: la scarica di nuovo (vedi sotto);
     - **Esporta...**: DXF, GeoPackage o SVG;
-    - **Rimuovi**: la conversione esce dal progetto, con i suoi file; le unità già fatte restano;
+    - **Rimuovi**: la conversione esce dal progetto, con i suoi file e le pietre che ha mandato al suo prospetto; le
+      unità già fatte restano;
     - **Converti in US / USM...**: vedi sotto;
     - **Disegni liberi...**: solo con un programma che ha i disegni liberi (1.7.2).
 
@@ -96,6 +97,23 @@ linee si nodano e diventano facce; le facce sotto i 50 px, quelle sottili che so
 quasi tutte su bianco (senza dati) restano fuori. Le pietre vanno in un secondo layer, **"PhotoCAD: <nome> (pietre)"**,
 con la loro area in m². Per rifarlo con altri valori:
 `ppg plugin photocad polygonize PROGETTO ID --snap-px 3 --min-area-px 80`.
+
+## Pietre di un prospetto per Murature
+
+In una conversione di un **prospetto o di una sezione** le pietre vanno anche **fra le pietre che il programma tiene
+con quel prospetto**: il layer «Pietre», nei metri (u, v) del prospetto, dove lo strumento *Pietre* del programma mette
+le sue. Lì il plugin [Murature](masonry.md) le misura (*Misura le pietre*, corsi, malta) come le pietre trovate dallo
+strumento o disegnate a mano (plugin 0.2.0).
+
+- Ogni nuovo risultato della conversione (la conversione stessa, **Recupera...**, `polygonize`) **sostituisce solo le
+  pietre che quella conversione aveva mandato**. Le pietre disegnate a mano, trovate con lo strumento *Pietre*, mandate
+  da un'altra conversione o modificate nel frattempo restano come sono.
+- Una pietra PhotoCAD che ne copre una di quelle per più di metà (intersezione su unione sopra 0,5, come Murature conta
+  i doppioni) **si salta**; entra quando la pietra che la copre se ne va (un risultato successivo, un ritiro, la
+  rimozione di un'altra conversione).
+- Un risultato senza pietre toglie le precedenti; **Rimuovi** toglie dal prospetto le pietre della conversione.
+- La voce di menu *Pietre nel prospetto (Murature)...* le manda di nuovo (per le conversioni fatte prima della 0.2.0) o
+  le ritira; da riga di comando `ppg plugin photocad stones PROGETTO ID [--withdraw]`.
 
 ## Converti in US / USM
 
@@ -135,6 +153,7 @@ ppg plugin photocad convert scavo.ppg --source dem --bbox xmin,ymin,xmax,ymax --
 ppg plugin photocad fetch scavo.ppg --id <id> [--out disegno.dxf] [--search-px N] [--accept] [--yes]
 ppg plugin photocad polygonize scavo.ppg <id> [--snap-px 2] [--min-area-px 50]
 ppg plugin photocad units scavo.ppg <id> --tipo USM --start 101 [--from lines|polygons]
+ppg plugin photocad stones scavo.ppg <id> [--withdraw]      # pietre di un prospetto per Murature
 ppg plugin photocad export scavo.ppg <id> disegno.svg
 ppg plugin photocad remove scavo.ppg <id>
 ```
@@ -152,3 +171,7 @@ Un disegno rifiutato solo perché i tratti stanno a più di 2 px dai bordi dell'
   PhotoCAD e l'errore è detto a parole.
 - L'immagine va a un servizio esterno: non inviare ciò che non può essere condiviso.
 - Il posizionamento si regge sul fatto che l'immagine abbia bordi dove il disegno ha linee.
+- Le pietre mandate a un prospetto si riconoscono dal contorno: spostate in un altro prospetto (*Disegni da un altro
+  prospetto...*) appartengono a quello, e un nuovo risultato della conversione non le sostituisce più lì.
+- Una pietra disegnata a mano con esattamente il contorno di una pietra mandata da una conversione (le stesse
+  coordinate fino all'ultima cifra) non si distingue da quella, e viene sostituita o ritirata con essa.

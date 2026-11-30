@@ -16,14 +16,14 @@ The plugin never judges for you. Terms come from the standards' glossaries and a
 urgency classes of EN 16096 are yours, the plugin only shows a *suggestion* with the rule that gives it; what the
 detectors find is a *proposal* until you accept it.
 
-This page describes version 0.1.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.1** (drawings kept
-with the elevations). The README and the code are in the [plugin
+This page describes version 0.3.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.1** (drawings kept
+with the elevations); elevations along a wall traced on the plan need 2.0.0. The README and the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/conservation).
 
 ## In short
 
 1. Make an **elevation** of the face with the program (*Elevation* button or `ppg elevation`): on a plane for a wall,
-   on a cylinder for a round tower or an apse.
+   on a cylinder for a round tower or an apse, along a wall traced on the plan for a wall that turns corners.
 2. In the pane *Conservazione* / *Conservation* (on the right), choose the elevation and press **New campaign...**:
    date, surveyor, method, weather, notes.
 3. **Map**: choose a term in the list (grouped by family, search in Italian, English or French), then **Area**,
@@ -49,14 +49,14 @@ repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/
 
 | Step | Needs |
 |---|---|
-| Campaign and mapping | an elevation of the program (plane, cylinder or section) with its orthophoto |
+| Campaign and mapping | an elevation of the program (plane, cylinder, wall traced on the plan or section) with its orthophoto; a traced wall needs the program 2.0.0 |
 | Proposals from the relief (cracks, losses) | the elevation's relief (`relief.tif`, written with every elevation): they work where it has values and say how much of the window they covered |
 | Proposals from the image (colours, SAM) | the orthophoto only; SAM 2.1 installed by the program (*Strumenti > SAM*) |
 | Photos of a feature | a chunk with aligned cameras |
 | Units linked to features | US or USM drawn on the same elevation with the program's *Disegna US* |
 | QGIS | QGIS installed |
 | PyArchInit | the program connected to PyArchInit (menu *PyArchInit*) and the project's site chosen |
-| IFC 4.3 | a plane or cylinder elevation (sections are refused); ifcopenshell, present in the app |
+| IFC 4.3 | a plane, cylinder or traced-wall elevation (sections are refused); ifcopenshell, present in the app |
 | Comparison | two campaigns of the same face; for a later survey, a second chunk **already aligned** with the first (*Allinea chunk*) |
 
 ## The standards and what each one gives
@@ -253,6 +253,11 @@ chunk's date is proposed. **Show** shows the elevation with the campaign's featu
 *Lesioni*, *Interventi* and *Note* (and *Proposte*, dashed). When the face belongs to a wall of the *Masonry* plugin,
 it is named after the wall.
 
+An elevation along a **wall traced on the plan** (plugin 0.3.0, program 2.0.0) is a face like any other: campaigns,
+features, plates and tables work in its (u, v), and a feature across a corner is measured on the face. The 3D
+GeoPackage follows the trace round the corners, and the IFC adheres the features to the *Masonry* wall of each stretch
+(see [IFC 4.3](#ifc-43)).
+
 <figure markdown="span">
   ![The Conservation pane](../img/plugins/conservation/pane.png){ width="420" }
   <figcaption>The pane: elevation and campaign, the term chooser, the mapping buttons, the table of the features, the
@@ -380,7 +385,7 @@ folder; `<stem>` is the elevation's and the campaign's names.
 |---|---|
 | **Plate...** | `<stem>_tavola.pdf` and `.svg` (A3, scale chosen among 1:10 ... 1:1000) of the features' area with half a metre around, of an area drawn on the view or of the whole face: orthophoto read at the resolution the scale needs, features with colours and hatches, cracks with their opening (beyond 30 cracks, the 30 widest; the others with their number of the *Cracks* table), the legend of the terms present with the ICOMOS-ISCS and UNI names, the title block (date, surveyor, method, CC, UC, RC, sources), scale bar, the direction the face looks to when the frame allows |
 | **Tables...** | `<stem>_tabelle.xlsx` (sheets *Elementi*, *Aree per termine*, *Aree per famiglia*, *Lesioni*, *Interventi*, *Rapporto EN 16096*), `<stem>_tabelle_elementi.csv`, `<stem>_tabelle_aree.csv` |
-| **Drawings...** | `<stem>.dxf` (a layer per family, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; hatches; a block per term with its code and names), `<stem>_conservazione.gpkg` (unfolded, (u, v) metres, with the `geom_world` column), `<stem>_conservazione_mondo.gpkg` (3D in the survey's CRS, on the plane of the elevation), the QGIS styles `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml` |
+| **Drawings...** | `<stem>.dxf` (a layer per family, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; hatches; a block per term with its code and names), `<stem>_conservazione.gpkg` (unfolded, (u, v) metres, with the `geom_world` column), `<stem>_conservazione_mondo.gpkg` (3D in the survey's CRS, on the plane of the elevation; along a wall traced on the plan, following the trace round the corners), the QGIS styles `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml` |
 | **Open in QGIS** | the elevation's QGIS project of the program with the plugin's tables styled with the legend |
 | **Save in PyArchInit** | see below |
 | **IFC 4.3...** | see below |
@@ -417,6 +422,10 @@ Nothing is written to PyArchInit until you press **Save in PyArchInit**:
   same GlobalId as the masonry file); otherwise a stand-in `IfcWall` named "<elevation> (parete di appoggio)": a
   slab behind a plane, or a faceted band of the cylinder, of the thickness you give (0.5 m by default). Sections are
   refused: a section is a cut, not a face;
+- on a **wall traced on the plan** (0.3.0): when the face belongs to a *Masonry* wall, each feature adheres to
+  Masonry's `IfcWall` of the **stretch that holds most of it** (Masonry 0.2.0 makes one per stretch, with the same
+  GlobalId); a feature across a corner is said in the log. Without Masonry the host is a stand-in band along the
+  trace, faceted round the corners and thinner where it would fold behind one (said in the log);
 - **features**: each one an `IfcSurfaceFeature` (*DEFECT* for decay, cracks and notes; *TREATMENT* for
   interventions; `ObjectType` = the term's code) attached to its host with `IfcRelAdheresToElement`. Its shape is an
   open shell of the polygon lifted on the surface through the relief (a crack: a band as wide as its opening, 5 mm at
@@ -441,7 +450,8 @@ Viewers support surface features poorly: most show the shells as ordinary elemen
   when the other chunk has none, the plugin builds it with the program's elevation tool on the same plane, painted
   with the same settings (blending, colour correction, angle, ghosting filter, filled holes), so the two grids
   coincide. When an elevation found there was painted otherwise, the comparison's summary says which settings
-  differ: they change the colour too. A development measured on the wall (*scala sul muro*) cannot be rebuilt the
+  differ: they change the colour too. Along a wall traced on the plan it is built on the same trace with the same map
+  of `u`. A development measured on the wall (*scala sul muro*) cannot be rebuilt the
   same way: make the second one on the cylinder, or compare campaigns of the same elevation.
 
 **The two chunks must already be in the same system.** The program does that with *Workflow > Align chunks*
@@ -509,7 +519,8 @@ elevation, from WKT (text or a file) or a GeoPackage table.
   than a pixel has no reliable opening.
 - **Depth** of a loss is measured against a surface of the wall around it (scale 1 m): a loss larger than that
   scale cannot be told from the shape of the wall and stays "to check".
-- The **world GeoPackage** places the features on the elevation's plane (as the program's drawings); the **IFC**
+- The **world GeoPackage** places the features on the elevation's plane (along the trace, for a wall traced on the
+  plan), as the program's drawings; the **IFC**
   lifts them on the surface through the relief, on the plane where the relief has no value (said in the log).
 - The **EN 16096 classes** are yours; the suggestion's thresholds are the plugin's defaults, not the standard's.
 - **Comparison**: the plugin checks the alignment, it does not align. Two campaigns drawn by two people differ also by

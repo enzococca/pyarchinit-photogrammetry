@@ -45,6 +45,10 @@ per macOS e Windows e i wheel del nucleo nativo GPL-3.0-or-later ([licenza](#lic
     Passo per passo per archeologi: i dati, i dialoghi e i risultati di ogni plugin, a cominciare dalla
     geoarcheologia (sondaggi, superfici di contatto, sezioni, un modello 3D delle unità).
 
+-   :material-transit-connection-variant: **[Flussi di lavoro](workflows/index.md)**
+
+    Il programma e i suoi plugin insieme, passo per passo, dalle foto al risultato.
+
 </div>
 
 ![La vista del DEM con le US da PyArchInit, curve di livello e una sezione](img/gui-layers.png)

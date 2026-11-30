@@ -162,8 +162,9 @@ che PyArchInit ed EMStudio costruiscono dalle schede ha allora questi nodi e arc
     proposta prende anche lei, tenendo il suo numero, con il taglio che può riempire. Le unità che hanno già la loro
     scheda partecipano solo per i rapporti: una nuova unità dentro la US 2 riceve *Riempie* il suo taglio e il taglio
     *Taglia* la US 2, scritto anche nella scheda della US 2, i cui altri campi restano come sono. Poi esporta di nuovo
-    l'em.json del sito da PyArchInit (*Extended Matrix > Esporta sito in em.json*, come ricorda il messaggio alla fine) ed
-    EMtools ed EMStudio hanno le nuove unità, abbinate ai loro proxy dal `node_uuid`.
+    l'em.json del sito da PyArchInit (*Extended Matrix > Esporta sito in em.json*, come ricorda il messaggio alla fine), o
+    crealo di nuovo con il plugin *Blender ed EMtools* ([*Crea l'em.json da PyArchInit...*](../plugins/blender-em.md#build)),
+    ed EMtools ed EMStudio hanno le nuove unità, abbinate ai loro proxy dal `node_uuid`.
 
 ## Fasi dello scavo
 

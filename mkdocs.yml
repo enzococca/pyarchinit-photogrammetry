@@ -84,6 +84,15 @@ plugins:
             Masonry: Murature
             Conservation: Conservazione
             Flight plans: Piani di volo
+            Workflows: Flussi di lavoro
+            From the flight plan to the web site: Dal piano di volo al sito web
+            A standing wall: Un muro in elevato
+            A clean splat: Uno splat pulito
+            Stratigraphy in 3D: La stratigrafia in 3D
+            Landscape prospection: Prospezione del paesaggio
+            Underwater and wrecks: Subacqueo e relitti
+            Architecture and BIM: Architettura e BIM
+            Other instruments: Altri strumenti
             Guide: Guida
             Desktop interface: Interfaccia
             Menus: Menu
@@ -175,6 +184,16 @@ nav:
       - Conservation: plugins/conservation.md
       - PhotoCAD: plugins/photocad.md
       - Flight plans: plugins/flightplan.md
+  - Workflows:
+      - workflows/index.md
+      - From the flight plan to the web site: workflows/survey-to-site.md
+      - A standing wall: workflows/wall.md
+      - A clean splat: workflows/splat.md
+      - Stratigraphy in 3D: workflows/stratigraphy-3d.md
+      - Landscape prospection: workflows/landscape.md
+      - Underwater and wrecks: workflows/underwater.md
+      - Architecture and BIM: workflows/architecture-bim.md
+      - Other instruments: workflows/other-instruments.md
   - Guide:
       - Desktop interface:
           - gui/index.md

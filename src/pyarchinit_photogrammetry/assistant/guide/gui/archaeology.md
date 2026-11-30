@@ -162,7 +162,8 @@ and edges.
     too, keeping its number, with the cut it may fill. The units that already have their form take part only for the
     relationships: a new unit inside US 2 gets *Riempie* its cut and the cut *Taglia* US 2, written in the form of US 2
     as well, whose other fields are left as they are. Then export the em.json of the site again from PyArchInit
-    (*Extended Matrix > Esporta sito in em.json*, as the message at the end recalls) and EMtools and EMStudio have the
+    (*Extended Matrix > Esporta sito in em.json*, as the message at the end recalls), or build it again with the
+    *Blender and EMtools* plugin ([*Build em.json from PyArchInit...*](../plugins/blender-em.md#build)), and EMtools and EMStudio have the
     new units, paired with their proxies by their `node_uuid`.
 
 ## Excavation phases

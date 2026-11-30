@@ -10,7 +10,7 @@ becomes a layer of the 2D view, a georeferenced DXF, a GeoPackage and an SVG; it
     starts with a few free conversions). Before each upload the plugin tells you the credits and free conversions left
     and the size of the image, and waits for your yes. Do not send what may not be shared.
 
-This page describes version 0.1.1 of the plugin, which **requires pyarchinit-photogrammetry 1.7.1**. The README and
+This page describes version 0.2.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.1**. The README and
 the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/photocad).
 
@@ -62,7 +62,8 @@ panes. The menu entries of the plugin stay too.
     - **Show/Hide**: the layers of that conversion in the 2D view;
     - **Fetch...**: download it again (see below);
     - **Export...**: DXF, GeoPackage or SVG;
-    - **Remove**: the conversion out of the project, with its files; the units already made from it stay;
+    - **Remove**: the conversion out of the project, with its files and the stones it sent to its elevation; the units
+      already made from it stay;
     - **Turn into US / USM...**: see below;
     - **Free drawings...**: only with a program that has free drawings (1.7.2).
 
@@ -96,6 +97,23 @@ PhotoCAD draws stones as open lines. The plugin **polygonises them**: line ends 
 noded and turned into faces; faces under 50 px, the thin faces that are the joints between stones, and faces mostly on
 white (no data) are left out. The stones go to a second layer, **"PhotoCAD: <name> (pietre)"**, with their area in m².
 To redo it with other values: `ppg plugin photocad polygonize PROJECT ID --snap-px 3 --min-area-px 80`.
+
+## Stones of an elevation for Masonry
+
+On a conversion of an **elevation or a section** the stones also go **among the stones the program keeps with that
+elevation**: the layer «Pietre», in the elevation's (u, v) metres, where the program's *Stones* tool puts its own. There
+the [Masonry](masonry.md) plugin measures them (*Measure the stones*, courses, mortar) like the stones found by the
+tool or drawn by hand (plugin 0.2.0).
+
+- Each new result of the conversion (the conversion itself, **Fetch...**, `polygonize`) **replaces only the stones that
+  conversion sent before**. The stones drawn by hand, found by the *Stones* tool, sent by another conversion or edited
+  since stay as they are.
+- A PhotoCAD stone that covers one of those by more than half (intersection over union above 0.5, as Masonry counts
+  duplicates) is **skipped**; it goes in once the stone covering it leaves (a later result, a withdrawal, the removal
+  of another conversion).
+- A result without stones takes the previous ones out; **Remove** takes the conversion's stones out of the elevation.
+- The menu entry *Stones into the elevation (Masonry)...* sends them again (for conversions made before 0.2.0) or
+  withdraws them; on the command line `ppg plugin photocad stones PROJECT ID [--withdraw]`.
 
 ## Turn into US / USM
 
@@ -135,6 +153,7 @@ ppg plugin photocad convert scavo.ppg --source dem --bbox xmin,ymin,xmax,ymax --
 ppg plugin photocad fetch scavo.ppg --id <id> [--out disegno.dxf] [--search-px N] [--accept] [--yes]
 ppg plugin photocad polygonize scavo.ppg <id> [--snap-px 2] [--min-area-px 50]
 ppg plugin photocad units scavo.ppg <id> --tipo USM --start 101 [--from lines|polygons]
+ppg plugin photocad stones scavo.ppg <id> [--withdraw]      # stones of an elevation for Masonry
 ppg plugin photocad export scavo.ppg <id> disegno.svg
 ppg plugin photocad remove scavo.ppg <id>
 ```
@@ -151,3 +170,7 @@ A drawing refused only because its lines lie more than 2 px from the image's edg
   PhotoCAD, and the error is said in plain words.
 - The image goes to an external service: do not send what may not be shared.
 - The placement rests on the image having edges where the drawing has lines.
+- The stones sent to an elevation are known by their outline: once moved to another elevation (*Drawings from another
+  elevation...*) they belong to that one, and a new result of the conversion no longer replaces them there.
+- A stone drawn by hand with exactly the outline of a stone a conversion sent (the same coordinates to the last digit)
+  cannot be told from it, and is replaced or withdrawn with it.
