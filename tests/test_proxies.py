@@ -103,7 +103,7 @@ def test_ifc_proxies_have_quantities_materials_and_relations(pit_dem, tmp_path):
     path = export_proxies_ifc([a, b], tmp_path / "us.ifc", crs="EPSG:3004", us_records=recs, site="Scavo")
     els = {e["name"]: e for e in read_ifc_elements(path)}
     assert set(els) == {"US1", "USM2"}
-    q = els["US1"]["psets"]["Qto_PyArchInit_US"]
+    q = els["US1"]["psets"]["PyArchInit_US_Quantities"]
     assert q["NetVolume"] == pytest.approx(a.volume_m3, rel=1e-6) and q["GrossArea"] == pytest.approx(a.area_m2)
     f = ifcopenshell.open(str(path))
     rel = f.by_type("IfcRelConnectsElements")

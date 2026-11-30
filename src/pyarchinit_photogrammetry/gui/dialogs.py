@@ -1278,8 +1278,9 @@ class IfcPreviewDialog(QDialog):
         table.setHorizontalHeaderLabels([tr("Elemento"), tr("Classe IFC"), tr("Triangoli"), tr("Attributi")])
         palette = [(205, 205, 205), (230, 80, 80), (80, 160, 230), (90, 200, 110), (240, 180, 60), (160, 100, 220)]
         for r, e in enumerate(elements):
-            props = {k: v for name, pset in e["psets"].items() if not name.startswith("Qto") for k, v in pset.items()}
-            qto = e["psets"].get("Qto_PyArchInit_US", {})
+            props = {k: v for name, pset in e["psets"].items()
+                     if not name.startswith("Qto") and not name.endswith("_Quantities") for k, v in pset.items()}
+            qto = e["psets"].get("PyArchInit_US_Quantities") or e["psets"].get("Qto_PyArchInit_US", {})  # or 2.1
             q = (f"V {qto['NetVolume']:.3f} m3, A {qto.get('GrossArea', 0):.2f} m2; " if "NetVolume" in qto else "")
             vals = [e["name"], e["ifc_class"], f"{len(e['faces']):,}",
                     q + ", ".join(f"{k}={v}" for k, v in list(props.items())[:6])]

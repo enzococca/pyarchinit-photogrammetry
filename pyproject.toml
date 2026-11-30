@@ -48,7 +48,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mesh = ["open3d>=0.18,!=0.20.0,<0.21"]
-bim = ["ifcopenshell>=0.8"]
+bim = ["ifcopenshell>=0.8,<0.10"]
 postgis = ["psycopg2-binary>=2.9; sys_platform != 'win32' or platform_machine != 'ARM64'",
            "psycopg>=3.1; sys_platform == 'win32' and platform_machine == 'ARM64'"]  # psycopg 3 over libpq on Windows ARM64
 sam = ["torch>=2.3", "sam2>=1.1", "huggingface_hub>=0.20"]  # the weights come from the Hugging Face hub
@@ -64,7 +64,7 @@ bench = ["psutil>=5.9"]  # the bench (bench/): the memory of the child process t
 assistant = ["anthropic>=0.60", "keyring>=25"]  # the assistant (assistant/): Claude through its SDK, keys in the keychain
 gui = ["PySide6>=6.6", "pyvista>=0.43", "pyvistaqt>=0.13", "qtawesome>=1.3", "scikit-learn>=1.3",
        "colour-science>=0.4.4", "anthropic>=0.60", "keyring>=25"]
-all = ["open3d>=0.18,!=0.20.0,<0.21", "ifcopenshell>=0.8",
+all = ["open3d>=0.18,!=0.20.0,<0.21", "ifcopenshell>=0.8,<0.10",
        "psycopg2-binary>=2.9; sys_platform != 'win32' or platform_machine != 'ARM64'",
        "psycopg>=3.1; sys_platform == 'win32' and platform_machine == 'ARM64'", "scikit-learn>=1.3", "PySide6>=6.6",
        "pyvista>=0.43", "pyvistaqt>=0.13", "qtawesome>=1.3", "pye57>=0.4", "colour-science>=0.4.4",
