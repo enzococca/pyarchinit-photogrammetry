@@ -516,8 +516,9 @@ class Context:
         ``structure(name)``, ``zone(area)``), ``placement(origin, x_axis, z_axis, container)`` relative to the
         container, ``global_id(*parts)`` (the suite's stable ids) and ``unit_global_id(tipo, us, area)``,
         ``create(ifc_class, gid, name, predefined_type, object_type, container, stand_in, placement)`` (refuses a
-        GlobalId already in the file: ``ifc.Taken``), ``element(gid)``, ``register_wall(entity, slab)`` and
-        ``wall_for(point, normal, tol)``, ``register_unit(entity, tipo, us, area)`` and ``unit(...)``, ``add_mesh``,
+        GlobalId already in the file: ``ifc.Taken``), ``element(gid)``, ``register_wall(entity, slab)`` (again for
+        the same wall: one more slab, a facet of a band), ``slabs(entity)`` and ``wall_for(point, normal, tol)``,
+        ``register_unit(entity, tipo, us, area)`` and ``unit(...)``, ``add_mesh``,
         ``pset``, ``quantities``, ``style``, ``material``, ``group``, ``options`` (the plugin's own in
         ``options["plugins"][name]``), ``language`` and ``note(text)``.
 

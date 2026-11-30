@@ -729,6 +729,31 @@ def test_wall_for_a_one_sided_wall_thinner_than_it_is():
     assert ifc.wall_for(_world(2.0, 0.4, 1.0), normal=(1, 0, 0)) is None  # an axis along the wall: not across it
 
 
+def test_a_wall_of_several_facets():
+    """A faceted band (a cylinder, a traced path): register_wall called again for the same wall adds a slab, and
+    wall_for searches all of them."""
+    ifc = P.ProjectIfc("p", "EPSG:3004", origin=ORIGIN)
+    wall = ifc.create("IfcWall", ifc.global_id("torre"), "Torre")
+    facets = []
+    for k, ang in enumerate((0.0, 45.0, 90.0)):  # three faces of an octagon of radius 3 m around the origin
+        a = np.radians(ang)
+        out = np.array([np.cos(a), np.sin(a), 0.0])  # the outward normal of the facet
+        u = np.array([-np.sin(a), np.cos(a), 0.0])
+        centre = np.asarray(ORIGIN) + 3.0 * out
+        facets.append(centre)
+        ifc.register_wall(wall, {"origin": centre - 1.2 * u, "u": u, "v": (0, 0, 1), "into": -out,
+                                 "thickness": 0.4, "outline": box(0, 0, 2.4, 3.0)})
+    assert len(ifc.slabs(wall)) == 3 and ifc.slab(wall) is ifc.slabs(wall)[0]
+    for k, centre in enumerate(facets):
+        a = np.radians(45.0 * k)
+        out = np.array([np.cos(a), np.sin(a), 0.0])
+        assert ifc.wall_for(centre - 0.2 * out + [0, 0, 1.5], normal=out) == wall
+    assert ifc.wall_for(np.asarray(ORIGIN) + [0, 0, 1.5]) is None  # the inside of the tower
+    other = ifc.create("IfcWall", ifc.global_id("altro"), "Altro")
+    ifc.register_wall(other, _slab(10.0, 0.3))
+    assert len(ifc.slabs(other)) == 1 and ifc.slabs(ifc.global_id("nessuno")) == []
+
+
 def test_wall_for_two_parallel_walls_a_metre_apart():
     ifc, (a, b) = _host_with_walls((_slab(0.0, 0.3), False), (_slab(1.3, 0.3), False))
     assert ifc.wall_for(_world(2.0, 0.15, 1.0), normal=(0, 1, 0)) == a

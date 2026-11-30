@@ -353,7 +353,7 @@ class ProjectIfc:
         self._fixed_ids: set[int] = set()  # step ids given an id by fix() during the provider call
         self._site_inv = np.eye(4)  # file -> site frame (the site sits at the origin in a LOCAL file)
         self._units: dict = {}  # (tipo, us, area) -> (entity, writer)
-        self._walls: dict = {}  # GlobalId -> Wall
+        self._walls: dict = {}  # GlobalId -> [Wall]: one slab per facet of the wall
         self._cache: dict = {"structures": {}, "zones": {}, "materials": {}, "groups": {}, "styles": {}}
         self._counts: dict = {}
         self._stand_ins: list = []
@@ -644,7 +644,9 @@ class ProjectIfc:
         """``entity`` as a wall others can be hosted on, with its slab: ``origin`` (world), ``u`` (along the wall),
         ``v`` (up the face; ``into`` x ``u`` when not given), ``into`` (from the face into the wall), ``thickness``
         (m), ``outline`` (a shapely geometry or vertices in (u, v); unbounded when None), ``depth`` (optional: the real
-        depth behind the face when the thickness given is a nominal one)."""
+        depth behind the face when the thickness given is a nominal one). Called again for the same wall it adds a
+        slab: a faceted band (a cylinder, a traced path) is one wall with a slab per facet, all searched by
+        :meth:`wall_for` (:meth:`slabs` lists them)."""
         origin = np.asarray(slab["origin"], float)
         u, into = _unit(slab["u"]), _unit(slab["into"])
         v = _unit(slab["v"]) if slab.get("v") is not None else _unit(np.cross(into, u))
@@ -657,16 +659,22 @@ class ProjectIfc:
         w = Wall(entity, origin, u, v, into, float(slab.get("thickness") or 0.0), outline,
                  bool(stand_in or self._is_stand_in(entity)), self.writer,
                  None if depth is None else float(depth), None if outline is None else outline.convex_hull)
-        self._walls[entity.GlobalId] = w
+        self._walls.setdefault(entity.GlobalId, []).append(w)
         return w
 
     def _is_stand_in(self, entity) -> bool:
         return any(s["global_id"] == entity.GlobalId for s in self._stand_ins)
 
-    def slab(self, entity) -> Wall | None:
-        """The registered slab of the wall ``entity`` (or of its GlobalId)."""
+    def slabs(self, entity) -> list[Wall]:
+        """Every slab registered for the wall ``entity`` (or its GlobalId), in the order they were registered; empty
+        when none."""
         gid = entity if isinstance(entity, str) else getattr(entity, "GlobalId", None)
-        return self._walls.get(gid)
+        return list(self._walls.get(gid) or [])
+
+    def slab(self, entity) -> Wall | None:
+        """The first slab registered for the wall ``entity`` (or its GlobalId), None when none (all: :meth:`slabs`)."""
+        found = self.slabs(entity)
+        return found[0] if found else None
 
     def wall_for(self, point, normal=None, tol: float = 0.05):
         """The registered wall whose slab holds ``point`` (world) within ``tol`` metres - with ``normal`` (of a face, or
@@ -679,7 +687,7 @@ class ProjectIfc:
         p = np.asarray(point, float)
         n = None if normal is None else _unit(normal)
         best, key = None, None
-        for w in self._walls.values():
+        for w in (w for ws in self._walls.values() for w in ws):
             d = float((p - w.origin) @ w.into)
             if d < -tol or d > w.reach + tol:
                 continue
@@ -802,7 +810,7 @@ class ProjectIfc:
 
     # ------------------------------------------------------------------ the transactions of the contributors
     def _state(self):
-        return (dict(self._units), dict(self._walls), {k: dict(v) for k, v in self._cache.items()},
+        return (dict(self._units), {k: list(v) for k, v in self._walls.items()}, {k: dict(v) for k, v in self._cache.items()},
                 dict(self._counts), list(self._stand_ins), set(self._fixed), set(self._derived),
                 len(self.report.notes))
 
