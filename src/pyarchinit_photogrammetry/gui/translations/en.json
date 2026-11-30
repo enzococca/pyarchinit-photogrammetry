@@ -1,5 +1,6 @@
 {
  "texts": {
+  "Schede US non lette: PyArchInit non è collegato (le US hanno id stabili propri)": "US forms not read: PyArchInit is not connected (the units get stable ids of their own)",
   "IFC del progetto (IFC 4.3)...": "Project IFC (IFC 4.3)...",
   "IFC del progetto (IFC 4.3)": "Project IFC (IFC 4.3)",
   "IFC del progetto": "Project IFC",

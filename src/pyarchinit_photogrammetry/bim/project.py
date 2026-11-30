@@ -340,6 +340,7 @@ class ProjectIfc:
         self.writer = "program"
         self._fixed: set[str] = set()  # GlobalIds given on purpose by the host
         self._derived: set[int] = set()  # step ids of what the host's helpers made: their GlobalIds derived at the end
+        self._fixed_ids: set[int] = set()  # step ids given an id by fix() during the provider call
         self._site_inv = np.eye(4)  # file -> site frame (the site sits at the origin in a LOCAL file)
         self._units: dict = {}  # (tipo, us, area) -> (entity, writer)
         self._walls: dict = {}  # GlobalId -> Wall
@@ -434,6 +435,8 @@ class ProjectIfc:
         else:
             local = (inv @ np.append(self.to_file(origin), 1.0))[:3]
         rot = inv[:3, :3]
+        if x_axis is not None and z_axis is None:  # IFC wants both or neither: the z of the world
+            z_axis = (0.0, 0.0, 1.0)
         x = None if x_axis is None else _unit(rot @ np.asarray(x_axis, float))
         z = None if z_axis is None else _unit(rot @ np.asarray(z_axis, float))
         if x is not None and z is not None:  # IFC wants them orthogonal
@@ -460,6 +463,7 @@ class ProjectIfc:
     def _fix(self, entity, gid: str) -> None:
         entity.GlobalId = gid
         self._fixed.add(gid)
+        self._fixed_ids.add(entity.id())
         self._derived.discard(entity.id())
 
     def fix(self, entity, gid: str) -> None:
@@ -791,21 +795,31 @@ class ProjectIfc:
          n) = state
         del self.report.notes[n:]
 
-    def _check_new_ids(self, before_max: int, ids_before: set) -> None:
-        """One GlobalId, one element: a GlobalId the provider set (not one the host derives) that the file held
-        already, or twice among what it made, fails the provider."""
-        seen = set()
+    def _check_new_ids(self, before_max: int, ids_before: dict, issued: set) -> None:
+        """After a provider: what it made with an id IfcOpenShell drew at random (``issued``) gets a derived one;
+        an id already written that it changed (other than by :meth:`fix`), and an id the file holds twice, fail it
+        (one GlobalId, one element)."""
+        for i, gid in ids_before.items():
+            try:
+                e = self.file.by_id(i)
+            except RuntimeError:  # removed by the provider: its business
+                continue
+            if e.GlobalId != gid and i not in self._fixed_ids:
+                raise Taken(f"{gid} changed to {e.GlobalId}")
         for i in range(before_max + 1, self.file.get_max_id() + 1):
             try:
                 e = self.file.by_id(i)
             except RuntimeError:
                 continue
-            if not e.is_a("IfcRoot") or i in self._derived:
+            if e.is_a("IfcRoot") and e.GlobalId in issued and e.GlobalId not in self._fixed:
+                self._derived.add(i)
+        seen = set()
+        for e in self.file.by_type("IfcRoot"):
+            if e.id() in self._derived:
                 continue
-            gid = e.GlobalId
-            if gid in ids_before or gid in seen:
-                raise Taken(gid)
-            seen.add(gid)
+            if e.GlobalId in seen:
+                raise Taken(e.GlobalId)
+            seen.add(e.GlobalId)
 
     def run(self, contribution: Contribution, chunk) -> bool:
         """``contribution`` for ``chunk`` in a transaction: undone, its registrations put back and noted when it
@@ -816,11 +830,24 @@ class ProjectIfc:
         self.chunk, self.writer = chunk, contribution.writer or contribution.owner
         before = dict(self._counts)
         before_max = self.file.get_max_id()
-        ids_before = {e.GlobalId for e in self.file.by_type("IfcRoot")}
+        ids_before = {e.id(): e.GlobalId for e in self.file.by_type("IfcRoot")}
+        self._fixed_ids = set()
+        import ifcopenshell.guid
+
+        issued: set = set()
+        new = ifcopenshell.guid.new
+
+        def drawn():  # the random ids IfcOpenShell hands out while the provider runs (one worker at a time)
+            gid = new()
+            issued.add(gid)
+            return gid
+
         self.file.begin_transaction()
+        ifcopenshell.guid.new = drawn
         try:
             contribution.provider(chunk, self)
-            self._check_new_ids(before_max, ids_before)
+            ifcopenshell.guid.new = new
+            self._check_new_ids(before_max, ids_before, issued)
         except Cancelled:
             self.file.discard_transaction()
             self._restore(state)
@@ -836,6 +863,7 @@ class ProjectIfc:
                                      f"plugin {contribution.owner} escluso dal chunk {label}")
             return False
         finally:
+            ifcopenshell.guid.new = new
             self.chunk, self.writer = None, "program"
         self.file.end_transaction()
         self.file.history.clear()  # nothing more to undo: free the copies
@@ -857,8 +885,8 @@ class ProjectIfc:
         mine = {e.id() for e in roots}
         used = {e.GlobalId for e in f.by_type("IfcRoot") if e.id() not in mine}  # kept as they are
 
-        def rank(e):
-            return 0 if e.is_a("IfcPropertyDefinition") else 1 if e.is_a("IfcObjectDefinition") else 2
+        def rank(e):  # objects first: the ids of their sets and relationships are derived from theirs
+            return 0 if e.is_a("IfcObjectDefinition") else 1 if e.is_a("IfcPropertyDefinition") else 2
 
         roots.sort(key=lambda e: (rank(e), e.id()))
         for e in roots:
@@ -1186,7 +1214,11 @@ def _record_of(us_records, us, area=None, tipo=None) -> dict:
 
 
 def _text(v) -> str | None:
-    return None if v is None or str(v).strip() == "" else str(v).strip()
+    """A number of a form as text: stripped, without leading zeros ("01" is "1"); None when empty."""
+    if v is None or str(v).strip() == "":
+        return None
+    t = str(v).strip()
+    return (t.lstrip("0") or "0") if t.isdigit() else t
 
 
 class Records:
@@ -1194,7 +1226,8 @@ class Records:
 
     ``records``: the rows of ``us_table`` (a list of dicts with ``area``, ``us``, ``unita_tipo``...: what
     :func:`load_us_records` gives), or a dict by US number (``{"12": {...}}``, as ``PyArchInit.us_records`` gives it;
-    keys ``(area, us)`` also work). A form without an area matches the unit of any area."""
+    keys ``(area, us)`` and ``(us,)`` also work). Numbers are compared stripped and without leading zeros. A form
+    without an area matches the unit of any area, and so does the only form of a number in the site."""
 
     def __init__(self, records=None):
         self.rows: list[tuple] = []  # (area, us, tipo, record)
@@ -1205,7 +1238,7 @@ class Records:
             for key, rec in records.items():
                 rec = rec or {}
                 if isinstance(key, tuple):
-                    area, us = (key + (None,))[:2] if len(key) == 1 else key[:2]
+                    area, us = (rec.get("area"), key[0]) if len(key) == 1 else key[:2]
                 else:
                     area, us = rec.get("area"), key
                 self.rows.append((_text(area), _text(us), _text(rec.get("unita_tipo")), rec))
@@ -1223,7 +1256,8 @@ class Records:
         same = [r for r in self.rows if r[1] == us]
         if area is not None:
             exact = [r for r in same if r[0] == area]
-            same = exact or [r for r in same if r[0] is None]
+            # else a form without an area, else the number alone when the site has it once (as 2.1 read them)
+            same = exact or [r for r in same if r[0] is None] or (same if len(same) == 1 else [])
         if len(same) > 1 and tipo is not None:
             same = [r for r in same if r[2] in (tipo, None)] or same
         if len(same) > 1 and area is None:  # the same number in several areas: no way to tell which
@@ -1508,6 +1542,7 @@ def write_project_ifc(document, path, chunks=None, options: dict | None = None, 
     if units not in UNIT_MODES:
         raise ValueError(f"units: one of {', '.join(UNIT_MODES)}")
     report = Report()
+    report.notes += [str(n) for n in options.get("notes") or ()]
     chosen, left_out = choose_chunks(document, chunks, bool(options.get("same_local_frame")), language)
     report.left_out = left_out
     report.chunks = [c.label for c in chosen]

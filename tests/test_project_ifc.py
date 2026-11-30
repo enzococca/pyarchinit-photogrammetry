@@ -458,7 +458,10 @@ def test_window_exports_the_project_ifc(trench, monkeypatch, tmp_path):
 
     from pyarchinit_photogrammetry.io.mesh_ply import write_mesh_ply
 
+    monkeypatch.setenv("PYARCHINIT_HOME", str(tmp_path / "nessun_pyarchinit"))  # never the user's database
     w, app, mw = trench
+    w.doc.meta["sito"] = "Saggio"  # a site, but no PyArchInit connected: the window opens no database by itself
+    w.pa = None
     ch = w.chunk
     x0, y0 = TRENCH_ORIGIN
     v = np.array([[x0, y0, 100.0], [x0 + 6, y0, 100.06], [x0 + 6, y0 + 6, 99.94], [x0, y0 + 6, 99.88]])
@@ -485,6 +488,7 @@ def test_window_exports_the_project_ifc(trench, monkeypatch, tmp_path):
     assert f.schema_identifier == "IFC4X3_ADD2" and P.validate(f) == []
     assert called == []  # unticked in the dialog
     assert said and str(out) in said[-1] and (tmp_path / "progetto.ifc.json").exists()
+    assert "PyArchInit" in said[-1]  # the forms were not read: said in the report
     assert "IFC del progetto (IFC 4.3)..." in [a.text() for a in w.export_menu.actions()]
 
 
@@ -598,9 +602,16 @@ def test_forms_by_area_number_and_type():
                       {"area": "2", "us": "5", "unita_tipo": "USM", "node_uuid": "c"}])
     assert recs.get("1", "1", "US")["node_uuid"] == a and recs.get("1", "2")["node_uuid"] == b
     assert recs.get("1") == {}  # the same number in two areas, no area given: not guessed
-    assert recs.get("5", "1") == {} and recs.get("5", "2", "USM")["node_uuid"] == "c"
+    assert recs.get("5", "2", "USM")["node_uuid"] == "c"
+    assert recs.get("5", "1")["node_uuid"] == "c"  # US 5 is once in the site: found whatever the area says
     old = P.Records({"7": {"node_uuid": a}})  # PyArchInit.us_records: by number, no area
     assert old.get("7", "3")["node_uuid"] == a
+    # numbers as written: spaces and leading zeros; a number unique in the site found whatever the area says
+    loose = P.Records([{"area": " 1", "us": "012", "node_uuid": a}, {"area": "2", "us": "7", "node_uuid": b}])
+    assert loose.get("12", "01")["node_uuid"] == a and loose.get(" 12 ")["node_uuid"] == a
+    assert loose.get("7", "9")["node_uuid"] == b  # area 9 has no US 7, the site has one: 2.1 took it
+    assert P.Records({("7",): {"node_uuid": a}}).get("7", "2")["node_uuid"] == a  # a key of the number alone
+    assert P.Records({("3", "7"): {"node_uuid": b}}).get("7", "3")["node_uuid"] == b
 
 
 def test_the_same_unit_ids_from_window_command_line_and_assistant(pa_db, project, tmp_path):
@@ -622,3 +633,56 @@ def test_the_same_unit_ids_from_window_command_line_and_assistant(pa_db, project
                 if e.ObjectType in ("US", "USM")}
 
     assert units(direct.path) == units(tmp_path / "c.ifc") == units(tmp_path / "a.ifc") and units(direct.path)
+
+
+def _plain_api(chunk, ifc):
+    """A provider written with IfcOpenShell's own API, as plugins of 2.1 did: random ids everywhere but one."""
+    import ifcopenshell.api.aggregate
+    import ifcopenshell.api.pset
+    import ifcopenshell.api.root
+    import ifcopenshell.api.spatial
+
+    if chunk.label != "Scavo A":
+        return
+    f = ifc.file
+    wall = ifcopenshell.api.root.create_entity(f, ifc_class="IfcWall", name="Muro API")
+    ifcopenshell.api.spatial.assign_container(f, products=[wall], relating_structure=ifc.site)
+    wall.ObjectPlacement = ifc.placement(_world(1.0, 1.0), x_axis=(0, 1, 0))  # an x axis alone: z is up
+    part = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingElementPart", name="Parte",
+                                               predefined_type="USERDEFINED")
+    part.ObjectType = "USM"
+    part.ObjectPlacement = ifc.placement(_world(1.0, 1.0), container=wall)
+    ifcopenshell.api.aggregate.assign_object(f, products=[part], relating_object=wall)
+    pset = ifcopenshell.api.pset.add_pset(f, product=wall, name="PyArchInit_Masonry")
+    ifcopenshell.api.pset.edit_pset(f, pset=pset, properties={"Tecnica": "a secco"})
+    proxy = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingElementProxy", name="Fissato")
+    proxy.GlobalId = ifc.global_id("fissato")  # an id set by the plugin: kept
+    ifcopenshell.api.spatial.assign_container(f, products=[proxy], relating_structure=ifc.site)
+
+
+def test_plain_api_content_gets_stable_ids(project, tmp_path):
+    runs = []
+    for name in ("a.ifc", "b.ifc"):
+        r = _write(project, tmp_path / name, contributors=[("masonry", "elements", _plain_api)], units="none",
+                   survey=False, spot_heights=False)
+        assert r.ok, r.errors[:3]
+        f = ifcopenshell.open(str(r.path))
+        runs.append({(e.is_a(), getattr(e, "Name", None)): e.GlobalId for e in f.by_type("IfcRoot")})
+        wall = [e for e in f.by_type("IfcWall")][0]
+        z = wall.ObjectPlacement.RelativePlacement.Axis
+        assert z is not None and tuple(z.DirectionRatios) == (0.0, 0.0, 1.0)
+    assert runs[0] == runs[1]  # an export made again replaces, never adds
+    a = runs[0]
+    assert a[("IfcBuildingElementProxy", "Fissato")] == P.stable_global_id("fissato")
+    assert {("IfcWall", "Muro API"), ("IfcBuildingElementPart", "Parte"), ("IfcPropertySet", "PyArchInit_Masonry"),
+            ("IfcRelAggregates", None)} <= set(a)
+
+
+def test_a_provider_may_not_change_an_id_already_written(project, tmp_path):
+    def rename(chunk, ifc):
+        if chunk.label == "Scavo A":
+            ifc.site.GlobalId = ifc.global_id("altro sito")
+
+    r = _write(project, tmp_path / "p.ifc", contributors=[("x", "elements", rename)], units="none", survey=False)
+    assert r.ok and r.failed == [("x", "Scavo A")]
+    assert ifcopenshell.open(str(r.path)).by_type("IfcSite")[0].GlobalId == P.stable_global_id("site", "Saggio")

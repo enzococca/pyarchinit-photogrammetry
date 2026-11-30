@@ -18431,9 +18431,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         chunks = [c for c in doc.chunks if c.label in v["chunks"]]
         plugins = getattr(self, "plugins", None)
 
+        pa = self.pa
+        if pa is None and (doc.meta or {}).get("sito"):  # the window never opens PyArchInit by itself
+            options["notes"] = [tr("Schede US non lette: PyArchInit non è collegato (le US hanno id stabili propri)")]
+
         def job(p):
-            # the forms as the command line and the assistant read them: the same GlobalIds from all three
-            recs = bim_project.load_us_records(doc, pa=self.pa)
+            # the forms of the connected database, read as the command line and the assistant read them
+            recs = bim_project.load_us_records(doc, pa=pa) if pa is not None else None
             return bim_project.write_project_ifc(doc, path, chunks=chunks, options=options, progress=p,
                                                  us_records=recs, plugins=plugins)
 
