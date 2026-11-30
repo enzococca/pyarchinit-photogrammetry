@@ -11092,8 +11092,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             log.info("Aggiornamento: installazione di %s alla chiusura", self._pending_update)
         except Exception as exc:  # never block the exit
             log.error("Aggiornamento non installato: %s", exc)
-            try:  # the copy would never be used: the next download prepares a fresh one
-                updates.discard_prepared_update()
+            try:  # the copy would never be used: the next download prepares a fresh one (never waiting for a copy
+                updates.discard_prepared_update(wait=False)  # being made meanwhile: the next start-up removes it)
             except Exception:
                 pass
         self._pending_update = None

@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -265,6 +266,9 @@ def staging_folder() -> Path:
 
 
 OWNER_FILE = "owner.pid"  # in the staging folder: the process that prepared the copy and will install it
+# held while the staging folder is filled or removed: the clean-up at start-up (a thread) decides and then removes,
+# and a copy this process prepares in the meantime must never be the one removed
+_STAGING_LOCK = threading.RLock()
 
 
 def prepared_update() -> Path | None:
@@ -287,39 +291,40 @@ def prepare_macos_update(dmg: str | os.PathLike, target: str | os.PathLike | Non
         raise UpdateError("not running from an application bundle", "install")
     if not os.access(target.parent, os.W_OK) or (target.exists() and not os.access(target, os.W_OK)):
         raise UpdateError(f"{target.parent} cannot be written by this user", "install")
-    staging = staging_folder()
-    staging.mkdir(parents=True, exist_ok=True)
-    (staging / OWNER_FILE).write_text(str(os.getpid()))  # before the copy: a start-up meanwhile leaves it alone
-    new = staging / target.name
-    mount = Path(tempfile.mkdtemp(prefix="ppg-update-"))
-    prog(0.05, "Opening the disk image")
-    r = _run(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", str(mount),
-              str(dmg)])
-    if r.returncode != 0:
-        shutil.rmtree(mount, ignore_errors=True)
-        raise UpdateError(f"the disk image could not be opened: {(r.stderr or r.stdout).strip()}", "install")
-    try:
-        apps = sorted(p for p in mount.glob("*.app") if p.is_dir())
-        if not apps:
-            raise UpdateError("the disk image holds no application", "install")
-        found = bundle_version(apps[0])
-        if expected_version and found:
-            try:
-                same = version_key(found) == version_key(expected_version)
-            except ValueError:
-                same = False
-            if not same:
-                raise UpdateError(f"the disk image holds version {found}, not {expected_version}", "install")
-        prog(0.2, "Copying the new version")
-        shutil.rmtree(new, ignore_errors=True)
-        r = _run(["/usr/bin/ditto", str(apps[0]), str(new)])
+    with _STAGING_LOCK:  # never while the start-up clean-up of this process removes a stale copy
+        staging = staging_folder()
+        staging.mkdir(parents=True, exist_ok=True)
+        (staging / OWNER_FILE).write_text(str(os.getpid()))  # before the copy: a start-up meanwhile leaves it alone
+        new = staging / target.name
+        mount = Path(tempfile.mkdtemp(prefix="ppg-update-"))
+        prog(0.05, "Opening the disk image")
+        r = _run(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", str(mount),
+                  str(dmg)])
         if r.returncode != 0:
+            shutil.rmtree(mount, ignore_errors=True)
+            raise UpdateError(f"the disk image could not be opened: {(r.stderr or r.stdout).strip()}", "install")
+        try:
+            apps = sorted(p for p in mount.glob("*.app") if p.is_dir())
+            if not apps:
+                raise UpdateError("the disk image holds no application", "install")
+            found = bundle_version(apps[0])
+            if expected_version and found:
+                try:
+                    same = version_key(found) == version_key(expected_version)
+                except ValueError:
+                    same = False
+                if not same:
+                    raise UpdateError(f"the disk image holds version {found}, not {expected_version}", "install")
+            prog(0.2, "Copying the new version")
             shutil.rmtree(new, ignore_errors=True)
-            raise UpdateError(f"the application could not be copied: {(r.stderr or r.stdout).strip()}", "install")
-    finally:
-        if _run(["/usr/bin/hdiutil", "detach", "-quiet", str(mount)], timeout=120).returncode != 0:
-            _run(["/usr/bin/hdiutil", "detach", "-force", "-quiet", str(mount)], timeout=120)
-        shutil.rmtree(mount, ignore_errors=True)
+            r = _run(["/usr/bin/ditto", str(apps[0]), str(new)])
+            if r.returncode != 0:
+                shutil.rmtree(new, ignore_errors=True)
+                raise UpdateError(f"the application could not be copied: {(r.stderr or r.stdout).strip()}", "install")
+        finally:
+            if _run(["/usr/bin/hdiutil", "detach", "-quiet", str(mount)], timeout=120).returncode != 0:
+                _run(["/usr/bin/hdiutil", "detach", "-force", "-quiet", str(mount)], timeout=120)
+            shutil.rmtree(mount, ignore_errors=True)
     prog(1.0, "New version ready")
     return new
 
@@ -363,13 +368,24 @@ def finish_macos_update(new: str | os.PathLike, target: str | os.PathLike | None
                                "1" if relaunch else "0"], close_fds=False, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # the helper owns the copy now: a copy of the program started while it swaps never removes it
-    (new.parent / OWNER_FILE).write_text(str(helper.pid))
+    try:
+        (new.parent / OWNER_FILE).write_text(str(helper.pid))
+    except OSError:  # never a failure once the helper runs: the caller would discard the copy the helper is about
+        pass  # to move; the record of this process stays (the only cost: a start-up during the swap may remove it)
     return helper
 
 
-def discard_prepared_update() -> None:
-    """Remove a new version copied by :func:`prepare_macos_update` and never installed."""
-    shutil.rmtree(staging_folder(), ignore_errors=True)
+def discard_prepared_update(wait: bool = True) -> bool:
+    """Remove a new version copied by :func:`prepare_macos_update` and never installed. With ``wait`` false
+    (closing the program) nothing is removed while the staging folder is busy - a copy being prepared or cleaned up
+    in another thread - and ``False`` is returned: the next start-up removes a copy left over."""
+    if not _STAGING_LOCK.acquire(blocking=wait):
+        return False
+    try:
+        shutil.rmtree(staging_folder(), ignore_errors=True)
+    finally:
+        _STAGING_LOCK.release()
+    return True
 
 
 def _running(pid: int) -> bool:
@@ -393,18 +409,19 @@ def discard_stale_update() -> Path | None:
     still running (another copy open at the same time, or the helper of :func:`finish_macos_update` swapping it in)
     is kept. A pid reused by an unrelated process keeps a stale copy until that process ends (never the reverse).
     Returns the application removed, ``None`` when nothing was."""
-    folder = staging_folder()
-    if not folder.exists():
-        return None
-    app = prepared_update()
-    try:
-        owner = int((folder / OWNER_FILE).read_text().strip())
-    except (OSError, ValueError):
-        owner = None
-    if owner is not None and _running(owner):  # this process too: it installs it when it quits
-        return None
-    discard_prepared_update()
-    return app
+    with _STAGING_LOCK:  # a copy prepared meanwhile by this process waits, then is kept (its owner runs)
+        folder = staging_folder()
+        if not folder.exists():
+            return None
+        app = prepared_update()
+        try:
+            owner = int((folder / OWNER_FILE).read_text().strip())
+        except (OSError, ValueError):
+            owner = None
+        if owner is not None and _running(owner):  # this process too: it installs it when it quits
+            return None
+        discard_prepared_update()
+        return app
 
 
 __all__ = ["Release", "UpdateError", "Cancelled", "check", "latest_release", "is_newer", "version_key",

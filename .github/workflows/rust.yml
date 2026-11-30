@@ -3,7 +3,8 @@ name: rust
 # The Rust of the program on its own, without Python (folder native/): the crate of the kernels (ppg_engine) and
 # the small binary that lists the GPU adapters and times the matching kernel (ppg_bench, the command ppg-bench).
 #   test          `cargo test` of the two crates on Linux, macOS and Windows;
-#   deny          the licences and the sources of the crates of the workspace, against native/deny.toml;
+#   deny          the licences and the sources of the crates of the workspace, against native/deny.toml, and
+#                 native/THIRD-PARTY-NOTICES (their notices, in the wheels) against Cargo.lock;
 #   software-gpu  a check: the GPU kernels on the software rasterisers of the runners, which have no GPU
 #                 (lavapipe on Linux, WARP on Windows), required on both. The program never takes such an
 #                 adapter by itself, so the job names it: `ppg-bench match --device N --n 1024` with the tiles the
@@ -17,9 +18,9 @@ name: rust
 #                 The timeout is an estimate for a software rasteriser.
 on:
   push:
-    paths: ["native/**", ".github/workflows/rust.yml"]
+    paths: ["native/**", "tools/crate_notices.py", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["native/**", ".github/workflows/rust.yml"]
+    paths: ["native/**", "tools/crate_notices.py", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +54,9 @@ jobs:
         with:
           manifest-path: native/Cargo.toml
           command: check licenses sources
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The notices of the crates (native/THIRD-PARTY-NOTICES) are those of Cargo.lock
+        run: python3 tools/crate_notices.py --check
       - name: Advisories (shown, never a failure of the job - they change without a commit)
         uses: EmbarkStudios/cargo-deny-action@v2
         continue-on-error: true
