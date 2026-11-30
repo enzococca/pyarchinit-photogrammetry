@@ -107,6 +107,7 @@ class Contributions:
     rasters: list = field(default_factory=list)  # entries of engine.rastercalc.register, taken out with it
     rail_groups: list = field(default_factory=list)  # RailGroup of the tool rails, taken out with it
     site: list = field(default_factory=list)  # providers of io.site_plugins (the web site), taken out with it
+    ifc: list = field(default_factory=list)  # providers of bim.project (the IFC of the project), taken out with it
 
 
 class Context:
@@ -128,8 +129,9 @@ class Context:
         elevation removes the drawings kept with it. With an older program: ``getattr(context, "supports", None)``."""
         return feature in self.FEATURES
 
-    def __init__(self, name: str, folder: Path, window=None):
+    def __init__(self, name: str, folder: Path, window=None, version: str = ""):
         self.name = name
+        self.version = version  # of the plugin (the writer of its IFC elements)
         self.window = window
         self._folder = Path(folder)
         self._settings: dict | None = None
@@ -504,6 +506,34 @@ class Context:
 
         self.contributions.site.append(site_plugins.register(provider, owner=self.name, with_site=with_site))
 
+    ifc_hook = 1  # the form of add_ifc_contributions (absent before 2.2.0: the program has no hook)
+
+    def add_ifc_contributions(self, provider: Callable, stage: str = "elements") -> None:
+        """Since 2.2.0: what the plugin adds to the IFC 4.3 file of the whole project (*File > Esporta > IFC del
+        progetto*, ``ppg ifc-project``) and to every IFC the program's writer builds (:mod:`..bim.project`).
+        ``provider(chunk, ifc)`` is called for every chunk in the file, ``ifc`` a :class:`..bim.project.ProjectIfc`:
+        the file (``ifc.file``, IFC4X3_ADD2), its origin and system (``to_file``), the containers (``site``,
+        ``structure(name)``, ``zone(area)``), ``placement(origin, x_axis, z_axis, container)`` relative to the
+        container, ``global_id(*parts)`` (the suite's stable ids) and ``unit_global_id(tipo, us, area)``,
+        ``create(ifc_class, gid, name, predefined_type, object_type, container, stand_in, placement)`` (refuses a
+        GlobalId already in the file: ``ifc.Taken``), ``element(gid)``, ``register_wall(entity, slab)`` and
+        ``wall_for(point, normal, tol)``, ``register_unit(entity, tipo, us, area)`` and ``unit(...)``, ``add_mesh``,
+        ``pset``, ``quantities``, ``style``, ``material``, ``group``, ``options`` (the plugin's own in
+        ``options["plugins"][name]``), ``language`` and ``note(text)``.
+
+        ``stage`` is when it runs, in the order hosts become available: ``"elements"`` (surveyed building elements
+        others are hosted on: walls), ``"surfaces"`` (things on the faces of walls), ``"openings"`` (voids and
+        fillings that need a wall); the program writes the survey models and spot heights before them and the
+        stratigraphic units after them (a unit registered by a plugin is not written again). Within a stage the
+        plugins come in name order. A provider runs in a transaction of the file: one that raises is undone,
+        nothing of it stays, and the report of the export says so (the error goes to the log). Taken out when the
+        plugin is disabled; also in the command line. A plugin finds the hook with ``getattr(context, "ifc_hook",
+        0)``."""
+        from ..bim import project
+
+        self.contributions.ifc.append(project.register(provider, owner=self.name, stage=stage,
+                                                       version=getattr(self, "version", "")))
+
     def rasters(self, chunk=None) -> list[dict]:
         """Since 1.4.0: every raster of ``chunk`` (the active one when None) the raster calculator reads,
         with its name in the formulas: dicts ``name``, ``label``, ``path``, ``source``, ``bands`` (their
@@ -766,6 +796,12 @@ class Context:
             for entry in self.contributions.site:
                 site_plugins.unregister(entry)
             self.contributions.site.clear()
+        if self.contributions.ifc:
+            from ..bim import project
+
+            for entry in self.contributions.ifc:
+                project.unregister(entry)
+            self.contributions.ifc.clear()
         tree = getattr(self.window, "workspace", None)
         if self.contributions.tree_items and tree is not None:
             tree.providers[:] = [p for p in tree.providers if not any(p is e for e in self.contributions.tree_items)]
