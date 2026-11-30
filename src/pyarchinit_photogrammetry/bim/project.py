@@ -300,6 +300,16 @@ class Wall:
     outline: object  # shapely geometry in (u, v), or None: unbounded
     stand_in: bool = False
     writer: str = ""
+    depth: float | None = None  # the real depth when known (a one-sided wall given a nominal thickness)
+    hull: object = None  # the outline's convex hull: a door reaching the ground is a notch, not a hole
+
+    @property
+    def reach(self) -> float:
+        """How far behind its face the wall goes: its real depth when known; else, for a wall that may be thinner
+        than it is (surveyed on one face), up to twice the thickness given."""
+        if self.depth is not None:
+            return max(self.thickness, self.depth)
+        return 2.0 * self.thickness
 
 
 class ProjectIfc:
@@ -633,7 +643,8 @@ class ProjectIfc:
     def register_wall(self, entity, slab: dict, stand_in: bool = False) -> Wall:
         """``entity`` as a wall others can be hosted on, with its slab: ``origin`` (world), ``u`` (along the wall),
         ``v`` (up the face; ``into`` x ``u`` when not given), ``into`` (from the face into the wall), ``thickness``
-        (m), ``outline`` (a shapely geometry or vertices in (u, v); unbounded when None)."""
+        (m), ``outline`` (a shapely geometry or vertices in (u, v); unbounded when None), ``depth`` (optional: the real
+        depth behind the face when the thickness given is a nominal one)."""
         origin = np.asarray(slab["origin"], float)
         u, into = _unit(slab["u"]), _unit(slab["into"])
         v = _unit(slab["v"]) if slab.get("v") is not None else _unit(np.cross(into, u))
@@ -642,8 +653,10 @@ class ProjectIfc:
             from shapely.geometry import Polygon
 
             outline = Polygon(np.asarray(outline, float)[:, :2])
+        depth = slab.get("depth")
         w = Wall(entity, origin, u, v, into, float(slab.get("thickness") or 0.0), outline,
-                 bool(stand_in or self._is_stand_in(entity)), self.writer)
+                 bool(stand_in or self._is_stand_in(entity)), self.writer,
+                 None if depth is None else float(depth), None if outline is None else outline.convex_hull)
         self._walls[entity.GlobalId] = w
         return w
 
@@ -657,7 +670,10 @@ class ProjectIfc:
 
     def wall_for(self, point, normal=None, tol: float = 0.05):
         """The registered wall whose slab holds ``point`` (world) within ``tol`` metres - with ``normal`` (of a face, or
-        the axis of an opening) across the wall - or None. A surveyed wall before a stand-in, then the nearest."""
+        the axis of an opening) across the wall - or None. In the plane of the wall the point is tested against the
+        convex hull of the outline (a door reaching the ground is a notch of it); in depth it may lie from ``tol``
+        before the face to :attr:`Wall.reach` + ``tol`` behind it (a one-sided wall can be deeper than the thickness
+        given). A surveyed wall before a stand-in, then the one whose slab is nearest."""
         from shapely.geometry import Point
 
         p = np.asarray(point, float)
@@ -665,14 +681,14 @@ class ProjectIfc:
         best, key = None, None
         for w in self._walls.values():
             d = float((p - w.origin) @ w.into)
-            if d < -tol or d > w.thickness + tol:
+            if d < -tol or d > w.reach + tol:
                 continue
             if n is not None and abs(float(n @ w.into)) < 0.7:
                 continue
             out = 0.0
-            if w.outline is not None:
+            if w.hull is not None:
                 q = p - w.origin
-                out = float(w.outline.distance(Point(float(q @ w.u), float(q @ w.v))))
+                out = float(w.hull.distance(Point(float(q @ w.u), float(q @ w.v))))
                 if out > tol:
                     continue
             depth = max(-d, d - w.thickness, 0.0)

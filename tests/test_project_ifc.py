@@ -686,3 +686,56 @@ def test_a_provider_may_not_change_an_id_already_written(project, tmp_path):
     r = _write(project, tmp_path / "p.ifc", contributors=[("x", "elements", rename)], units="none", survey=False)
     assert r.ok and r.failed == [("x", "Scavo A")]
     assert ifcopenshell.open(str(r.path)).by_type("IfcSite")[0].GlobalId == P.stable_global_id("site", "Saggio")
+
+
+# ------------------------------------------------------------------------------------------------ wall_for on real walls
+def _host_with_walls(*slabs):
+    ifc = P.ProjectIfc("p", "EPSG:3004", origin=ORIGIN)
+    out = []
+    for i, (slab, stand_in) in enumerate(slabs):
+        e = ifc.create("IfcWall", ifc.global_id("muro", i), f"Muro {i}", stand_in=stand_in)
+        ifc.register_wall(e, slab, stand_in=bool(stand_in))
+        out.append(e)
+    return ifc, out
+
+
+def _slab(y0, thickness, outline=None, depth=None):
+    s = {"origin": _world(0.0, y0, 0.0), "u": (1, 0, 0), "v": (0, 0, 1), "into": (0, 1, 0), "thickness": thickness,
+         "outline": outline if outline is not None else box(0, 0, 4, 2.5)}
+    if depth is not None:
+        s["depth"] = depth
+    return s
+
+
+def test_wall_for_a_door_notched_in_the_outline():
+    """A door reaching the ground is a notch of the drawn outline, not a hole: its centre lies outside the outline
+    (0.45 m and more from it), inside its convex hull."""
+    from shapely.geometry import Point, Polygon
+
+    notched = Polygon([(0, 0), (1.55, 0), (1.55, 2.1), (2.45, 2.1), (2.45, 0), (4, 0), (4, 2.5), (0, 2.5)])
+    assert notched.distance(Point(2.0, 1.05)) >= 0.45
+    ifc, (wall,) = _host_with_walls((_slab(0.0, 0.5, notched), False))
+    assert ifc.wall_for(_world(2.0, 0.25, 1.05), normal=(0, 1, 0)) == wall
+    assert ifc.wall_for(_world(5.0, 0.25, 1.0), normal=(0, 1, 0)) is None  # beyond the wall's end
+
+
+def test_wall_for_a_one_sided_wall_thinner_than_it_is():
+    """A wall surveyed on one face with a thickness given smaller than the real one: an opening at mid-depth of the
+    real wall still finds it; with the real depth known, deeper too."""
+    ifc, (wall,) = _host_with_walls((_slab(0.0, 0.2), False))
+    assert ifc.wall_for(_world(2.0, 0.4, 1.0), normal=(0, 1, 0)) == wall  # 0.4 m into a wall said to be 0.2
+    ifc, (wall,) = _host_with_walls((_slab(0.0, 0.2, depth=1.2), False))
+    assert ifc.wall_for(_world(2.0, 0.6, 1.0), normal=(0, 1, 0)) == wall
+    assert ifc.wall_for(_world(2.0, 0.4, 1.0), normal=(1, 0, 0)) is None  # an axis along the wall: not across it
+
+
+def test_wall_for_two_parallel_walls_a_metre_apart():
+    ifc, (a, b) = _host_with_walls((_slab(0.0, 0.3), False), (_slab(1.3, 0.3), False))
+    assert ifc.wall_for(_world(2.0, 0.15, 1.0), normal=(0, 1, 0)) == a
+    assert ifc.wall_for(_world(2.0, 1.45, 1.0), normal=(0, 1, 0)) == b
+    assert ifc.wall_for(_world(2.0, 1.32, 1.0)) == b  # near B's face
+    assert ifc.wall_for(_world(2.0, 0.32, 1.0)) == a  # near A's back
+    assert ifc.wall_for(_world(2.0, 0.8, 1.0)) is None  # the middle of the gap: neither
+    # a surveyed wall before a stand-in at the same place
+    ifc, (s, w) = _host_with_walls((_slab(0.0, 0.3), "sostitutivo"), (_slab(0.0, 0.3), False))
+    assert ifc.wall_for(_world(2.0, 0.15, 1.0)) == w
