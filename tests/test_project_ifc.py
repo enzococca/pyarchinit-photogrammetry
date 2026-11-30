@@ -417,6 +417,21 @@ def test_cli_ifc_project(project, tmp_path):
     assert "Scavo A" in r.output
 
 
+def test_a_plugins_own_file_through_the_host(project, tmp_path):
+    """A plugin's standalone IFC: only its provider, the origin from its extent, the ids of the project file."""
+    ch = project.chunks[0]
+    lo = _world(WALL_X[0], WALL_Y[0], WALL_Z[0])
+    own = P.write_contributions_ifc(ch, tmp_path / "muro.ifc", [("masonry", "elements", walls)], extent=[lo])
+    assert own.ok, own.errors[:3]
+    f = ifcopenshell.open(str(own.path))
+    assert f.schema_identifier == "IFC4X3_ADD2" and not f.by_type("IfcGeographicElement")
+    conv = f.by_type("IfcMapConversion")[0]
+    assert (conv.Eastings, conv.Northings, conv.OrthogonalHeight) == tuple(np.floor(lo))
+    whole = _write(project, tmp_path / "p.ifc", contributors=_suite())
+    assert {w.GlobalId for w in f.by_type("IfcWall")} == {
+        w.GlobalId for w in ifcopenshell.open(str(whole.path)).by_type("IfcWall")}
+
+
 def test_assistant_exports_the_project_ifc(project, tmp_path):
     from pyarchinit_photogrammetry.assistant import actions
 

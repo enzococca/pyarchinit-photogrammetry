@@ -1282,6 +1282,25 @@ def _same_crs(a, b) -> bool:
     return ea is not None and ea == eb and crs_mod.vertical_part(a) == crs_mod.vertical_part(b)
 
 
+def write_contributions_ifc(chunk, path, contributors, extent=None, options: dict | None = None,
+                            name: str | None = None, site: str | None = None, us_records: dict | None = None,
+                            progress=None) -> Report:
+    """A plugin's own IFC through the host: the skeleton of ``chunk`` (its system, the project's site) and only
+    ``contributors`` (:class:`Contribution` or ``(owner, stage, provider)``), no content of the program. ``extent``:
+    world points the origin must cover (the plugin's elements; the chunk's DEM when None) - the origin is fixed
+    before the contributors run. The elements get the same GlobalIds as in the IFC of the project."""
+    part = Part(chunk, extent=None if extent is None else np.asarray(extent, float).reshape(-1, 3))
+    if part.extent is None:
+        part.extent = _dem_extent(chunk)
+    doc = getattr(chunk, "document", None)
+    site = site or (str((doc.meta or {}).get("sito") or "") or None if doc is not None else None)
+    if name is None:
+        name = Path(doc.path).stem if doc is not None and getattr(doc, "path", None) else chunk.label
+    return write_parts(path, [part], crs=chunk.crs, name=name, site=site or name, contributors=contributors,
+                       options=options, us_records=us_records, progress=progress,
+                       language=(options or {}).get("language") or "it")
+
+
 def write_project_ifc(document, path, chunks=None, options: dict | None = None, contributors=None, progress=None,
                       us_records: dict | None = None, plugins=None) -> Report:
     """One IFC 4.3 file for the project ``document`` in ``path``, with what the plugins add; the :class:`Report` is
