@@ -81,8 +81,10 @@ def test_colmap_and_native_solve_the_same_plain_problem(processed, tmp_path):
     assert out.termination == "convergence" and out.linear_solver.endswith("schur")
     after, ids_after = bundle.problem_from_reconstruction(rec)
     assert ids_after == ids
-    for i in pb.fixed_images:
-        assert np.array_equal(after.centres[i], pb.centres[i]) and np.array_equal(after.rotations[i], pb.rotations[i])
+    for i in pb.fixed_images:  # the message says which held photo moved, and by how much
+        np.testing.assert_array_equal(after.centres[i], pb.centres[i], err_msg=f"centre of held photo {ids['images'][i]}")
+        np.testing.assert_array_equal(after.rotations[i], pb.rotations[i],
+                                      err_msg=f"rotation of held photo {ids['images'][i]}")
     colmap = bundle.evaluate(after).cost
     nat = bundle.adjust(pb, max_iterations=adjust.MAX_ITERATIONS, solver="native")
     assert nat.solver == "native" and nat.fallback is None
