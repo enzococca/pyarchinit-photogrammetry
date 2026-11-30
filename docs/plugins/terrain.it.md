@@ -55,6 +55,13 @@ la superficie: una conca è una conca, che sia una fossa, un cratere di bomba o 
 cosa significano le forme resta una decisione dell'archeologo, presa con l'ortofoto, il rilievo e lo
 scavo.
 
+**Nel sito web del rilievo.** Dal plugin 0.2.0 e dal programma 2.2.0 ogni prodotto è nel registro dei livelli del
+progetto, con il suo nome, i colori e la legenda: in *Pubblica sul web* è fra gli *Altri raster* del passo 1
+(spenti), e nella pagina è un livello della pianta con il suo interruttore e la legenda - le metriche con segno
+attorno allo zero, le dieci forme dei geomorphons con i loro nomi, la visibilità (vedi
+[Pubblicare il sito web](../gui/web-publish.it.md#altri-raster)). Dalla riga di comando:
+`ppg web build PROGETTO.ppg SITO --raster terrain_tpi_10`.
+
 ## Che cosa serve prima { #before }
 
 * **Il plugin**, installato dal programma: vedi [Guide ai plugin](guides.md#install).

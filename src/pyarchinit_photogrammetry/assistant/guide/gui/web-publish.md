@@ -200,6 +200,42 @@ the moment of the build, the pane builds the site without the records and says s
 the unit records: ...*); the build is not stopped. The command line instead stops: `ppg web build --pyarchinit`
 ends with code 1 and builds nothing when the database cannot be read (below).
 
+## Other rasters
+
+Since 2.2.0 the site can also show other rasters of the chunk as layers of the plan: the relief products (slope,
+aspect, sky-view factor, openness, local relief models), the kept versions of the DEM and of the orthophoto, the
+multispectral indices and the thermal orthophoto, the results of the raster calculator and the rasters of the plugins
+(the analyses of the Terrain plugin, Sentinel-2 maps, geophysical grids...). In step 1 of the pane, under
+*Products*, the line **Other rasters** lists those the ticked chunks have, one box each, **off by default**; a raster
+whose plugin asks for it is ticked already (the choice is kept with the site, as the other options). Not listed: a
+raster in another reference system than the chunk, one not north up, the DEM and the orthophoto of the chunk (they
+are the site's own layers).
+
+Each raster goes as an image (`data/rasters/<name>.tif`, a WebP COG with transparency where the raster has no data)
+in the frame of the site, as the orthophoto: in the local frame moved with everything else and without a reference
+system. Its values are turned into colours at the build - a colour ramp for one band, a colour per class for classes,
+its own colours for an RGB raster - so the page needs no analysis and no value is published but the ends of the ramp
+and the classes. On the page it is a layer of the plan, off when the page opens, with its switch and, under it, its
+legend: the ramp with its two ends and the unit, or the classes with their colours. The ends of a DEM version are
+heights of the site (in the local frame, from the same zero as the DEM of the site - or, when the site has no other
+heights, from the whole metre under the lowest cell of the DEM version itself), not the true ones. In the local
+frame a ramp shows its numbers only when whoever made the raster said its values are not heights (the program for
+its relief products, indices and thermal rasters; a plugin with `heights: false` in its record): a raster nobody
+describes - a GeoTIFF found in the chunk folder, a result of the raster calculator, which is named by its name and
+never by its formula - may hold true heights, so its ramp goes without numbers; and the classes the program finds
+in such a raster (an integer raster with few values, which may be an integer DEM) go as colours alone, without
+their values. A local chunk publishes only
+rasters without a reference system: one in a system lies elsewhere.
+
+How a raster is shown comes from its record in the register of the layers of the project (the plugins write it,
+see the plugin guide); without one the program guesses: a ramp between the 2nd and 98th percentile, classes for an
+integer raster with few values, its colours for three bands of bytes. The rasters count in the size of the site like
+the orthophoto and the DEM: the model and the cloud get what is left of the budget. Names of the layers and of the
+classes go through the same cleaning as every text of the site (no path of the computer).
+
+From the command line: `ppg web rasters PROJECT.ppg` lists the names (`*` marks those a plugin asks to publish),
+`ppg web build PROJECT.ppg SITE --raster NAME` (repeatable) publishes them.
+
 ## Names of people
 
 Since 2.0.0 the site does not publish the attributes in which PyArchInit keeps the name of a person:

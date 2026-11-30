@@ -180,7 +180,8 @@ function pictureLayer(def, projection, cog) {
     resolutions: order.map((o) => cog.resolution[0] * o.factor), tileSize: [full.tileWidth, full.tileHeight],
   });
   const source = new ol.source.DataTile({
-    projection, tileGrid: grid, tileSize: [full.tileWidth, full.tileHeight], interpolate: true, transition: 0,
+    projection, tileGrid: grid, tileSize: [full.tileWidth, full.tileHeight], transition: 0,
+    interpolate: !(def.legend && def.legend.kind === 'categorical'), // classes keep the colours of their legend
     loader: async (z, x, y) => {
       const picture = await cog.picture(order[z].i, x, y);
       if (picture) return picture;
@@ -268,6 +269,36 @@ function groupRows(box, def, layer) {
     sub.append(mark, swatch, el('span', title(group.title)), el('span', group.count, 'count'));
     box.append(sub);
   }
+}
+
+// the legend of a raster layer of the plan (site.json ``legend``): a ramp with its ends and unit, or its classes
+function legendRows(box, def) {
+  const legend = def.legend;
+  if (!legend || legend.kind === 'rgb') return;
+  if (legend.kind === 'categorical') {
+    for (const item of legend.items || []) {
+      const row = el('div', null, 'layer group legend');
+      const swatch = el('span', null, 'swatch');
+      swatch.style.background = colourOf(item.colour, '#888');
+      row.append(swatch); // classes without a title: their colours alone (values the site does not tell)
+      if (item.title !== undefined && item.title !== null) row.append(el('span', title(item.title)));
+      box.append(row);
+    }
+    return;
+  }
+  const colours = (legend.colours || []).map((c) => colourOf(c, '#888'));
+  if (colours.length < 2) return;
+  const row = el('div', null, 'layer group legend');
+  const bar = el('span', null, 'ramp');
+  bar.style.background = `linear-gradient(to right, ${colours.join(', ')})`;
+  const unit = legend.unit ? ` ${legend.unit}` : '';
+  const end = (v) => `${Number(v).toLocaleString(state.language, {maximumFractionDigits: 3})}${unit}`;
+  if (typeof legend.min === 'number' && typeof legend.max === 'number') { // no ends: values the site does not tell
+    row.append(el('span', end(legend.min), 'count'), bar, el('span', end(legend.max), 'count'));
+  } else {
+    row.append(bar);
+  }
+  box.append(row);
 }
 
 function modelList(box) {
@@ -419,6 +450,7 @@ function layerList() {
       if (entry.def.count && !entry.def.groups) row.append(el('span', entry.def.count, 'count'));
       box.append(row);
       groupRows(box, entry.def, entry.layer);
+      legendRows(box, entry.def);
     }
   }
 }

@@ -56,6 +56,13 @@ analyses describe the surface: a hollow is a hollow, whether it is a pit, a bomb
 trench. What the forms mean stays the archaeologist's call, made with the orthophoto, the survey and
 the excavation.
 
+**On the web site of the survey.** Since the plugin 0.2.0 and the program 2.2.0 every product is in the register
+of the layers of the project, with its name, colours and legend: in *Pubblica sul web* it is among the *Other
+rasters* of step 1 (off by default), and on the page it is a layer of the plan with its switch and legend - the
+diverging metrics around zero, the ten landforms of the geomorphons with their names, the viewshed (see
+[Publishing the web site](../gui/web-publish.md#other-rasters)). From the command line:
+`ppg web build PROJECT.ppg SITE --raster terrain_tpi_10`.
+
 ## What you need first { #before }
 
 * **The plugin**, installed from the program: see [Plugin guides](guides.md#install).

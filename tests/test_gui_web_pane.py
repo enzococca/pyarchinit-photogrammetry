@@ -480,3 +480,63 @@ def test_a_site_built_before_the_records_keeps_its_choices(win, qapp, tmp_path):
     pane.set_document(w.doc)
     assert pane.step_states["build"] == "done"
     assert "Le scelte del passo 1 sono cambiate" not in pane.states["build"].text()
+
+
+def test_other_rasters_listed_off_built_and_kept(win, qapp, tmp_path):
+    """A raster of a plugin in the register of the layers and one only in the chunk folder: listed in the pane,
+    off by default (the one whose record asks to be published ticked), built as layers of the plan, the choice kept
+    with the project and the site said stale when the raster changes."""
+    import numpy as np
+    import rasterio
+
+    from pyarchinit_photogrammetry.core import layers
+
+    w = win
+    ch = w.doc.chunk
+    made = []
+    try:
+        with rasterio.open(ch.dem_path) as dem:
+            profile = dem.profile | {"dtype": "float32", "nodata": float("nan"), "count": 1}
+            values = dem.read(1, masked=True).filled(np.nan).astype("float32")
+        for rel in ("prova/indice.tif", "prova/sciolto.tif"):
+            path = ch.data_dir / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with rasterio.open(path, "w", **profile) as dst:
+                dst.write(values - np.nanmin(values), 1)
+            made.append(path)
+        layers.publish(ch, {"id": "prova:indice", "name": {"it": "Indice di prova", "en": "Test index"},
+                            "path": "prova/indice.tif", "kind": "continuous", "units": "m",
+                            "site": {"publish": True}})
+        pane = _front(w, qapp)
+        pane.set_document(w.doc)
+        _settle(qapp)
+        assert {"prova_indice", "prova_sciolto"} <= set(pane.raster_checks)
+        assert pane.rasters_box.isVisible()
+        assert pane.raster_checks["prova_indice"].isChecked()  # the record asks for it
+        assert not pane.raster_checks["prova_sciolto"].isChecked()  # off by default
+        assert pane.raster_checks["prova_indice"].text() in ("Indice di prova", "Test index")
+        _build(w, qapp, pane, tmp_path / "sito", products=("dem",))
+        manifest = json.loads((tmp_path / "sito" / "site.json").read_text(encoding="utf-8"))
+        ids = [lay["id"] for lay in manifest["chunks"][0]["layers"]]
+        assert "raster-prova_indice" in ids and "raster-prova_sciolto" not in ids
+        assert (tmp_path / "sito" / "data/rasters/prova_indice.tif").exists()
+        assert w.doc.meta["web_site"]["options"]["rasters"] == ["prova_indice"]
+        from pyarchinit_photogrammetry.gui.web_pane import same_choice
+
+        assert same_choice("rasters", ["a", "b"], ["b", "a"]) and not same_choice("rasters", ["a"], ["a", "b"])
+        w.doc.meta["web_site"]["options"]["rasters"] = ["prova_sciolto", "prova_indice"]
+        pane.set_document(w.doc)  # the order of the boxes is not a change of the choices
+        assert "Le scelte del passo 1 sono cambiate" not in pane.states["build"].text()
+        w.doc.meta["web_site"]["options"]["rasters"] = ["prova_indice"]
+        pane.raster_checks["prova_indice"].setChecked(False)
+        pane.set_document(w.doc)  # opened again: the choice of the last site
+        assert pane.raster_checks["prova_indice"].isChecked() and not pane.raster_checks["prova_sciolto"].isChecked()
+        f = made[0]
+        os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 5_000_000_000))
+        pane.read_record()
+        assert any("raster prova_indice" in s for s in pane.stale)
+    finally:
+        layers.withdraw(ch, "prova:indice")
+        for path in made:
+            path.unlink(missing_ok=True)
+        w.doc.save()

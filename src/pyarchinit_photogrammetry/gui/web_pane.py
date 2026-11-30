@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
 
 from ..io import site
 from ..io import site_publish
+from ..io import site_rasters
 from ..io import site_records
 from .dialogs import message
 from .flow_layout import FlowLayout
@@ -32,7 +33,15 @@ STATE_ICONS = {"todo": "step_todo", "done": "step_done", "stale": "warning", "ru
                "failed": "error", "unavailable": "step_todo"}
 TEXTURES = (0, 1024, 2048, 4096, 8192)  # the largest side of a texture page of the model (0: vertex colours)
 # the choices added in 2.1.0 as a site recorded before them was built: without records, names or masonry heights
-OPTION_DEFAULTS = {"records": False, "people": False, "usm_heights": "none"}
+OPTION_DEFAULTS = {"records": False, "people": False, "usm_heights": "none", "rasters": []}
+
+
+def same_choice(key: str, built, now) -> bool:
+    """Whether a choice of step 1 is the one the site was built with: the rasters whatever their order (the boxes
+    follow the chunks ticked)."""
+    if key == "rasters":
+        return set(built or []) == set(now or [])
+    return built == now
 
 
 def usm_height_names() -> dict[str, str]:
@@ -397,6 +406,17 @@ class WebPane(QWidget):
             self.products[key] = c
             bar.addWidget(c)
         form.addWidget(products)
+        self.rasters_label = QLabel(tr("Altri raster:"))
+        self.rasters_label.setToolTip(tr("Prodotti del rilievo, versioni del DEM e raster dei plugin (analisi del "
+                                         "terreno, indici, griglie geofisiche...) come livelli della pianta, con "
+                                         "i loro colori e la legenda; spenti all'apertura della pagina."))
+        form.addWidget(self.rasters_label)
+        self.rasters_box = QWidget()
+        self.rasters_bar = FlowLayout(self.rasters_box)
+        self.raster_checks: dict[str, QCheckBox] = {}
+        form.addWidget(self.rasters_box)
+        self.rasters_label.setVisible(False)
+        self.rasters_box.setVisible(False)
         self.pa = None  # the PyArchInit bridge of the window (set_pa)
         self.records = QCheckBox(tr("Schede US da PyArchInit"))
         self.records_tip = tr("Le schede US del database di PyArchInit collegato, accanto alle unità, ai "
@@ -729,8 +749,44 @@ class WebPane(QWidget):
         return folder if site_publish.publication_recorded(folder) else None
 
     def _chunks_changed(self) -> None:
+        self.fill_rasters()
         self.count_records()
         self.update_states()
+
+    # --------------------------------------------------------------- other rasters
+    def fill_rasters(self, ticked=None, fresh: bool = False) -> None:
+        """The other rasters the ticked chunks have (:func:`..io.site_rasters.available`), a box each, off unless
+        ``ticked`` (names) - by default those ticked now - or, new in the list, their record asks to be published.
+        ``fresh``: another project, the boxes listed before are not its own."""
+        if ticked is not None:
+            before = set(ticked)
+        else:
+            before = set() if fresh else {n for n, c in self.raster_checks.items() if c.isChecked()}
+        known = set() if fresh else set(self.raster_checks)
+        for c in self.raster_checks.values():
+            self.rasters_bar.removeWidget(c)
+            c.setParent(None)
+            c.deleteLater()
+        self.raster_checks = {}
+        lang = "en" if tr("Altri raster:") != "Altri raster:" else "it"
+        for ch in self.chosen_chunks():
+            try:
+                found = site_rasters.available(ch)
+            except Exception as exc:  # noqa: BLE001 - the pane stays usable
+                log.warning("Raster del chunk %s non letti: %s", ch.label, exc)
+                continue
+            for r in found:
+                if r["name"] in self.raster_checks:
+                    continue
+                c = QCheckBox(r["title"][lang])
+                c.setToolTip(f"{r['name']} ({r['owner']})")
+                on = r["name"] in before or (ticked is None and r["name"] not in known and r["ticked"])
+                c.setChecked(on)
+                c.toggled.connect(lambda _on: self.update_states())
+                self.raster_checks[r["name"]] = c
+                self.rasters_bar.addWidget(c)
+        self.rasters_label.setVisible(bool(self.raster_checks))
+        self.rasters_box.setVisible(bool(self.raster_checks))
 
     # --------------------------------------------------------------- records of PyArchInit
     def set_pa(self, pa) -> None:
@@ -806,6 +862,7 @@ class WebPane(QWidget):
         languages = [k for k, c in self.languages.items() if c.isChecked()]
         return {"chunks": [str(ch.key) for ch in self.chosen_chunks()],
                 "products": [k for k, c in self.products.items() if k in have and c.isChecked()],
+                "rasters": [k for k, c in self.raster_checks.items() if c.isChecked()],
                 "frame": "crs" if self.frame_crs.isChecked() else "local",
                 "title": self.title.text().strip(), "description": self.description.text().strip(),
                 "languages": languages, "quality": int(self.quality.value()),
@@ -860,6 +917,8 @@ class WebPane(QWidget):
         self.chunks.blockSignals(False)
         for key, c in self.products.items():  # the choices of the last site, else those of ppg web build
             c.setChecked(key in options["products"] if options else key in site.DEFAULT_PRODUCTS)
+        # the rasters of the last site, else those whose record asks to be published
+        self.fill_rasters(ticked=options.get("rasters", []) if options else None, fresh=True)
         (self.frame_crs if options.get("frame") == "crs" else self.frame_local).setChecked(True)
         self.title.setText(str(options.get("title") or ""))
         self.description.setText(str(options.get("description") or ""))
@@ -924,6 +983,7 @@ class WebPane(QWidget):
             item = self.chunks.item(i)
             self._chunk_item(item, str(item.data(Qt.ItemDataRole.UserRole).key) in ticked)
         self.chunks.blockSignals(False)
+        self.fill_rasters()  # a raster made or removed meanwhile
 
     def read_record(self) -> None:
         """The last site of the project and what changed since, read again (a product built, the project saved)."""
@@ -1003,7 +1063,8 @@ class WebPane(QWidget):
         else:
             frame = tr("coordinate vere") if o["frame"] == "crs" else tr("sistema locale")
             extras = [frame] + ([tr("schede US di PyArchInit")] if o["records"] and self.pa is not None else []) + \
-                ([tr("nomi delle persone")] if o["people"] else [])
+                ([tr("nomi delle persone")] if o["people"] else []) + \
+                ([tr("{0} altri raster", len(o["rasters"]))] if o["rasters"] else [])
             text = tr("{0} chunk, {1}; {2}.", len(o["chunks"]), ", ".join(names[p] for p in o["products"]),
                       ", ".join(extras))
             text += " " + folder_note(folder)
@@ -1027,7 +1088,7 @@ class WebPane(QWidget):
             if build == "stale":
                 text = tr("Da rifare: cambiati dopo il sito {0}.", ", ".join(self.stale)) + " " + text
             built_with = record.get("options") or {}
-            if any(built_with.get(k, OPTION_DEFAULTS.get(k)) != v for k, v in o.items()):
+            if any(not same_choice(k, built_with.get(k, OPTION_DEFAULTS.get(k)), v) for k, v in o.items()):
                 text += " " + tr("Le scelte del passo 1 sono cambiate da allora: costruisci di nuovo per applicarle.")
         self.states["build"].setText(text)
         self.states["build"].setStyleSheet(f"color: {PALETTE['red']};" if build == "failed" else "")
@@ -1180,7 +1241,7 @@ class WebPublishing(QObject):
         o = pane.options()
         doc = w.doc
         try:
-            sources = site.site_sources(doc, o["chunks"], o["products"])
+            sources = site.site_sources(doc, o["chunks"], o["products"], rasters=o.get("rasters"))
         except ValueError as exc:
             w._warn(str(exc))
             return False
@@ -1202,7 +1263,8 @@ class WebPublishing(QObject):
                                     budget_mb=o.get("budget_mb") or None,
                                     cloud_points=o.get("cloud_points") or site.CLOUD_POINTS,
                                     timeline=bool(o.get("timeline")), unit_records=rows,
-                                    people=bool(o.get("people")), usm_heights=o.get("usm_heights") or "none")
+                                    people=bool(o.get("people")), usm_heights=o.get("usm_heights") or "none",
+                                    rasters=o.get("rasters") or None)
             return path, site.site_size(path.parent)
 
         def done(result):

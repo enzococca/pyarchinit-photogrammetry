@@ -27,9 +27,10 @@ COMPRESSIONS = ("jpeg", "webp", "zstd", "deflate", "lzw")
 
 
 def export_cog(src: str | os.PathLike, dst: str | os.PathLike, compression: str = "auto", quality: int = 85,
-               overviews: bool = True) -> Path:
+               overviews: bool = True, resampling: str | None = None) -> Path:
     """Write ``src`` as a Cloud Optimized GeoTIFF (see the module docstring); ``auto``: JPEG for
-    8-bit images, ZSTD for anything else."""
+    8-bit images, ZSTD for anything else. ``quality`` 100 with WebP: lossless. ``resampling``: of the
+    overviews (``NEAREST`` for classes), GDAL's default when None."""
     import rasterio
     import rasterio.shutil
 
@@ -44,6 +45,8 @@ def export_cog(src: str | os.PathLike, dst: str | os.PathLike, compression: str 
         raise ValueError(f"{comp} is for 8-bit images (orthomosaics): use zstd or deflate for a DEM")
     opts = {"driver": "COG", "COMPRESS": comp.upper(), "BLOCKSIZE": 512, "BIGTIFF": "IF_SAFER",
             "OVERVIEWS": "AUTO" if overviews else "NONE", "NUM_THREADS": "ALL_CPUS"}
+    if resampling:
+        opts["RESAMPLING"] = str(resampling).upper()
     if comp in ("jpeg", "webp"):
         opts["QUALITY"] = int(quality)
     elif dtype.startswith("float"):
