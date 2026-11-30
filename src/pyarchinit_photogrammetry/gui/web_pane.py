@@ -36,6 +36,14 @@ TEXTURES = (0, 1024, 2048, 4096, 8192)  # the largest side of a texture page of 
 OPTION_DEFAULTS = {"records": False, "people": False, "usm_heights": "none", "rasters": []}
 
 
+def same_choice(key: str, built, now) -> bool:
+    """Whether a choice of step 1 is the one the site was built with: the rasters whatever their order (the boxes
+    follow the chunks ticked)."""
+    if key == "rasters":
+        return set(built or []) == set(now or [])
+    return built == now
+
+
 def usm_height_names() -> dict[str, str]:
     """The heights of the masonry units a site may publish (:data:`..io.site_records.USM_HEIGHTS`)."""
     return {"none": tr("non pubblicare"), "relative": tr("relative"), "absolute": tr("assolute")}
@@ -1080,7 +1088,7 @@ class WebPane(QWidget):
             if build == "stale":
                 text = tr("Da rifare: cambiati dopo il sito {0}.", ", ".join(self.stale)) + " " + text
             built_with = record.get("options") or {}
-            if any(built_with.get(k, OPTION_DEFAULTS.get(k)) != v for k, v in o.items()):
+            if any(not same_choice(k, built_with.get(k, OPTION_DEFAULTS.get(k)), v) for k, v in o.items()):
                 text += " " + tr("Le scelte del passo 1 sono cambiate da allora: costruisci di nuovo per applicarle.")
         self.states["build"].setText(text)
         self.states["build"].setStyleSheet(f"color: {PALETTE['red']};" if build == "failed" else "")

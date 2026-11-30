@@ -204,6 +204,7 @@ def rasters(chunk) -> list[Raster]:
     found: list[Raster] = []
     seen: set[str] = set()
     names: set[str] = set()
+    avoid: set[str] = set()  # names the records of the register leave to the files that had them before
 
     def add(name: str, label: str, path, source: str, band_names=None) -> None:
         path = Path(path)
@@ -219,7 +220,7 @@ def rasters(chunk) -> list[Raster]:
         seen.add(key)
         base = slug(name)
         unique, k = base, 2
-        while unique in names:
+        while unique in names or unique in avoid:
             unique, k = f"{base}_{k}", k + 1
         names.add(unique)
         width, height, res, count, descriptions, integer, tag = info
@@ -231,9 +232,6 @@ def rasters(chunk) -> list[Raster]:
     data = chunk.data_dir
     from ..core import layers as register
 
-    for rec in register.stored(chunk):  # the register of the layers first (since 2.2.0), named by their id
-        if rec.get("kind") in register.RASTER_KINDS:
-            add(rec["id"], register.title(rec, "it"), data / rec["path"], "plugin")
     keys = sorted(chunk.products, key=lambda k: (PRODUCT_ORDER.index(k) if k in PRODUCT_ORDER else len(PRODUCT_ORDER), k))
     for key in keys:
         path = chunk.product_path(key)
@@ -270,7 +268,28 @@ def rasters(chunk) -> list[Raster]:
             if isinstance(it, dict) and it.get("path"):
                 add(str(it.get("name") or Path(it["path"]).stem), str(it.get("label") or it.get("name") or ""),
                     it["path"], "plugin")
-    for path in _chunk_files(data):  # what nobody named: the GeoTIFFs of the plugins, the satellite scenes
+    # the register of the layers (since 2.2.0), named by their id - after every raster named before, and never with
+    # the name a file of the chunk folder had before it: a name in the formulas does not change under the user
+    records = [r for r in register.stored(chunk) if r.get("kind") in register.RASTER_KINDS and r.get("path")]
+    own = set()
+    for rec in records:
+        try:
+            own.add(str((data / rec["path"]).resolve()))
+        except OSError:
+            pass
+    files = _chunk_files(data)
+    for path in files:
+        try:
+            key = str(path.resolve())
+        except OSError:
+            continue
+        if key not in seen and key not in own:
+            rel = path.relative_to(data)
+            avoid.add(slug(f"{rel.parts[0]}_{path.stem}" if len(rel.parts) > 1 else path.stem))
+    for rec in records:
+        add(rec["id"], register.title(rec, "it"), data / rec["path"], "plugin")
+    avoid.clear()
+    for path in files:  # what nobody named: the GeoTIFFs of the plugins, the satellite scenes
         rel = path.relative_to(data)
         top = rel.parts[0] if len(rel.parts) > 1 else ""
         add(f"{top}_{path.stem}" if top else path.stem, "", path, "file")

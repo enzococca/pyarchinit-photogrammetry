@@ -521,6 +521,13 @@ def test_other_rasters_listed_off_built_and_kept(win, qapp, tmp_path):
         assert "raster-prova_indice" in ids and "raster-prova_sciolto" not in ids
         assert (tmp_path / "sito" / "data/rasters/prova_indice.tif").exists()
         assert w.doc.meta["web_site"]["options"]["rasters"] == ["prova_indice"]
+        from pyarchinit_photogrammetry.gui.web_pane import same_choice
+
+        assert same_choice("rasters", ["a", "b"], ["b", "a"]) and not same_choice("rasters", ["a"], ["a", "b"])
+        w.doc.meta["web_site"]["options"]["rasters"] = ["prova_sciolto", "prova_indice"]
+        pane.set_document(w.doc)  # the order of the boxes is not a change of the choices
+        assert "Le scelte del passo 1 sono cambiate" not in pane.states["build"].text()
+        w.doc.meta["web_site"]["options"]["rasters"] = ["prova_indice"]
         pane.raster_checks["prova_indice"].setChecked(False)
         pane.set_document(w.doc)  # opened again: the choice of the last site
         assert pane.raster_checks["prova_indice"].isChecked() and not pane.raster_checks["prova_sciolto"].isChecked()

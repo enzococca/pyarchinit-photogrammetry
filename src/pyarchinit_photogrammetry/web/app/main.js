@@ -180,7 +180,8 @@ function pictureLayer(def, projection, cog) {
     resolutions: order.map((o) => cog.resolution[0] * o.factor), tileSize: [full.tileWidth, full.tileHeight],
   });
   const source = new ol.source.DataTile({
-    projection, tileGrid: grid, tileSize: [full.tileWidth, full.tileHeight], interpolate: true, transition: 0,
+    projection, tileGrid: grid, tileSize: [full.tileWidth, full.tileHeight], transition: 0,
+    interpolate: !(def.legend && def.legend.kind === 'categorical'), // classes keep the colours of their legend
     loader: async (z, x, y) => {
       const picture = await cog.picture(order[z].i, x, y);
       if (picture) return picture;
@@ -291,7 +292,11 @@ function legendRows(box, def) {
   bar.style.background = `linear-gradient(to right, ${colours.join(', ')})`;
   const unit = legend.unit ? ` ${legend.unit}` : '';
   const end = (v) => `${Number(v).toLocaleString(state.language, {maximumFractionDigits: 3})}${unit}`;
-  row.append(el('span', end(legend.min), 'count'), bar, el('span', end(legend.max), 'count'));
+  if (typeof legend.min === 'number' && typeof legend.max === 'number') { // no ends: values the site does not tell
+    row.append(el('span', end(legend.min), 'count'), bar, el('span', end(legend.max), 'count'));
+  } else {
+    row.append(bar);
+  }
   box.append(row);
 }
 

@@ -105,10 +105,14 @@ def _words(value, fallback: str) -> dict:
 
 
 def _same_system(chunk_crs, src_crs) -> bool:
-    """A raster in the frame of the chunk: no system on either side (a local chunk takes any), or the same."""
+    """A raster in the frame of the chunk: a local chunk takes only rasters with no system (one in a system is
+    elsewhere: a UTM raster would land kilometres away from the local frame); a chunk in a system takes a raster
+    with none (written in the frame of the chunk) or one in the same system."""
     from ..core import crs as crs_mod
 
-    if crs_mod.is_local(chunk_crs) or src_crs is None:
+    if crs_mod.is_local(chunk_crs):
+        return src_crs is None
+    if src_crs is None:
         return True
     try:
         from pyproj import CRS
@@ -147,7 +151,9 @@ def site_name(record: dict) -> str:
 def _style(record: dict) -> dict:
     """What the build reads of a record: kind, band(s), ramp or classes, ends, unit, heights."""
     legend = record.get("legend")
-    style = {"kind": record.get("kind"), "unit": record.get("units") or "", "heights": bool(record.get("heights"))}
+    heights = record.get("heights")  # True: heights; False: said by its owner not to be; None: not known
+    style = {"kind": record.get("kind"), "unit": record.get("units") or "",
+             "heights": heights if isinstance(heights, bool) else None}
     if record.get("band") is not None:
         style["band"] = record["band"]
     if record.get("bands"):
@@ -164,6 +170,10 @@ def candidates(chunk) -> list[dict]:
     could show - not the DEM and the orthophoto of the chunk, nor those whose ``site`` says ``publish: False`` -
     each ``{"record", "id", "name", "title", "style", "ticked", "problem"}``: ``problem`` says why it cannot go
     (another reference system, not north up, unreadable), None when it can; ``ticked``: ``site.publish`` is True."""
+    return [dict(c) for c in layers.cached(chunk, "site", lambda: _candidates(chunk))]
+
+
+def _candidates(chunk) -> list[dict]:
     out, names = [], set()
     for rec in layers.list_layers(chunk):
         if rec.get("kind") not in KINDS or rec["id"] in OWN:
@@ -203,9 +213,15 @@ def source_state(chunk, name: str):
     for :func:`.site.product_state`; None when the chunk has no such raster."""
     from .site import _file_state
 
+    import hashlib
+    import json
+
     for c in candidates(chunk):
         if name in (c["name"], c["id"]):
-            return _file_state(layers.file_of(chunk, c["record"]))
+            rec = c["record"]
+            shown = {k: rec.get(k) for k in ("name", "kind", "band", "bands", "legend", "units", "heights", "site")}
+            digest = hashlib.sha1(json.dumps(shown, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+            return [_file_state(layers.file_of(chunk, rec)), digest]
     return None
 
 
@@ -339,16 +355,58 @@ def _paint(path: Path, dst: Path, legend: dict) -> Path:
     return dst
 
 
-def _published_legend(legend: dict, style: dict, dz: float) -> dict:
-    """The legend as the page shows it: the ends rounded, those of heights in the heights of the site."""
+def _published_legend(legend: dict, style: dict, dz: float, local: bool = False, fixed: bool = True) -> dict:
+    """The legend as the page shows it. In the ``crs`` frame the ends as they are. In the local frame the ends of a
+    raster of heights are in the heights of the site (lowered by ``dz``) when the site has a base for its heights
+    (``fixed``), else left out; the ends of any other raster only when its owner said its values are not heights
+    (``heights: False``): a raster nobody describes may hold true heights (a DEM in a folder, a formula on the DEM),
+    so its ramp goes without numbers."""
     if legend["kind"] == "rgb":
         return {"kind": "rgb"}
     out = {k: v for k, v in legend.items() if k != "band"}
-    if legend["kind"] == "continuous":
-        lift = dz if style.get("heights") else 0.0
-        out["min"] = round(float(legend["min"]) - lift, 4)
-        out["max"] = round(float(legend["max"]) - lift, 4)
+    if legend["kind"] != "continuous":
+        return out
+    heights = style.get("heights")
+    if local and (heights is None or (heights is True and not fixed)):
+        return {"kind": "continuous", "colours": out["colours"]}
+    lift = dz if heights is True else 0.0
+    out["min"] = round(float(legend["min"]) - lift, 4)
+    out["max"] = round(float(legend["max"]) - lift, 4)
     return out
+
+
+def heights_low(chunk, names) -> float | None:
+    """The lowest cell of the rasters of heights among ``names`` of ``chunk`` (read whole), None without one: a base
+    of the heights of a local site when it has nothing else of heights."""
+    from .site import _dem_heights
+
+    found = {}
+    for c in candidates(chunk):
+        found.setdefault(c["name"], c)
+        found.setdefault(c["id"], c)
+    lows = []
+    for n in names:
+        c = found.get(n)
+        if c is None or c["problem"] is not None or c["style"].get("heights") is not True \
+                or c["style"].get("kind") != "continuous":
+            continue
+        try:
+            got = _dem_heights(layers.file_of(chunk, c["record"]))
+        except Exception:  # noqa: BLE001 - a raster not read gives no base
+            got = None
+        if got:
+            lows.append(got[0])
+    return min(lows) if lows else None
+
+
+def _free_bytes(path: Path) -> int:
+    import shutil
+
+    return shutil.disk_usage(path).free
+
+
+class _NoRoom(OSError):
+    """Not enough free disk for the colours of a raster."""
 
 
 def resolve(chunks, names) -> dict:
@@ -375,11 +433,13 @@ def resolve(chunks, names) -> dict:
 
 
 def write(chunk, names, data: Path, rel: str, tmp: Path, shift, keep_crs: bool, scrub, notes: list[str],
-          quality: int = 90) -> list[dict]:
+          quality: int = 90, fixed: bool = True) -> list[dict]:
     """The rasters ``names`` (names or ids) of ``chunk`` among :func:`candidates` written as
     ``data/rasters/<name>.tif`` (see the module docstring); the layers of the manifest, in the order of ``names``.
-    A raster that cannot go (another reference system, rotated, unreadable, an error) is left out and said in
-    ``notes``."""
+    A raster that cannot go (another reference system, rotated, unreadable, no room on the disk, an error) is left
+    out and said in ``notes``. ``keep_crs``: the ``crs`` frame; ``fixed``: the local site has a base for its heights
+    (:func:`_published_legend`). Each layer has a ``"_box"`` (its bounds in the frame of the site), for the extent,
+    which the caller takes out."""
     import rasterio
 
     from .site import _raster_info, _vrt
@@ -402,25 +462,43 @@ def write(chunk, names, data: Path, rel: str, tmp: Path, shift, keep_crs: bool, 
             notes.append(f"{scrub(chunk.label)}: raster {name} left out, {reason}")
             continue
         path = layers.file_of(chunk, c["record"])
+        painted = tmp / f"{name}.rgba.tif"
         try:
             info = _raster_info(path)
+            # the colours are written once before the COG (4 bytes a cell, deflated) and the COG beside them: room
+            # for both, at most, before starting
+            need = info["width"] * info["height"] * 4 * 2
+            free = _free_bytes(tmp)
+            if free < need:
+                raise _NoRoom(f"{need / 1e6:.0f} MB of free disk needed, {free / 1e6:.0f} MB free")
             with rasterio.open(path) as src:
                 legend = _legend(src, c["style"], scrub)
-            painted = _paint(path, tmp / f"{name}.rgba.tif", legend)
+            _paint(path, painted, legend)
             bands = [(painted, 1, "Red"), (painted, 2, "Green"), (painted, 3, "Blue"), (painted, 4, "Alpha")]
             vrt = _vrt(tmp / f"{name}.vrt", info, bands, "Byte", shift, keep_crs)
-            out = export_cog(vrt, data / FOLDER / f"{name}.tif", "webp", quality)
+            classes = legend["kind"] == "categorical"  # lossless and never blended: the colours of the legend
+            out = export_cog(vrt, data / FOLDER / f"{name}.tif", "webp", 100 if classes else quality,
+                             resampling="NEAREST" if classes else None)
+        except _NoRoom as exc:
+            notes.append(f"{scrub(chunk.label)}: raster {name} left out, not enough free disk ({exc})")
+            continue
         except Exception as exc:  # noqa: BLE001 - one raster never takes the site down
             log.warning("raster %s of %s not published: %s", name, chunk.label, exc)
             notes.append(f"{scrub(chunk.label)}: raster {name} left out ({type(exc).__name__})")
             continue
+        finally:
+            for f in (painted, tmp / f"{name}.vrt"):  # the colours are in the COG now: their room back at once
+                f.unlink(missing_ok=True)
         with rasterio.open(out) as done_file:
             size, res = [done_file.width, done_file.height], round(float(done_file.transform.a), 6)
+            box = tuple(done_file.bounds)
         out_layers.append({"id": f"raster-{name}", "type": "image", "url": f"{rel}/{FOLDER}/{name}.tif",
                            "title": {k: scrub(v) for k, v in c["title"].items()}, "visible": False, "size": size,
-                           "resolution": res, "legend": _published_legend(legend, c["style"], shift.dz)})
+                           "resolution": res, "_box": box,
+                           "legend": _published_legend(legend, c["style"], shift.dz, local=not keep_crs,
+                                                       fixed=fixed)})
     return out_layers
 
 
-__all__ = ["available", "candidates", "render", "ramp_colours", "resolve", "site_name", "source_state", "write",
-           "KINDS"]
+__all__ = ["available", "candidates", "heights_low", "render", "ramp_colours", "resolve", "site_name", "source_state",
+           "write", "KINDS"]

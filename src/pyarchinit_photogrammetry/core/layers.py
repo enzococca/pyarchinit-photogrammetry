@@ -195,7 +195,7 @@ def _virtual(chunk, r) -> dict:
         rec.update(name={"it": "Ortofoto", "en": "Orthophoto"}, kind="rgb", band=None)
     elif r.source == "product" and r.name in PRODUCT_RECORDS:
         name, rest = PRODUCT_RECORDS[r.name]
-        rec.update(rest, name=dict(name), kind="continuous")
+        rec.update(rest, name=dict(name), kind="continuous", heights=False)
     elif r.source == "version":
         product, _, version = r.label.partition(": ")
         if product == "dem":
@@ -207,15 +207,17 @@ def _virtual(chunk, r) -> dict:
     elif r.source == "thermal":
         if r.name == "thermal":
             rec.update(name={"it": "Termico", "en": "Thermal"}, kind="continuous", legend={"ramp": "heat"},
-                       units="°C")
+                       units="°C", heights=False)
         else:
             rec.update(name={"it": "Anomalie termiche", "en": "Thermal anomalies"}, kind="continuous",
-                       legend={"ramp": "diverging", "symmetric": True}, units="°C")
+                       legend={"ramp": "diverging", "symmetric": True}, units="°C", heights=False)
     elif r.source == "multispectral" and r.name != "reflectance":
         rec.update(kind="categorical") if r.name.endswith("_zone") else \
-            rec.update(kind="continuous", legend={"ramp": "vegetation"})
+            rec.update(kind="continuous", legend={"ramp": "vegetation"}, heights=False)
     elif r.source == "calculator":
-        rec.update(legend={"ramp": "viridis"})
+        # named by its name, never by its formula (a formula holds values: "dem > 412.5"); what a formula gives
+        # is not known to be other than heights (no ``heights``: the site publishes no number of it in a local frame)
+        rec.update(name=r.name, legend={"ramp": "viridis"})
     elif r.source == "plugin":
         owner = next((o for o, p in _provider_owners(chunk) if slug(p) == r.name), None)
         if owner:
@@ -257,32 +259,93 @@ def _provider_owners(chunk) -> list[tuple[str, str]]:
     return out
 
 
+_CACHE: dict = {}  # id(chunk) -> (signature, virtual records)
+_CACHE_SIZE = 32
+
+
+def signature(chunk):
+    """What the rasters of ``chunk`` depend on, read without opening a file: the records of the chunk that list
+    rasters (products, versions, multispectral, thermal, calculator, the register), the providers of the plugins
+    and the GeoTIFFs of the chunk folder with their time of change and size. The same signature: the same list."""
+    import json
+
+    from ..engine import rastercalc
+
+    meta = chunk.meta or {}
+    keys = {k: meta.get(k) for k in ("versions", "multispectral", "thermal", rastercalc.FOLDER, META_KEY)}
+    files = []
+    data = Path(chunk.data_dir)
+    if data.is_dir():
+        for root, dirs, names in os.walk(data):
+            dirs[:] = sorted(d for d in dirs if d not in rastercalc.SKIP_DIRS and not d.startswith("."))
+            for f in sorted(names):
+                if f.lower().endswith((".tif", ".tiff")):
+                    try:
+                        st = (Path(root) / f).stat()
+                    except OSError:
+                        continue
+                    files.append((os.path.join(root, f), st.st_mtime_ns, st.st_size))
+    products = []
+    for key, rel in sorted((chunk.products or {}).items()):
+        path = data / rel
+        try:
+            st = path.stat()
+            products.append((key, str(path), st.st_mtime_ns, st.st_size))
+        except OSError:
+            products.append((key, str(path)))
+    return (json.dumps(keys, sort_keys=True, default=str), tuple(products), tuple(files), str(chunk.crs),
+            tuple(id(p) for _o, p in rastercalc._PROVIDERS))
+
+
+def cached(chunk, kind: str, make):
+    """``make()`` kept for ``chunk`` until its :func:`signature` changes (one entry per ``kind``): the listing of the
+    rasters opens every file, and the window asks for it often."""
+    sig = signature(chunk)
+    key = (id(chunk), kind)
+    hit = _CACHE.get(key)
+    if hit is not None and hit[0] == sig and hit[2] is chunk:
+        return hit[1]
+    value = make()
+    if len(_CACHE) >= _CACHE_SIZE:
+        _CACHE.pop(next(iter(_CACHE)))
+    _CACHE[key] = (sig, value, chunk)
+    return value
+
+
 def list_layers(chunk, owner: str | None = None, kind: str | None = None, virtual: bool = True) -> list[dict]:
     """The records of ``chunk``: those published, then (``virtual``) those of the program's own rasters and of the
     other rasters of the chunk folder (``owner`` ``program``, each with its ``source`` among the raster
-    calculator's); filtered by ``owner`` and ``kind``."""
+    calculator's); filtered by ``owner`` and ``kind``. Kept until something they depend on changes
+    (:func:`cached`)."""
     out = stored(chunk)
     if virtual:
-        from ..engine import rastercalc
-
-        data = Path(chunk.data_dir)
-        taken = set()
-        for rec in out:
-            try:
-                taken.add(str((data / rec["path"]).resolve()))
-            except (OSError, KeyError, TypeError):
-                pass
-        for r in rastercalc.rasters(chunk):
-            try:
-                if str(Path(r.path).resolve()) in taken:
-                    continue
-            except OSError:
-                continue
-            out.append(_virtual(chunk, r))
+        out += [dict(r) for r in cached(chunk, "virtual", lambda: _virtuals(chunk, stored(chunk)))]
     if owner is not None:
         out = [r for r in out if r.get("owner") == _owner(owner)]
     if kind is not None:
         out = [r for r in out if r.get("kind") == kind]
+    return out
+
+
+def _virtuals(chunk, published) -> list[dict]:
+    """The virtual records: the rasters of the raster calculator whose file no record of ``published`` holds."""
+    from ..engine import rastercalc
+
+    data = Path(chunk.data_dir)
+    taken = set()
+    for rec in published:
+        try:
+            taken.add(str((data / rec["path"]).resolve()))
+        except (OSError, KeyError, TypeError):
+            pass
+    out = []
+    for r in rastercalc.rasters(chunk):
+        try:
+            if str(Path(r.path).resolve()) in taken:
+                continue
+        except OSError:
+            continue
+        out.append(_virtual(chunk, r))
     return out
 
 

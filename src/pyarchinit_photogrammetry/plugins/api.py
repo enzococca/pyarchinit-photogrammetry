@@ -523,13 +523,20 @@ class Context:
         one when None), replacing the one of the same id; an id without its owner gets the name of the plugin in
         front (``twi`` -> ``terrain:twi``). The web site offers it among the rasters to publish, the raster
         calculator names it by its id. The record as kept; see :mod:`..core.layers`. The project is marked
-        changed."""
+        changed. A plugin publishes only its own records: an id of another owner (or ``program:``), or another
+        ``owner``, raise ValueError."""
         from ..core import layers
 
         chunk = chunk if chunk is not None else self.app.document.chunk
         if chunk is None:
             raise ValueError("no chunk")
-        rec = layers.publish(chunk, record, owner=self.name)
+        own = self._layer_owner()
+        rid = str((record or {}).get("id") or "") if isinstance(record, dict) else ""
+        if ":" in rid and rid.split(":", 1)[0] != own:
+            raise ValueError(f"layer {rid}: a plugin publishes only its own records ({own}:...)")
+        if isinstance(record, dict) and record.get("owner") not in (None, "", own):
+            raise ValueError(f"layer {rid}: a plugin publishes only its own records, owner {own}")
+        rec = layers.publish(chunk, record, owner=own)
         self.mark_modified()
         return rec
 
@@ -538,14 +545,26 @@ class Context:
         ``chunk`` (the active one when None); its file stays. Whether there was one."""
         from ..core import layers
 
+        own = self._layer_owner()
+        lid = str(layer_id) if ":" in str(layer_id) else f"{own}:{layer_id}"
+        if lid.split(":", 1)[0] != own:
+            raise ValueError(f"layer {lid}: a plugin withdraws only its own records ({own}:...)")
         chunk = chunk if chunk is not None else self.app.document.chunk
         if chunk is None:
             return False
-        lid = layer_id if ":" in str(layer_id) else f"{layers._owner(self.name)}:{layer_id}"
         gone = layers.withdraw(chunk, lid)
         if gone:
             self.mark_modified()
         return gone
+
+    def _layer_owner(self) -> str:
+        """The owner of the plugin's records: its name as the register writes it, never the program's."""
+        from ..core import layers
+
+        own = layers._owner(self.name)
+        if own == layers.PROGRAM:
+            raise ValueError("a plugin named program cannot publish layers: not its own records")
+        return own
 
     def layers(self, chunk=None, owner: str | None = None, kind: str | None = None, virtual: bool = True) -> list:
         """Since 2.2.0: the records of the register of ``chunk`` (the active one when None): those published, then

@@ -100,3 +100,24 @@ def test_the_plugin_context(chunk, monkeypatch):
     assert rec["id"] == "terrain:dev"
     assert [r["id"] for r in context.layers(owner="terrain")] == ["terrain:dev"]
     assert context.withdraw_layer("dev") and context.layers(owner="terrain") == []
+
+
+def test_a_plugin_touches_only_its_own_records(chunk, monkeypatch):
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.core import layers
+    from pyarchinit_photogrammetry.plugins.api import Context
+
+    doc, ch = chunk
+    _raster(ch.data_dir / "terrain/dev.tif")
+    layers.publish(ch, {"id": "altro:dev", "name": "DEV", "path": "terrain/dev.tif", "kind": "continuous"})
+    monkeypatch.setattr(ppg.app, "document", doc)
+    context = Context("terrain", ch.data_dir / "_ctx")
+    for rid in ("altro:dev", "program:dem"):
+        with pytest.raises(ValueError, match="own"):
+            context.publish_layer({"id": rid, "name": "x", "path": "terrain/dev.tif", "kind": "continuous"})
+        with pytest.raises(ValueError, match="own"):
+            context.withdraw_layer(rid)
+    assert layers.get(ch, "altro:dev") is not None
+    with pytest.raises(ValueError, match="own"):  # the owner is the plugin's, whatever the record says
+        context.publish_layer({"id": "dev", "owner": "altro", "name": "x", "path": "terrain/dev.tif",
+                               "kind": "continuous"})

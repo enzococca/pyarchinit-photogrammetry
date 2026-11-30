@@ -228,7 +228,13 @@ valori diventano colori alla costruzione - una rampa di colori per una banda, un
 suoi colori per un raster RGB - così la pagina non deve fare analisi e non si pubblica nessun valore oltre agli estremi
 della rampa e alle classi. Nella pagina è un livello della pianta, spento all'apertura, con il suo interruttore e,
 sotto, la legenda: la rampa con i due estremi e l'unità, oppure le classi con i loro colori. Gli estremi di una
-versione del DEM sono quote del sito (nel sistema locale, dallo stesso zero del DEM del sito), non quelle vere.
+versione del DEM sono quote del sito (nel sistema locale, dallo stesso zero del DEM del sito - o, quando il sito non
+ha altre quote, dal metro intero sotto la cella più bassa della versione stessa), non quelle vere. Nel sistema
+locale una rampa mostra i numeri solo quando chi ha fatto il raster ha detto che i valori non sono quote (il
+programma per i suoi prodotti del rilievo, indici e raster termici; un plugin con `heights: false` nella scheda): un
+raster che nessuno descrive - un GeoTIFF trovato nella cartella del chunk, un risultato del calcolatore raster, che
+prende il suo nome e mai la sua formula - può contenere quote vere, e la sua rampa va senza numeri. Un chunk locale
+pubblica solo raster senza sistema di riferimento: uno in un sistema sta altrove.
 
 Come si mostra un raster viene dalla sua scheda nel registro dei livelli del progetto (la scrivono i plugin, vedi la
 guida dei plugin); senza scheda il programma sceglie da sé: una rampa fra il 2° e il 98° percentile, le classi per un

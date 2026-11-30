@@ -805,6 +805,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
             lows = [p["cloud"][1] for p in plan if p["cloud"]]
         if not lows:
             lows = [p["volumes_low"] for p in plan if p["volumes_low"] is not None]
+        if not lows:  # the rasters of heights asked for (a kept DEM): their lowest cell, as a DEM's
+            lows = [low for low in (site_rasters.heights_low(p["chunk"], extra.get(id(p["chunk"]), []))
+                                    for p in plan) if low is not None]
         if not lows:
             lows = [p["lowest"] for p in plan if p["lowest"] is not None]
         shift = _Shift(round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2),
@@ -877,7 +880,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
             if extra.get(id(ch)):
                 sub(0.7, f"{ch.label}: rasters")
                 for layer in site_rasters.write(ch, extra[id(ch)], data, rel, tmp, shift, frame == "crs", scrub,
-                                                notes, quality=max(int(quality), 90)):
+                                                notes, quality=max(int(quality), 90), fixed=heights_fixed):
+                    boxes.append(layer.pop("_box"))
                     layers[layer["id"]] = layer
         section_list = []
         if item["sections"]:

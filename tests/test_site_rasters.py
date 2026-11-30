@@ -70,7 +70,8 @@ def survey(tmp_path):
     _write(data / "prova/lavoro.tif", np.ones((H, W)))
     layers.publish(ch, {"id": "indice", "name": f"{home}/segreto/Indice di prova", "path": "prova/indice.tif",
                         "kind": "continuous", "legend": {"ramp": ["#000000", "#ffffff"], "min": 0, "max": 10},
-                        "units": "m", "site": {"title": {"it": "Indice di prova", "en": "Test index"}}},
+                        "units": "m", "heights": False,  # not heights: its ends may be published
+                        "site": {"title": {"it": "Indice di prova", "en": "Test index"}}},
                    owner="prova")
     layers.publish(ch, {"id": "prova:classi", "name": "Classi", "path": str(data / "prova/classi.tif"),
                         "kind": "categorical",
@@ -150,8 +151,8 @@ def test_rasters_as_layers_with_their_colours_and_legend(survey, tmp_path):
                                       {"value": 2, "title": {"it": "Due", "en": "Due"}, "colour": "#00ff00"},
                                       {"value": 3, "title": {"it": "Tre", "en": "Tre"}, "colour": "#0000ff"}]
     rgba = _rgba(site / lay["url"])
-    for col, colour in ((20, (255, 0, 0)), (60, (0, 255, 0)), (100, (0, 0, 255))):
-        assert np.abs(rgba[:3, 30, col].astype(int) - colour).max() <= 12, (col, rgba[:, 30, col])
+    for col, colour in ((20, (255, 0, 0)), (60, (0, 255, 0)), (100, (0, 0, 255))):  # lossless: the legend's
+        assert rgba[:3, 30, col].tolist() == list(colour), (col, rgba[:, 30, col])
     assert (rgba[3, -10:] == 0).all() and (rgba[3, :-10] == 255).all()  # no class: transparent
 
     # a kept DEM: its heights in the frame of the site (the DEM of the site starts at 100 m, under its lowest cell)
@@ -162,9 +163,10 @@ def test_rasters_as_layers_with_their_colours_and_legend(survey, tmp_path):
     rgba = _rgba(site / lay["url"])
     assert (rgba[3, :10, :10] == 0).all() and (rgba[3, 20:, :] == 255).all()
 
-    # undeclared: a ramp between the 2nd and 98th percentiles, empty cells transparent
+    # undeclared: a ramp between the 2nd and 98th percentiles, empty cells transparent; nobody said its values are
+    # not heights, so in the local frame the legend has no numbers
     lay = layers["raster-idro_twi"]
-    assert lay["legend"]["kind"] == "continuous" and 0 <= lay["legend"]["min"] < 1 and 9 < lay["legend"]["max"] <= 10
+    assert lay["legend"] == {"kind": "continuous", "colours": lay["legend"]["colours"]}
     assert lay["title"] == {"it": "twi", "en": "twi"}
     rgba = _rgba(site / lay["url"])
     assert (rgba[3, :5] == 0).all() and (rgba[3, 5:] == 255).all()
@@ -186,6 +188,9 @@ def test_true_coordinates_keep_the_place_of_the_rasters(survey, tmp_path):
     with rasterio.open(path.parent / lay["url"]) as r:
         assert r.bounds == pytest.approx((X0, Y0 - H * CELL, X0 + W * CELL, Y0))
         assert r.crs is not None and r.crs.to_epsg() == 32633
+    path = doc.export_site(tmp_path / "site", products=["dem"], frame="crs", rasters=["idro_twi"])
+    legend = _layers(_manifest(path))["raster-idro_twi"]["legend"]  # true coordinates: every number is published
+    assert 0 <= legend["min"] < 1 and 9 < legend["max"] <= 10
 
 
 def test_nothing_of_the_computer_and_nothing_outside_the_folder(survey, tmp_path):
@@ -294,3 +299,110 @@ def test_the_command_line_takes_rasters(survey, tmp_path):
     result = CliRunner().invoke(app, ["web", "rasters", str(doc.path)])
     assert result.exit_code == 0, result.output
     assert "idro_twi" in result.output and "prova_indice" in result.output
+
+
+def test_heights_never_true_in_a_local_frame(survey, tmp_path):
+    """Only an orthophoto asked with a kept DEM: the heights of the site start under the lowest cell of that DEM
+    (no other height in the site), so its legend does not tell the true heights; a calculator result (a DEM times
+    one: true heights) is named by its name, never by its formula, and its legend has no numbers."""
+    doc, ch = survey
+    rgb = np.zeros((3, H, W), "uint8")
+    rgb[0] = 200
+    ortho = _write(ch.own_product_path("orthomosaic"), rgb, dtype="uint8")
+    ch._set_product("orthomosaic", ortho)
+    _write(ch.data_dir / "calculator/alto.tif", np.full((H, W), 412.75))
+    ch.meta["calculator"] = {"alto": {"file": "calculator/alto.tif", "formula": "dem > 412.5"}}
+    doc.save()
+    path = doc.export_site(tmp_path / "site", products=["orthomosaic"],
+                           rasters=["dem_prima_dello_scavo", "alto"])
+    layers = _layers(_manifest(path))
+    legend = layers["raster-dem_prima_dello_scavo"]["legend"]
+    assert 0 <= legend["min"] < legend["max"] <= 3.1, legend
+    lay = layers["raster-alto"]
+    assert lay["title"] == {"it": "alto", "en": "alto"} and "min" not in lay["legend"]
+    text = json.dumps([lay["legend"] for lay in layers.values() if "legend" in lay])
+    assert "412" not in text and "101" not in text and "103" not in text
+
+
+def test_a_local_chunk_takes_only_rasters_without_a_system(tmp_path):
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.io import site_rasters
+
+    doc = ppg.Document()
+    ch = doc.add_chunk("Locale")
+    doc.save(tmp_path / "locale.ppg")
+    dem = _write(ch.own_product_path("dem"), np.full((H, W), 1.0), crs=None, x0=0.0, y0=4.0)
+    ch._set_product("dem", dem)
+    _write(ch.data_dir / "prova/utm.tif", np.ones((H, W)))  # in UTM: 500 km away from the local frame
+    _write(ch.data_dir / "prova/locale.tif", np.ones((H, W)), crs=None, x0=0.0, y0=4.0)
+    doc.save()
+    assert {r["name"] for r in site_rasters.available(ch)} == {"prova_locale"}
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_utm", "prova_locale"])
+    manifest = _manifest(path)
+    assert "raster-prova_utm" not in _layers(manifest) and "raster-prova_locale" in _layers(manifest)
+    assert any("prova_utm" in n and "reference system" in n for n in manifest["build"]["notes"])
+
+
+def test_the_extent_holds_the_rasters(survey, tmp_path):
+    doc, ch = survey
+    _write(ch.data_dir / "prova/ampio.tif", np.ones((H * 2, W * 2)), x0=X0 - 6, y0=Y0 + 4)
+    doc.save()
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_ampio"])
+    extent = _manifest(path)["chunks"][0]["extent"]
+    assert extent == pytest.approx([-9, -2, 3, 6])
+
+
+def test_the_site_says_when_the_legend_changed(survey, tmp_path):
+    from pyarchinit_photogrammetry.core import layers
+    from pyarchinit_photogrammetry.io import site
+
+    doc, ch = survey
+    sources = site.site_sources(doc, None, ["dem"], rasters=["prova_indice"])
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_indice"])
+    record = site.record_site(doc, path, {"products": ["dem"], "rasters": ["prova_indice"]}, sources)
+    rec = layers.get(ch, "prova:indice")
+    rec["legend"] = {"ramp": "viridis"}
+    layers.publish(ch, rec)
+    assert site.site_stale(doc, record) == ["Saggio: raster prova_indice"]
+
+
+def test_no_room_for_a_raster_is_said(survey, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site_rasters
+
+    doc, _ch = survey
+    monkeypatch.setattr(site_rasters, "_free_bytes", lambda path: 1000)
+    path = doc.export_site(tmp_path / "site", products=["dem"], rasters=["prova_indice"])
+    manifest = _manifest(path)
+    assert "raster-prova_indice" not in _layers(manifest)
+    assert any("prova_indice" in n and "free" in n for n in manifest["build"]["notes"])
+    assert not list(path.parent.rglob("*.rgba.tif"))
+
+
+def test_names_in_the_formulas_stay_as_they_were(survey):
+    """A record published later never takes the name a raster already had in the formulas: it gets the suffix."""
+    from pyarchinit_photogrammetry.core import layers
+    from pyarchinit_photogrammetry.engine import rastercalc
+
+    _doc, ch = survey
+    _write(ch.data_dir / "prova/altro.tif", np.ones((H, W)))
+    before = {r.name: r.path for r in rastercalc.rasters(ch)}
+    assert before["idro_twi"].name == "twi.tif"
+    layers.publish(ch, {"id": "idro:twi", "name": "Altro", "path": "prova/altro.tif", "kind": "continuous"})
+    after = {r.name: r.path for r in rastercalc.rasters(ch)}
+    assert after["idro_twi"].name == "twi.tif" and after["idro_twi_2"].name == "altro.tif"
+
+
+def test_the_list_is_read_once_until_something_changes(survey, monkeypatch):
+    from pyarchinit_photogrammetry.core import layers
+    from pyarchinit_photogrammetry.engine import rastercalc
+
+    _doc, ch = survey
+    first = layers.list_layers(ch)
+    calls = []
+    real = rastercalc.rasters
+    monkeypatch.setattr(rastercalc, "rasters", lambda c: calls.append(1) or real(c))
+    assert layers.list_layers(ch) == first and calls == []
+    layers.withdraw(ch, "prova:classi")
+    assert "prova:classi" not in {r["id"] for r in layers.list_layers(ch)} and calls == [1]
+    _write(ch.data_dir / "idro/nuovo.tif", np.ones((H, W)))
+    assert "program:idro_nuovo" in {r["id"] for r in layers.list_layers(ch)} and calls == [1, 1]
