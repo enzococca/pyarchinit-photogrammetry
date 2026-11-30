@@ -18,9 +18,13 @@ la parte intera del minimo di quello che i chunk scelti contengono (modelli, DEM
 solo `IfcMapConversion`. La finestra fa scegliere:
 
 * i **chunk**: per difetto tutti quelli attivi con un modello o dei prodotti. Devono stare tutti nello
-  stesso sistema: un chunk in un altro resta fuori (nel file non si riproietta) e il rapporto lo dice.
-  Chunk LOCALI: uno, o più di uno se è spuntato *Chunk locali nello stesso sistema* (chunk uniti con i
-  legami);
+  stesso sistema (nel file non si riproietta): il file prende il sistema condiviso dal maggior numero di
+  chunk georeferenziati (il primo di loro a parità) e gli altri restano fuori, con il motivo nel rapporto;
+  un chunk in un sistema geografico (gradi, EPSG:4326) resta sempre fuori - l'IFC vuole un sistema
+  proiettato. I chunk LOCALI entrano solo se nessun chunk è georeferenziato: uno, o più di uno se è
+  spuntato *Chunk locali nello stesso sistema* (chunk uniti con i legami). Un file LOCALE non ha
+  conversione cartografica: l'origine è il posizionamento del sito, così ogni file dello stesso sistema
+  (quello di un plugin, quello del progetto) si sovrappone;
 * i **modelli del rilievo** (un `IfcGeographicElement` TERRAIN per chunk) e il loro numero di triangoli,
   500 000 per chunk per difetto (0: il modello intero - più modelli interi fanno file di gigabyte);
 * le **unità stratigrafiche**: i proxy solidi quando il chunk li ha, altrimenti il modello tagliato con le
@@ -52,8 +56,15 @@ ma non aggiungono niente al file del progetto (*aggiorna il plugin*). Riga di co
 
 ```bash
 ppg ifc-project scavo.ppg --out scavo.ifc [--chunk "Saggio 1"]... [--no-survey] [--survey-faces 0] \
-    [--units auto|proxies|surfaces|none] [--no-spot-heights] [--same-local-frame] [--no-plugin NOME]... [--sito SITO]
+    [--units auto|proxies|surfaces|none] [--no-spot-heights] [--same-local-frame] [--no-plugin NOME]... \
+    [--sito SITO] [--no-pyarchinit]
 ```
+
+Le schede US (`node_uuid`, rapporti, periodi) si leggono allo stesso modo dalla finestra, dalla riga di
+comando e dall'assistente - il sito del progetto nel database PyArchInit di `config.cfg` (quello collegato
+nella finestra; `--sito` ne indica un altro, `--no-pyarchinit` non ne legge) - così un'unità ha lo stesso
+GlobalId da tutti e tre. Una scheda si trova per area, numero e tipo: due aree con lo stesso numero di US
+non condividono mai una scheda.
 
 ### Insiemi di proprietà rinominati nella 2.2
 

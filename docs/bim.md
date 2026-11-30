@@ -18,9 +18,12 @@ file - the floor of the minimum of what the chosen chunks hold (models, DEM, pro
 with one `IfcMapConversion`. The dialog chooses:
 
 * the **chunks**: by default every enabled chunk with a model or products. All must be in the same
-  system: a chunk in another one is left out (there is no reprojection inside the file) and the report
-  says so. LOCAL chunks: one, or several when *Chunk locali nello stesso sistema* is ticked (chunks
-  joined with ties);
+  system (there is no reprojection inside the file): the file takes the system most of the georeferenced
+  chunks share (the first of them on a tie) and the others are left out, with the reason in the report; a
+  chunk in a geographic system (degrees, EPSG:4326) is always left out - IFC wants a projected one. LOCAL
+  chunks go in only when no chunk is georeferenced: one, or several when *Chunk locali nello stesso
+  sistema* is ticked (chunks joined with ties). A LOCAL file has no map conversion: the origin is the
+  placement of the site, so every file of the same frame (a plugin's own, the project's) overlays;
 * the **survey models** (one `IfcGeographicElement` TERRAIN per chunk) and their triangle budget,
   500 000 per chunk by default (0: the full model - several full meshes make files of gigabytes);
 * the **stratigraphic units**: the solid proxies when the chunk has them, else the model cut by the
@@ -51,8 +54,15 @@ to the project file (*update the plugin*). Command line:
 
 ```bash
 ppg ifc-project scavo.ppg --out scavo.ifc [--chunk "Saggio 1"]... [--no-survey] [--survey-faces 0] \
-    [--units auto|proxies|surfaces|none] [--no-spot-heights] [--same-local-frame] [--no-plugin NAME]... [--sito SITE]
+    [--units auto|proxies|surfaces|none] [--no-spot-heights] [--same-local-frame] [--no-plugin NAME]... \
+    [--sito SITE] [--no-pyarchinit]
 ```
+
+The US forms (`node_uuid`, relations, periods) are read the same way from the window, the command line
+and the assistant - the site of the project in the PyArchInit database of `config.cfg` (the connected one
+in the window; `--sito` names another, `--no-pyarchinit` reads none) - so a unit gets the same GlobalId
+from all three. A form is found by area, number and type: two areas with the same US number never share
+a form.
 
 ### Property sets renamed in 2.2
 

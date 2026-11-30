@@ -432,7 +432,7 @@ Dentro una fase i plugin vanno in ordine di nome. `ifc` è un `bim.project.Proje
 | `placement(origin=None, x_axis=None, z_axis=None, container=None)` | un `IfcLocalPlacement` in un punto del mondo con assi del mondo, relativo al posizionamento del contenitore (il sito, un edificio, l'elemento di cui è parte) |
 | `global_id(*parti)`, `unit_global_id(tipo, us, area)` | l'id stabile della suite (un UUID 5 in `bim.project.SUITE_NAMESPACE`); l'id di un'unità dal `node_uuid` della sua scheda, o None |
 | `create(ifc_class, gid, name=None, predefined_type=None, object_type=None, container=None, stand_in=False, placement=None)` | l'entità con il suo GlobalId, contenuta in `container` (il sito; un edificio; una zona: contenuta nel sito, riferita nella zona; un elemento: ne è una parte; `False`: non contenuta, per esempio un'apertura), con `PyArchInit_Source` (chunk, plugin e versione); `stand_in=True` o un motivo aggiunge `PyArchInit_StandIn`. Solleva `ifc.Taken` se il GlobalId è già nel file |
-| `element(gid)` | l'entità di un GlobalId, o None |
+| `element(gid)`, `fix(entity, gid)` | l'entità di un GlobalId, o None; dare a un'entità che il plugin ha creato con IfcOpenShell un GlobalId (rifiutato se un'altra entità lo ha) |
 | `register_wall(entity, slab)`, `wall_for(punto, normal=None, tol=0.05)`, `slab(entity)` | i muri con la loro lastra (`origin`, `u`, `v`, `into`, `thickness`, `outline` in (u, v)); il muro la cui lastra contiene un punto di una faccia (un muro rilevato prima di un sostitutivo) |
 | `register_unit(entity, tipo, us, area=None)`, `unit(tipo, us, area=None)` | l'elemento che rappresenta un'unità stratigrafica: il programma non ne scrive proxy o superficie, e i suoi rapporti puntano a lui |
 | `add_mesh(entity, vertices, faces, colour=None)`, `pset(entity, name, props)`, `quantities(entity, name, values)`, `style(rep, colour)`, `material(entity, name)`, `group(entity, name)` | gli aiuti del programma (vertici del mondo portati nel posizionamento dell'entità; uno stile, materiale, gruppo per nome) |
@@ -443,6 +443,14 @@ scritto da un altro plugin, per esempio quello di un muro) e `wall_for(punto, no
 sostitutivo (`stand_in=...`, registrato con `register_wall`) solo quando non trovano niente, così una fase
 successiva può appoggiarsi a lui. Gli insiemi si chiamano `PyArchInit_*`, non `Pset_`/`Qto_` (riservati a
 buildingSMART).
+
+I GlobalId che il plugin dà da sé (con `create`, `fix`, o `GlobalId=` in `ifc.file.create_entity`)
+restano come sono; solo quello che fanno gli aiuti del programma (insiemi di proprietà, contenimento,
+materiali, gruppi) riceve un id derivato dal suo proprietario. Un GlobalId già nel file, dato dal plugin,
+fa fallire il provider.
+
+**Thread.** I provider girano in un thread di lavoro (la finestra esporta in sottofondo): non toccare mai
+un widget da lì - leggere il chunk, scrivere il file.
 
 **Errori.** Ogni chiamata gira in una transazione del file: un provider che solleva un errore viene
 annullato (non ne resta niente, le sue registrazioni tornano come prima) e il rapporto dice "plugin X

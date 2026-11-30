@@ -426,7 +426,7 @@ Within a stage the plugins come in name order. `ifc` is a `bim.project.ProjectIf
 | `placement(origin=None, x_axis=None, z_axis=None, container=None)` | an `IfcLocalPlacement` at a world point with world axes, relative to the container's placement (the site, a building, the element it is part of) |
 | `global_id(*parts)`, `unit_global_id(tipo, us, area)` | the suite's stable id (a UUID 5 in `bim.project.SUITE_NAMESPACE`); the id of a unit from the `node_uuid` of its form, or None |
 | `create(ifc_class, gid, name=None, predefined_type=None, object_type=None, container=None, stand_in=False, placement=None)` | the entity with its GlobalId, contained in `container` (the site; a building; a zone: contained in the site, referenced in the zone; an element: a part of it; `False`: not contained, e.g. an opening), with `PyArchInit_Source` (chunk, plugin and version); `stand_in=True` or a reason adds `PyArchInit_StandIn`. Raises `ifc.Taken` when the GlobalId is already in the file |
-| `element(gid)` | the entity of a GlobalId, or None |
+| `element(gid)`, `fix(entity, gid)` | the entity of a GlobalId, or None; give an entity the plugin made with IfcOpenShell a GlobalId (refused when another entity holds it) |
 | `register_wall(entity, slab)`, `wall_for(point, normal=None, tol=0.05)`, `slab(entity)` | walls with their slab (`origin`, `u`, `v`, `into`, `thickness`, `outline` in (u, v)); the wall whose slab holds a point of a face (a surveyed one before a stand-in) |
 | `register_unit(entity, tipo, us, area=None)`, `unit(tipo, us, area=None)` | the element that represents a stratigraphic unit: the program writes no proxy or surface for it, and its relations point at it |
 | `add_mesh(entity, vertices, faces, colour=None)`, `pset(entity, name, props)`, `quantities(entity, name, values)`, `style(rep, colour)`, `material(entity, name)`, `group(entity, name)` | the program's helpers (world vertices put in the entity's placement; one style, material, group per name) |
@@ -436,6 +436,13 @@ Within a stage the plugins come in name order. `ifc` is a `bim.project.ProjectIf
 (the id another plugin wrote, e.g. a wall's) and `wall_for(point, normal)`, and write a stand-in
 (`stand_in=...`, registered with `register_wall`) only when both find nothing, so that a later stage can
 host on it. Name the sets `PyArchInit_*`, not `Pset_`/`Qto_` (reserved by buildingSMART).
+
+GlobalIds the plugin sets itself (with `create`, `fix`, or `GlobalId=` in `ifc.file.create_entity`) are
+kept as they are; only what the host's helpers make (property sets, containment, materials, groups) gets
+an id derived from its owner. A GlobalId already in the file, set by the plugin, makes the provider fail.
+
+**Threads.** The providers run in a worker thread (the window exports in the background): never touch a
+widget from them - read the chunk, write the file.
 
 **Failures.** Each call runs in a transaction of the file: a provider that raises is undone (nothing of it
 stays, its registrations are put back) and the report says "plugin X left out of chunk Y"; the error goes
