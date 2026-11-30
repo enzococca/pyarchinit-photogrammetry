@@ -2081,7 +2081,7 @@ veloce); un GeoTIFF di conteggi (prodotto `coverage`, -1 fuori dall'area). Il ra
 | `engine.precision.precision_at(chunk, x, y)` | sigma Z del DEM in un punto |
 | `engine.precision.tie_point_precision(chunk)` | i punti di legame con la loro |
 | quote | la precisione del DEM nel punto in cui si prende una quota viene conservata insieme alla quota (`precisione_q`) |
-| `bim.ifc.export_chunk_ifc(..., quote=...)` | le quote nell'IFC come `IfcAnnotation` (`SpotHeight`) con `Pset_PyArchInit_Quota` (Quota, Precisione, US, ...) |
+| `bim.ifc.export_chunk_ifc(..., quote=...)` | le quote nell'IFC come `IfcAnnotation` (`SpotHeight`) (PredefinedType `SURVEY`) con `PyArchInit_Quota` (Quota, Precisione, US, ...) |
 | `bim.ifc.spot_heights(quote)` | le quote del progetto come punti per l'esportazione IFC |
 
 **`chunk.estimate_precision(...)`** imposta la compensazione come fa l'ottimizzazione delle camere

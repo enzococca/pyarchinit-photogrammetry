@@ -326,8 +326,11 @@ A cell where an input has no data has no data in the result. Everything about th
 
 *Tools > Export IFC (BIM)...*: choose the units (drawn here, the US polygons of a PyArchInit site, or the proxy solids)
 and whether to include the whole survey. The export shows its progress and, at the end, a window with the elements,
-their attributes (`Pset_PyArchInit_US`) and a 3D view of what was written. IFC4 in metres with `IfcMapConversion`; with
-proxies the file carries quantities, materials, groups and relationships: see [BIM and IFC](../bim.md).
+their attributes (`PyArchInit_US`) and a 3D view of what was written. IFC 4.3 in metres with `IfcMapConversion`; with
+proxies the file carries quantities, materials, groups and relationships: see [BIM and IFC](../bim.md). The whole
+project in one file, with the walls, decay and openings the plugins add: *File > Export > Project IFC (IFC 4.3)...*
+(`ppg ifc-project`).
 
 ??? example "Command line and API"
-    `ppg ifc scavo.ppg rilievo.ifc`; `bim.ifc.export_chunk_ifc(...)`, `export_proxies_ifc(...)`, `read_ifc_elements(path)`
+    `ppg ifc scavo.ppg rilievo.ifc`; `ppg ifc-project scavo.ppg --out scavo.ifc`; `bim.ifc.export_chunk_ifc(...)`,
+    `export_proxies_ifc(...)`, `bim.project.write_project_ifc(document, path)`, `read_ifc_elements(path)`
