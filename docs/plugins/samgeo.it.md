@@ -173,6 +173,14 @@ vista, altrimenti tutte) la classe `samgeo: <nome>`, con un codice da 150 in su;
 mostrata per classi. I punti che hai classificato a mano tengono la loro classe. Rifatta dopo aver
 eliminato delle proposte, la classe segue quelle rimaste.
 
+**Il registro dei layer.** Dalla 0.5.0, con il programma 2.2.0 o successivo, la maschera di ogni ricerca entra nel
+registro dei layer del progetto come `samgeo:<ricerca>_mask`, categorica, non quote: ogni oggetto nel colore della
+ricerca, con il suo nome nella legenda. Il sito web del rilievo (*Pubblica sul web*) la offre come layer della
+pianta e il calcolatore raster ne mantiene il nome (`samgeo_<ricerca>_mask`). Gli oggetti eliminati escono dalla
+legenda; una ricerca senza più oggetti, o rimossa, esce dal registro; quelle fatte prima entrano quando il pannello
+si aggiorna. La legenda ha una voce per oggetto (il sito web colora per valore), quindi una ricerca di migliaia di
+oggetti fa un record grande nel progetto. Con un programma più vecchio non cambia nulla.
+
 ## La riga di comando { #cli }
 
 ```bash

@@ -46,8 +46,9 @@ svuota). I **GlobalId sono stabili**: un'unità tiene il `node_uuid` della sua s
 hanno un UUID 5 del loro chunk e del loro tipo (rilievo, unità, quota), rapporti e insiemi di proprietà
 id derivati dai loro proprietari. Esportando di nuovo, il nuovo file sostituisce gli elementi del
 precedente in uno strumento BIM; l'IFC di un chunk e quello del progetto danno allo stesso elemento lo
-stesso id. I plugin della suite (Masonry, Conservation, Shipwreck) usano lo stesso spazio di nomi, così i
-loro id non sono cambiati.
+stesso id. I plugin della suite (Masonry, Conservation, Architecture dalla 0.3.0, Shipwreck) usano lo
+stesso spazio di nomi: gli id di Masonry e Conservation non sono cambiati, quelli di Architecture, prima
+casuali, ora sono stabili.
 
 Il **rapporto** si vede alla fine ed è scritto accanto al file (`<nome>.ifc.json`): elementi per autore,
 elementi sostitutivi, chunk esclusi, plugin falliti (un errore di un plugin annulla tutto quello che ha
@@ -95,6 +96,13 @@ contenitori, i posizionamenti relativi, gli id stabili della suite, `create(...)
 già nel file), `element(gid)` e `wall_for(punto, normale)` per trovare un ospite prima di scrivere un
 sostitutivo, `register_unit(...)` per prendere il posto di un'unità. Vedi
 [Plugin](plugins.it.md#nellifc-del-progetto).
+
+**Chi scrive cosa.** Murature 0.3.0 scrive i muri (fase `elements`: registrati come muri, le parti USM come
+unità, così il programma non ne scrive il proxy); Conservazione 0.4.0 i degradi che vi aderiscono (fase
+`surfaces`: un sostitutivo solo per un paramento senza muro, un `IfcGroup` per campagna); Elementi
+architettonici 0.3.0 gli elementi e le aperture che forano quei muri (fase `openings`: un sostitutivo solo
+per un'apertura che nessun muro contiene). Le versioni precedenti di questi plugin non aggiungono nulla e
+il resoconto le elenca con "aggiorna il plugin".
 
 ## Due tipi di elementi
 

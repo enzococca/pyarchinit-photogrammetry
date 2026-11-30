@@ -170,6 +170,14 @@ view, else all) the class `samgeo: <name>`, with a code from 150 up; the cloud i
 The points you classified by hand keep their class. Done again after deleting proposals, the class
 follows those left.
 
+**The register of the layers.** Since 0.5.0, with the program 2.2.0 or later, the mask of every run goes in the
+register of the layers of the project as `samgeo:<run>_mask`, categorical, not heights: every object in the colour
+of the run, with its name in the legend. The web site of the survey (*Pubblica sul web*) offers it as a layer of the
+plan and the raster calculator keeps its name (`samgeo_<run>_mask`). Objects deleted leave the legend; a run with
+nothing left in it, or removed, leaves the register; runs made before are put in when the pane refreshes. The
+legend has one item per object (the web site paints by value), so a run of thousands of objects makes a large
+record in the project. With an older program nothing changes.
+
 ## The command line { #cli }
 
 ```bash

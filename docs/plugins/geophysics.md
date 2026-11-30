@@ -383,6 +383,31 @@ in the column `layer`.
 * *Remove*: after a confirmation, the grid leaves the project and its file is deleted; the anomalies
   drawn on it stay.
 
+**The register of the layers.** Since 0.3.0, with the program 2.2.0 or later, every grid placed in the coordinate
+system of the chunk goes in the register of the layers of the project, with the units of the grid and the colours
+of the pane: the web site of the survey (*Pubblica sul web*) offers it as a layer of the plan with its legend.
+
+- A grid placed north up is recorded on its own GeoTIFF (`geophysics:<id>`). A turned grid is recorded on a
+  north-up copy beside it (`<id>_north.tif`, bilinear, the cell of the grid; `geophysics:<id>_north`), made again
+  whenever the grid is filtered or placed again, deleted with it, and deleted when the grid is placed north up
+  again: the web site shows north-up rasters only. The copies of turned grids placed before the register are made
+  by a task in the background.
+- The raster calculator keeps the names of before: `geophysics_<id>` is the grid with all its bands
+  (`geophysics_<id>@2` is the second slice of a GPR survey); a copy is `geophysics_<id>_north`. The other slices of
+  a GPR survey are records of their own (`geophysics:<id>_s<k>`) for the web site and the anomaly map.
+- Every record of a survey is evidence for the anomaly map of the program: the quantity (magnetic, resistivity,
+  GPR amplitude, conductivity, susceptibility), raw values, the signs over a wall and over a ditch (magnetometry
+  0 / +1 - stone is a dipole or a negative anomaly, either sign counts -, resistivity +1 / -1, GPR +1 / 0, EM
+  -1 / +1, susceptibility 0 / +1), one group per grid (the slices of a GPR survey cast one vote), the depth of a
+  slice when its label gives it in metres or centimetres, and a positional uncertainty: the residual of the current
+  placement (0.10 m for a placement by origin and azimuth, or a grid that came in already placed) plus half a cell,
+  plus half the cell of the copy for a turned grid.
+- The values of a survey are readings, never heights. A grid of kind *other* (perhaps a topography) is neither
+  evidence nor marked as free of heights: on a web site in a local frame no number of it is published.
+- Removing a grid takes its records out; grids placed before are put in when the pane refreshes. A grid in local
+  metres, or placed in another system than the chunk's (said once in the log), stays out; with an older program
+  nothing changes.
+
 ## From the command line { #cli }
 
 The same steps with `ppg plugin geophysics WHAT PROJECT ...`. Every command works on the active chunk

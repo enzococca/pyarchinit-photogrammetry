@@ -198,6 +198,13 @@ foto vedono ogni cella** e il GSD più fine che una foto dà lì. La riga di sta
   <figcaption>La copertura prevista con una soglia di 9 foto: verde oltre il doppio della soglia, giallo-verde fino al doppio, le celle sotto la soglia contornate di rosso - agli angoli e ai bordi dell'area. Qui i punti degli scatti sono nascosti per mostrare le celle.</figcaption>
 </figure>
 
+**Il registro dei layer.** Dalla 0.2.0, con il programma 2.2.0 o successivo, la copertura prevista di ogni piano
+entra nel registro dei layer del progetto: `flightplan:<piano>_count` (foto per cella) e `flightplan:<piano>_gsd`
+(il GSD migliore sulla cella, in cm), non quote. Il sito web del rilievo (*Pubblica sul web*) li offre come layer
+della pianta con la loro legenda e il calcolatore raster ne mantiene i nomi (`flightplan_<piano>_count`, `_gsd`).
+Un piano cambiato o rimosso li toglie, la copertura rifatta li rimette; dopo un annullamento il pannello riallinea il
+registro ai piani. Con un programma più vecchio non cambia nulla.
+
 ### 7. Target
 
 I target GNSS a terra diventano **punti speciali**: il drone va sopra ogni target, scende a **Metri dal suolo** (10 m di

@@ -324,7 +324,8 @@ attesa: *USM 2 copre USM 1*.
   - l'esportazione dei disegni della faccia fatta dal programma (DXF, SVG, PNG, il GeoPackage spiegato e quello in 3D),
     con la tabella `pietre_misure` aggiunta accanto a `pietre`;
   - le tabelle CSV ed Excel, le sezioni, il raster dello spanciamento, i confronti e il JSON del muro.
-- **IFC del muro...**: IFC4 con le convenzioni del programma (metri, `IfcMapConversion` su un'origine tonda):
+- **IFC del muro...**: IFC 4.3, scritto dal programma (il sito e la georeferenziazione del progetto; IFC4 con un
+  programma più vecchio della 2.2.0):
   - un **`IfcWall`** il cui solido è il contorno di una faccia (l'area del muro disegnata, altrimenti i suoi limiti)
     estruso dentro il muro. Due facce piane sono le due parti di un muro se guardano in versi opposti entro **15°**,
     stanno a meno di **3 m** e hanno il muro in mezzo: la sezione del modello a metà altezza, fra le due superfici a
@@ -338,12 +339,22 @@ attesa: *USM 2 copre USM 1*.
     unito da `IfcRelConnectsPathElements`. Le lastre non sono tagliate a 45°: in un angolo convesso due lastre
     condividono un quadrato dello spessore, in uno rientrante quel quadrato manca. Lo spessore è quello indicato, o
     misurato tratto per tratto contro la faccia più vicina rivolta all'opposto che corre accanto al tratto;
-  - **`Pset_PyArchInit_Masonry`**: strapiombo, p90 dello spanciamento, pietre, filari, quota di malta, la riga del
+  - **`PyArchInit_Masonry`**: strapiombo, p90 dello spanciamento, pietre, filari, quota di malta, la riga del
     tipo, i conteggi, lo spessore e la sua origine;
-  - le USM come **`IfcBuildingElementPart`** del muro, con `Pset_PyArchInit_US`, e i rapporti accettati come
-    `IfcRelConnectsElements`, ognuno scritto una volta con un GlobalId stabile.
+  - le USM come **`IfcBuildingElementPart`** (USERDEFINED, "USM") del muro, con `PyArchInit_US` (il GlobalId è
+    sempre quello della suite; il `node_uuid` della scheda PyArchInit, quando il programma ce l'ha, è la proprietà
+    `NodeUUID`), e i rapporti accettati come `IfcRelConnectsElements`, ognuno scritto una volta con un GlobalId
+    stabile.
 
   L'IFC dell'esempio passa `ifcopenshell.validate` senza errori.
+
+  **Nell'IFC del progetto** (0.3.0, programma 2.2.0): ogni muro del chunk entra in *File > Esporta > IFC del progetto
+  (IFC 4.3)* (`ppg ifc-project`), nell'`IfcBuilding` *Strutture* (un edificio o una torre in uno suo), con gli stessi
+  GlobalId del file del muro. Le lastre sono registrate come muri: i degradi di Conservazione vi aderiscono e le porte
+  e finestre di Elementi architettonici le forano. Le parti USM stanno per le loro unità (il programma non ne scrive il
+  proxy). Un muro rilevato da una parte sola usa lo spessore dato all'ultimo *IFC del muro...*; senza, resta fuori e il
+  resoconto lo dice. I property set ora si chiamano `PyArchInit_Masonry` e `PyArchInit_US` (`Pset_` è riservato a
+  buildingSMART): un abaco costruito sui file vecchi vuole i nomi nuovi.
 - **Apri la faccia in QGIS**: un progetto QGIS nelle coordinate della faccia (spiegata). Contiene l'ortofoto, lo
   spanciamento con una scala divergente, i disegni e le pietre con le misure. Anche il progetto QGIS della pianta
   riceve le misure delle pietre, in 3D sul piano della faccia.

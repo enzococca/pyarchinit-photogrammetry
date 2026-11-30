@@ -223,6 +223,19 @@ project of the program ([QGIS](../integrations.md)) has the final surface, the d
 of every run (for a georeferenced chunk); with the program 1.4.0 or later the layers are in the raster
 calculator too.
 
+**The register of the layers.** Since 0.2.0, with the program 2.2.0 or later, every raster of a run goes in the
+register of the layers of the project, with its name in both languages and its legend: the final surface
+(`landscape:<run>_final`) and the snapshots (`landscape:snap_<years>`; `snap_<years>_2`, `_3`... for the same years
+in the runs after) as heights with the terrain colours - a web site in a local frame shifts them and shows no
+number of them -, dz (`landscape:<run>_dz`) with diverging colours symmetric around zero, marked as a mask for the
+anomaly map (what lies deep under the deposits), the drainage area (`landscape:<run>_area`) in m² with the water
+colours. The web site of the survey (*Pubblica sul web*) offers them as layers of the plan, and the raster
+calculator keeps the names it gave them before: `landscape_<run>_final`, `_dz`, `_area`, and `landscape_snap_<years>`
+(`_2`, `_3`... in the order of the runs), so formulas written before keep working. Removing a run takes its records
+out; runs made before are put in when the pane refreshes. Until then - a project not opened in the window since,
+the command line - and with an older program, the rasters reach the calculator through the plugin's provider as
+before.
+
 ### 3. A version of the DEM { #version }
 
 *Add as a version of the DEM* copies the final surface among the kept versions of the DEM, named

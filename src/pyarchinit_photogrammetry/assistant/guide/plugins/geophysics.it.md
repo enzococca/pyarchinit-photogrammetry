@@ -391,6 +391,31 @@ programma, nella tabella *Poligoni (ppg)* (dal programma 1.3.1; prima, nella tab
 * *Rimuovi*: dopo una conferma, la griglia lascia il progetto e il suo file viene cancellato; le
   anomalie disegnate su di essa restano.
 
+**Il registro dei layer.** Dalla 0.3.0, con il programma 2.2.0 o successivo, ogni griglia posizionata nel sistema
+di riferimento del chunk entra nel registro dei layer del progetto, con le unità della griglia e i colori del
+pannello: il sito web del rilievo (*Pubblica sul web*) la offre come layer della pianta con la sua legenda.
+
+- Una griglia posizionata con il nord in alto entra con il suo GeoTIFF (`geophysics:<id>`). Una griglia ruotata
+  entra con una copia con il nord in alto accanto (`<id>_north.tif`, bilineare, la cella della griglia;
+  `geophysics:<id>_north`), rifatta ogni volta che la griglia viene filtrata o posizionata di nuovo, cancellata con
+  essa e quando la griglia torna con il nord in alto: il sito web mostra solo raster con il nord in alto. Le copie
+  delle griglie ruotate posizionate prima del registro sono fatte da un'operazione in background.
+- Il calcolatore raster mantiene i nomi di prima: `geophysics_<id>` è la griglia con tutte le sue bande
+  (`geophysics_<id>@2` è la seconda fetta di un rilievo GPR); una copia è `geophysics_<id>_north`. Le altre fette
+  di un rilievo GPR sono record a sé (`geophysics:<id>_s<k>`) per il sito web e la mappa delle anomalie.
+- Ogni record di un rilievo è un indizio per la mappa delle anomalie del programma: la grandezza (magnetica,
+  resistività, ampiezza GPR, conducibilità, suscettività), valori grezzi, i segni sopra un muro e sopra un fossato
+  (magnetometria 0 / +1 - la pietra è un dipolo o un'anomalia negativa, vale ogni segno -, resistività +1 / -1, GPR
+  +1 / 0, EM -1 / +1, suscettività 0 / +1), un gruppo per griglia (le fette di un rilievo GPR valgono un voto), la
+  profondità di una fetta quando la sua etichetta la dà in metri o centimetri, e un'incertezza di posizione: lo
+  scarto del posizionamento attuale (0,10 m per un posizionamento da origine e azimut, o una griglia arrivata già
+  posizionata) più mezza cella, più mezza cella della copia per una griglia ruotata.
+- I valori di un rilievo sono letture, mai quote. Una griglia di tipo *altro* (forse una topografia) non è un
+  indizio né è segnata come priva di quote: su un sito web in un sistema locale non se ne pubblica alcun numero.
+- Rimuovere una griglia toglie i suoi record; le griglie posizionate prima entrano quando il pannello si aggiorna.
+  Una griglia in metri locali, o posizionata in un sistema diverso da quello del chunk (detto una volta nel log),
+  resta fuori; con un programma più vecchio non cambia nulla.
+
 ## Dalla riga di comando { #cli }
 
 Gli stessi passi con `ppg plugin geophysics COSA PROGETTO ...`. Ogni comando lavora sul chunk attivo

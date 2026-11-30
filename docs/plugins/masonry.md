@@ -318,7 +318,8 @@ In the example the two units, the coursed wall and the rubble lying on its whole
   - the program's export of the face's drawings (DXF, SVG, PNG, the unfolded GeoPackage and the 3D one), with the table
     `pietre_misure` added beside `pietre`;
   - the CSV and Excel tables, the sections, the bulge raster, the comparisons and the wall's JSON.
-- **Wall IFC...**: IFC4 with the program's conventions (metres, `IfcMapConversion` on a round origin):
+- **Wall IFC...**: IFC 4.3, written by the program's IFC writer (the project's site and georeference; IFC4 with a
+  program older than 2.2.0):
   - an **`IfcWall`** whose solid is the outline of a face (the wall's area drawn on it, else its bounds) extruded into
     the wall. Two plane faces are the two sides of one wall when they look within **15°** of opposite ways, lie less
     than **3 m** apart and have the wall between them: the model's slice at mid-height, between the two surfaces at
@@ -332,12 +333,21 @@ In the example the two units, the coursed wall and the rubble lying on its whole
     `IfcRelConnectsPathElements`. The slabs are not mitred: at a convex corner two slabs share a square of the
     thickness, at a re-entrant one that square is left out. The thickness is the one you give, or measured stretch by
     stretch against the nearest face looking the other way that runs beside the stretch;
-  - **`Pset_PyArchInit_Masonry`**: lean, bulge p90, stones, courses, mortar share, the type line, the counts, the
+  - **`PyArchInit_Masonry`**: lean, bulge p90, stones, courses, mortar share, the type line, the counts, the
     thickness and where it came from;
-  - the USM as **`IfcBuildingElementPart`** of the wall, with `Pset_PyArchInit_US`, and the accepted relationships as
-    `IfcRelConnectsElements`, each written once with a stable GlobalId.
+  - the USM as **`IfcBuildingElementPart`** (USERDEFINED, "USM") of the wall, with `PyArchInit_US` (the GlobalId is
+    always the suite's; the `node_uuid` of the PyArchInit form, when the program has it, is the property `NodeUUID`),
+    and the accepted relationships as `IfcRelConnectsElements`, each written once with a stable GlobalId.
 
   The example's IFC passes `ifcopenshell.validate` with no error.
+
+  **In the IFC of the project** (0.3.0, program 2.2.0): every wall of the chunk goes into *File > Esporta > IFC del
+  progetto (IFC 4.3)* (`ppg ifc-project`), in the `IfcBuilding` *Strutture* (a building or a tower in one of its own),
+  with the same GlobalIds as the wall's own file. The slabs are registered as walls: Conservation's features adhere to
+  them and Architecture's doors and windows void them. The USM parts stand for their units (the program writes no
+  proxy of them). A wall surveyed on one side uses the thickness given at its last *Wall IFC...*; without one it is
+  left out and the report says so. The property sets are now `PyArchInit_Masonry` and `PyArchInit_US` (`Pset_` is
+  reserved by buildingSMART): a schedule built on older files needs the new names.
 - **Open the face in QGIS**: a QGIS project in the face's coordinates (unfolded). It holds the orthophoto, the bulge
   with a diverging ramp, the drawings and the stones with their measures. The QGIS project of the plan also gets the
   stones' measures in 3D on the face's plane.

@@ -197,6 +197,13 @@ percentile, the share of the area under the **Threshold** (5 photos by default),
   <figcaption>The predicted coverage with a threshold of 9 photos: green above twice the threshold, yellow-green up to it, the cells under it outlined in red - at the corners and the edges of the area. The dots of the shots are hidden here to show the cells.</figcaption>
 </figure>
 
+**The register of the layers.** Since 0.2.0, with the program 2.2.0 or later, the predicted coverage of every plan
+goes in the register of the layers of the project: `flightplan:<plan>_count` (photos per cell) and
+`flightplan:<plan>_gsd` (the finest GSD over the cell, in cm), not heights. The web site of the survey (*Pubblica
+sul web*) offers them as layers of the plan with their legend and the raster calculator keeps their names
+(`flightplan_<plan>_count`, `_gsd`). A plan changed or removed takes them out, the coverage made again puts them
+back; after an undo the pane brings the register in line with the plans. With an older program nothing changes.
+
 ### 7. Targets
 
 GNSS targets on the ground become **special points**: the drone goes over each target, descends to **Metres above the

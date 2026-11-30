@@ -436,13 +436,28 @@ In PyArchInit non si scrive niente finché non premi **Salva in PyArchInit**:
   guscio aperto del poligono portato sulla superficie attraverso il rilievo (una lesione: una striscia larga quanto la
   sua apertura, almeno 5 mm; una nota: un disco di 5 cm), posto rispetto al muro;
 - **proprietà**: `Qto_SurfaceFeatureBaseQuantities` (Area o Length), `Pset_Condition` (data, "CC n", "EN 16096",
-  termine e note) su ogni elemento e sul muro, `Pset_PyArchInit_Conservation` (codici, nomi nelle due lingue,
+  termine e note) su ogni elemento e sul muro, `PyArchInit_Conservation` (codici, nomi nelle due lingue,
   famiglia, tipo, intensità, estensione, apertura, profondità, causa, urgenza, campagna, rilevatore, fonte, foto,
   tecnica, materiali, eseguito, US);
 - i **GlobalId** sono stabili: la stessa campagna esportata due volte dà gli stessi identificativi, e il plugin
   *Murature* (0.1.2) chiama lo stesso muro con lo stesso GlobalId;
 - la georeferenziazione segue l'IFC del programma (`IfcMapConversion` sul pavimento del minimo) quando il chunk ha un
   sistema di riferimento. Nel file non va né ortofoto né texture.
+
+Dalla 0.4.0, con il programma 2.2.0, il file lo scrive il programma (lo stesso progetto, sito e georeferenziazione
+dell'IFC del programma, verificato con `ifcopenshell.validate`), ogni campagna è un `IfcGroup` dei suoi elementi
+("Campagna <nome> (<data>)"), un muro sostitutivo porta `PyArchInit_StandIn` (perché, chi l'ha scritto) e il set del
+plugin si chiama `PyArchInit_Conservation` (era `Pset_PyArchInit_Conservation`: `Pset_` è riservato a buildingSMART;
+un abaco costruito sui file vecchi vuole il nome nuovo).
+
+**Nell'IFC del progetto** (*File > Esporta > IFC del progetto (IFC 4.3)*, `ppg ifc-project`, programma 2.2.0): ogni
+campagna del chunk su un paramento entra nel file del progetto, dopo i muri del plugin *Murature*. Gli elementi di un
+paramento aderiscono al muro già nel file - il muro delle murature con lo stesso GlobalId, altrimenti il muro di un
+altro plugin che li contiene dove sono -, e un muro di appoggio si scrive solo se il file non ne ha (la lastra del muro
+delle murature ricostruita con il suo GlobalId se quel plugin non l'ha scritta, altrimenti un sostitutivo), così il
+file del progetto non ha mai due muri per un paramento. Una lastra sostitutiva è registrata come muro: le porte e le
+finestre del plugin *Elementi architettonici* la forano. Con un programma più vecchio della 2.2.0 il file del plugin
+resta com'era e nel file del progetto non entra nulla.
 
 I visualizzatori gestiscono male gli elementi di superficie: la maggior parte mostra i gusci come elementi qualsiasi,
 qualcuno per niente.
