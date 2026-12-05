@@ -36,6 +36,7 @@ Costruita solo dai passi di queste pagine: che cosa produce uno strumento, quale
 | i crop mark di Sentinel-2, le griglie di Geofisica, il rilievo di Terreno, i sondaggi di Geoarcheologia (registro dei livelli) | Mappa delle anomalie | dove fonti indipendenti concordano, poligoni di anomalia verificati con i sondaggi |
 | l'ortofoto, o una visualizzazione del rilievo del DEM | Samgeo | proposte che diventano unità, classi della nuvola, un GeoPackage |
 | le unità disegnate e controllate | GeoAI | un modello applicato a un altro rilievo, proposte che diventano unità |
+| l'ortofoto, e un modello addestrato su Roboflow | Roboflow | proposte per classe che diventano unità, classi della nuvola, un GeoPackage; i tasselli incerti di nuovo su Roboflow da etichettare |
 | le unità in pianta e i DEM | il programma (*Proxy 3D delle US...*) | solidi chiusi con il loro volume |
 | le schede US del database PyArchInit collegato | Blender ed EMtools (*Crea l'em.json da PyArchInit...*) | `<sito>.ppg.em.json` con unità, epoche e rapporti, collegato al chunk |
 | i proxy, il modello attivo, l'em.json (esportato da PyArchInit o creato dal plugin) | Blender ed EMtools | un progetto EM in Blender; unità virtuali di ritorno come proxy con volume |

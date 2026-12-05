@@ -37,6 +37,7 @@ Built only from the steps of these pages: what one tool makes, which tool takes 
 | the crop marks of Sentinel-2, the grids of Geophysics, the relief of Terrain, the boreholes of Geoarchaeology (register of the layers) | Anomaly map | where independent sources agree, anomaly polygons checked against the boreholes |
 | the orthophoto, or a relief visualisation of the DEM | Samgeo | proposals that become units, classes of the cloud, a GeoPackage |
 | the units drawn and reviewed | GeoAI | a model applied to another survey, proposals that become units |
+| the orthophoto, and a model trained on Roboflow | Roboflow | proposals by class that become units, classes of the cloud, a GeoPackage; the unsure tiles back to Roboflow to label |
 | units in plan and the DEMs | the program (*3D proxies of the units...*) | closed solids with volume |
 | the US forms of the PyArchInit database connected | Blender and EMtools (*Build em.json from PyArchInit...*) | `<site>.ppg.em.json` with units, epochs and relations, linked to the chunk |
 | the proxies, the active model, the em.json (exported by PyArchInit or built by the plugin) | Blender and EMtools | an EM project in Blender; virtual units back as proxies with volume |
