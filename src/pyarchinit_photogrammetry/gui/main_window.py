@@ -8042,10 +8042,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("quality", "Qualità", "medium", choices=QUALITY),
             Field("filter_mode", "Filtro profondità", "moderate",
                   choices=[("mild", "Lieve"), ("moderate", "Moderato"), ("aggressive", "Aggressivo")]),
-            Field("backend", "Motore", "auto", choices=[("auto", "Automatico"), ("cpu", "CPU (integrato)")]
-                  + ([("patchmatch", "PatchMatch multi-vista (più preciso, più lento)")]
-                     if dense.patchmatch_available() else [])
-                  + [("colmap", "COLMAP (GPU NVIDIA)"), ("openmvs", "OpenMVS")],
+            Field("backend", "Motore", "auto", choices=dense.backend_choices(),  # only the engines present
                   tip=tr("Automatico: PatchMatch per i rilievi aerei (foto con il GPS sparse sul sito), lo stereo a "
                          "coppie (CPU) per oggetti e scavi. PatchMatch: un piano per pixel confrontato con più foto "
                          "insieme; da drone niente gradini a forma di curve di livello e bordi più coperti, circa 8 "
