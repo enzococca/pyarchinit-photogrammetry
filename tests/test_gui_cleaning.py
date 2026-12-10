@@ -215,7 +215,7 @@ def test_lasso_deletes_or_keeps_points_and_faces(win, monkeypatch):
     _answers(monkeypatch, {"action": "keep", "through": False, "keep_copy": True})
     w._faces_selected(visible, inside)
     w.runner.wait()
-    assert len(ch.model.faces) == int(visible.sum())
+    assert len(ch.model.faces) == int(inside.sum())  # a crop keeps the whole lasso, the faces behind too
 
 
 def test_gradual_selection_of_the_tie_points(win, monkeypatch):

@@ -16263,6 +16263,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         """Points chosen with the lasso in the 3D view: give them a class, delete them or keep
         only them (Metashape's delete / crop selection)."""
         from ..core.pointcloud import ARCHAEO_CLASSES, ASPRS_CLASSES
+        from .lasso import lasso_mask
         from .scene import class_name
 
         n_vis, n_all = int(np.count_nonzero(visible)), int(np.count_nonzero(inside))
@@ -16281,8 +16282,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   choices=[(c, f"{c} - {class_name(c, labels)}") for c in codes]),
             Field("other", "...oppure un nuovo codice (0 = usa la classe sopra)", 0, minimum=0, maximum=255),
             Field("name", "Nome del nuovo codice (es. Crollo)", "", kind="text"),
-            Field("through", tr("Anche i punti nascosti dietro la superficie ({0} invece di {1})",
-                                _it(n_all), _it(n_vis)),
+            Field("through", tr("Assegna / elimina anche i punti nascosti dietro la superficie ({0} invece di {1}); "
+                                "ritagliare tiene sempre tutto il lazo", _it(n_all), _it(n_vis)),
                   False),
             Field("keep_copy", "Elimina / tieni: conserva prima una copia della nuvola (versione)", False)],
             intro=tr("Nel lazo ci sono {0} punti visibili ({1} contando quelli nascosti). Le classi date a mano "
@@ -16291,8 +16292,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                      "la nuvola attuale: senza la copia non si torna indietro.", _it(n_vis), _it(n_all)))
         if not v:
             return
-        mask = inside if v["through"] else visible
         action = v.get("action", "class")  # the class unless asked otherwise
+        mask = lasso_mask(action, v["through"], visible, inside)
         if action in ("delete", "keep"):
             from ..engine.cleaning import delete_points
 
@@ -16315,6 +16316,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _faces_selected(self, visible, inside) -> None:
         """Faces of the model chosen with the lasso: delete them or keep only them."""
+        from .lasso import lasso_mask
+
         n_vis, n_all = int(np.count_nonzero(visible)), int(np.count_nonzero(inside))
         if not n_all:
             self.statusBar().showMessage(tr("Nessuna faccia nel lazo"), 8000)
@@ -16324,8 +16327,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("action", "Cosa fare", "delete",
                   choices=[("delete", "Elimina queste facce"), ("keep", "Tieni solo queste facce (ritaglia)")]
                   + ([("texture", "Correggi la texture di queste facce (assegna le immagini)")] if textured else [])),
-            Field("through", tr("Anche le facce nascoste dietro la superficie ({0} invece di {1})",
-                                _it(n_all), _it(n_vis)),
+            Field("through", tr("Elimina / correggi anche le facce nascoste dietro la superficie ({0} invece di {1}); "
+                                "ritagliare tiene sempre tutto il lazo", _it(n_all), _it(n_vis)),
                   False),
             Field("keep_copy", "Conserva prima una copia del modello (versione)", False)],
             intro=tr("Nel lazo ci sono {0} facce visibili ({1} contando quelle nascoste). Colori e confidenza "
@@ -16334,7 +16337,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         from ..engine.cleaning import delete_faces
 
-        mask = inside if v["through"] else visible
+        mask = lasso_mask(v.get("action", "delete"), v["through"], visible, inside)
         if v.get("action") == "texture":
             self._texture_patch(np.nonzero(mask)[0])
             return
