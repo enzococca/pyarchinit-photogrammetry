@@ -8894,11 +8894,14 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("mapping", "Mappatura", "auto",
                   choices=[("auto", "Automatica"), ("orthophoto", "Ortofoto adattiva (terreno, rilievi da drone)"),
                            ("generic", "Generica (oggetti, modelli piccoli)")]),
-            Field("size", "Dimensione texture", 8192 if faces > 1_000_000 else 4096,
-                  choices=[(2048, "2048"), (4096, "4096"), (8192, "8192"), (16384, tr("16384 (4 pagine da 8192)")),
+            Field("size", "Dimensione texture", 0,
+                  choices=[(0, tr("Automatica (dall'area del modello e dalla risoluzione delle foto)")),
+                           (2048, "2048"), (4096, "4096"), (8192, "8192"), (16384, tr("16384 (4 pagine da 8192)")),
                            (32768, tr("32768 (16 pagine da 8192)"))],
                   tip=tr("Oltre 8192 pixel la texture è divisa in pagine, come in Metashape: ogni pagina resta "
-                         "leggibile dalle schede grafiche e dai visualizzatori")),
+                         "leggibile dalle schede grafiche e dai visualizzatori. Automatica: tanti pixel quanti ne "
+                         "risolvono le foto sulla superficie del modello, fino a 32768 (16 pagine) secondo la "
+                         "memoria del computer")),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
                   tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)")],
             intro=thousands_points(tr("Modello di {0:,} facce. ", faces))
