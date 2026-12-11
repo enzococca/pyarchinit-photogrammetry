@@ -125,16 +125,26 @@ class QgisInstall:
 
 
 MAC_PYTHONS = ("Contents/MacOS/bin/python3", "Contents/Frameworks/Python.framework/Versions/*/bin/python3",
-               "Contents/MacOS/python3", "Contents/Resources/python/bin/python3")  # where builds of QGIS keep it
+               "Contents/MacOS/python3", "Contents/MacOS/python3.*",  # QGIS 3.44 and later: MacOS/python3.12
+               "Contents/Resources/python/bin/python3")  # where builds of QGIS keep it
 
 
 def _mac_python(app: Path) -> Path | None:
     """The Python of a QGIS for macOS (the one with the ``qgis`` module): the builds keep it in different places."""
     for pattern in MAC_PYTHONS:
-        found = sorted(app.glob(pattern), reverse=True)  # the newest framework version first
-        if found:
+        found = sorted((p for p in app.glob(pattern) if not p.name.endswith("-config") and os.access(p, os.X_OK)),
+                       key=lambda p: [int(n) for n in re.findall(r"\d+", str(p.relative_to(app)))], reverse=True)
+        if found:  # the newest version first (python3.12 before python3.9)
             return found[0]
     return None
+
+
+def _mac_data(app: Path, marker: str, name: str) -> Path:
+    """The data folder of PROJ or GDAL (the one holding ``marker``) in a QGIS for macOS: ``Contents/Resources/<name>``
+    up to 3.42, under ``share`` in other builds; the first when none holds it."""
+    places = [app / "Contents" / "Resources" / name, app / "Contents" / "Resources" / "share" / name,
+              app / "Contents" / "MacOS" / "share" / name, app / "Contents" / "share" / name]
+    return next((p for p in places if (p / marker).exists()), places[0])
 
 
 def find_qgis() -> QgisInstall | None:
@@ -146,11 +156,11 @@ def find_qgis() -> QgisInstall | None:
             if Path(app).exists():
                 # without the prefix QGIS's Python does not find its CRS database (projects
                 # were written without a CRS) nor the provider plugins
+                proj = _mac_data(Path(app), "proj.db", "proj")
                 env = {"QT_PLUGIN_PATH": str(Path(app) / "Contents" / "PlugIns"),
                        "QGIS_PREFIX_PATH": str(Path(app) / "Contents" / "MacOS"),
-                       "PROJ_DATA": str(Path(app) / "Contents" / "Resources" / "proj"),
-                       "PROJ_LIB": str(Path(app) / "Contents" / "Resources" / "proj"),
-                       "GDAL_DATA": str(Path(app) / "Contents" / "Resources" / "gdal"),
+                       "PROJ_DATA": str(proj), "PROJ_LIB": str(proj),
+                       "GDAL_DATA": str(_mac_data(Path(app), "gdalvrt.xsd", "gdal")),
                        "QT_QPA_PLATFORM": "offscreen"}
                 return QgisInstall(app, str(py) if py else None, env)
     elif os.name == "nt":
