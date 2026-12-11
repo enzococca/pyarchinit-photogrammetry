@@ -1478,3 +1478,25 @@ def test_page_of_two_chunks(processed, tmp_path):
             assert not outside, outside
     finally:
         browser.close()
+
+
+def test_a_coarser_orthophoto_for_the_web(trench_site, tmp_path):
+    """``ortho_resolution`` makes the orthophoto of the site coarser by a whole number of pixels (averaged), so a
+    large survey fits what wrangler sends to R2 in one go (315 MB): the layer says its size and resolution, the
+    corners stay where they were."""
+    import rasterio
+
+    doc, folder = trench_site[0], trench_site[3]
+    with rasterio.open(folder / "data/ortho.tif") as full:
+        native, size, bounds = full.transform.a, (full.width, full.height), full.bounds
+    path = doc.export_site(tmp_path / "leggero", products="orthomosaic", ortho_resolution=native * 2.2)
+    with rasterio.open(path.parent / "data/ortho.tif") as half:
+        assert half.transform.a == pytest.approx(native * 2)
+        assert (half.width, half.height) == (size[0] // 2, size[1] // 2)
+        assert half.bounds.left == pytest.approx(bounds.left) and half.bounds.top == pytest.approx(bounds.top)
+        assert bounds.right - half.bounds.right < 2 * native and half.bounds.bottom - bounds.bottom < 2 * native
+        assert half.read(4).max() == 255  # the alpha kept
+    layer = _layer(json.loads(path.read_text(encoding="utf-8")), "ortho")
+    assert layer["resolution"] == pytest.approx(round(native * 2, 6)) and layer["size"] == [half.width, half.height]
+    same = doc.export_site(tmp_path / "pieno", products="orthomosaic", ortho_resolution=native / 2)
+    assert _layer(json.loads(same.read_text(encoding="utf-8")), "ortho")["size"] == list(size)  # never finer

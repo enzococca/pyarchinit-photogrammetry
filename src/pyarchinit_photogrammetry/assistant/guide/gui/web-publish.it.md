@@ -32,6 +32,11 @@ viene chiesto un metodo di pagamento quando l'uso resta nella quota gratuita: as
 I Workers static assets hanno gli stessi limiti di Pages (20.000 file, 25 MiB per file); Pages non è deprecato e
 `wrangler pages deploy` pubblica una cartella senza file di configurazione, per questo il programma usa Pages.
 
+Un singolo file oltre 315 MB non va su R2 con wrangler: in un grande rilievo da drone è l'ortofoto. Costruisci di
+nuovo il sito con un'ortofoto più grossolana - **Risoluzione dell'ortofoto** tra le opzioni avanzate del pannello, o
+`ppg web build ... --ortho-resolution 0.022` - che fa la media di un numero intero di pixel (2,2 cm da 1,1 cm: quattro
+volte più piccola); il modello 3D e il DEM restano dettagliati.
+
 **Dove vanno i file.** Con **Automatico** (predefinito) tutto il sito va su Pages quando ogni file sta entro 25 MiB e i
 file sono al massimo 20.000 - di solito è così per uno scavo normale con la dimensione predefinita di 500 MB.
 Altrimenti la pagina (`index.html`, `site.json`, `app/`) va su Pages e la cartella `data/` (ortofoto, DEM, modello,
@@ -369,7 +374,8 @@ opzioni: `--data auto|pages|r2`, `--data-url https://...` (un dominio del bucket
 indirizzo della pagina autorizzato a leggere il bucket), `--record PROGETTO.ppg` (conserva l'indirizzo nel progetto).
 
 I comandi di wrangler che il programma esegue, in ordine: `whoami --json`; `pages project list --json` e, per un
-progetto nuovo, `pages project create NOME --production-branch main`; con R2: `r2 bucket info BUCKET` (e `r2 bucket
+progetto nuovo, `pages project create NOME --production-branch main` (di nuovo con `--force` quando wrangler 4.173 o
+successivo lo passa a Workers e lì fallisce, come dice wrangler stesso); con R2: `r2 bucket info BUCKET` (e `r2 bucket
 create BUCKET` se manca), `r2 object put BUCKET/CHIAVE --file FILE --content-type TIPO --cache-control "public,
 max-age=3600" --remote` per ogni file nuovo o cambiato, `r2 object delete BUCKET/CHIAVE --remote` per ogni file che non
 c'è più, `r2 bucket dev-url enable BUCKET -y` e `r2 bucket dev-url get BUCKET` (senza un dominio), `r2 bucket cors set

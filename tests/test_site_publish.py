@@ -294,6 +294,33 @@ def test_not_logged_in_names_the_wrangler_folder_of_the_home(tmp_path, wr, monke
     assert "delete it" not in sp._failure_text("X [ERROR] something else")
 
 
+def test_a_wrangler_that_hands_pages_to_workers(tmp_path, wr, monkeypatch):
+    """wrangler 4.173 hands ``pages project create`` to Workers, which fails on a folder without a page: the project is
+    made on Pages again with ``--force``, as wrangler itself says; a wrangler that does not hand it over never gets
+    the flag (older ones refuse an unknown one)."""
+    _mode(monkeypatch, "delegating")
+    result = sp.publish(sp.plan(fake.make_site(tmp_path / "sito"), "scavo"), public=True)
+    assert result.address == "https://scavo.pages.dev"
+    creates = [c for c in fake.calls(wr) if c[:3] == ["pages", "project", "create"]]
+    assert creates == [["pages", "project", "create", "scavo", "--production-branch", "main"],
+                       ["pages", "project", "create", "scavo", "--production-branch", "main", "--force"]]
+
+
+def test_wrangler_handing_the_project_to_workers_with_success_stops(tmp_path, wr, monkeypatch):
+    """A hand-over that succeeds made a Worker, not a Pages project: the publication stops and says what to do."""
+    _mode(monkeypatch, "delegating_ok")
+    with pytest.raises(sp.WranglerFailed, match="--force"):
+        sp.publish(sp.plan(fake.make_site(tmp_path / "sito"), "scavo"), public=True)
+    assert not [c for c in fake.calls(wr) if c[:2] == ["pages", "deploy"]]
+
+
+def test_wrangler_is_not_told_that_an_agent_runs_it(monkeypatch):
+    """wrangler 4.173 hands Pages to Workers when it reads that an AI agent runs it: the program is what runs it."""
+    env = {"PATH": "/usr/bin", "CLAUDECODE": "1", "CURSOR_TRACE_ID": "x", "OPENCODE_SERVER": "y", "HOME": "/h"}
+    w = sp.Wrangler(command=["/usr/bin/true"], env=env)
+    assert not {"CLAUDECODE", "CURSOR_TRACE_ID", "OPENCODE_SERVER"} & set(w.env) and w.env["HOME"] == "/h"
+
+
 def test_an_old_wrangler_without_json(tmp_path, wr, monkeypatch):
     _mode(monkeypatch, "old")
     assert sp.Wrangler().status().state == "ready"

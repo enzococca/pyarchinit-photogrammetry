@@ -62,6 +62,7 @@ import math
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 from collections.abc import Mapping
@@ -102,6 +103,8 @@ TEXTURE_PIXEL_BYTES = 0.3  # bytes of a pixel of a texture page (JPEG 85), about
 LANGUAGES = ("it", "en")
 MANIFEST = "site.json"
 OWN = ("index.html", MANIFEST, "app", "data")  # what a site folder holds: rewritten when the site is built again
+WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
+PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
 DECIMALS = 4  # of the coordinates of the drawings: a tenth of a millimetre
 
@@ -481,16 +484,23 @@ def _raster_info(path: Path) -> dict:
 
 
 def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, keep_crs: bool,
-         nodata=None, lift: float = 0.0) -> Path:
+         nodata=None, lift: float = 0.0, step: int = 1) -> Path:
     """A GDAL virtual raster of ``bands`` (``(file, source band, colour)``) on the grid of ``info`` moved by
     ``shift``: the pixels of the sources and nothing else of them - no tag, no name of a file once it is copied.
-    ``lift``: added to the values (a DEM brought to the heights of the frame), the empty cells left empty."""
+    ``lift``: added to the values (a DEM brought to the heights of the frame), the empty cells left empty.
+    ``step``: pixels of the source a pixel of the raster takes on each side (their average; whole blocks, so the
+    partial block at the right and bottom edges is left out), 1: as they are."""
     t = info["transform"]
-    lines = [f'<VRTDataset rasterXSize="{info["width"]}" rasterYSize="{info["height"]}">']
+    step = max(1, min(int(step), info["width"], info["height"]))
+    width, height = info["width"] // step, info["height"] // step  # whole blocks: the partial last one left out
+    lines = [f'<VRTDataset rasterXSize="{width}" rasterYSize="{height}">']
     if keep_crs and info["wkt"]:
         lines.append(f"<SRS>{escape(info['wkt'])}</SRS>")
-    lines.append(f"<GeoTransform>{t.c - shift.dx!r}, {t.a!r}, 0.0, {t.f - shift.dy!r}, 0.0, {t.e!r}</GeoTransform>")
-    size = f'xOff="0" yOff="0" xSize="{info["width"]}" ySize="{info["height"]}"'
+    lines.append(f"<GeoTransform>{t.c - shift.dx!r}, {t.a * step!r}, 0.0, {t.f - shift.dy!r}, 0.0, "
+                 f"{t.e * step!r}</GeoTransform>")
+    size = f'xOff="0" yOff="0" xSize="{width * step}" ySize="{height * step}"'
+    dst_size = f'xOff="0" yOff="0" xSize="{width}" ySize="{height}"'
+    resampling = "" if step == 1 else ' resampling="average"'
     for i, (source, band, colour) in enumerate(bands, 1):
         lines.append(f'<VRTRasterBand dataType="{dtype}" band="{i}">')
         if nodata is not None:
@@ -498,8 +508,8 @@ def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, k
         if colour:
             lines.append(f"<ColorInterp>{colour}</ColorInterp>")
         kind = "ComplexSource" if lift or nodata is not None else "SimpleSource"
-        lines.append(f"<{kind}><SourceFilename relativeToVRT=\"0\">{escape(str(source))}</SourceFilename>"
-                     f"<SourceBand>{band}</SourceBand><SrcRect {size}/><DstRect {size}/>")
+        lines.append(f"<{kind}{resampling}><SourceFilename relativeToVRT=\"0\">{escape(str(source))}</SourceFilename>"
+                     f"<SourceBand>{band}</SourceBand><SrcRect {size}/><DstRect {dst_size}/>")
         if kind == "ComplexSource":
             if nodata is not None:
                 lines.append(f"<NODATA>{nodata!r}</NODATA>")
@@ -508,6 +518,21 @@ def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, k
     lines.append("</VRTDataset>")
     dst.write_text("\n".join(lines), encoding="utf-8")
     return dst
+
+
+def _metres_a_unit(info: dict) -> float:
+    """Metres in a unit of the grid of a raster (:func:`_raster_info`): of its reference system (a foot, a degree at
+    the latitude of its centre), 1 without one (a local frame)."""
+    if not info.get("wkt"):
+        return 1.0
+    from pyproj import CRS
+
+    crs = CRS.from_wkt(info["wkt"])
+    if crs.is_geographic:
+        t = info["transform"]
+        lat = t.f + t.e * info["height"] / 2
+        return 111_320.0 * float(np.cos(np.radians(lat)))
+    return float(crs.axis_info[0].unit_conversion_factor or 1.0)
 
 
 def _image_layer(kind: str, url: str, path: Path, visible: bool) -> dict:
@@ -549,6 +574,12 @@ def _model_faces(folder: Path, tileset: dict) -> int:
 
 
 # ------------------------------------------------------------------------------------------------ the site
+def _system_file(name: str) -> bool:
+    """A file macOS or Windows leaves in a folder by itself (``.DS_Store``, ``._name`` on a disk that is not a Mac one,
+    ``Thumbs.db``): not something of the user's."""
+    return name in (".DS_Store", "Thumbs.db", "desktop.ini") or name.startswith("._")
+
+
 def folder_kind(folder: str | os.PathLike) -> str:
     """What ``folder`` is for a site: ``"new"`` (not there), ``"empty"``, ``"site"`` (a site built by this program,
     which a build rewrites), ``"file"`` (not a folder) or ``"other"`` (a folder with other files: never written)."""
@@ -557,13 +588,22 @@ def folder_kind(folder: str | os.PathLike) -> str:
         return "new"
     if not folder.is_dir():
         return "file"
-    if not any(folder.iterdir()):
+    if not any(f for f in folder.iterdir() if not _system_file(f.name)):
         return "empty"
     try:
         ours = json.loads((folder / MANIFEST).read_text(encoding="utf-8")).get("format") == FORMAT
     except (OSError, ValueError, AttributeError):
         ours = False
-    return "site" if ours else "other"
+    return "site" if ours or _stopped_build(folder) else "other"
+
+
+def _stopped_build(folder: Path) -> bool:
+    """``folder`` is what a build stopped before its manifest leaves: only names of a site (:data:`OWN`), the
+    temporary folder of a build and the record of the publications, with one of the last two to tell it from a
+    folder of the user's that merely holds a ``data`` folder."""
+    names = [f.name for f in folder.iterdir() if not _system_file(f.name)]
+    marked = any(n.startswith(WORK) or n == PUBLISH_STATE for n in names)
+    return marked and all(n in OWN or n.startswith(WORK) or n == PUBLISH_STATE for n in names)
 
 
 def _prepare(folder: Path) -> None:
@@ -575,14 +615,29 @@ def _prepare(folder: Path) -> None:
     if kind == "other":
         raise FileExistsError(f"{folder} holds other files and is not a site built by this program: "
                               "it was left as it is, choose another folder")
-    if kind == "site":
-        for name in OWN:
+    if kind == "site":  # the manifest last: a removal stopped halfway leaves a folder still known as a site
+        stale = [f.name for f in folder.iterdir() if f.name.startswith(WORK)]  # of a build stopped before
+        for name in stale + sorted(OWN, key=lambda n: n == MANIFEST):
             target = folder / name
             if target.is_dir():
-                shutil.rmtree(target)
+                _remove_tree(target)
             elif target.exists():
-                target.unlink()
+                target.unlink(missing_ok=True)
     folder.mkdir(parents=True, exist_ok=True)
+
+
+def _remove_tree(path: Path) -> None:
+    """``shutil.rmtree`` where a file already gone is no error: on a disk that is not a Mac one (exFAT, FAT, a network
+    share) macOS removes the ``._name`` file kept beside each file together with it, after the folder was listed."""
+    def gone(_func, _path, exc):
+        exc = exc[1] if isinstance(exc, tuple) else exc
+        if not isinstance(exc, FileNotFoundError):
+            raise exc
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=gone)
+    else:
+        shutil.rmtree(path, onerror=gone)
 
 
 def _copy_viewer(folder: Path, title: str, language: str) -> None:
@@ -664,7 +719,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 budget_mb: float | None = BUDGET_MB, cloud_points: int | None = CLOUD_POINTS,
                 cloud_copc: bool = True, labels: dict | None = None, dates: dict | None = None,
                 timeline: bool | None = None, people: bool = False, unit_records: list[dict] | None = None,
-                usm_heights: str = "none", rasters=None, progress=None) -> Path:
+                usm_heights: str = "none", rasters=None, ortho_resolution: float | None = None,
+                progress=None) -> Path:
     """Build the web site of ``document`` in ``folder`` (see the module docstring) and return the path of its
     manifest, ``site.json``.
 
@@ -676,7 +732,10 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     ``title`` and ``description``: of the page (default: the site of the project, else the name of its file);
     ``language``: the languages of the page among :data:`LANGUAGES`, the first shown first; ``quality``: of the
     WebP of the orthophotos; ``model_texture``: the largest side of a texture page of the model (None or 0: the
-    vertex colours alone); ``model_faces``: the faces of a tile of the model.
+    vertex colours alone); ``model_faces``: the faces of a tile of the model; ``ortho_resolution``: the
+    orthophotos made coarser to about this size of a pixel (in metres whatever the reference system, a whole number
+    of their pixels averaged; never finer than they are), to fit what wrangler sends to R2 in one go: None, as they
+    are.
 
     ``budget_mb``: the size of the whole site in MB (None or 0: no limit). The rasters, the sections and the
     drawings go as they are; the model and the cloud share what is left: the texture pages are made smaller and the
@@ -844,7 +903,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 ch, unit_records, project_site, frame=frame, dz=shift.dz, fixed=heights_fixed,
                 usm_heights=usm_heights, people=people, scrub=scrub, units="units" in products,
                 sections=item["sections"], volumes=[e for e, _m in volumes["kept"]] if volumes else [])
-        with tempfile.TemporaryDirectory(prefix=".ppg-site-", dir=folder) as tmp:
+        with tempfile.TemporaryDirectory(prefix=WORK, dir=folder) as tmp:
             tmp = Path(tmp)
             if item["ortho"] is not None:
                 sub(0.05, f"{ch.label}: orthophoto")
@@ -854,7 +913,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 alpha = 4 if info["count"] >= 4 else "mask,1"
                 bands = [(item["ortho"], 1, "Red"), (item["ortho"], 2, "Green"), (item["ortho"], 3, "Blue"),
                          (item["ortho"], alpha, "Alpha")]
-                vrt = _vrt(tmp / "ortho.vrt", info, bands, "Byte", shift, frame == "crs")
+                native = abs(info["transform"].a) * _metres_a_unit(info)  # metres a pixel
+                step = max(1, round(ortho_resolution / native)) if ortho_resolution else 1
+                vrt = _vrt(tmp / "ortho.vrt", info, bands, "Byte", shift, frame == "crs", step=step)
                 out = export_cog(vrt, data / "ortho.tif", "webp", quality)
                 layers["ortho"] = _image_layer("ortho", f"{rel}/ortho.tif", out, True)
                 boxes.append(_raster_info(out)["bounds"])

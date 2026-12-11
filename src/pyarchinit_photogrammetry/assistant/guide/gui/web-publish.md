@@ -31,6 +31,11 @@ whether a payment method is asked when the use stays within the free tier: expec
 Workers static assets have the same file limits as Pages (20,000 files, 25 MiB a file); Pages is not deprecated and
 `wrangler pages deploy` publishes a folder without any configuration file, so the program uses Pages.
 
+A single file above 315 MB cannot go to R2 with wrangler: on a large drone survey it is the orthophoto. Build the site
+again with a coarser orthophoto - **Orthophoto resolution** among the advanced options of the pane, or
+`ppg web build ... --ortho-resolution 0.022` - which averages a whole number of pixels (2.2 cm from 1.1 cm: four
+times smaller); the 3D model and the DEM keep their detail.
+
 **Where the files go.** With **Automatic** (the default) the whole site goes to Pages when every file is within
 25 MiB and there are at most 20,000 files - a normal trench with the default size of 500 MB usually is. Otherwise the
 page (`index.html`, `site.json`, `app/`) goes to Pages and the folder `data/` (orthophoto, DEM, model, cloud) to an
@@ -357,7 +362,8 @@ delete its objects, then the bucket, or turn off its public address in *Settings
 address of the page allowed to read the bucket), `--record PROJECT.ppg` (keeps the address in the project).
 
 The wrangler commands the program runs, in order: `whoami --json`; `pages project list --json` and, for a new project,
-`pages project create NAME --production-branch main`; with R2: `r2 bucket info BUCKET` (and `r2 bucket create
+`pages project create NAME --production-branch main` (again with `--force` when wrangler 4.173 or later hands it to
+Workers and fails there, as wrangler itself says to); with R2: `r2 bucket info BUCKET` (and `r2 bucket create
 BUCKET` when missing), `r2 object put BUCKET/KEY --file FILE --content-type TYPE --cache-control "public,
 max-age=3600" --remote` for each new or changed file, `r2 object delete BUCKET/KEY --remote` for each file gone,
 `r2 bucket dev-url enable BUCKET -y` and `r2 bucket dev-url get BUCKET` (without a custom domain), `r2 bucket cors set

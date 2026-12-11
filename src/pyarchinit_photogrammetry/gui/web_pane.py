@@ -13,9 +13,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
-                               QRadioButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QPushButton, QRadioButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ..io import site
 from ..io import site_publish
@@ -82,8 +82,9 @@ def issue_texts() -> dict[str, str]:
         "no_bucket": tr("I dati devono andare su R2 (file oltre i limiti di Pages): scrivi il nome di un bucket"),
         "bucket_name": tr("Il nome del bucket: 3-63 lettere minuscole, cifre e trattini, non agli estremi"),
         "data_url": tr("L'indirizzo dei dati deve iniziare con https:// (il dominio collegato al bucket)"),
-        "r2_put_bytes": tr("File più grandi dei {0} MB che wrangler manda su R2 in una volta ({1}): costruisci un "
-                           "sito più leggero (budget) o mandali con rclone"),
+        "r2_put_bytes": tr("File più grandi dei {0} MB che wrangler manda su R2 in una volta ({1}): costruisci di "
+                           "nuovo il sito con un'ortofoto più grossolana (risoluzione dell'ortofoto) o meno raster, "
+                           "o mandali con rclone"),
         "r2_billed": tr("I dati superano i 10 GB-mese gratuiti di R2: il resto si paga"),
         "r2_dev": tr("I dati sono serviti dall'indirizzo r2.dev del bucket: limitato e pensato per le prove; per un "
                      "sito che dura collega un dominio al bucket e scrivi qui il suo indirizzo"),
@@ -505,6 +506,14 @@ class WebPane(QWidget):
         self.quality.setValue(85)
         self.quality.setToolTip(tr("Qualità del WebP dell'ortofoto: più alta, più fedele e più pesante"))
         adv.addRow(tr("Qualità dell'ortofoto"), self.quality)
+        self.ortho_resolution = QDoubleSpinBox()
+        self.ortho_resolution.setRange(0.0, 100.0)
+        self.ortho_resolution.setDecimals(1)
+        self.ortho_resolution.setSuffix(" cm")
+        self.ortho_resolution.setSpecialValueText(tr("come è"))
+        self.ortho_resolution.setToolTip(tr("Un'ortofoto più grossolana per il sito (pixel della sua media): un "
+                                            "rilievo grande sta nei 315 MB che wrangler manda su R2 in una volta"))
+        adv.addRow(tr("Risoluzione dell'ortofoto"), self.ortho_resolution)
         self.texture = QComboBox()
         for side in TEXTURES:
             self.texture.addItem(tr("Solo i colori dei vertici") if side == 0 else f"{side} px", side)
@@ -866,6 +875,7 @@ class WebPane(QWidget):
                 "frame": "crs" if self.frame_crs.isChecked() else "local",
                 "title": self.title.text().strip(), "description": self.description.text().strip(),
                 "languages": languages, "quality": int(self.quality.value()),
+                "ortho_resolution": float(self.ortho_resolution.value()) / 100.0,
                 "model_texture": int(self.texture.currentData() or 0), "budget_mb": int(self.budget.value()),
                 "cloud_points": int(self.cloud_points.value()), "timeline": bool(self.timeline.isChecked()),
                 "records": bool(self.records.isChecked()),
@@ -925,6 +935,7 @@ class WebPane(QWidget):
         for key, c in self.languages.items():
             c.setChecked(key in (options.get("languages") or site.LANGUAGES))
         self.quality.setValue(int(options.get("quality") or 85))
+        self.ortho_resolution.setValue(float(options.get("ortho_resolution") or 0.0) * 100.0)
         k = self.texture.findData(int(options.get("model_texture", site.MODEL_TEXTURE) or 0))
         self.texture.setCurrentIndex(k if k >= 0 else TEXTURES.index(site.MODEL_TEXTURE))
         self.budget.setValue(int(options.get("budget_mb", site.BUDGET_MB) or 0))
@@ -1259,6 +1270,7 @@ class WebPublishing(QObject):
             path = site.export_site(doc, folder, chunks=o["chunks"], products=o["products"], frame=o["frame"],
                                     title=o["title"] or None, description=o["description"] or None,
                                     language=o["languages"], quality=o["quality"],
+                                    ortho_resolution=o.get("ortho_resolution") or None,
                                     model_texture=o["model_texture"] or None, progress=progress,
                                     budget_mb=o.get("budget_mb") or None,
                                     cloud_points=o.get("cloud_points") or site.CLOUD_POINTS,
