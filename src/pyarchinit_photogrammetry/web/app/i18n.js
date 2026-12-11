@@ -32,6 +32,7 @@ export const WORDS = {
     volumes: 'Volumi delle US', noGroup: 'Senza gruppo', volumesFailed: 'Volumi delle US non leggibili.',
     layerStyle: 'Opacità e stile', opacity: 'Opacità', colour: 'Colore', lineWidth: 'Spessore delle linee',
     pointSize: 'Dimensione dei punti', fill: 'Riempimento', fillOpacity: 'Opacità del riempimento', reset: 'Ripristina',
+    layersFailed: 'Questi livelli non sono stati letti (il server non li ha dati):',
   },
   en: {
     layers: 'Layers', measure: 'Measure', distance: 'Distance', area: 'Area', stop: 'Done',
@@ -64,6 +65,7 @@ export const WORDS = {
     volumes: 'Unit volumes', noGroup: 'No group', volumesFailed: 'Unit volumes not readable.',
     layerStyle: 'Opacity and style', opacity: 'Opacity', colour: 'Colour', lineWidth: 'Line width',
     pointSize: 'Point size', fill: 'Fill', fillOpacity: 'Fill opacity', reset: 'Reset',
+    layersFailed: 'These layers could not be read (the host did not give them):',
   },
 };
 
