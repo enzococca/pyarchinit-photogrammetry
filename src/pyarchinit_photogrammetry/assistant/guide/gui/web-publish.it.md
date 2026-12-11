@@ -252,6 +252,33 @@ la stessa pulizia di ogni testo del sito (nessun percorso del computer).
 Dalla riga di comando: `ppg web rasters PROGETTO.ppg` elenca i nomi (`*` indica quelli che un plugin chiede di
 pubblicare), `ppg web build PROGETTO.ppg SITO --raster NOME` (ripetibile) li pubblica.
 
+## Opacità e stile dei livelli nella pagina
+
+Ogni livello della pianta - l'ortofoto, il rilievo ombreggiato, gli altri raster, le unità stratigrafiche, le tracce
+delle sezioni, i disegni e ciascuno dei loro gruppi (*Pietre*, *Curve di livello*...) - ha un piccolo pulsante **⚙** in
+fondo alla sua riga nell'elenco dei livelli. Un clic apre un pannello sotto la riga (un secondo clic, o il pulsante di
+un altro livello, lo chiude):
+
+- **Opacità**, 0-100 %, per ogni livello; per un raster c'è solo questa: i suoi colori sono fatti alla costruzione e
+  nella pagina non cambiano;
+- per le unità, i disegni e ogni gruppo di disegni anche **Colore**, **Spessore delle linee** (1-8 px), **Dimensione
+  dei punti** (2-12 px, per i punti) e **Riempimento** con la sua **Opacità del riempimento** (per i poligoni); un
+  controllo compare solo se il livello o il gruppo ha quel tipo di geometria. Le scelte di un gruppo vengono sopra
+  quelle del suo livello; le etichette restano come sono;
+- **Ripristina** riporta il livello (o il gruppo) all'aspetto del sito.
+
+Nella scheda 3D il modello e la nuvola di punti hanno lo stesso pulsante con la sola opacità; i volumi delle US tengono
+la loro (più chiara quando non sono scelti). Un livello, un gruppo o un modello a 0 % non risponde ai clic, e
+un gruppo a 0 % perde anche le etichette.
+
+Le scelte sono di chi guarda: la pagina le tiene in quel browser, per quel sito (restano dopo un ricaricamento e una
+nuova costruzione dello stesso sito), e nessun altro le vede; il pulsante di un livello cambiato è colorato. In una
+finestra privata o con la memoria del browser bloccata la pagina funziona lo stesso e dimentica le scelte quando viene
+chiusa. Niente di questo va nel sito: per cambiare quello che vedono tutti, si cambiano i livelli nel programma e si
+pubblica di nuovo.
+
+![La pianta di un sito pubblicato: l'ortofoto al 65 %, le unità in verde, il pannello del gruppo Pietre aperto con colore, spessore e riempimento](../img/gui/web-site-looks.png)
+
 ## Nomi delle persone
 
 Dalla 2.0.0 il sito non pubblica gli attributi in cui PyArchInit tiene il nome di una persona:

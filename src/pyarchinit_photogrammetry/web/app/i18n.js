@@ -30,6 +30,8 @@ export const WORDS = {
     nothingThisDate: 'Niente a questa data.',
     record: 'Scheda', relations: 'Rapporti stratigrafici', noRecord: 'Nessuna scheda per questa unità.',
     volumes: 'Volumi delle US', noGroup: 'Senza gruppo', volumesFailed: 'Volumi delle US non leggibili.',
+    layerStyle: 'Opacità e stile', opacity: 'Opacità', colour: 'Colore', lineWidth: 'Spessore delle linee',
+    pointSize: 'Dimensione dei punti', fill: 'Riempimento', fillOpacity: 'Opacità del riempimento', reset: 'Ripristina',
   },
   en: {
     layers: 'Layers', measure: 'Measure', distance: 'Distance', area: 'Area', stop: 'Done',
@@ -60,6 +62,8 @@ export const WORDS = {
     nothingThisDate: 'Nothing at this date.',
     record: 'Record', relations: 'Stratigraphic relations', noRecord: 'No record for this unit.',
     volumes: 'Unit volumes', noGroup: 'No group', volumesFailed: 'Unit volumes not readable.',
+    layerStyle: 'Opacity and style', opacity: 'Opacity', colour: 'Colour', lineWidth: 'Line width',
+    pointSize: 'Point size', fill: 'Fill', fillOpacity: 'Fill opacity', reset: 'Reset',
   },
 };
 

@@ -1053,6 +1053,81 @@ def _elevation_layer_and_languages(browser, site, sec):
     assert "English page" not in browser.js("document.getElementById('extra').textContent")
 
 
+def test_the_opacity_of_the_model_in_a_browser(full_site, tmp_path):
+    """The model at 40 %: every tile the renderer keeps (shown or hidden for now, and those coming back after the
+    camera moved) translucent and without writing depth, so that the unit volumes behind it show; at 0 % it takes
+    no click; back at 100 % as it was."""
+    _doc, _ch, _facts, site, _manifest, _ = full_site
+    browser = _browser(tmp_path)
+    view = "ppgSite.state.view3d"
+    every = (f"(() => {{ const out = []; {view}.models[0].tiles.forEachLoadedModel((scene) => scene.traverse((o) => {{"
+             " if (o.material) out.push([o.material.opacity, o.material.transparent, o.material.depthWrite]); }));"
+             " return out; })()")
+    try:
+        with _serving(site) as port:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            browser.js("ppgSite.setTab('3d')")
+            browser.wait(f"{view} && {view}.ready()", 90)
+            assert browser.js(f"{view}.models.map(m => m.holder.visible)") == [True, False]  # the model alone
+            key = browser.js(f"{view}.models[0].def.url")
+            browser.js(f"document.querySelector('#layers button.tune[data-look=\"{key}\"]').click()")
+
+            def opacity(value):
+                browser.js(f"(() => {{ const i = document.querySelector('.tune-panel [data-look=\"opacity\"]');"
+                           f" i.value = '{value}'; i.dispatchEvent(new Event('input')); }})()")
+                browser.js("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))")
+
+            # the renderer still (the tiles stay as set here), one of its tiles taken
+            tiles = f"{view}.models[0].tiles"
+            looks = ("(() => { const out = []; TILE.engineData.scene.traverse((o) => { if (o.material) out.push("
+                     "[o.material.opacity, o.material.transparent, o.material.depthWrite]); }); return out; })()")
+            browser.js(f"window.TILE = null; {view}.active = false;"
+                       f" {tiles}.forEachLoadedModel((s, t) => {{ window.TILE = window.TILE || t; }})")
+            # a material meant to be translucent, its tile hidden and shown again: left as it is while no opacity
+            # was chosen
+            browser.js("TILE.engineData.scene.traverse((o) => { if (o.material) { o.material.transparent = true;"
+                       " o.material.opacity = 0.9; } })")
+            browser.js(f"{tiles}.setTileVisible(TILE, false); {tiles}.setTileVisible(TILE, true)")
+            assert all(m[:2] == [0.9, True] for m in browser.js(looks)), browser.js(looks)
+            browser.js("TILE.engineData.scene.traverse((o) => { if (o.material) { o.material.transparent = false;"
+                       " o.material.opacity = 1; } })")
+            # the tile hidden by the renderer when the opacity is chosen, then shown again
+            browser.js(f"{tiles}.setTileVisible(TILE, false)")
+            assert browser.js(f"{tiles}.group.children.includes(TILE.engineData.scene)") is False
+            opacity(40)
+            assert all(m == [0.4, True, False] for m in browser.js(looks)), browser.js(looks)
+            browser.js(f"{tiles}.setTileVisible(TILE, true); {view}.active = true")  # as the renderer shows it
+            browser.wait(f"{view}.ready()", 90)
+            assert all(m == [0.4, True, False] for m in browser.js(looks)), browser.js(looks)
+            materials = browser.js(every)
+            assert materials and all(m == [0.4, True, False] for m in materials), materials
+            # the camera near and back: the tiles the renderer brings back keep the opacity
+            browser.js(f"{view}.camera.position.multiplyScalar(0.3); {view}.controls.update()")
+            browser.wait(f"{view}.ready()", 90)
+            browser.js(f"{view}.home()")
+            browser.wait(f"{view}.ready()", 90)
+            materials = browser.js(every)
+            assert all(m == [0.4, True, False] for m in materials), materials
+            # a pixel on the model: the first of a grid over the canvas that picks it
+            rect = browser.js(f"""(() => {{
+              const r = document.querySelector('#view3d canvas').getBoundingClientRect();
+              for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {{
+                const x = r.left + r.width * (i + 0.5) / 10, y = r.top + r.height * (j + 0.5) / 10;
+                if ({view}.pick(x, y)) return [x, y];
+              }}
+              return null; }})()""")
+            assert rect is not None
+            opacity(0)
+            assert browser.js(f"{view}.pick({rect[0]}, {rect[1]})") is None  # a model made invisible: no click
+            opacity(100)
+            assert all(m == [1, False, True] for m in browser.js(every))
+            browser.wait(f"{view}.ready() && !!{view}.pick({rect[0]}, {rect[1]})", 30)  # its tiles settled again
+            assert not browser.errors, browser.errors
+    finally:
+        browser.close()
+
+
 def test_dates_in_a_browser(dated_site, tmp_path):
     """The selector of the dates: the latest first; another date switches the plan and the 3D view, the view kept."""
     _doc, site, _manifest = dated_site

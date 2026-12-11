@@ -71,6 +71,21 @@ function boxOf(models) {
   return {lo, hi};
 }
 
+// ``opacity`` given to the materials of ``object`` (a mesh or the points of a tile): below 1 translucent and without
+// writing depth, so that what lies behind it (the unit volumes, its own far side) shows through
+function fade(object, opacity) {
+  const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+  const see = opacity < 1;
+  for (const material of materials) {
+    material.opacity = opacity;
+    material.depthWrite = !see;
+    if (material.transparent !== see) {
+      material.transparent = see;
+      material.needsUpdate = true;
+    }
+  }
+}
+
 // The volumes of a "volumes" layer: {key: {mesh, data}} with the mesh of each node of the glTF ``gltf`` named by a
 // volume of ``data`` (proxies.json), each with its own translucent material.
 function volumesOf(gltf, data) {
@@ -178,8 +193,10 @@ export async function createView(container, models) {
       return texture;
     });
     const points = model.def.type === 'points';
+    const entry = {...model, tiles, holder, tileset, points, shown: model.def.visible !== false, opacity: 1};
     tiles.addEventListener('load-model', ({scene: content}) => {
       content.traverse((object) => {
+        if (entry.opacity < 1) fade(object, entry.opacity); // a tile loaded after the opacity was chosen
         if (points && object.isPoints && object.material) {
           object.material.size = POINT_SIZE;
           object.material.sizeAttenuation = false;
@@ -194,8 +211,13 @@ export async function createView(container, models) {
         }
       });
     });
+    // a tile the renderer kept hidden and shows again: in the opacity chosen (at 1, setOpacity put every loaded tile
+    // back already, and a tile of a model never made translucent keeps its own materials)
+    tiles.addEventListener('tile-visibility-change', ({scene: content, visible}) => {
+      if (visible && content && entry.opacity < 1) content.traverse((object) => fade(object, entry.opacity));
+    });
     tiles.addEventListener('load-error', ({error, url}) => console.error(`${url}: ${error && error.message}`));
-    loaded.push({...model, tiles, holder, tileset, points, shown: model.def.visible !== false});
+    loaded.push(entry);
   }
 
   // the marks of a measure: points over the model, the line between them
@@ -251,7 +273,7 @@ export async function createView(container, models) {
     }
     let best = null;
     for (const m of loaded) {
-      if (!m.holder.visible || m.volumes) continue;
+      if (!m.holder.visible || m.volumes || m.opacity === 0) continue; // a model made invisible takes no click
       const hits = ray.intersectObject(m.tiles.group, true);
       if (hits.length && (!best || hits[0].distance < best.hit.distance)) best = {hit: hits[0], model: m};
     }
@@ -311,6 +333,14 @@ export async function createView(container, models) {
   };
   view.setVisible = (index, visible) => {
     loaded[index].holder.visible = visible;
+  };
+  // the opacity (0-1) of the model or cloud ``index``, its tiles loaded and those to come
+  view.setOpacity = (index, opacity) => {
+    const m = loaded[index];
+    if (!m || !m.tiles) return;
+    m.opacity = opacity;
+    // every tile loaded, those in the scene and those the renderer keeps aside for now
+    m.tiles.forEachLoadedModel((content) => content.traverse((object) => fade(object, opacity)));
   };
   // the volumes of the group ``name`` ('' or null: those in no group) of the volumes layer ``index`` shown or not
   view.setGroupVisible = (index, name, visible) => {
