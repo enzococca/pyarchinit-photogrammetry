@@ -623,7 +623,7 @@ def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "poin
     ensure_level(chunk)
     progress(0.05, "Collecting surface points")
     classes = None if classes is None else sorted({int(c) for c in classes})
-    asked, limited, clipped = resolution is not None, None, None
+    asked, limited, clipped, region_left_out = resolution is not None, None, None, None
     measured: list = []  # the cells with a height before the interpolation
     surface = model_surface(chunk) if source == "model" and classes is None else None
     if surface is not None:  # a large model: its points go on the grid block by block, never all in memory
@@ -647,14 +647,24 @@ def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "poin
             resolution = float(max(2 * estimate_gsd(chunk), point_spacing(whole[:, :2])))
         else:
             whole = pts
-        # with classes, the box of the whole cloud: a DEM of other classes on the same grid
-        box = whole[:, 0].min(), whole[:, 1].min(), whole[:, 0].max(), whole[:, 1].max()
         from .region import get_region
 
+        region = get_region(chunk)
+        if region is not None:  # the region decides: a cloud made before it (or imported) is not cropped by it
+            keep = region.contains(pts)
+            if not keep.all():
+                region_left_out = int(len(pts) - keep.sum())
+                same = whole is pts
+                pts = pts[keep]
+                whole = pts if same else whole[region.contains(whole)]
+                if not len(pts):
+                    raise RuntimeError("no point of the cloud is inside the region of the chunk")
+        # with classes, the box of the whole cloud: a DEM of other classes on the same grid
+        box = whole[:, 0].min(), whole[:, 1].min(), whole[:, 0].max(), whole[:, 1].max()
         # a few stray points far away do not set the extent (a region set on the chunk decides by itself)
         cams = [chunk.to_world(np.asarray(c.center, float)[None])[0, :2] for c in chunk.aligned_cameras]
         robust = (robust_extent(whole[:, :2], cameras=np.array(cams, float).reshape(-1, 2))
-                  if get_region(chunk) is None else None)
+                  if region is None else None)
         del whole
         if robust is not None:
             x0, y0, x1, y1 = robust
@@ -705,6 +715,8 @@ def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "poin
         chunk.meta["dem"]["memory_limited"] = limited
     if clipped is not None:  # a few points far away left out of the extent
         chunk.meta["dem"]["extent_clipped"] = clipped
+    if region_left_out is not None:  # the points of the cloud outside the region of the chunk
+        chunk.meta["dem"]["region_left_out"] = region_left_out
     progress(1.0, f"DEM {out.shape[1]}x{out.shape[0]} px")
     return path
 

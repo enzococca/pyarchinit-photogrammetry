@@ -118,7 +118,8 @@ def test_dem_grid_kept_within_the_memory(tmp_path, monkeypatch):
 def test_a_few_far_points_do_not_widen_the_dem(tmp_path, monkeypatch, caplog):
     """Three points of the cloud 10 km away (Khutm, 2026-11-19: a few stray points refused the fine cells for the
     memory) do not set the extent of the DEM: it covers the 0.5-99.5 percentiles of the points with a margin, at the
-    cell asked, and says so in the log and in its record. A region set on the chunk wins: the extent as before."""
+    cell asked, and says so in the log and in its record. A region set on the chunk wins: the points outside it are
+    left out (a cloud made before the region, or imported, is not cropped by it), the extent is within the region."""
     import logging
 
     from pyarchinit_photogrammetry.engine import region as region_mod
@@ -142,12 +143,16 @@ def test_a_few_far_points_do_not_widen_the_dem(tmp_path, monkeypatch, caplog):
     plain, plain_frame = _read(ch.build_dem(resolution=0.05, source="point_cloud"))
     assert "extent_clipped" not in ch.meta["dem"]
     assert plain.shape == dem.shape and plain_frame == frame
-    # a region on the chunk: the points are its business, no clipping by the percentiles
-    region_mod.set_region(ch, region_mod.Region(center=[1010.0, 2010.0, 50.0], size=[30.0, 30.0, 10.0],
-                                                rotation=np.eye(3)))
+    # a region on the chunk: the points outside it left out (Wadi Yunus, 2026-12-11: a cloud fused again after the
+    # region reached 1.2 km away and the DEM refused its cell for the memory), no clipping by the percentiles
+    centre = pts.mean(axis=0)
+    region_mod.set_region(ch, region_mod.Region(center=centre, size=[12.0, 12.0, 100.0], rotation=np.eye(3)))
     monkeypatch.setattr(dem_engine, "surface_points_world", lambda *a, **k: np.vstack([pts, far]))
-    with pytest.raises(MemoryError, match="coarser resolution"):
-        ch.build_dem(resolution=0.05, source="point_cloud")
+    boxed, boxed_frame = _read(ch.build_dem(resolution=0.05, source="point_cloud"))
+    assert ch.meta["dem"]["resolution"] == 0.05 and "memory_limited" not in ch.meta["dem"]
+    assert boxed.shape[0] * 0.05 <= 12.5 and boxed.shape[1] * 0.05 <= 12.5 and np.isfinite(boxed).mean() > 0.9
+    assert ch.meta["dem"]["region_left_out"] == int(len(pts) + 3 - np.sum(
+        np.all(np.abs(pts - centre) <= [6.0, 6.0, 50.0], axis=1)))
 
 
 def test_a_sparse_genuine_surround_keeps_the_extent():
