@@ -81,6 +81,9 @@ STATE = ".ppg-publish.json"  # what was sent where, inside the site folder (neve
 RECORDS = 2  # the state records what the program created (bucket_created, dev_url_enabled): since 1.10.2
 DATA_MODES = ("auto", "pages", "r2")
 TEXT_DATA = (".geojson", ".json", ".html")  # data read whole as text: kept on Pages when the data go to R2
+# the address of the data a user gives (a custom domain of the bucket): https, a host, a port, a plain path; no user,
+# query, quotes or brackets. The viewer takes a data_base by the same rule (app/main.js ``dataUrl``)
+DATA_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~%/-]*)?$")
 CACHE_DATA = "public, max-age=3600"
 BRANCH = "main"  # the production branch of the Pages projects the program creates
 _PROJECT = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$")
@@ -491,7 +494,8 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
         data = "r2" if (too_big or len(files) > PAGES_FREE_FILES) else "pages"
     p.data = data
     if data == "r2":
-        stay = {e.path for e in stays_on_pages(in_data, PAGES_FREE_FILES - len(rest))}
+        headers = 0 if any(e.path == "_headers" for e in rest) else 1  # the one :func:`stage` adds
+        stay = {e.path for e in stays_on_pages(in_data, PAGES_FREE_FILES - len(rest) - headers)}
         p.pages_files = sorted(rest + [e for e in in_data if e.path in stay], key=lambda e: e.path)
         p.r2_files = [e for e in in_data if e.path not in stay]
     else:
@@ -511,7 +515,7 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
             p.add("problem", "no_bucket")
         elif not _BUCKET.match(bucket):
             p.add("problem", "bucket_name")
-        if data_url and not re.match(r"^https://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s]*)?$", data_url):
+        if data_url and not DATA_URL.match(data_url):
             p.add("problem", "data_url")
         biggest = max((e.size for e in p.r2_files), default=0)
         p.limits.append(Limit("r2_put_bytes", biggest, R2_PUT_BYTES, biggest <= R2_PUT_BYTES))
@@ -929,10 +933,11 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
     The wrangler commands, in order: ``whoami --json``; ``pages project list --json`` and, for a new project,
     ``pages project create <project> --production-branch main``; with R2: ``r2 bucket info <bucket>`` and, for a
     new bucket, ``r2 bucket create <bucket>``, ``r2 object put <bucket>/<key> --file <file> --content-type <type>
-    --cache-control <...> --remote`` for each new or changed file, ``r2 object delete <bucket>/<key> --remote`` for
-    each file gone, ``r2 bucket dev-url enable <bucket> -y`` and ``r2 bucket dev-url get <bucket>`` without a
-    ``data_url``, ``r2 bucket cors set <bucket> --file <rule.json> -y``; last ``pages deploy <staged folder>
-    --project-name <project> --branch <production branch> --commit-dirty=true``."""
+    --cache-control <...> --remote`` for each new or changed file, ``r2 bucket dev-url enable <bucket> -y`` and
+    ``r2 bucket dev-url get <bucket>`` without a ``data_url``, ``r2 bucket cors set <bucket> --file <rule.json> -y``;
+    then ``pages deploy <staged folder> --project-name <project> --branch <production branch> --commit-dirty=true``;
+    last, after a deploy that succeeded, ``r2 object delete <bucket>/<key> --remote`` for each file gone from the
+    bucket (moved to Pages, or no longer in the site)."""
     progress = as_progress(progress)
     check_consent(p.frame, public, coordinates)
     if p.problems:
@@ -1044,12 +1049,6 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
             _write_state(folder, state)  # a publication cancelled or failed starts again from here
             done += e.size
             sent += 1
-        for key in remove:
-            progress(0.86, f"R2: deleting {key}")
-            code, _out = w.run(["r2", "object", "delete", f"{bucket}/{key}", "--remote"], progress)
-            objects.pop(key, None)
-            _write_state(folder, state)
-            removed += 1
         progress(0.87, f"R2: the public address of {bucket}")
         if p.data_url:
             data_address = p.data_url
@@ -1086,6 +1085,22 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
                             "--commit-dirty=true"], progress, check=True)
     finally:
         shutil.rmtree(staged, ignore_errors=True)
+    if p.data == "r2":
+        # what is gone from the bucket's share of the site, deleted now that the new site.json, which no longer
+        # names it, is live (a file that moved to Pages stays reachable where the old one pointed until then). A
+        # deletion that fails keeps its key in the record: the next publication, or removing the site, tries again
+        objects = state["cloudflare"]["objects"]
+        for key in remove:
+            progress(0.95, f"R2: deleting {key}")
+            code, out_delete = w.run(["r2", "object", "delete", f"{p.bucket}/{key}", "--remote"], progress)
+            if code and not _GONE.search(out_delete or ""):
+                unread.append(f"the object {key} could not be deleted from the bucket {p.bucket}: it stays public "
+                              "until the next publication deletes it")
+                unread_output.append(f"[r2 object delete {key}]\n{scrub(out_delete).strip()}")
+                continue
+            objects.pop(key, None)
+            _write_state(folder, state)
+            removed += 1
     if known is None:
         known = _pages_host(out, p.project)
         if known is None:  # the deploy said no address either: the list of the projects, read once more
