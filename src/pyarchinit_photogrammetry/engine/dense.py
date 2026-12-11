@@ -89,15 +89,55 @@ def choose_backend(backend: str, chunk: Chunk | None = None) -> str:
     turntable it swelled the rim by 8 mm, so close objects and trenches keep SGBM."""
     if backend != "auto":
         return backend
-    from .upstream import colmap_gpu
-
-    if "cuda" in colmap_gpu():  # COLMAP's PatchMatch has CUDA only
+    if colmap_dense_available():
         return "colmap"
-    if shutil.which("DensifyPointCloud") and shutil.which("InterfaceCOLMAP"):
+    if openmvs_available():
         return "openmvs"
     if patchmatch_available() and aerial_survey(chunk):
         return "patchmatch"
     return "cpu"
+
+
+class EngineMissing(RuntimeError):
+    """The engine of the dense cloud chosen is not on this computer."""
+
+
+def openmvs_available() -> bool:
+    """OpenMVS can run: its two programs, ``InterfaceCOLMAP`` and ``DensifyPointCloud``, are on the PATH (the
+    applications do not bundle them)."""
+    return bool(shutil.which("InterfaceCOLMAP") and shutil.which("DensifyPointCloud"))
+
+
+def colmap_dense_available() -> bool:
+    """COLMAP's PatchMatch can run: it has CUDA only, so a CUDA build of pycolmap (Linux with an NVIDIA card); the
+    wheels of PyPI for macOS and Windows have none."""
+    from . import upstream
+
+    return "cuda" in upstream.colmap_gpu()
+
+
+def check_backend(backend: str) -> None:
+    """:class:`EngineMissing`, with what to do, when ``backend`` is an external engine this computer lacks."""
+    if backend == "openmvs" and not openmvs_available():
+        raise EngineMissing("OpenMVS is not installed: its programs InterfaceCOLMAP and DensifyPointCloud must be on "
+                            "the PATH (https://github.com/cdcseacave/openMVS/releases). Choose Automatic, CPU or "
+                            "PatchMatch, which are built in.")
+    if backend == "colmap" and not colmap_dense_available():
+        raise EngineMissing("COLMAP's dense matching needs CUDA (an NVIDIA card and a CUDA build of pycolmap), which "
+                            "this installation does not have. Choose Automatic, CPU or PatchMatch, which are built in.")
+
+
+def backend_choices() -> list[tuple[str, str]]:
+    """The engines of the dense cloud this computer can run, as (key, label) for a dialog: the built-in ones always,
+    PatchMatch with the native core, COLMAP with CUDA, OpenMVS with its programs."""
+    out = [("auto", "Automatico"), ("cpu", "CPU (integrato)")]
+    if patchmatch_available():
+        out.append(("patchmatch", "PatchMatch multi-vista (più preciso, più lento)"))
+    if colmap_dense_available():
+        out.append(("colmap", "COLMAP (GPU NVIDIA)"))
+    if openmvs_available():
+        out.append(("openmvs", "OpenMVS"))
+    return out
 
 
 def build_depth_maps(chunk: Chunk, quality: str = "medium", filter_mode: str = "moderate", backend: str = "auto",
@@ -114,6 +154,7 @@ def build_depth_maps(chunk: Chunk, quality: str = "medium", filter_mode: str = "
     if bad and (not skip_unreadable or len(bad) == len(chunk.aligned_cameras)):
         raise UnreadablePhotos(bad)
     backend = choose_backend(backend, chunk)
+    check_backend(backend)
     ws = _workspace(chunk)
     shutil.rmtree(ws, ignore_errors=True)
     ws.mkdir(parents=True)
