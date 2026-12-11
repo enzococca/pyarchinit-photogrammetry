@@ -70,6 +70,7 @@ div.layer.legend { display: flex; align-items: center; gap: 6px; padding: 2px 0 
 button.tune { flex: none; margin-left: auto; padding: 0 5px; border-color: transparent; color: var(--soft);
   font-size: 16px; line-height: 20px; }
 .count ~ button.tune { margin-left: 2px; }
+button.tune::before { content: "\2699\FE0E"; }
 button.tune:hover, button.tune[aria-expanded="true"] { border-color: var(--line); }
 button.tune.changed { color: var(--mark); }
 .tune-panel { margin: 2px 0 6px 20px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px;

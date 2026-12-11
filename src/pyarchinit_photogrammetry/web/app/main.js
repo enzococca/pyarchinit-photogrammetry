@@ -480,7 +480,7 @@ function lookPanel(item, button, reopen) {
 
 // the button of the looks of ``item`` at the end of ``row``; a click opens its panel under the row (one at a time)
 function lookButton(row, item, name) {
-  const button = el('button', '⚙︎', 'tune');
+  const button = el('button', null, 'tune'); // its mark drawn by the style: no text in the row of the layer
   button.type = 'button';
   button.title = word('layerStyle');
   button.setAttribute('aria-label', `${word('layerStyle')}: ${name}`);
