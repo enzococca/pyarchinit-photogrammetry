@@ -124,15 +124,19 @@ class QgisInstall:
     env: dict = field(default_factory=dict)
 
 
-MAC_PYTHONS = ("Contents/MacOS/bin/python3", "Contents/Frameworks/Python.framework/Versions/*/bin/python3",
-               "Contents/MacOS/python3", "Contents/MacOS/python3.*",  # QGIS 3.44 and later: MacOS/python3.12
-               "Contents/Resources/python/bin/python3")  # where builds of QGIS keep it
+# where builds of QGIS for macOS keep their Python, the first found wins: ``MacOS/python`` is the script of the vcpkg
+# builds (3.44, 4.x) that sets PYTHONHOME - their bare ``MacOS/python3.12`` does not start without it, and the
+# program runs QGIS's Python without the PYTHON* variables of its own; ``MacOS/bin/python3`` up to 3.42
+MAC_PYTHONS = ("Contents/MacOS/python", "Contents/MacOS/bin/python3",
+               "Contents/Frameworks/Python.framework/Versions/*/bin/python3", "Contents/MacOS/python3",
+               "Contents/MacOS/python3.*", "Contents/Resources/python/bin/python3")
 
 
 def _mac_python(app: Path) -> Path | None:
     """The Python of a QGIS for macOS (the one with the ``qgis`` module): the builds keep it in different places."""
     for pattern in MAC_PYTHONS:
-        found = sorted((p for p in app.glob(pattern) if not p.name.endswith("-config") and os.access(p, os.X_OK)),
+        found = sorted((p for p in app.glob(pattern)
+                        if not p.name.endswith("-config") and p.is_file() and os.access(p, os.X_OK)),
                        key=lambda p: [int(n) for n in re.findall(r"\d+", str(p.relative_to(app)))], reverse=True)
         if found:  # the newest version first (python3.12 before python3.9)
             return found[0]
@@ -151,6 +155,8 @@ def find_qgis() -> QgisInstall | None:
     env_path = os.environ.get("PPG_QGIS")
     if sys.platform == "darwin":
         apps = ([env_path] if env_path else []) + sorted(glob.glob("/Applications/QGIS*.app"), reverse=True)
+        apps = [a for a in apps if Path(a).exists()]  # the first with a Python, else the first at all
+        apps = [a for a in apps if _mac_python(Path(a))] + [a for a in apps if not _mac_python(Path(a))]
         for app in apps:
             py = _mac_python(Path(app))
             if Path(app).exists():

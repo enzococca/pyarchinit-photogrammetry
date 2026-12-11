@@ -231,9 +231,12 @@ def _write_project(folder: Path, name: str, crs: str | None, rasters: list[dict]
     from .qgis_link import find_qgis, project_crs
 
     qgis = qgis or find_qgis()
-    if qgis is None or not qgis.python:
+    if qgis is None:
         raise RuntimeError("QGIS not found: it writes the QField project (install it from qgis.org or give its path "
                            "with PPG_QGIS)")
+    if not qgis.python:
+        raise RuntimeError(f"the Python of QGIS was not found in {qgis.app}: it writes the QField project (install "
+                           "QGIS again from qgis.org, or give another QGIS app with PPG_QGIS)")
     project = folder / f"{name}.qgs"
     vectors = [{"name": "Unita' stratigrafiche", "path": str(folder / GPKG), "table": "unita", "geometry": "POLYGON",
                 "color": "#e6194b", "label": "etichetta", "value_maps": {"tipo": list(US_TYPES)}},
