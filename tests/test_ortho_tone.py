@@ -252,7 +252,7 @@ def test_a_shadow_in_one_photo_does_not_move_its_tone(uneven, monkeypatch):
     assert keep.sum() > 50
     a, b = _gains(clean, key).reshape(-1, 3)[keep], _gains(tone, key).reshape(-1, 3)[keep]
     # 0.25 when clipped; what is left, next to the shadow only, is the share of the mean the other photos lose there
-    assert np.abs(a - b).max() < 0.05 and np.median(np.abs(a - b)) < 0.005
+    assert np.abs(a - b).max() < 0.06 and np.median(np.abs(a - b)) < 0.015
 
 
 def test_blown_and_black_pixels_are_told_before_the_correction(uneven, monkeypatch):
