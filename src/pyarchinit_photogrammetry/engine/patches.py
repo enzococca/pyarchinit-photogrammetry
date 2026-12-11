@@ -257,7 +257,7 @@ def update_orthomosaic(chunk: Chunk, progress: Progress | None = None, workers: 
     written (the rest of the file is left as it is), then its overviews."""
     import rasterio
 
-    from .ortho import _context, _on_grid, _surface, correction_for, stored_blending
+    from .ortho import _context, _on_grid, _surface, correction_for, stored_blending, stored_tone
     from .visibility import raycaster_for_chunk, readable_cameras
 
     progress = as_progress(progress)
@@ -297,7 +297,8 @@ def update_orthomosaic(chunk: Chunk, progress: Progress | None = None, workers: 
     blending, sigma = stored_blending(meta)  # as the file was made, so that the patches match the rest
     ctx = _context(chunk, resolution, cams, surf, raycaster, blending,
                    meta.get("max_angle", 70.0), meta.get("max_cameras", 8), workers, meta.get("hidden_classes"),
-                   current, 512, lock, sigma, correction_for(chunk, bool(meta.get("colour_correction"))))
+                   current, 512, lock, sigma, correction_for(chunk, bool(meta.get("colour_correction"))),
+                   tone_sigma=stored_tone(meta))
     ctx.redo = [_geometry(p["polygon"]) for p in changed]
     ctx.base = base
     _redraw(ctx, own, len(changed), progress, "Orthomosaic", (2, 4, 8, 16, 32, 64, 128))
@@ -586,7 +587,7 @@ def preview_area(chunk: Chunk, polygon, photos=None, max_side: int = 320, margin
     """The orthophoto of the area of ``polygon`` (and ``margin`` around it) from ``photos``
     only (labels; None: the photos the orthomosaic would choose, with its patches), RGBA
     ``(h, w, 4)``, and its bounds (xmin, ymin, xmax, ymax)."""
-    from .ortho import correction_for, render_area, stored_blending
+    from .ortho import correction_for, render_area, stored_blending, stored_tone
 
     bounds, shape, res = preview_grid(polygon, max_side, margin)
     cams = None if photos is None else [chunk.camera(p) for p in photos]
@@ -595,7 +596,7 @@ def preview_area(chunk: Chunk, polygon, photos=None, max_side: int = 320, margin
     rgba = render_area(chunk, (bounds[0], bounds[3]), shape, res, cams=cams, surface=_surface_kind(chunk),
                        max_angle=89.0 if photos is not None else meta.get("max_angle", 70.0),
                        patches=patches(chunk) if (photos is None and patches_too) else None,
-                       blending=blending, blend_sigma=sigma,
+                       blending=blending, blend_sigma=sigma, tone_sigma=stored_tone(meta),
                        max_cameras=len(cams) if cams else meta.get("max_cameras", 8),
                        correction=correction_for(chunk, bool(meta.get("colour_correction"))))
     return np.moveaxis(rgba, 0, -1), bounds

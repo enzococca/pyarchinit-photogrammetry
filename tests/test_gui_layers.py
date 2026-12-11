@@ -811,6 +811,14 @@ def test_products_from_chosen_classes(window, qapp, monkeypatch, tmp_path):
         w.build_ortho()
         w.runner.wait()
         assert built["build_orthomosaic"]["hide_classes"] == [71]
+        from pyarchinit_photogrammetry.engine.ortho import TONE_SIGMA
+
+        assert asked[-1][1]["tone"].default is True and built["build_orthomosaic"]["tone_sigma"] == TONE_SIGMA
+        monkeypatch.setattr(mw.ParamDialog, "ask", ask({"surface": "dem", "blending": "mosaic", "resolution": None,
+                                                         "tone": False}))
+        w.build_ortho()
+        w.runner.wait()
+        assert built["build_orthomosaic"]["tone_sigma"] == 0.0  # the tone left to the seams alone
         monkeypatch.setattr(mw.ParamDialog, "ask", ask({"source": "point_cloud", "surface": "arbitrary",
                                                          "face_count": "medium", "voxel": 0.0, "classes": [2]}))
         w.build_model()

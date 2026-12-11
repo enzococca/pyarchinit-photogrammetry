@@ -123,7 +123,7 @@ def test_excluded_photo_is_left_out(processed, tmp_path, plain_photos):
 
     _doc, ch = _copy(processed, tmp_path)
     _prepare(ch)
-    ch.build_orthomosaic(resolution=0.01)
+    ch.build_orthomosaic(resolution=0.01, tone_sigma=0)  # the plain colour of a photo tells it: not levelled
     before, tr = _read(ch.orthomosaic_path)
     poly = _area(ch, 0.4)
     most = max(P.photos_for_area(ch, poly), key=lambda d: d["used"])

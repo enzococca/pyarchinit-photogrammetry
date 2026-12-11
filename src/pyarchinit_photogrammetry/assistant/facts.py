@@ -61,8 +61,9 @@ TOOLS: list[ToolSpec] = [
              "lowest point (max, median, 5th and 95th percentiles); the active version and the coordinate system.",
              _chunk_schema()),
     ToolSpec("orthomosaic_info",
-             "The orthomosaic of a chunk: resolution, size, bands, blending, number of patches, active version, "
-             "coordinate system.", _chunk_schema()),
+             "The orthomosaic of a chunk: resolution, size, bands, blending (the seamless mosaic: the width of its "
+             "seams and the width its tone is levelled over, in cells, 0 = not levelled), number of patches, active "
+             "version, coordinate system.", _chunk_schema()),
     ToolSpec("alignment_report",
              "The alignment of a chunk: photos and aligned photos, tie points, mean reprojection error in pixels, "
              "matcher and mapper, the RMSE of the control and check points (GCP) and of the scale bars, whether the "
@@ -299,7 +300,7 @@ def dem_statistics(chunk, arguments: dict, index: Index) -> dict:
 
 
 def orthomosaic_info(chunk, arguments: dict, index: Index) -> dict:
-    from ..engine.ortho import stored_blending
+    from ..engine.ortho import stored_blending, stored_tone
 
     path = _existing(chunk, "orthomosaic")
     if path is None:
@@ -313,6 +314,7 @@ def orthomosaic_info(chunk, arguments: dict, index: Index) -> dict:
     return {"resolution": info["resolution"], "width": info["width"], "height": info["height"],
             "bands": info["bands"], "blending": blending,
             "blend_sigma": _num(sigma, 2) if blending == "mosaic" else None,
+            "tone_sigma": _num(stored_tone(meta), 2) if blending == "mosaic" else None,
             "patches": len(meta.get("patches") or []), "surface": meta.get("surface"),
             "colour_correction": bool(meta.get("colour_correction")),
             "version": _version_name(chunk, "orthomosaic"), "crs": chunk.crs}
