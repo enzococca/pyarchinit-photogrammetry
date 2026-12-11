@@ -13,7 +13,12 @@ Two steps:
   exit codes and the output of wrangler, and what it keeps or shows of that output goes through :func:`scrub`.
 
 Where the data go (``data``): ``"auto"`` puts everything on Pages when every file fits its limits (25 MiB a file,
-20,000 files on the free plan) and the folder ``data/`` in R2 otherwise; ``"pages"`` and ``"r2"`` force one. Pages
+20,000 files on the free plan) and the folder ``data/`` in R2 otherwise; ``"pages"`` and ``"r2"`` force one. With R2
+the data the viewer reads whole as text (:data:`TEXT_DATA`: the GeoJSON of the drawings, the JSON of the records and
+of the tables, the pages of the plugins) stay on Pages when they fit its limits (:func:`stays_on_pages`): Pages
+compresses them and does not limit the rate of their requests, which the r2.dev address does (a 5.7 MB GeoJSON took
+from 8 to 37 s there); the rasters read by ranges, the 3D tiles (a tileset with all its tiles) and the point clouds
+go to R2. Pages
 answers range requests with the whole file (``200``), which the viewer accepts up to 50 MB a file
 (``app/cog.js``), so a site whose files all fit Pages works there whole; R2 serves ranges. With R2 the published copy
 of ``site.json`` carries the address of the data (``data_base``, each ``data/...`` address made absolute) and the
@@ -75,6 +80,7 @@ DATA = "data"  # the folder of a site that may go to R2
 STATE = ".ppg-publish.json"  # what was sent where, inside the site folder (never published; site.PUBLISH_STATE)
 RECORDS = 2  # the state records what the program created (bucket_created, dev_url_enabled): since 1.10.2
 DATA_MODES = ("auto", "pages", "r2")
+TEXT_DATA = (".geojson", ".json", ".html")  # data read whole as text: kept on Pages when the data go to R2
 CACHE_DATA = "public, max-age=3600"
 BRANCH = "main"  # the production branch of the Pages projects the program creates
 _PROJECT = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$")
@@ -287,6 +293,21 @@ def default_project(name: str) -> str:
     return text or "rilievo"
 
 
+def stays_on_pages(data_files: list[Entry], room: int) -> list[Entry]:
+    """Of the files of ``data/`` going to R2, those that stay on Pages: the text the viewer reads whole
+    (:data:`TEXT_DATA`) within the 25 MiB a file of Pages, at most ``room`` of them (what the files of Pages leave of
+    the limit of the free plan); never a file of a 3D tileset (a folder with a ``tileset.json`` holds its tiles,
+    which it names by relative addresses: the tileset goes with them)."""
+    tiled = {str(Path(e.path).parent) for e in data_files if Path(e.path).name == "tileset.json"}
+
+    def in_tiles(path: str) -> bool:
+        return any(str(parent) in tiled for parent in Path(path).parents)
+
+    out = [e for e in data_files if Path(e.path).suffix.lower() in TEXT_DATA and e.size <= PAGES_FILE_BYTES
+           and not in_tiles(e.path)]
+    return out[:max(0, room)]
+
+
 # ----------------------------------------------------------------------------------------------------- the plan
 @dataclass
 class Limit:
@@ -378,6 +399,10 @@ class Plan:
             out.append(f"R2, bucket {self.bucket}: {len(self.r2_files)} data files, {mb(self.r2_bytes)}; to send "
                        f"{len(self.upload)} ({mb(self.upload_bytes)}), unchanged {len(self.unchanged)}, to delete "
                        f"{len(self.remove)}")
+            text = [e for e in self.pages_files if e.path.startswith(DATA + "/")]
+            if text:
+                out.append(f"kept on Pages: {len(text)} data files read whole as text, "
+                           f"{mb(sum(e.size for e in text))} (compressed, no rate limit)")
             where = self.data_url or ("r2.dev public address of the bucket (rate-limited, meant for development: a "
                                       "custom domain is better for a lasting site)")
             out.append(f"data address: {where}")
@@ -466,7 +491,9 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
         data = "r2" if (too_big or len(files) > PAGES_FREE_FILES) else "pages"
     p.data = data
     if data == "r2":
-        p.pages_files, p.r2_files = rest, in_data
+        stay = {e.path for e in stays_on_pages(in_data, PAGES_FREE_FILES - len(rest))}
+        p.pages_files = sorted(rest + [e for e in in_data if e.path in stay], key=lambda e: e.path)
+        p.r2_files = [e for e in in_data if e.path not in stay]
     else:
         p.pages_files = files
     largest = max((e.size for e in p.pages_files), default=0)
@@ -764,15 +791,16 @@ def _r2_dev(text: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------------------------- the published copy
-def _with_data_base(manifest: dict, base: str) -> dict:
-    """``manifest`` with every ``data/...`` address under ``base`` and ``data_base`` set."""
+def _with_data_base(manifest: dict, base: str, local: set[str] | frozenset = frozenset()) -> dict:
+    """``manifest`` with every ``data/...`` address under ``base`` but those of the files in ``local`` (the data
+    kept on Pages, left relative to the page), and ``data_base`` set."""
 
     def walk(value):
         if isinstance(value, dict):
             return {k: walk(v) for k, v in value.items()}
         if isinstance(value, list):
             return [walk(v) for v in value]
-        if isinstance(value, str) and value.startswith(DATA + "/"):
+        if isinstance(value, str) and value.startswith(DATA + "/") and value not in local:
             return f"{base}/{value}"
         return value
 
@@ -806,13 +834,14 @@ def stage(p: Plan, data_base: str | None, where: str | os.PathLike | None = None
         root = Path(tempfile.mkdtemp(prefix=f".{p.folder.name}.publish-", dir=str(where or p.folder.parent)))
     except OSError:  # a folder that cannot be written beside the site: copies in the temporary folder
         root = Path(tempfile.mkdtemp(prefix="ppg-publish-"))
+    local = {e.path for e in p.pages_files if e.path.startswith(DATA + "/")}
     for e in p.pages_files:
         src, dst = p.folder / e.path, root / e.path
         dst.parent.mkdir(parents=True, exist_ok=True)
         if data_base and e.path in (MANIFEST, "index.html"):
             text = src.read_text(encoding="utf-8")
             if e.path == MANIFEST:
-                text = json.dumps(_with_data_base(json.loads(text), data_base), ensure_ascii=False)
+                text = json.dumps(_with_data_base(json.loads(text), data_base, local), ensure_ascii=False)
             else:
                 text = _page_with_origin(text, _origin(data_base))
             dst.write_text(text, encoding="utf-8")

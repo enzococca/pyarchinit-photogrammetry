@@ -247,7 +247,7 @@ def test_names_of_people_added_after_the_consent_are_not_sent(make_window, home,
 
 def test_large_data_need_a_bucket_and_go_to_r2(make_window, home, monkeypatch, qapp):
     fake.environment(monkeypatch, home)
-    w = make_window(data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    w = make_window(data_files={"ortho.tif": 26 * MiB, "volume.glb": 300})
     pane = _check(w, qapp)
     assert "Non si può pubblicare" in pane.cf_plan.text() and "bucket" in pane.cf_plan.text()
     assert not pane.b_publish.isEnabled()
@@ -464,7 +464,7 @@ def test_the_removal_dialog_needs_the_name(qapp, tmp_path, monkeypatch):
     home = tmp_path / "fake"
     home.mkdir()
     fake.environment(monkeypatch, home)
-    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "volume.glb": 300})
     sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
     d = UnpublishDialog(sp.removal_plan(folder))
     text = d.text.text()
@@ -494,7 +494,7 @@ def test_remove_the_site_from_the_pane(make_window, home, monkeypatch, qapp):
     from pyarchinit_photogrammetry.gui import web_pane
 
     fake.environment(monkeypatch, home)
-    w = make_window(data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    w = make_window(data_files={"ortho.tif": 26 * MiB, "volume.glb": 300})
     pane = w.web_pane
     assert not pane.b_unpublish.isVisible()  # nothing published yet
     pane = _publish_r2(w, qapp)
@@ -552,7 +552,7 @@ def test_cancel_a_removal(make_window, home, monkeypatch, qapp):
     from pyarchinit_photogrammetry.gui import web_pane
 
     fake.environment(monkeypatch, home)
-    w = make_window(data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    w = make_window(data_files={"ortho.tif": 26 * MiB, "volume.glb": 300})
     pane = _publish_r2(w, qapp)
     monkeypatch.setattr(web_pane, "ask_removal", lambda parent, removal: False)
     monkeypatch.setenv("FAKE_WRANGLER_MODE", "slow_delete")
@@ -578,7 +578,7 @@ def test_a_site_not_found_in_the_account_is_said_in_a_window(make_window, home, 
     from pyarchinit_photogrammetry.gui import web_pane
 
     fake.environment(monkeypatch, home)
-    w = make_window(data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    w = make_window(data_files={"ortho.tif": 26 * MiB, "volume.glb": 300})
     pane = _publish_r2(w, qapp)
     (home / "cloud.json").write_text(json.dumps({"projects": {}, "buckets": {}}))  # wrangler in another account
     monkeypatch.setattr(web_pane, "ask_removal", lambda parent, removal: True)
@@ -603,7 +603,7 @@ def test_the_removal_dialog_says_a_bucket_not_found_before(qapp, tmp_path, monke
     home = tmp_path / "fake"
     home.mkdir()
     fake.environment(monkeypatch, home)
-    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "volume.glb": 300})
     sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
     state = sp.read_state(folder)
     state["cloudflare"]["objects"] = {}
