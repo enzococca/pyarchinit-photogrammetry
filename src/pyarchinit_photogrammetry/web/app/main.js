@@ -1429,6 +1429,9 @@ async function start() {
     state.entries.push({chunk, def, layer, loading: def.type === 'vector'});
     layers.push(layer);
   }
+  // the rasters left out in the order of the layers (their heads were read together, each answered when it came)
+  const rank = new Map(wanted.map((w, i) => [w.def, i]));
+  state.left.sort((a, b) => rank.get(a.def) - rank.get(b.def));
   // pictures under the drawings, whatever the chunk
   layers.sort((a, b) => (a instanceof ol.layer.Vector) - (b instanceof ol.layer.Vector));
   state.sketch = sketchLayer();
