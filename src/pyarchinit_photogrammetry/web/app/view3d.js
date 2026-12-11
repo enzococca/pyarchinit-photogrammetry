@@ -211,9 +211,10 @@ export async function createView(container, models) {
         }
       });
     });
-    // a tile the renderer kept hidden and shows again: in the opacity chosen meanwhile
+    // a tile the renderer kept hidden and shows again: in the opacity chosen (at 1, setOpacity put every loaded tile
+    // back already, and a tile of a model never made translucent keeps its own materials)
     tiles.addEventListener('tile-visibility-change', ({scene: content, visible}) => {
-      if (visible && content) content.traverse((object) => fade(object, entry.opacity));
+      if (visible && content && entry.opacity < 1) content.traverse((object) => fade(object, entry.opacity));
     });
     tiles.addEventListener('load-error', ({error, url}) => console.error(`${url}: ${error && error.message}`));
     loaded.push(entry);

@@ -1078,7 +1078,28 @@ def test_the_opacity_of_the_model_in_a_browser(full_site, tmp_path):
                            f" i.value = '{value}'; i.dispatchEvent(new Event('input')); }})()")
                 browser.js("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))")
 
+            # the renderer still (the tiles stay as set here), one of its tiles taken
+            tiles = f"{view}.models[0].tiles"
+            looks = ("(() => { const out = []; TILE.engineData.scene.traverse((o) => { if (o.material) out.push("
+                     "[o.material.opacity, o.material.transparent, o.material.depthWrite]); }); return out; })()")
+            browser.js(f"window.TILE = null; {view}.active = false;"
+                       f" {tiles}.forEachLoadedModel((s, t) => {{ window.TILE = window.TILE || t; }})")
+            # a material meant to be translucent, its tile hidden and shown again: left as it is while no opacity
+            # was chosen
+            browser.js("TILE.engineData.scene.traverse((o) => { if (o.material) { o.material.transparent = true;"
+                       " o.material.opacity = 0.9; } })")
+            browser.js(f"{tiles}.setTileVisible(TILE, false); {tiles}.setTileVisible(TILE, true)")
+            assert all(m[:2] == [0.9, True] for m in browser.js(looks)), browser.js(looks)
+            browser.js("TILE.engineData.scene.traverse((o) => { if (o.material) { o.material.transparent = false;"
+                       " o.material.opacity = 1; } })")
+            # the tile hidden by the renderer when the opacity is chosen, then shown again
+            browser.js(f"{tiles}.setTileVisible(TILE, false)")
+            assert browser.js(f"{tiles}.group.children.includes(TILE.engineData.scene)") is False
             opacity(40)
+            assert all(m == [0.4, True, False] for m in browser.js(looks)), browser.js(looks)
+            browser.js(f"{tiles}.setTileVisible(TILE, true); {view}.active = true")  # as the renderer shows it
+            browser.wait(f"{view}.ready()", 90)
+            assert all(m == [0.4, True, False] for m in browser.js(looks)), browser.js(looks)
             materials = browser.js(every)
             assert materials and all(m == [0.4, True, False] for m in materials), materials
             # the camera near and back: the tiles the renderer brings back keep the opacity
