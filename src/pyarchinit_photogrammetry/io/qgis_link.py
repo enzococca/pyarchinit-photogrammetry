@@ -124,22 +124,54 @@ class QgisInstall:
     env: dict = field(default_factory=dict)
 
 
+# where builds of QGIS for macOS keep their Python, the first found wins: ``MacOS/python`` is the script of the vcpkg
+# builds (3.44, 4.x) that sets PYTHONHOME - their bare ``MacOS/python3.12`` does not start without it, and the
+# program runs QGIS's Python without the PYTHON* variables of its own; ``MacOS/bin/python3`` up to 3.42
+MAC_PYTHONS = ("Contents/MacOS/python", "Contents/MacOS/bin/python3",
+               "Contents/Frameworks/Python.framework/Versions/*/bin/python3", "Contents/MacOS/python3",
+               "Contents/MacOS/python3.*", "Contents/Resources/python/bin/python3")
+
+
+def _mac_python(app: Path) -> Path | None:
+    """The Python of a QGIS for macOS (the one with the ``qgis`` module): the builds keep it in different places."""
+    for pattern in MAC_PYTHONS:
+        found = sorted((p for p in app.glob(pattern)
+                        if not p.name.endswith("-config") and p.is_file() and os.access(p, os.X_OK)),
+                       key=lambda p: [int(n) for n in re.findall(r"\d+", str(p.relative_to(app)))], reverse=True)
+        if found:  # the newest version first (python3.12 before python3.9)
+            return found[0]
+    return None
+
+
+def _mac_data(app: Path, marker: str, name: str) -> Path:
+    """The data folder of PROJ or GDAL (the one holding ``marker``) in a QGIS for macOS: ``Contents/Resources/<name>``
+    up to 3.42, under ``share`` in other builds, else wherever in the bundle; the first place when none holds it."""
+    places = [app / "Contents" / "Resources" / name, app / "Contents" / "Resources" / "share" / name,
+              app / "Contents" / "MacOS" / "share" / name, app / "Contents" / "share" / name]
+    found = next((p for p in places if (p / marker).exists()), None)
+    if found is None:  # another build: wherever the bundle keeps it
+        found = next((m.parent for m in sorted((app / "Contents").rglob(marker))), places[0])
+    return found
+
+
 def find_qgis() -> QgisInstall | None:
     env_path = os.environ.get("PPG_QGIS")
     if sys.platform == "darwin":
         apps = ([env_path] if env_path else []) + sorted(glob.glob("/Applications/QGIS*.app"), reverse=True)
+        apps = [a for a in apps if Path(a).exists()]  # the first with a Python, else the first at all
+        apps = [a for a in apps if _mac_python(Path(a))] + [a for a in apps if not _mac_python(Path(a))]
         for app in apps:
-            py = Path(app) / "Contents" / "MacOS" / "bin" / "python3"
+            py = _mac_python(Path(app))
             if Path(app).exists():
                 # without the prefix QGIS's Python does not find its CRS database (projects
                 # were written without a CRS) nor the provider plugins
+                proj = _mac_data(Path(app), "proj.db", "proj")
                 env = {"QT_PLUGIN_PATH": str(Path(app) / "Contents" / "PlugIns"),
                        "QGIS_PREFIX_PATH": str(Path(app) / "Contents" / "MacOS"),
-                       "PROJ_DATA": str(Path(app) / "Contents" / "Resources" / "proj"),
-                       "PROJ_LIB": str(Path(app) / "Contents" / "Resources" / "proj"),
-                       "GDAL_DATA": str(Path(app) / "Contents" / "Resources" / "gdal"),
+                       "PROJ_DATA": str(proj), "PROJ_LIB": str(proj),
+                       "GDAL_DATA": str(_mac_data(Path(app), "gdalvrt.xsd", "gdal")),
                        "QT_QPA_PLATFORM": "offscreen"}
-                return QgisInstall(app, str(py) if py.exists() else None, env)
+                return QgisInstall(app, str(py) if py else None, env)
     elif os.name == "nt":
         roots = ([env_path] if env_path else []) + sorted(glob.glob(r"C:\Program Files\QGIS*"), reverse=True) + \
             [r"C:\OSGeo4W"]
@@ -1560,6 +1592,13 @@ def build_project(project_path: str | Path, crs: str, layer_files: dict[str, Pat
     project given the program's style again."""
     from . import qgis_styles as styles
 
+    qgis = qgis or find_qgis()
+    if qgis is None:
+        raise RuntimeError("QGIS non trovato")
+    if not qgis.python:
+        raise RuntimeError(f"Il Python di QGIS non è stato trovato in {qgis.app}: il progetto QGIS non si può "
+                           "scrivere. Reinstalla QGIS dal sito qgis.org, o indica un'altra app QGIS con la "
+                           "variabile PPG_QGIS")
     project_path = Path(project_path)
     vectors = []
     by_file: dict[str, list] = {}
