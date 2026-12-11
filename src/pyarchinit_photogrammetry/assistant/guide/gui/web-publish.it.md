@@ -268,7 +268,8 @@ un altro livello, lo chiude):
 - **Ripristina** riporta il livello (o il gruppo) all'aspetto del sito.
 
 Nella scheda 3D il modello e la nuvola di punti hanno lo stesso pulsante con la sola opacità; i volumi delle US tengono
-la loro (più chiara quando non sono scelti). Nella pianta un livello a 0 % non risponde ai clic.
+la loro (più chiara quando non sono scelti). Un livello, un gruppo o un modello a 0 % non risponde ai clic, e
+un gruppo a 0 % perde anche le etichette.
 
 Le scelte sono di chi guarda: la pagina le tiene in quel browser, per quel sito (restano dopo un ricaricamento e una
 nuova costruzione dello stesso sito), e nessun altro le vede; il pulsante di un livello cambiato è colorato. In una

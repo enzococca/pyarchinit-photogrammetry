@@ -257,7 +257,8 @@ another layer, closes it):
 - **Reset** brings the layer (or group) back to the looks of the site.
 
 In the 3D tab the model and the point cloud have the same button with the opacity alone; the unit volumes keep their
-own (lighter when not chosen). On the plan a layer at 0 % answers no click.
+own (lighter when not chosen). A layer, a group or a model at 0 % answers no click, and a group at 0 %
+loses its labels too.
 
 The choices belong to whoever looks: the page keeps them in that browser, for that site (they survive a reload and a
 new build of the same site), and nobody else sees them; the button of a layer changed is in colour. In a private
