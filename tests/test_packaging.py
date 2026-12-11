@@ -302,7 +302,12 @@ def test_the_licences_follow_the_files_the_application_takes(notices):
     names = {notices._canonical(d.metadata["Name"]) for d in
              notices.distributions_of({"PySide6", "shiboken6"}, notices.bundled_paths(toc))}
     assert {"pyside6-essentials", "shiboken6"} <= names
-    assert "pyside6" in names  # the distribution named after the package: none of its files is its own
+    meta_files = [f for f in metadata.distribution("PySide6").files or ()
+                  if not notices._in_metadata(str(f))]
+    if meta_files:  # up to 6.12.0 the distribution named after the package carries the shared files, none its own
+        assert "pyside6" in names
+    else:  # from 6.12.1 it is metadata alone: nothing of it is in the application
+        assert "pyside6" not in names
     for excluded in ("pyside6-webengine", "pyside6-pdf", "pyside6-addons"):
         try:
             metadata.distribution(excluded)

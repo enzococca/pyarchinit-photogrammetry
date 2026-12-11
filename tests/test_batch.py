@@ -177,3 +177,20 @@ def test_interface(scene_dir, tmp_path, monkeypatch):
     w.setWindowModified(False)
     w.close()
     app.processEvents()
+
+
+def test_the_texture_step_keeps_the_automatic_size(monkeypatch):
+    """A texture step of the batch asks for the automatic side (0), as the texture dialog: a spin box from 512 turned
+    the 0 into 512 px. A side saved by an older batch stays as it was."""
+    pytest.importorskip("PySide6")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from pyarchinit_photogrammetry.gui import batch_dialog
+    from pyarchinit_photogrammetry.gui.dialogs import ParamDialog
+
+    QApplication.instance() or QApplication([])
+    params = dict(batch.OPERATIONS["build_texture"])
+    assert ParamDialog("x", batch_dialog.fields("build_texture", params)).values()["texture_size"] == 0
+    params["texture_size"] = 6000
+    assert ParamDialog("x", batch_dialog.fields("build_texture", params)).values()["texture_size"] == 6000
