@@ -1902,8 +1902,9 @@ def mesh(project: Path,
                                                                "measured points, in metres (interpolated surface; "
                                                                "default: none)"),
          texture: bool = True,
-         texture_size: int = typer.Option(4096, help="side of the texture in pixels; above 8192 it is split into "
-                                                     "pages of 8192 (16384: 4 pages, 32768: 16)"),
+         texture_size: int = typer.Option(0, help="side of the texture in pixels; above 8192 it is split into "
+                                                     "pages of 8192 (16384: 4 pages, 32768: 16); 0: chosen from "
+                                                     "the surface of the model and the resolution of the photos"),
          colour: Optional[bool] = typer.Option(None, "--colour/--no-colour",
                                                help="colour correction of the photos (default: if calibrated)"),
          skip_unreadable: bool = typer.Option(False, help=SKIP_HELP), chunk: Optional[str] = None):

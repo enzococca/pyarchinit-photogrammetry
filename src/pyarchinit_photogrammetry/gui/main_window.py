@@ -8042,10 +8042,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("quality", "Qualità", "medium", choices=QUALITY),
             Field("filter_mode", "Filtro profondità", "moderate",
                   choices=[("mild", "Lieve"), ("moderate", "Moderato"), ("aggressive", "Aggressivo")]),
-            Field("backend", "Motore", "auto", choices=[("auto", "Automatico"), ("cpu", "CPU (integrato)")]
-                  + ([("patchmatch", "PatchMatch multi-vista (più preciso, più lento)")]
-                     if dense.patchmatch_available() else [])
-                  + [("colmap", "COLMAP (GPU NVIDIA)"), ("openmvs", "OpenMVS")],
+            Field("backend", "Motore", "auto", choices=dense.backend_choices(),  # only the engines present
                   tip=tr("Automatico: PatchMatch per i rilievi aerei (foto con il GPS sparse sul sito), lo stereo a "
                          "coppie (CPU) per oggetti e scavi. PatchMatch: un piano per pixel confrontato con più foto "
                          "insieme; da drone niente gradini a forma di curve di livello e bordi più coperti, circa 8 "
@@ -8897,11 +8894,14 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("mapping", "Mappatura", "auto",
                   choices=[("auto", "Automatica"), ("orthophoto", "Ortofoto adattiva (terreno, rilievi da drone)"),
                            ("generic", "Generica (oggetti, modelli piccoli)")]),
-            Field("size", "Dimensione texture", 8192 if faces > 1_000_000 else 4096,
-                  choices=[(2048, "2048"), (4096, "4096"), (8192, "8192"), (16384, tr("16384 (4 pagine da 8192)")),
+            Field("size", "Dimensione texture", 0,
+                  choices=[(0, tr("Automatica (dall'area del modello e dalla risoluzione delle foto)")),
+                           (2048, "2048"), (4096, "4096"), (8192, "8192"), (16384, tr("16384 (4 pagine da 8192)")),
                            (32768, tr("32768 (16 pagine da 8192)"))],
                   tip=tr("Oltre 8192 pixel la texture è divisa in pagine, come in Metashape: ogni pagina resta "
-                         "leggibile dalle schede grafiche e dai visualizzatori")),
+                         "leggibile dalle schede grafiche e dai visualizzatori. Automatica: tanti pixel quanti ne "
+                         "risolvono le foto sulla superficie del modello, fino a 32768 (16 pagine) secondo la "
+                         "memoria del computer")),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
                   tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)")],
             intro=thousands_points(tr("Modello di {0:,} facce. ", faces))
@@ -16266,6 +16266,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         """Points chosen with the lasso in the 3D view: give them a class, delete them or keep
         only them (Metashape's delete / crop selection)."""
         from ..core.pointcloud import ARCHAEO_CLASSES, ASPRS_CLASSES
+        from .lasso import lasso_mask
         from .scene import class_name
 
         n_vis, n_all = int(np.count_nonzero(visible)), int(np.count_nonzero(inside))
@@ -16284,8 +16285,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   choices=[(c, f"{c} - {class_name(c, labels)}") for c in codes]),
             Field("other", "...oppure un nuovo codice (0 = usa la classe sopra)", 0, minimum=0, maximum=255),
             Field("name", "Nome del nuovo codice (es. Crollo)", "", kind="text"),
-            Field("through", tr("Anche i punti nascosti dietro la superficie ({0} invece di {1})",
-                                _it(n_all), _it(n_vis)),
+            Field("through", tr("Assegna / elimina anche i punti nascosti dietro la superficie ({0} invece di {1}); "
+                                "ritagliare tiene sempre tutto il lazo", _it(n_all), _it(n_vis)),
                   False),
             Field("keep_copy", "Elimina / tieni: conserva prima una copia della nuvola (versione)", False)],
             intro=tr("Nel lazo ci sono {0} punti visibili ({1} contando quelli nascosti). Le classi date a mano "
@@ -16294,8 +16295,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                      "la nuvola attuale: senza la copia non si torna indietro.", _it(n_vis), _it(n_all)))
         if not v:
             return
-        mask = inside if v["through"] else visible
         action = v.get("action", "class")  # the class unless asked otherwise
+        mask = lasso_mask(action, v["through"], visible, inside)
         if action in ("delete", "keep"):
             from ..engine.cleaning import delete_points
 
@@ -16318,6 +16319,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _faces_selected(self, visible, inside) -> None:
         """Faces of the model chosen with the lasso: delete them or keep only them."""
+        from .lasso import lasso_mask
+
         n_vis, n_all = int(np.count_nonzero(visible)), int(np.count_nonzero(inside))
         if not n_all:
             self.statusBar().showMessage(tr("Nessuna faccia nel lazo"), 8000)
@@ -16327,8 +16330,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("action", "Cosa fare", "delete",
                   choices=[("delete", "Elimina queste facce"), ("keep", "Tieni solo queste facce (ritaglia)")]
                   + ([("texture", "Correggi la texture di queste facce (assegna le immagini)")] if textured else [])),
-            Field("through", tr("Anche le facce nascoste dietro la superficie ({0} invece di {1})",
-                                _it(n_all), _it(n_vis)),
+            Field("through", tr("Elimina / correggi anche le facce nascoste dietro la superficie ({0} invece di {1}); "
+                                "ritagliare tiene sempre tutto il lazo", _it(n_all), _it(n_vis)),
                   False),
             Field("keep_copy", "Conserva prima una copia del modello (versione)", False)],
             intro=tr("Nel lazo ci sono {0} facce visibili ({1} contando quelle nascoste). Colori e confidenza "
@@ -16337,7 +16340,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         from ..engine.cleaning import delete_faces
 
-        mask = inside if v["through"] else visible
+        mask = lasso_mask(v.get("action", "delete"), v["through"], visible, inside)
         if v.get("action") == "texture":
             self._texture_patch(np.nonzero(mask)[0])
             return
