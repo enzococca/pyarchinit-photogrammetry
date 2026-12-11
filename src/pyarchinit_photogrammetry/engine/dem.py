@@ -611,6 +611,17 @@ def robust_extent(xy: np.ndarray, percentiles=EXTENT_PERCENTILES, margin: float 
     return float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])
 
 
+REGION_BLOCK = 4_000_000  # points tested against the region at once: its temporaries stay small for 300 million
+
+
+def _inside_region(region, pts: np.ndarray) -> np.ndarray:
+    """Which points (world) are inside ``region``, block by block."""
+    keep = np.empty(len(pts), bool)
+    for i in range(0, len(pts), REGION_BLOCK):
+        keep[i:i + REGION_BLOCK] = region.contains(pts[i:i + REGION_BLOCK])
+    return keep
+
+
 def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "point_cloud", interpolate: bool = True,
               classes=None, progress: Progress | None = None, despike: bool = True,
               fill_voids: float | None = None, fill_voids_area: float | None = None) -> Path:
@@ -623,7 +634,7 @@ def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "poin
     ensure_level(chunk)
     progress(0.05, "Collecting surface points")
     classes = None if classes is None else sorted({int(c) for c in classes})
-    asked, limited, clipped, region_left_out = resolution is not None, None, None, None
+    asked, limited, clipped, region_left_out, region_set_aside = resolution is not None, None, None, None, False
     measured: list = []  # the cells with a height before the interpolation
     surface = model_surface(chunk) if source == "model" and classes is None else None
     if surface is not None:  # a large model: its points go on the grid block by block, never all in memory
@@ -651,14 +662,25 @@ def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "poin
 
         region = get_region(chunk)
         if region is not None:  # the region decides: a cloud made before it (or imported) is not cropped by it
-            keep = region.contains(pts)
-            if not keep.all():
-                region_left_out = int(len(pts) - keep.sum())
+            keep = _inside_region(region, pts)
+            if not keep.any():  # a region left from before a georeference or a levelling: set aside
+                region, region_set_aside = None, True
+                msg = "no point of the cloud is inside the region of the chunk: the region is set aside for the DEM"
+                log.warning(msg)
+                progress(0.2, msg)
+            else:
                 same = whole is pts
-                pts = pts[keep]
-                whole = pts if same else whole[region.contains(whole)]
-                if not len(pts):
-                    raise RuntimeError("no point of the cloud is inside the region of the chunk")
+                if not keep.all():
+                    region_left_out = int(len(pts) - keep.sum())
+                    pts = pts[keep]
+                del keep
+                if same:
+                    whole = pts
+                else:  # with classes: the whole cloud on its own mask (its strays may be of other classes)
+                    inside = _inside_region(region, whole)
+                    if not inside.all():
+                        whole = whole[inside]
+                    del inside
         # with classes, the box of the whole cloud: a DEM of other classes on the same grid
         box = whole[:, 0].min(), whole[:, 1].min(), whole[:, 0].max(), whole[:, 1].max()
         # a few stray points far away do not set the extent (a region set on the chunk decides by itself)
@@ -717,6 +739,8 @@ def build_dem(chunk: Chunk, resolution: float | None = None, source: str = "poin
         chunk.meta["dem"]["extent_clipped"] = clipped
     if region_left_out is not None:  # the points of the cloud outside the region of the chunk
         chunk.meta["dem"]["region_left_out"] = region_left_out
+    if region_set_aside:  # no point inside the region: made as without one
+        chunk.meta["dem"]["region_set_aside"] = True
     progress(1.0, f"DEM {out.shape[1]}x{out.shape[0]} px")
     return path
 

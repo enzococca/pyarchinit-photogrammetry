@@ -197,3 +197,47 @@ def test_one_camera_far_away_does_not_widen_the_dem(tmp_path, monkeypatch):
     world = np.array([[1000.0 + 2 * x, 2000.0 + 2 * y] for x, y in grid] + [[11000.0, 2010.0]])
     box = dem_engine.robust_extent(np.vstack([pts, far])[:, :2], cameras=world)
     assert box is not None and box[2] < 1100.0
+
+
+def test_a_region_that_no_point_reaches_is_set_aside(tmp_path, monkeypatch):
+    """A region left from before a georeference (no point of the cloud inside it): the DEM is made from the
+    points as without a region, and says the region was set aside."""
+    from pyarchinit_photogrammetry.engine import region as region_mod
+
+    ch = _mesh_chunk(tmp_path, side=60)
+    pts = dem_engine.surface_points_world(ch, "model")
+    monkeypatch.setattr(dem_engine, "surface_points_world", lambda *a, **k: pts)
+    region_mod.set_region(ch, region_mod.Region(center=pts.mean(axis=0) + [5000.0, 0.0, 0.0], size=[10.0, 10.0, 10.0],
+                                                rotation=np.eye(3)))
+    dem, _frame = _read(ch.build_dem(resolution=0.05, source="point_cloud"))
+    assert np.isfinite(dem).mean() > 0.9 and ch.meta["dem"]["region_set_aside"] is True
+
+
+def test_with_classes_the_whole_cloud_is_cropped_by_the_region_too(tmp_path, monkeypatch):
+    """The ground inside the region, stray points of other classes outside it: the grid of the DEM follows the
+    region, not the strays."""
+    from pyarchinit_photogrammetry.engine import region as region_mod
+    from pyarchinit_photogrammetry.engine import satellite
+
+    ch = _mesh_chunk(tmp_path, side=60)
+    pts = dem_engine.surface_points_world(ch, "model")
+    strays = pts[:3] + [10_000.0, 0.0, 0.0]
+    monkeypatch.setattr(dem_engine, "surface_points_world",
+                        lambda chunk, source, classes=None: pts if classes else np.vstack([pts, strays]))
+    monkeypatch.setattr(dem_engine, "estimate_gsd", lambda chunk: 0.02)  # no photos aligned in this scene
+    monkeypatch.setattr(satellite, "_physical_memory", lambda: 8 * dem_engine.GRID_BYTES_PER_CELL * (20.0 / 0.05) ** 2)
+    centre = pts.mean(axis=0)
+    region_mod.set_region(ch, region_mod.Region(center=centre, size=[40.0, 40.0, 100.0], rotation=np.eye(3)))
+    dem, _frame = _read(ch.build_dem(source="point_cloud", classes=[2]))
+    assert dem.shape[1] * ch.meta["dem"]["resolution"] < 45.0 and "memory_limited" not in ch.meta["dem"]
+
+
+def test_the_region_is_tested_in_blocks(monkeypatch):
+    from pyarchinit_photogrammetry.engine import region as region_mod
+
+    rng = np.random.default_rng(1)
+    pts = rng.uniform(-10, 10, (1000, 3))
+    reg = region_mod.Region(center=[1.0, 2.0, 0.0], size=[8.0, 6.0, 30.0],
+                            rotation=np.array([[0.8, -0.6, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]]))
+    monkeypatch.setattr(dem_engine, "REGION_BLOCK", 7)
+    assert np.array_equal(dem_engine._inside_region(reg, pts), reg.contains(pts))
