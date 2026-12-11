@@ -138,3 +138,16 @@ def test_the_record_of_the_publications_has_one_name():
     from pyarchinit_photogrammetry.io import site_publish
 
     assert site.PUBLISH_STATE == site_publish.STATE
+
+
+def test_the_legend_of_a_raster_lays_its_ends_and_ramp_in_a_row():
+    """The legend of a raster layer is a ``div.layer.group.legend`` (main.js ``legendRows``): the flex row of the
+    layers was given to ``label.layer`` only, so the ramp (an empty span) had no width and the ends ran together
+    ("683 m754 m")."""
+    import re
+    from pathlib import Path
+
+    css = (Path(site.__file__).parent.parent / "web" / "app" / "style.css").read_text(encoding="utf-8")
+    rules = re.findall(r"([^{}]+)\{([^}]*)\}", css)
+    flex = [sel for sel, body in rules if re.search(r"display\s*:\s*flex", body)]
+    assert any(".legend" in sel for sel in flex), flex
