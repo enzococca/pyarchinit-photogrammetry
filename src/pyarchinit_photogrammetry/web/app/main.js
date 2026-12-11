@@ -218,9 +218,11 @@ function inClearGroup(def, feature) {
 function vectorStyle(def) {
   const groups = new Map((def.groups || []).map((g) => [g.name, g]));
   const by = def.group_by || 'layer';
+  // the drawing of a feature is two styles: its look (colour, width, size, fill: one style for each look, shared by
+  // all the features that have it) and its label (one for each label, kind and opacity of its group: kept when the
+  // colour, the width, the size or the fill change, made again only when the opacity of a group does). Thousands of
+  // stones or height points each with its label make no style for each feature when a look changes.
   const cache = new Map();
-  // the texts of the labels by label, kind and opacity of their group: kept when the colour, the width, the size or
-  // the fill change (thousands of stones each with its label), made again only when the opacity of a group does
   const texts = new Map();
   let alphas = '';
   const looks = new Map(); // what the viewer chose for each group (see lookOf), with the layer's own under it
@@ -240,19 +242,19 @@ function vectorStyle(def) {
   const textOf = (label, kind, alpha) => {
     const key = `${alpha}|${kind}|${label}`;
     if (!texts.has(key)) {
-      texts.set(key, new ol.style.Text({
+      texts.set(key, new ol.style.Style({text: new ol.style.Text({
         text: label, font: '12px system-ui, sans-serif', overflow: kind !== 'Point',
         placement: wide && kind === 'LineString' ? 'line' : 'point',
         offsetY: kind === 'Point' ? -11 : 0,
         fill: new ol.style.Fill({color: alpha < 1 ? faded('#111111', alpha) : '#111'}),
         stroke: new ol.style.Stroke({color: `rgba(255, 255, 255, ${0.85 * alpha})`, width: 3}),
-      }));
+      })}));
     }
     return texts.get(key);
   };
   return (feature) => {
     const now = state.lookVersion.get(def.url) || 0;
-    if (now !== version) { // the looks changed: the styles made again, once for each of their keys
+    if (now !== version) { // the looks changed: their styles made again, once for each look
       cache.clear();
       looks.clear();
       version = now;
@@ -271,7 +273,7 @@ function vectorStyle(def) {
       colourOf(p.colour, colourOf(known && known.colour, colourOf(def.colour, '#ffb000'))));
     const label = p.label === undefined || p.label === null ? '' : text(p.label);
     const kind = feature.getGeometry().getType();
-    const key = `${colour}|${kind}|${label}|${alpha}|${width}|${radius}|${fill}`;
+    const key = `${colour}|${alpha}|${width}|${radius}|${fill}`;
     if (!cache.has(key)) {
       const line = alpha < 1 ? faded(colour, alpha) : colour;
       cache.set(key, new ol.style.Style({
@@ -279,10 +281,9 @@ function vectorStyle(def) {
         fill: new ol.style.Fill({color: faded(colour, fill * alpha)}),
         image: new ol.style.Circle({radius, fill: new ol.style.Fill({color: line}),
           stroke: new ol.style.Stroke({color: `rgba(255, 255, 255, ${alpha})`, width: 1})}),
-        text: label ? textOf(label, kind, alpha) : undefined,
       }));
     }
-    return cache.get(key);
+    return label ? [cache.get(key), textOf(label, kind, alpha)] : cache.get(key);
   };
 }
 
@@ -344,7 +345,10 @@ function loadLooks(site) {
   } catch (error) { /* no storage, or nothing readable in it: the looks of the site */ }
 }
 
+let unsaved = false; // a value chosen and not yet kept (a slider not let go)
+
 function saveLooks() {
+  unsaved = false;
   try {
     if (state.looks.size) window.localStorage.setItem(state.looksKey, JSON.stringify(Object.fromEntries(state.looks)));
     else window.localStorage.removeItem(state.looksKey);
@@ -452,6 +456,7 @@ function lookPanel(item, button, reopen) {
   // a value chosen: drawn at the next frame; kept in the storage when the control is let go (``change``)
   const set = (name, value) => {
     state.looks.set(item.key, {...look(), [name]: value});
+    unsaved = true;
     scheduleLook(item);
     button.classList.add('changed');
   };
@@ -758,6 +763,7 @@ function entryLook(entry) {
 }
 
 function layerList() {
+  if (unsaved) saveLooks(); // a slider dragged when the list is made again (language, date, 3D view read)
   const box = $('layers');
   box.replaceChildren();
   state.swatches = [];
@@ -1337,6 +1343,9 @@ async function start() {
   $('title').textContent = site.title || '';
   collect(site);
   loadLooks(site);
+  window.addEventListener('pagehide', () => {
+    if (unsaved) saveLooks();
+  });
 
   const extent = extentOf(site);
   const projection = new ol.proj.Projection({code: 'PPG:PLAN', units: 'm', extent});

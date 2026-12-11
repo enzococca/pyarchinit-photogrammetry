@@ -80,7 +80,8 @@ def _page(tmp_path, served, port, path="a/", block_storage=False):
     browser = Browser(executable, tmp_path / "profilo", size=(1200, 760))
     if block_storage:  # a private window, storage blocked: every use of it throws
         browser.call("Page.addScriptToEvaluateOnNewDocument", {"source": (
-            "Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('no', 'SecurityError'); }});")})
+            "Object.defineProperty(window, 'localStorage',"
+            " {get() { throw new DOMException('no', 'SecurityError'); }});")})
     _open(browser, f"http://127.0.0.1:{port}/{path}")
     return browser
 
@@ -106,7 +107,9 @@ def _set(browser, key, name, value, commit=True):
       const input = document.querySelector('.tune-panel[data-look="{key}"] [data-look="{name}"]');
       if (input.type === 'checkbox') input.checked = {json.dumps(value)};
       else {{ input.value = {json.dumps(str(value))}; input.dispatchEvent(new Event('input', {{bubbles: true}})); }}
-      if ({json.dumps(commit)} || input.type === 'checkbox') input.dispatchEvent(new Event('change', {{bubbles: true}}));
+      if ({json.dumps(commit)} || input.type === 'checkbox') {{
+        input.dispatchEvent(new Event('change', {{bubbles: true}}));
+      }}
     }})()""")
     _frame(browser)
 
@@ -121,9 +124,12 @@ def _style(browser, group):
     return browser.js(f"""(() => {{
       const e = ppgSite.state.entries.find((x) => x.def.id === 'drawings');
       const f = e.layer.getSource().getFeatures().find((x) => x.get('layer') === '{group}');
-      const s = e.layer.getStyleFunction()(f, 0.001);
-      return s && [s.getStroke().getColor(), s.getStroke().getWidth(), s.getFill().getColor(),
-        s.getText() ? s.getText().getFill().getColor() : null, s.getImage().getRadius()];
+      const styles = e.layer.getStyleFunction()(f, 0.001);
+      if (!styles) return null;
+      const [s, label] = [].concat(styles); // the look, then the label when the drawing has one
+      const words = label ? label.getText() : s.getText();
+      return [s.getStroke().getColor(), s.getStroke().getWidth(), s.getFill().getColor(),
+        words ? words.getFill().getColor() : null, s.getImage().getRadius()];
     }})()""")
 
 
@@ -174,8 +180,10 @@ def test_the_looks_of_a_layer_change_its_drawing_and_come_back_after_a_reload(lo
 
 
 def test_a_drag_restyles_once_a_frame_and_keeps_the_texts(looks_site, tmp_path):
-    """13000 stones with their labels: the moves of a slider styled again at most once a frame, the storage written
-    when the slider is let go, the texts of the labels kept when the colour or the width change."""
+    """Stones each with its label (20 here, thousands on a real plan): the moves of a slider styled again at most
+    once a frame; one look style for each look, shared by the drawings that have it, and the styles of the labels
+    kept when the colour or the width change; the storage written when the slider is let go, or when the list of the
+    layers is made again with a drag not let go."""
     from test_site import _serving
 
     with _serving(looks_site) as port:
@@ -184,10 +192,15 @@ def test_a_drag_restyles_once_a_frame_and_keeps_the_texts(looks_site, tmp_path):
             _gear(browser, STONES)
             version = "(ppgSite.state.lookVersion.get('data/drawings.geojson') || 0)"
             before = browser.js(version)
-            text = "(() => { window.T = (g) => { const e = ppgSite.state.entries.find((x) => x.def.id === 'drawings');" \
-                   " const f = e.layer.getSource().getFeatures().find((x) => x.get('layer') === g);" \
-                   " return e.layer.getStyleFunction()(f, 0.001).getText(); }; window.T0 = T('Pietre'); })()"
-            browser.js(text)
+            browser.js("""(() => {
+              const e = ppgSite.state.entries.find((x) => x.def.id === 'drawings');
+              const styles = () => e.layer.getSource().getFeatures()
+                .map((f) => [].concat(e.layer.getStyleFunction()(f, 0.001)));
+              window.LOOKS = () => new Set(styles().map((s) => s[0])).size; // the look styles in use
+              window.LABELS = () => styles().map((s) => s[1]);
+              window.L0 = LABELS();
+            })()""")
+            assert browser.js("LOOKS()") == 1  # three groups in the one look of the site: not a style a drawing
             browser.js("""(() => {
               const input = document.querySelector('.tune-panel [data-look="width"]');
               for (let w = 1; w <= 8; w++) { input.value = String(w); input.dispatchEvent(new Event('input')); }
@@ -196,9 +209,17 @@ def test_a_drag_restyles_once_a_frame_and_keeps_the_texts(looks_site, tmp_path):
             assert browser.js(version) == before + 1
             assert _style(browser, "Pietre")[1] == 8
             assert _stored(browser) == []  # not let go yet
-            assert browser.js("T('Pietre') === T0")  # the label kept
+            assert browser.js("LABELS().every((s, i) => s === L0[i])")  # the labels kept
+            assert browser.js("LOOKS()") == 2  # the stones in their own look, the others as they were
             _set(browser, STONES, "width", 3)
             assert _stored(browser) == [{STONES: {"width": 3}}]
+            # a drag not let go when the list is made again (here the other language): kept all the same
+            browser.js("""(() => {
+              const input = document.querySelector('.tune-panel [data-look="width"]');
+              input.value = '5'; input.dispatchEvent(new Event('input'));
+              document.getElementById('language').click();
+            })()""")
+            assert _stored(browser) == [{STONES: {"width": 5}}]
             assert not browser.errors, browser.errors
         finally:
             browser.close()
