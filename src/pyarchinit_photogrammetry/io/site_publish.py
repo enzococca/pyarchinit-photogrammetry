@@ -415,8 +415,8 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
     "no_bucket": "the data must go to R2 (files above the limits of Pages): name a bucket",
     "bucket_name": "the name of the bucket: 3-63 lowercase letters, digits and dashes, not at the ends",
     "data_url": "the address of the data must start with https:// (the custom domain of the bucket)",
-    "r2_put_bytes": "files larger than the {0} MB wrangler sends to R2 in one go ({1}): build a smaller site "
-                    "(budget) or send them with rclone",
+    "r2_put_bytes": "files larger than the {0} MB wrangler sends to R2 in one go ({1}): build the site again with "
+                    "a coarser orthophoto (ortho resolution) or send them with rclone",
     "r2_billed": "the data are above the 10 GB-month R2 keeps for free: the rest is billed",
     "r2_dev": "the data are served from the r2.dev address of the bucket: rate-limited and meant for development; "
               "connect a custom domain to the bucket for a lasting site and publish with its address",

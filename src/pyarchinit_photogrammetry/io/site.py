@@ -482,16 +482,23 @@ def _raster_info(path: Path) -> dict:
 
 
 def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, keep_crs: bool,
-         nodata=None, lift: float = 0.0) -> Path:
+         nodata=None, lift: float = 0.0, step: int = 1) -> Path:
     """A GDAL virtual raster of ``bands`` (``(file, source band, colour)``) on the grid of ``info`` moved by
     ``shift``: the pixels of the sources and nothing else of them - no tag, no name of a file once it is copied.
-    ``lift``: added to the values (a DEM brought to the heights of the frame), the empty cells left empty."""
+    ``lift``: added to the values (a DEM brought to the heights of the frame), the empty cells left empty.
+    ``step``: pixels of the source a pixel of the raster takes on each side (their average), 1: as they are."""
     t = info["transform"]
-    lines = [f'<VRTDataset rasterXSize="{info["width"]}" rasterYSize="{info["height"]}">']
+    step = max(1, int(step))
+    width, height = -(-info["width"] // step), -(-info["height"] // step)
+    lines = [f'<VRTDataset rasterXSize="{width}" rasterYSize="{height}">']
     if keep_crs and info["wkt"]:
         lines.append(f"<SRS>{escape(info['wkt'])}</SRS>")
-    lines.append(f"<GeoTransform>{t.c - shift.dx!r}, {t.a!r}, 0.0, {t.f - shift.dy!r}, 0.0, {t.e!r}</GeoTransform>")
+    lines.append(f"<GeoTransform>{t.c - shift.dx!r}, {t.a * step!r}, 0.0, {t.f - shift.dy!r}, 0.0, "
+                 f"{t.e * step!r}</GeoTransform>")
     size = f'xOff="0" yOff="0" xSize="{info["width"]}" ySize="{info["height"]}"'
+    dst_size = size if step == 1 else \
+        f'xOff="0" yOff="0" xSize="{info["width"] / step!r}" ySize="{info["height"] / step!r}"'
+    resampling = "" if step == 1 else ' resampling="average"'
     for i, (source, band, colour) in enumerate(bands, 1):
         lines.append(f'<VRTRasterBand dataType="{dtype}" band="{i}">')
         if nodata is not None:
@@ -499,8 +506,8 @@ def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, k
         if colour:
             lines.append(f"<ColorInterp>{colour}</ColorInterp>")
         kind = "ComplexSource" if lift or nodata is not None else "SimpleSource"
-        lines.append(f"<{kind}><SourceFilename relativeToVRT=\"0\">{escape(str(source))}</SourceFilename>"
-                     f"<SourceBand>{band}</SourceBand><SrcRect {size}/><DstRect {size}/>")
+        lines.append(f"<{kind}{resampling}><SourceFilename relativeToVRT=\"0\">{escape(str(source))}</SourceFilename>"
+                     f"<SourceBand>{band}</SourceBand><SrcRect {size}/><DstRect {dst_size}/>")
         if kind == "ComplexSource":
             if nodata is not None:
                 lines.append(f"<NODATA>{nodata!r}</NODATA>")
@@ -679,7 +686,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 budget_mb: float | None = BUDGET_MB, cloud_points: int | None = CLOUD_POINTS,
                 cloud_copc: bool = True, labels: dict | None = None, dates: dict | None = None,
                 timeline: bool | None = None, people: bool = False, unit_records: list[dict] | None = None,
-                usm_heights: str = "none", rasters=None, progress=None) -> Path:
+                usm_heights: str = "none", rasters=None, ortho_resolution: float | None = None,
+                progress=None) -> Path:
     """Build the web site of ``document`` in ``folder`` (see the module docstring) and return the path of its
     manifest, ``site.json``.
 
@@ -691,7 +699,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     ``title`` and ``description``: of the page (default: the site of the project, else the name of its file);
     ``language``: the languages of the page among :data:`LANGUAGES`, the first shown first; ``quality``: of the
     WebP of the orthophotos; ``model_texture``: the largest side of a texture page of the model (None or 0: the
-    vertex colours alone); ``model_faces``: the faces of a tile of the model.
+    vertex colours alone); ``model_faces``: the faces of a tile of the model; ``ortho_resolution``: the
+    orthophotos made coarser to about this size of a pixel (metres, a whole number of their pixels averaged; never
+    finer than they are), to fit what wrangler sends to R2 in one go: None, as they are.
 
     ``budget_mb``: the size of the whole site in MB (None or 0: no limit). The rasters, the sections and the
     drawings go as they are; the model and the cloud share what is left: the texture pages are made smaller and the
@@ -869,7 +879,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 alpha = 4 if info["count"] >= 4 else "mask,1"
                 bands = [(item["ortho"], 1, "Red"), (item["ortho"], 2, "Green"), (item["ortho"], 3, "Blue"),
                          (item["ortho"], alpha, "Alpha")]
-                vrt = _vrt(tmp / "ortho.vrt", info, bands, "Byte", shift, frame == "crs")
+                step = max(1, round(ortho_resolution / abs(info["transform"].a))) if ortho_resolution else 1
+                vrt = _vrt(tmp / "ortho.vrt", info, bands, "Byte", shift, frame == "crs", step=step)
                 out = export_cog(vrt, data / "ortho.tif", "webp", quality)
                 layers["ortho"] = _image_layer("ortho", f"{rel}/ortho.tif", out, True)
                 boxes.append(_raster_info(out)["bounds"])

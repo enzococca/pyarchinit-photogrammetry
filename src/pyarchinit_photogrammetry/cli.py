@@ -6339,6 +6339,11 @@ def web_build(project: Path,
                                                           "volumes), repeatable (default: "
                                                           "all the chunk has but the cloud)"),
               quality: int = typer.Option(85, "--quality", help="quality of the WebP of the orthophoto"),
+              ortho_resolution: Optional[float] = typer.Option(None, "--ortho-resolution", help="the orthophoto "
+                                                               "coarser, about this size of a pixel (units of the "
+                                                               "reference system, a whole number of its pixels "
+                                                               "averaged): a large survey within the 315 MB "
+                                                               "wrangler sends to R2 in one go"),
               model_texture: int = typer.Option(4096, "--model-texture", help="largest side in pixels of a texture "
                                                 "page of the 3D model; 0: vertex colours alone"),
               budget: float = typer.Option(500.0, "--budget", help="size of the whole site in MB: the model and "
@@ -6387,7 +6392,8 @@ def web_build(project: Path,
                                budget_mb=budget or None, cloud_points=cloud_points, cloud_copc=not no_copc,
                                labels=by_chunk(labels) or None, dates=by_chunk(dates) or None,
                                timeline=True if timeline or dates else None, unit_records=rows,
-                               people=people, usm_heights=usm_heights.value, rasters=raster or None)
+                               people=people, usm_heights=usm_heights.value, rasters=raster or None,
+                               ortho_resolution=ortho_resolution)
     except (ValueError, FileExistsError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from None
