@@ -1982,7 +1982,10 @@ def ortho(project: Path, resolution: Optional[float] = None, surface: str = "dem
     if texture is None and not ch.aligned_cameras:
         typer.echo("note: the chunk has no aligned photos: the orthophoto is made from the texture of the model")
     extra = {}
-    if tone_width is not None:  # metres to cells of the orthomosaic
+    if tone_width is not None and tone_width < 0:
+        raise typer.BadParameter("a width of 0 or more (0: the tone not levelled)", param_hint="--tone-width")
+    from_texture = texture if texture is not None else not ch.aligned_cameras
+    if tone_width is not None and not from_texture:  # metres to cells of the orthomosaic (the texture has no tone)
         from .engine.dem import estimate_gsd
 
         if resolution is None and tone_width > 0:

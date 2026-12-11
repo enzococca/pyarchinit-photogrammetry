@@ -67,9 +67,15 @@ straight edge on the orthophoto seen from afar; spread over this width it is no 
 TONE_STEP = 16
 """Cells: the side of a cell of the coarse grid the tone is levelled on, for ``TONE_SIGMA`` (the step follows the
 width, so the smoothing is always over 8 coarse cells and its cost does not grow with the width)."""
-TONE_CLIP = 0.7  # log units: a photo further than this (a factor of 2) from the mosaic at a point shows another thing
-TONE_LEVELS = (4.0, 250.0)  # colour levels outside which a sample says nothing of the exposure (black, blown)
-TONE_COVER = 0.01  # share of its smoothing a photo must see around a point for its tone there to count
+TONE_OUTLIER = 0.3
+"""Log units: a sample further than this (35 %) from the mosaic at its point shows another thing - a shadow that
+moved, a vehicle, a photo out of register on a contrasted ground - not another exposure, and is left out (clipped, it
+still pulled the tone of the photo around it by several per cent). After the colour calibration photos are a few per
+cent apart; photos further apart than this are left to the seams."""
+TONE_LEVELS = (4.0, 250.0)  # levels of the photo as taken outside which a sample says nothing of the exposure
+TONE_COVER = 0.1
+"""The share of its smoothing a photo must see around a point (and the photos taken there) for its correction to
+hold in full: below it the correction fades to none, rather than resting on a few samples at its edge."""
 PHOTO_CACHE_ENV = "PPG_PHOTO_CACHE_MB"
 PHOTO_CACHE_SHARE = 0.35
 """The share of the physical memory the photo cache of a context may hold by default: an estimate (about a third,
@@ -327,9 +333,9 @@ class _Footprints:
         self.centres = np.array(centres)  # (n, 3)
         self.rays = np.array(rays)  # (n, 5, 3)
 
-    def candidates(self, box, z: float) -> np.ndarray:
-        """Indices of the photos whose footprint on the plane at height ``z`` meets ``box``
-        (xmin, ymin, xmax, ymax); a corner looking at the horizon counts as unbounded."""
+    def _bounds(self, z: float):
+        """The box of the footprint of every photo on the plane at height ``z`` (lo, hi; a corner looking at the
+        horizon counts as unbounded) and the photos that look at that plane at all."""
         dz = self.rays[:, :, 2]
         with np.errstate(divide="ignore", invalid="ignore"):
             t = (z - self.centres[:, None, 2]) / dz
@@ -341,8 +347,19 @@ class _Footprints:
         for k in range(2):
             lo[:, k] = np.where((far & (dirs[:, :, k] < 0)).any(axis=1), -np.inf, lo[:, k])
             hi[:, k] = np.where((far & (dirs[:, :, k] > 0)).any(axis=1), np.inf, hi[:, k])
-        ok = (lo[:, 0] <= box[2]) & (hi[:, 0] >= box[0]) & (lo[:, 1] <= box[3]) & (hi[:, 1] >= box[1])
-        ok &= ~far.all(axis=1)
+        return lo, hi, ~far.all(axis=1)
+
+    def candidates(self, box, z) -> np.ndarray:
+        """Indices of the photos whose footprint on the plane at height ``z`` meets ``box``
+        (xmin, ymin, xmax, ymax). ``z`` may be a range ``(low, high)``: the photos whose footprint
+        meets the box at some height between - the corners of a footprint move along straight rays
+        with the height, so the box of the two footprints holds it at every height between."""
+        if np.ndim(z):
+            (lo, hi, ok), (lo2, hi2, ok2) = self._bounds(float(min(z))), self._bounds(float(max(z)))
+            lo, hi, ok = np.minimum(lo, lo2), np.maximum(hi, hi2), ok | ok2
+        else:
+            lo, hi, ok = self._bounds(float(z))
+        ok = ok & (lo[:, 0] <= box[2]) & (hi[:, 0] >= box[0]) & (lo[:, 1] <= box[3]) & (hi[:, 1] >= box[1])
         return np.nonzero(ok)[0]
 
 
@@ -929,7 +946,8 @@ def _tile(ctx, r0: int, c0: int):
     the pixels of the unpatched orthomosaic of another program (``ctx.base``). With the
     seamless mosaic the cells within ``ctx.margin`` around the tile are made too (not
     written): the blending of the cells near its edge looks at them. With ``ctx.tone_sigma`` the
-    photos of the cells outside the patches are levelled over metres first (:class:`_Tone`)."""
+    photos are levelled over metres first (:class:`_Tone`), those of the patches too: a patch
+    painted from the photo the mosaic takes there anyway leaves no outline."""
     res = ctx.resolution
     th, tw = min(ctx.tile, ctx.shape[0] - r0), min(ctx.tile, ctx.shape[1] - c0)
     box = (ctx.origin[0] + c0 * res, ctx.origin[1] - (r0 + th) * res,
@@ -1020,13 +1038,12 @@ def _tile(ctx, r0: int, c0: int):
                 paint(miss, tcams)
                 group[miss] = -1
     tone = None
-    level = got & (group < 0)  # the cells of a patch keep the photos chosen for them as they are
-    if getattr(ctx, "tone_sigma", 0.0) > 0 and frame is None and level.any():
+    if getattr(ctx, "tone_sigma", 0.0) > 0 and frame is None and got.any():
         tone = _Tone(ctx, er0, ec0, eh, ew) or None
     if blend and got.any():
         colors = _blend(ctx, pts, rr, cc, (eh, ew), colors, got, keys, seen, group, tcams, cams_by_key, tone)
     elif tone is not None:
-        colors = colors * tone.own(keys, rr, cc, level)
+        colors = colors * tone.own(keys, rr, cc, got)
     if getattr(ctx, "fill_holes", False) and got.any() and not got.all():
         rgb = np.zeros((eh, ew, 3), np.float64)
         rgb[rr, cc] = colors
@@ -1084,9 +1101,10 @@ def _sample_photo(ctx, cam, px: np.ndarray) -> np.ndarray:
     return sample(img, px)
 
 
-def _photo_colours(ctx, cam, pts):
+def _photo_colours(ctx, cam, pts, with_px: bool = False):
     """Colours (BGR) of ``pts`` in one photo and where the photo sees them, decided as
-    :func:`_paint` decides: the same colour whichever photo a cell takes."""
+    :func:`_paint` decides: the same colour whichever photo a cell takes (``with_px``: and the
+    pixels of the points in the photo)."""
     px, s = _scores(ctx.chunk, cam, pts, ctx.centres, ctx.up_int, ctx.min_cos)
     ok = np.isfinite(s)
     idx = np.nonzero(ok)[0]
@@ -1101,7 +1119,7 @@ def _photo_colours(ctx, cam, pts):
         if bad.any():
             ok &= ~bad
             col[bad] = 0.0
-    return col, ok
+    return (col, ok, px) if with_px else (col, ok)
 
 
 class _Tone:
@@ -1122,10 +1140,13 @@ class _Tone:
 
     The points reach ``3 * sigma`` (coarse) beyond those the cells of the window are interpolated from, so every
     value a cell takes depends on the photos, the surface and the grid only: two tiles give the same correction at
-    the same cell. Samples black or blown (:data:`TONE_LEVELS`), or too far from the reference
-    (:data:`TONE_CLIP`, clipped), say little of the exposure; a photo seen over less than :data:`TONE_COVER` of the
-    smoothing around a point is not corrected there. The correction of a photo is measured when a cell asks for it:
-    the photos taken on the grid at once, any other photo of the tile (taken by a few cells only) on its own."""
+    the same cell; the photos of the points are looked for among those whose footprint meets their box at any height
+    of the points, so a point takes the same photo whichever tile it is the halo of. Samples black or blown in the
+    photo as taken (:data:`TONE_LEVELS`), or too far from the reference (:data:`TONE_OUTLIER`), say nothing of the
+    exposure and are left out; where a photo sees less than :data:`TONE_COVER` of the smoothing around a point its
+    correction fades to none. The correction of a photo is measured when a cell asks for it: the photos taken on the
+    grid at once, any other photo of the tile (taken by a few cells only) on its own. Patches are not looked at: the
+    gains are those of the mosaic without them, and the cells of a patch take the gain of their photo as any cell."""
 
     def __init__(self, ctx, er0: int, ec0: int, eh: int, ew: int):
         sigma = float(ctx.tone_sigma)
@@ -1152,15 +1173,17 @@ class _Tone:
         self.samples: dict[int, tuple] = {}  # photo -> log colours and where they count, at the points
         self.corrections: dict[int, np.ndarray | None] = {}  # photo -> its gain at the points (None: none)
         self.mean = None  # the tone the mosaic should have against the reference (log, per channel)
+        self.choice = np.zeros(0, int)
         if not len(self.at):
             return
         world = np.column_stack([X[self.at], Y[self.at], z[self.at]])
         self.pts = world @ ctx.inv[:3, :3].T + ctx.inv[:3, 3]
         box = (X.min() - step * res / 2, Y.min() - step * res / 2, X.max() + step * res / 2, Y.max() + step * res / 2)
-        near = [ctx.cams[i] for i in ctx.footprints.candidates(box, float(np.median(world[:, 2])))]
+        heights = (float(world[:, 2].min()), float(world[:, 2].max()))  # not the median: any tile, the same photos
+        near = [ctx.cams[i] for i in ctx.footprints.candidates(box, heights)]
         self.by_key = {c.key: c for c in ctx.cams}
         _c, got, keys = _paint(ctx, self.pts, near, want_choice=True, colours=False)
-        choice = np.where(got, keys, -1)
+        self.choice = choice = np.where(got, keys, -1)  # the photo of every point (-1 for none)
         chosen = [int(k) for k in np.unique(choice[choice >= 0])]
         if not chosen:
             return
@@ -1181,7 +1204,8 @@ class _Tone:
             num += weight[..., None] * d_num
             den += weight * d_den
         with np.errstate(invalid="ignore", divide="ignore"):
-            self.mean = np.where(den[..., None] > 1e-6, num / den[..., None], np.nan).astype(np.float32)
+            self.mean = np.where(den[..., None] > 1e-6, num / den[..., None], 0.0).astype(np.float32)
+        self.held = np.clip(den / TONE_COVER, 0.0, 1.0)  # how far the mean holds: the photos taken see enough
 
     def __bool__(self) -> bool:
         return self.mean is not None
@@ -1197,19 +1221,39 @@ class _Tone:
         return cv2.GaussianBlur(img, (self.ksize, self.ksize), self.sigma, borderType=cv2.BORDER_CONSTANT)
 
     def _sample(self, key: int):
-        """Log colours of photo ``key`` at the points and where they tell its exposure."""
+        """Log colours of photo ``key`` at the points and where they tell its exposure: not where the photo as taken
+        is black or blown (the correction of its colours can make a blown sky look grey)."""
         if key not in self.samples:
-            col, ok = _photo_colours(self.ctx, self.by_key[key], self.pts)
+            cam = self.by_key[key]
+            col, ok, px = _photo_colours(self.ctx, cam, self.pts, with_px=True)
             lo, hi = TONE_LEVELS
-            ok &= (col >= lo).all(axis=1) & (col <= hi).all(axis=1)
+            taken = col
+            corr = self.ctx.cache.correction
+            if corr is not None and ok.any():  # the colours as taken: the gain and the falloff put back
+                taken = col.copy()
+                gain = corr.gains.get(cam.key)
+                if gain is not None:
+                    taken *= np.asarray(gain, np.float64)[None, :]
+                img = self.ctx.cache.get(cam)
+                sensor = self.ctx.chunk.sensor(cam)
+                factor = corr._factor(sensor, img.shape[:2])
+                if factor is not None:
+                    idx = np.nonzero(ok)[0]
+                    p = px[idx].astype(np.float32) * np.array([img.shape[1] / sensor.width,
+                                                              img.shape[0] / sensor.height], np.float32)
+                    taken[idx] /= np.maximum(sample(factor[..., None], p)[:, 0], 1e-6)[:, None]
+                ok &= (col < 255).all(axis=1)  # clipped by the correction: brighter than it can say
+            ok &= (taken >= lo).all(axis=1) & (taken <= hi).all(axis=1)
             self.samples[key] = (np.log(np.maximum(col, 1.0)).astype(np.float32), ok)
         return self.samples[key]
 
     def _difference(self, key: int):
-        """The log ratio of photo ``key`` to the reference, smoothed where both count (sum and weight)."""
+        """The log ratio of photo ``key`` to the reference, smoothed where both count (sum and weight); the samples
+        further than :data:`TONE_OUTLIER` from it left out."""
         log_c, ok = self._sample(key)
-        valid = ok & self.ref_ok
-        d = np.clip(log_c - self.ref, -TONE_CLIP, TONE_CLIP) * valid[:, None]
+        d = log_c - self.ref
+        valid = ok & self.ref_ok & (np.abs(d) <= TONE_OUTLIER).all(axis=1)
+        d = d * valid[:, None]
         return self._smooth(self._grid(d)), self._smooth(self._grid(valid.astype(np.float32)))
 
     def _gains(self, key: int):
@@ -1218,11 +1262,12 @@ class _Tone:
             gains = None
             if key in self.by_key:
                 d_num, d_den = self._difference(key)
-                ok = (d_den > TONE_COVER)[..., None] & np.isfinite(self.mean)
-                if ok.any():
+                hold = np.clip(d_den / TONE_COVER, 0.0, 1.0) * self.held  # fades where it, or the mosaic, sees little
+                if (hold > 0).any():
                     with np.errstate(invalid="ignore", divide="ignore"):
-                        corr = np.where(ok, self.mean - d_num / np.maximum(d_den, 1e-12)[..., None], 0.0)
-                    gains = np.exp(corr).astype(np.float32)
+                        own = d_num / np.maximum(d_den, 1e-12)[..., None]
+                        corr = np.where(d_den[..., None] > 1e-6, self.mean - own, 0.0)
+                    gains = np.exp(corr * hold[..., None]).astype(np.float32)
             self.corrections[key] = gains
         return self.corrections[key]
 
@@ -1248,7 +1293,8 @@ class _Tone:
         return box[rr - r0, cc - c0]
 
     def own(self, keys: np.ndarray, rr: np.ndarray, cc: np.ndarray, mask: np.ndarray) -> np.ndarray:
-        """The gain (n, 3) of every cell of ``mask`` for the photo it is painted from (1 elsewhere)."""
+        """The gain (n, 3) of every cell of ``mask`` for the photo it is painted from (1 elsewhere), whether the
+        photo was chosen for the cell or for its patch."""
         out = np.ones((len(keys), 3), np.float32)
         for key in np.unique(keys[mask]):
             sel = np.nonzero(mask & (keys == key))[0]
@@ -1267,9 +1313,10 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
     patch, those of a patch only by the cells of the same patch: a patch never changes the
     pixels around it, and taking it away gives them back exactly.
 
-    ``tone`` (:class:`_Tone`): the photos of the cells of group -1 levelled first - every one of
-    them times its gain, where a cell is painted from it and in its low band - so that this band
-    blends what the coarse one left; the cells of a patch keep their photos as they are. The gain
+    ``tone`` (:class:`_Tone`): the photos levelled first - every one of them times its gain,
+    where a cell is painted from it and in its low band - so that this band blends what the coarse
+    one left; the gains do not depend on the patches, so a patch still leaves the pixels around it
+    as they are and taking it away gives them back, and its cells take the gain of their photo. The gain
     varies over ``tone_sigma``, many times this band (sixteen by default): the low band of the
     levelled photo is that of the photo times its gain at the cell, so the gains are looked up near
     the seams only, not over every cell a photo is sampled at."""
@@ -1296,7 +1343,7 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
         _c, g, kk = _paint(ctx, pts[idx], tcams, want_choice=True, colours=False)
         base_keys[idx] = np.where(g, kk, -1)
     level = tone is not None
-    painted = colors * tone.own(keys, rr, cc, got & (group < 0)) if level else colors  # as levelled
+    painted = colors * tone.own(keys, rr, cc, got) if level else colors  # as levelled
     out = painted.copy()
     sampled: dict[int, tuple] = {}  # photo -> colours, sees, sampled yet (over the cells, filled as needed)
 
@@ -1347,7 +1394,7 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
             c_s = smooth(grid((col * vis[:, None]).astype(np.float32))).reshape(-1, 3)[flat]
             good = need & vis & (v_s > 1e-3)
             low = c_s[good] / v_s[good, None]
-            if level and g_id < 0:  # the low band of the photo as levelled: its gain hardly moves over this band
+            if level:  # the low band of the photo as levelled: its gain hardly moves over this band
                 gi = np.nonzero(good)[0]
                 low = low * tone.gain(key, rr[gi], cc[gi])
             num[good] += weight[good, None] * low

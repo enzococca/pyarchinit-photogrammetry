@@ -593,10 +593,13 @@ def preview_area(chunk: Chunk, polygon, photos=None, max_side: int = 320, margin
     cams = None if photos is None else [chunk.camera(p) for p in photos]
     meta = chunk.meta.get("orthomosaic") or {}
     blending, sigma = stored_blending(meta)
+    tone = stored_tone(meta)  # cells of the orthomosaic: the same metres on the cells of the preview
+    if tone and meta.get("resolution"):
+        tone *= float(meta["resolution"]) / res
     rgba = render_area(chunk, (bounds[0], bounds[3]), shape, res, cams=cams, surface=_surface_kind(chunk),
                        max_angle=89.0 if photos is not None else meta.get("max_angle", 70.0),
                        patches=patches(chunk) if (photos is None and patches_too) else None,
-                       blending=blending, blend_sigma=sigma, tone_sigma=stored_tone(meta),
+                       blending=blending, blend_sigma=sigma, tone_sigma=tone,
                        max_cameras=len(cams) if cams else meta.get("max_cameras", 8),
                        correction=correction_for(chunk, bool(meta.get("colour_correction"))))
     return np.moveaxis(rgba, 0, -1), bounds
