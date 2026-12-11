@@ -62,6 +62,7 @@ import math
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 from collections.abc import Mapping
@@ -575,14 +576,28 @@ def _prepare(folder: Path) -> None:
     if kind == "other":
         raise FileExistsError(f"{folder} holds other files and is not a site built by this program: "
                               "it was left as it is, choose another folder")
-    if kind == "site":
-        for name in OWN:
+    if kind == "site":  # the manifest last: a removal stopped halfway leaves a folder still known as a site
+        for name in sorted(OWN, key=lambda n: n == MANIFEST):
             target = folder / name
             if target.is_dir():
-                shutil.rmtree(target)
+                _remove_tree(target)
             elif target.exists():
-                target.unlink()
+                target.unlink(missing_ok=True)
     folder.mkdir(parents=True, exist_ok=True)
+
+
+def _remove_tree(path: Path) -> None:
+    """``shutil.rmtree`` where a file already gone is no error: on a disk that is not a Mac one (exFAT, FAT, a network
+    share) macOS removes the ``._name`` file kept beside each file together with it, after the folder was listed."""
+    def gone(_func, _path, exc):
+        exc = exc[1] if isinstance(exc, tuple) else exc
+        if not isinstance(exc, FileNotFoundError):
+            raise exc
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=gone)
+    else:
+        shutil.rmtree(path, onerror=gone)
 
 
 def _copy_viewer(folder: Path, title: str, language: str) -> None:
