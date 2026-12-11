@@ -71,13 +71,16 @@ function boxOf(models) {
   return {lo, hi};
 }
 
-// ``opacity`` given to the materials of ``object`` (a mesh or the points of a tile): translucent below 1
+// ``opacity`` given to the materials of ``object`` (a mesh or the points of a tile): below 1 translucent and without
+// writing depth, so that what lies behind it (the unit volumes, its own far side) shows through
 function fade(object, opacity) {
   const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+  const see = opacity < 1;
   for (const material of materials) {
     material.opacity = opacity;
-    if (material.transparent !== opacity < 1) {
-      material.transparent = opacity < 1;
+    material.depthWrite = !see;
+    if (material.transparent !== see) {
+      material.transparent = see;
       material.needsUpdate = true;
     }
   }
@@ -208,6 +211,10 @@ export async function createView(container, models) {
         }
       });
     });
+    // a tile the renderer kept hidden and shows again: in the opacity chosen meanwhile
+    tiles.addEventListener('tile-visibility-change', ({scene: content, visible}) => {
+      if (visible && content) content.traverse((object) => fade(object, entry.opacity));
+    });
     tiles.addEventListener('load-error', ({error, url}) => console.error(`${url}: ${error && error.message}`));
     loaded.push(entry);
   }
@@ -265,7 +272,7 @@ export async function createView(container, models) {
     }
     let best = null;
     for (const m of loaded) {
-      if (!m.holder.visible || m.volumes) continue;
+      if (!m.holder.visible || m.volumes || m.opacity === 0) continue; // a model made invisible takes no click
       const hits = ray.intersectObject(m.tiles.group, true);
       if (hits.length && (!best || hits[0].distance < best.hit.distance)) best = {hit: hits[0], model: m};
     }
@@ -331,7 +338,8 @@ export async function createView(container, models) {
     const m = loaded[index];
     if (!m || !m.tiles) return;
     m.opacity = opacity;
-    m.tiles.group.traverse((object) => fade(object, opacity));
+    // every tile loaded, those in the scene and those the renderer keeps aside for now
+    m.tiles.forEachLoadedModel((content) => content.traverse((object) => fade(object, opacity)));
   };
   // the volumes of the group ``name`` ('' or null: those in no group) of the volumes layer ``index`` shown or not
   view.setGroupVisible = (index, name, visible) => {
