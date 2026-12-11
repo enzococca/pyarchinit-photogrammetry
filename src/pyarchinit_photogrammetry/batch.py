@@ -41,7 +41,7 @@ OPERATIONS: dict[str, dict] = {
     "build_point_cloud": {},
     # fill_holes: the largest gap to close in the height field, in metres (0: none; the closed part is interpolated)
     "build_model": {"source": "point_cloud", "surface": "arbitrary", "face_count": "medium", "fill_holes": 0.0},
-    "build_texture": {"texture_size": 4096, "mapping": "auto", "skip_unreadable": False},
+    "build_texture": {"texture_size": 0, "mapping": "auto", "skip_unreadable": False},
     "build_dem": {"resolution": None, "source": "point_cloud"},
     "build_orthomosaic": {"resolution": None, "blending": "mosaic", "skip_unreadable": False},
     "calibrate_colours": {"vignetting": True},

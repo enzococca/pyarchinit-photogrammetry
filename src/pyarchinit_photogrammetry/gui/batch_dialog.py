@@ -78,7 +78,12 @@ def fields(op: str, params: dict) -> list[Field]:
                       tip="Solo per il campo di altezze: chiude i buchi con un vuoto tra i punti misurati "
                           "fino a questa misura. La parte chiusa è interpolata, non misurata.")]
     if op == "build_texture":
-        return [Field("texture_size", "Lato della texture (px)", p["texture_size"], minimum=512, maximum=32768),
+        sizes = [(0, "Automatica (dall'area del modello e dalla risoluzione delle foto)"), (2048, "2048"),
+                 (4096, "4096"), (8192, "8192"), (16384, "16384 (4 pagine da 8192)"),
+                 (32768, "32768 (16 pagine da 8192)")]
+        if p["texture_size"] not in dict(sizes):  # a side saved by an older batch
+            sizes.append((p["texture_size"], str(p["texture_size"])))
+        return [Field("texture_size", "Dimensione texture", p["texture_size"], choices=sizes),
                 Field("mapping", "Mappatura", p["mapping"], choices=[("auto", "Automatica"),
                                                                      ("orthophoto", "Ortofoto (terreno)"),
                                                                      ("generic", "Generica (oggetti)")]),

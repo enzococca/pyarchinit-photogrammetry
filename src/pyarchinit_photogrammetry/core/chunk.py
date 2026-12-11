@@ -952,13 +952,14 @@ class Chunk:
                                    voxel_size=voxel_size, vertex_colors=vertex_colors, classes=classes,
                                    fill_holes=fill_holes, progress=as_progress(progress))
 
-    def build_texture(self, texture_size: int = 4096, progress: ProgressCallback | None = None,
+    def build_texture(self, texture_size: int = 0, progress: ProgressCallback | None = None,
                       skip_unreadable: bool = False, mapping: str = "auto",
                       colour_correction: bool | None = None, page_size: int | None = None) -> Path:
         """Texture of the model: ``mapping`` "orthophoto" (adaptive, for terrain seen from the
         air), "generic" (objects) or "auto". Returns the texture image (beside ``model.ply``,
         which gets the texture coordinates); a ``texture_size`` above ``page_size`` (8192) gives
-        several pages. ``colour_correction``: see :meth:`calibrate_colours` (None = the one
+        several pages; 0 (the default) chooses it from the surface of the model and the resolution of the photos.
+        ``colour_correction``: see :meth:`calibrate_colours` (None = the one
         measured in the chunk, if any)."""
         from ..engine import texturing
 

@@ -1638,7 +1638,7 @@
   "Ogni pannello al suo posto iniziale, tutti aperti": "Every pane back in its first place, all of them open",
   "Ogni pixel vicino al colore del fondale (un telo verde o blu) viene mascherato.": "Every pixel close to the colour of the backdrop (a green or blue sheet) is masked.",
   "Ogni unità senza numero riceve una US: le più alte per prime, USM dove la nuvola classificata dice muratura, con area, quote e colore misurati. I rapporti vengono dai contatti: chi è più alta lungo il contatto copre l'altra, un'unità chiusa in un'altra e non più alta è il riempimento di un taglio (proposto anch'esso), gli strati si appoggiano ai muri. Numero, tipo e definizione si correggono nella tabella; doppio clic per vedere l'unità sull'ortofoto. Le unità disegnate con il loro numero ma senza scheda in PyArchInit lo tengono; quelle che la scheda ce l'hanno contano solo per i rapporti.": "Every unit without a number gets a US: the highest first, USM where the classified cloud says masonry, with area, elevations and colour measured. The relationships come from the contacts: the unit higher along the contact covers the other, a unit enclosed in another and not higher is the fill of a cut (proposed too), layers abut walls. Number, type and definition can be corrected in the table; double click to see the unit on the orthomosaic. The units drawn with their number but without a form in PyArchInit keep it; those that have their form count only for the relations.",
-  "Oltre 8192 pixel la texture è divisa in pagine, come in Metashape: ogni pagina resta leggibile dalle schede grafiche e dai visualizzatori": "Above 8192 pixels the texture is split into pages, as in Metashape: every page stays readable by graphics cards and viewers",
+  "Oltre 8192 pixel la texture è divisa in pagine, come in Metashape: ogni pagina resta leggibile dalle schede grafiche e dai visualizzatori. Automatica: tanti pixel quanti ne risolvono le foto sulla superficie del modello, fino a 32768 (16 pagine) secondo la memoria del computer": "Above 8192 pixels the texture is split into pages, as in Metashape: every page stays readable by graphics cards and viewers. Automatic: as many pixels as the photos resolve on the surface of the model, up to 32768 (16 pages) depending on the memory of the computer",
   "Ombreggiatura": "Hillshade",
   "Ombreggiatura da 16 direzioni": "Hillshade from 16 directions",
   "Ombreggiatura da 16 direzioni: nessun elemento nascosto dalla luce": "Hillshade from 16 directions: no feature hidden by the light",
@@ -4166,7 +4166,8 @@
   "Offset Z (m)": "Z offset (m)",
   "La georeferenziazione sul GPS delle foto stima un offset verticale per ogni volo (foto a più di 90 s l'una dall'altra iniziano un nuovo volo; il volo più grande fa da riferimento). Serve quando un drone riparte con la quota relativa a ogni batteria: un volo intero sta metri sopra o sotto gli altri. Con 1-2 punti di controllo insieme al GPS ogni volo è libero e le quote le danno loro; con 3 o più punti di controllo sono loro a collocare il rilievo e gli offset sono solo misurati. Un volo qui è separato da una pausa di oltre 90 s (non i 20 minuti della tabella di qualità GNSS). Se i voli non determinano gli offset (una linea per batteria) resta il fit semplice e il riepilogo lo dice": "The georeference on the GPS of the photos estimates one vertical offset per flight (photos more than 90 s apart start a new flight; the biggest flight is the datum). Useful when a drone starts its relative altitude again with every battery: a whole flight sits metres above or below the others. With 1-2 control points and the GPS every flight is free and the control points give the heights; with 3 or more control points they place the survey and the offsets are only measured. A flight here ends with a pause of more than 90 s (not the 20 minutes of the GNSS quality table). If the flights do not determine the offsets (one line per battery) the plain fit is kept and the summary says so",
   "La quota GPS di questo volo è spostata rispetto agli altri di più di 3 volte la dispersione dentro un volo (e di più di 1 m): prova «Quota GPS per volo»": "The GPS height of this flight is off from the others by more than 3 times the scatter within a flight (and by more than 1 m): try “GPS height by flight”",
-  " (misurati: le quote le danno i punti di controllo)": " (measured: the control points give the heights)"
+  " (misurati: le quote le danno i punti di controllo)": " (measured: the control points give the heights)",
+  "Automatica (dall'area del modello e dalla risoluzione delle foto)": "Automatic (from the area of the model and the resolution of the photos)"
  },
  "formats": {
   "{0:.1f} mm": "{0:.1f} mm",
@@ -4296,8 +4297,8 @@
   "Aggiunti {0} campi alla scheda US.": "Added {0} fields to the US form.",
   "Alla tabella us_table mancano {0} campi della scheda US di PyArchInit 5": "The us_table table lacks {0} fields of the PyArchInit 5 US form",
   "Allineati a {0} ({1}):\n": "Aligned to {0} ({1}):\n",
-  "Anche i punti nascosti dietro la superficie ({0} invece di {1})": "Also the points hidden behind the surface ({0} instead of {1})",
-  "Anche le facce nascoste dietro la superficie ({0} invece di {1})": "Also the faces hidden behind the surface ({0} instead of {1})",
+  "Assegna / elimina anche i punti nascosti dietro la superficie ({0} invece di {1}); ritagliare tiene sempre tutto il lazo": "Assign / delete also the points hidden behind the surface ({0} instead of {1}); cropping always keeps the whole lasso",
+  "Elimina / correggi anche le facce nascoste dietro la superficie ({0} invece di {1}); ritagliare tiene sempre tutto il lazo": "Delete / fix also the faces hidden behind the surface ({0} instead of {1}); cropping always keeps the whole lasso",
   "Annulla: {0}": "Undo: {0}",
   "Annullato: {0}": "Undone: {0}",
   "Anomalie termiche  (raggio {0} m)": "Thermal anomalies  (radius {0} m)",
