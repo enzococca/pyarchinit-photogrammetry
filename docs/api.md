@@ -1401,16 +1401,20 @@ calibration photos can still differ by 5-8 % in places (the sun moving during th
 with few observations); blended over `blend_sigma` alone such a step is a sharp straight edge on the
 orthophoto seen from afar. On a coarse grid aligned to the whole orthomosaic (a point every 16 cells)
 every photo is compared with the photo the mosaic takes at each point, the log ratio smoothed where
-it sees the surface; the photos are brought to the tone of the photos taken around them, weighted
-as the fine band weights them, and the gain is interpolated at the cells. Away from the seams
-nothing changes, the details stay those of the photo of the cell, and two tiles give the same gain
-at the same cell. Only the seamless mosaic of colours is levelled: never `disabled`, `average` or the
-values of a float source (reflectance, temperatures); the cells of a patch keep their photos as
-they are. `chunk.meta["orthomosaic"]["tone_sigma"]` keeps the width (an orthomosaic made before it
-has none: not levelled, and its patches are redrawn so). Command line: `ppg ortho scavo.ppg
+it sees the surface (samples black or blown in the photo as taken, or more than 35 % off the
+mosaic - a shadow that moved, a vehicle - left out); the photos are brought to the tone of the
+photos taken around them, weighted as the fine band weights them, and the gain is interpolated at
+the cells, fading where a photo sees little. Away from the seams nothing changes, the details stay
+those of the photo of the cell, and two tiles give the same gain at the same cell (the photos of the
+coarse points are looked for over all their heights). Only the seamless mosaic of colours is
+levelled: never `disabled`, `average` or the values of a float source (reflectance, temperatures).
+The cells of a patch take the gain of their photo as the others do, and the gains do not depend on
+the patches: a patch drawn with the photo the mosaic takes there leaves no outline.
+`chunk.meta["orthomosaic"]["tone_sigma"]` keeps the width (an orthomosaic made before it has none:
+not levelled, and its patches are redrawn so). Command line: `ppg ortho scavo.ppg
 --tone-width 1.5` (metres; `0` = off). On the synthetic trench with the gains left 5-8 % wrong the
-steps of the seams halve and the low frequencies come six times closer to the scene; a tile takes
-18 % more time there, 7-14 % more on a real survey at 1.35 cm/px.
+steps of the seams halve and the low frequencies come five times closer to the scene; a tile takes
+18 % more time there, about 10 % more on a real survey of 1043 photos at 1.09 cm/px.
 
 **`chunk.calibrate_colours(...)`** fits the vignetting as `v(r) = b1 r^2 + b2 r^4 + b3 r^6` on the
 radius over the half diagonal, from surface points seen by several photos, least squares on all

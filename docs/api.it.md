@@ -1450,17 +1450,21 @@ foto possono differire ancora del 5-8 % in alcuni punti (il sole che si sposta d
 con poche osservazioni); sfumato solo su `blend_sigma` un salto così è un bordo netto e diritto
 nell'ortofoto vista da lontano. Su una griglia grossolana allineata a tutta l'ortofoto (un punto ogni
 16 celle) ogni foto è confrontata con la foto che il mosaico prende in ogni punto, il rapporto
-logaritmico smussato dove vede la superficie; le foto sono portate al tono delle foto prese intorno,
-pesate come le pesa la banda fine, e il guadagno è interpolato nelle celle. Lontano dalle cuciture
-non cambia niente, i dettagli restano quelli della foto della cella, e due tasselli danno lo stesso
-guadagno nella stessa cella. Si livella solo il mosaico senza cuciture dei colori: mai `disabled`,
-`average` o i valori di una sorgente float (riflettanza, temperature); le celle di una patch tengono
-le loro foto così come sono. `chunk.meta["orthomosaic"]["tone_sigma"]` conserva la larghezza
+logaritmico smussato dove vede la superficie (lasciati fuori i campioni neri o bruciati nella foto
+come è stata scattata, o lontani più del 35 % dal mosaico: un'ombra che si è spostata, un mezzo); le
+foto sono portate al tono delle foto prese intorno, pesate come le pesa la banda fine, e il guadagno
+è interpolato nelle celle, sfumando dove una foto vede poco. Lontano dalle cuciture non cambia
+niente, i dettagli restano quelli della foto della cella, e due tasselli danno lo stesso guadagno
+nella stessa cella (le foto dei punti grossolani sono cercate su tutte le loro quote). Si livella
+solo il mosaico senza cuciture dei colori: mai `disabled`, `average` o i valori di una sorgente
+float (riflettanza, temperature). Le celle di una patch prendono il guadagno della loro foto come le
+altre, e i guadagni non dipendono dalle patch: una patch disegnata con la foto che il mosaico prende
+lì comunque non lascia contorni. `chunk.meta["orthomosaic"]["tone_sigma"]` conserva la larghezza
 (un'ortofoto fatta prima non ce l'ha: non livellata, e le sue patch si ridisegnano così). Riga di
 comando: `ppg ortho scavo.ppg --tone-width 1.5` (metri; `0` = spento). Sul saggio sintetico con i
 guadagni sbagliati del 5-8 % i salti delle cuciture si dimezzano e le basse frequenze si avvicinano
-alla scena di sei volte; un tassello richiede lì il 18 % di tempo in più, il 7-14 % in più su un
-rilievo vero a 1,35 cm/px.
+alla scena di cinque volte; un tassello richiede lì il 18 % di tempo in più, circa il 10 % in più su
+un rilievo vero di 1043 foto a 1,09 cm/px.
 
 **`chunk.calibrate_colours(...)`** stima la vignettatura come `v(r) = b1 r^2 + b2 r^4 + b3 r^6` sul
 raggio rapportato alla mezza diagonale, da punti della superficie visti da più foto, minimi quadrati
