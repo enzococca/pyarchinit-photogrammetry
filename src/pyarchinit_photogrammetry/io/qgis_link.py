@@ -145,10 +145,13 @@ def _mac_python(app: Path) -> Path | None:
 
 def _mac_data(app: Path, marker: str, name: str) -> Path:
     """The data folder of PROJ or GDAL (the one holding ``marker``) in a QGIS for macOS: ``Contents/Resources/<name>``
-    up to 3.42, under ``share`` in other builds; the first when none holds it."""
+    up to 3.42, under ``share`` in other builds, else wherever in the bundle; the first place when none holds it."""
     places = [app / "Contents" / "Resources" / name, app / "Contents" / "Resources" / "share" / name,
               app / "Contents" / "MacOS" / "share" / name, app / "Contents" / "share" / name]
-    return next((p for p in places if (p / marker).exists()), places[0])
+    found = next((p for p in places if (p / marker).exists()), None)
+    if found is None:  # another build: wherever the bundle keeps it
+        found = next((m.parent for m in sorted((app / "Contents").rglob(marker))), places[0])
+    return found
 
 
 def find_qgis() -> QgisInstall | None:

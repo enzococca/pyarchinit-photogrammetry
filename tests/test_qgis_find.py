@@ -93,3 +93,12 @@ def test_the_first_qgis_with_a_python_wins(tmp_path, monkeypatch):
     monkeypatch.setattr(qgis_link.glob, "glob", lambda pattern: [str(good), str(bare)] if "QGIS" in pattern else [])
     q = qgis_link.find_qgis()
     assert q.app == str(good) and q.python == str(good / "Contents/MacOS/bin/python3")
+
+
+def test_the_data_of_proj_anywhere_in_the_bundle(tmp_path, monkeypatch):
+    app = _app(tmp_path, "Contents/MacOS/python")
+    deep = app / "Contents" / "Resources" / "vcpkg" / "share" / "proj"
+    deep.mkdir(parents=True)
+    (deep / "proj.db").write_bytes(b"")
+    assert qgis_link._mac_data(app, "proj.db", "proj") == deep
+    assert qgis_link._mac_data(app, "gdalvrt.xsd", "gdal") == app / "Contents" / "Resources" / "gdal"
