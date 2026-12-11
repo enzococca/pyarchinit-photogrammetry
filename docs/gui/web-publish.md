@@ -116,7 +116,8 @@ Not every data file goes to the bucket. The files the page reads whole as text -
 drawings and the sections, the records (`records.json`), the tables and pages of the plugins - stay on Pages when each
 is within its 25 MiB: Pages compresses them (a 5.7 MB GeoJSON of stones and contours travels as about 1 MB) and does
 not limit the rate of their requests, while the r2.dev address does (that same file took from 8 to 37 seconds). Only
-the rasters (read by parts), the 3D model and the point cloud (a tileset with all its tiles) go to R2; the published
+the rasters (read by parts), the pictures of the plugins' tables, the 3D model and the point cloud (a tileset with all
+its tiles) go to R2; the published
 `site.json` points to each file where it is. A file an earlier publication sent to the bucket and that now stays on
 Pages is deleted from the bucket at the next publication.
 

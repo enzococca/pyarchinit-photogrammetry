@@ -128,3 +128,74 @@ def test_drawings_that_cannot_be_read_stop_nothing(looks_site, tmp_path):  # noq
             assert all("404" in e or "drawings.geojson" in e for e in browser.errors), browser.errors
     finally:
         browser.close()
+
+
+def test_the_pictures_of_a_table_come_from_the_bucket(tmp_path, monkeypatch):
+    """Published with the data in R2: the table of a plugin stays on Pages (text read whole), its pictures go to the
+    bucket with the other binary data; the page shows them from the address of the data (``data_base``), not from
+    its own. The publication runs on the fake wrangler; the page is then served as Pages would (the staged folder)
+    beside a server of what went to the bucket."""
+    import shutil
+
+    import numpy as np
+    from PIL import Image
+    from shapely.geometry import box
+    from test_site import _serving
+    from test_site_rasters import H, W, X0, Y0, _write
+
+    import pyarchinit_photogrammetry as ppg
+    import wrangler_fake as fake
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+    from pyarchinit_photogrammetry.io import site_plugins
+    from pyarchinit_photogrammetry.io import site_publish as sp
+
+    picture = tmp_path / "anfora.png"
+    Image.new("RGB", (40, 30), (200, 80, 40)).save(picture)
+    doc = ppg.Document()
+    ch = doc.add_chunk("Saggio")
+    ch.crs = "EPSG:32633"
+    doc.save(tmp_path / "progetto" / "scavo.ppg")
+    ch._set_product("dem", _write(ch.own_product_path("dem"), np.full((H, W), 100.25), nodata=-9999.0))
+    ch.meta.setdefault("drawings", {})["units"] = [
+        UnitPolygon(box(X0 + 1, Y0 - 3.5, X0 + 2.5, Y0 - 2.5), us="12", area="1").to_dict()]
+    doc.save()
+    entry = site_plugins.register(lambda chunk: [{"kind": "table", "id": "catalogo", "title": "Catalogo",
+                                                  "rows": [{"n": 1, "image": str(picture)}]}], owner="prova")
+    try:
+        built = doc.export_site(tmp_path / "sito", products=["units"], language=["it"])
+    finally:
+        site_plugins.unregister(entry)
+    site = built.parent
+
+    home = tmp_path / "fake"
+    home.mkdir()
+    fake.environment(monkeypatch, home)
+    p = sp.plan(site, "scavo", bucket="scavo-dati", data="r2")
+    sp.publish(p, public=True)
+    cloud = fake.cloud(home)
+    objects = set(cloud["buckets"]["scavo-dati"]["objects"])
+    deployed = set(cloud["projects"]["scavo"]["deployments"][-1]["files"])
+    pictures = [k for k in objects if k.endswith(".jpg")]
+    assert pictures and "data/plugins/prova/catalogo.json" in deployed and not set(pictures) & deployed
+
+    bucket = tmp_path / "bucket"
+    for e in p.r2_files:
+        (bucket / e.path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(site / e.path, bucket / e.path)
+    browser = _browser(tmp_path)
+    try:
+        with _serving(bucket) as r2:
+            staged = sp.stage(p, f"http://127.0.0.1:{r2}", where=tmp_path)
+            with _serving(staged) as port:
+                browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+                browser.wait("document.documentElement.dataset.state === 'ready'", 30)
+                browser.js("document.querySelector(\"button[data-tab='x:prova:catalogo']\").click()")
+                browser.wait("document.documentElement.dataset.extra === 'prova:catalogo'", 20)
+                browser.wait("[...document.querySelectorAll('#extra img')].every((i) => i.complete)", 20)
+                shown = browser.js("[...document.querySelectorAll('#extra img')]"
+                                   ".map((i) => [i.src, i.naturalWidth])")
+                assert len(shown) == 1 and shown[0][0].startswith(f"http://127.0.0.1:{r2}/data/"), shown
+                assert shown[0][1] > 0, shown
+                assert not browser.errors, browser.errors
+    finally:
+        browser.close()

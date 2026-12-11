@@ -1266,6 +1266,15 @@ async function showOnPlan(item) {
 }
 
 // ---------------------------------------------------------------------------------------------- the plugins
+// The address of a picture of the data written relative to the page (``data/...``, as the tables of the plugins write
+// them): under ``data_base`` when the published copy of the site keeps its binary data on another host (an R2
+// bucket: its pictures are there with the rasters), else as written.
+function dataUrl(path) {
+  const base = state.site.data_base;
+  const host = typeof base === 'string' && /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[\w./-]*)?$/.test(base);
+  return host && path.startsWith('data/') ? `${base.replace(/\/+$/, '')}/${path}` : path;
+}
+
 async function showExtra(key) {
   const extra = state.extras.find((x) => x.key === key);
   const box = $('extra');
@@ -1279,7 +1288,7 @@ async function showExtra(key) {
     const part = el('section', null, 'extra-part');
     part.append(el('h2', several ? `${title(entry.title)} · ${chunk.label}` : title(entry.title)));
     try {
-      if (entry.kind === 'table') await showTable(part, entry, title, text);
+      if (entry.kind === 'table') await showTable(part, entry, title, text, dataUrl);
       else await showPage(part, {...entry, url: isWords(entry.url) ? title(entry.url) : entry.url});
     } catch (error) {
       console.error(error);
