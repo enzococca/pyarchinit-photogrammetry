@@ -118,6 +118,18 @@ L'indirizzo r2.dev serve per le prove: per un sito che resta in linea collega un
 (*R2 > il bucket > Settings > Custom Domains*; il dominio dev'essere su Cloudflare) e scrivi il suo indirizzo `https://`
 in **Indirizzo dei dati**: allora il programma non tocca r2.dev.
 
+Non tutti i file dei dati vanno nel bucket. I file che la pagina legge interi come testo - il GeoJSON delle unità, dei
+disegni e delle sezioni, le schede (`records.json`), le tabelle e le pagine dei plugin - restano su Pages se ciascuno
+sta nei suoi 25 MiB: Pages li comprime (un GeoJSON di 5,7 MB di pietre e curve di livello viaggia in circa 1 MB) e non
+limita il ritmo delle richieste, mentre l'indirizzo r2.dev sì (quello stesso file ha impiegato da 8 a 37 secondi). Su
+R2 vanno solo i raster (letti a pezzi), il modello 3D e la nuvola di punti (un tileset con tutte le sue tessere); il
+`site.json` pubblicato indica ogni file dove si trova. Un file che una pubblicazione precedente ha mandato nel bucket e
+che ora resta su Pages viene cancellato dal bucket alla pubblicazione successiva.
+
+La pagina stessa non aspetta i disegni: prima arrivano la pianta, i raster e l'elenco dei livelli, e un livello i cui
+disegni sono ancora in viaggio mostra *Caricamento…* nella sua riga finché non arrivano. Un livello il cui file non si
+può leggere è nominato nell'avviso sopra l'elenco; il resto della pagina funziona.
+
 ## Schede e volumi delle US
 
 Dalla 2.1.0 un sito può portare le **schede delle unità stratigrafiche** tenute in PyArchInit e i **volumi delle

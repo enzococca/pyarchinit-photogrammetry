@@ -112,6 +112,18 @@ The r2.dev address is meant for trying: for a site that stays online, connect a 
 dashboard (*R2 > the bucket > Settings > Custom Domains*; the domain must be on Cloudflare) and write its `https://`
 address in **Address of the data**: the program then leaves r2.dev alone.
 
+Not every data file goes to the bucket. The files the page reads whole as text - the GeoJSON of the units, the
+drawings and the sections, the records (`records.json`), the tables and pages of the plugins - stay on Pages when each
+is within its 25 MiB: Pages compresses them (a 5.7 MB GeoJSON of stones and contours travels as about 1 MB) and does
+not limit the rate of their requests, while the r2.dev address does (that same file took from 8 to 37 seconds). Only
+the rasters (read by parts), the 3D model and the point cloud (a tileset with all its tiles) go to R2; the published
+`site.json` points to each file where it is. A file an earlier publication sent to the bucket and that now stays on
+Pages is deleted from the bucket at the next publication.
+
+The page itself does not wait for the drawings: the plan, the rasters and the list of the layers come first, and a
+layer whose drawings are still on their way says *Loading…* in its row until they arrive. A layer whose file cannot
+be read is named in the notice above the list; the rest of the page works.
+
 ## Unit records and volumes
 
 Since 2.1.0 a site can carry the **records of the stratigraphic units** kept in PyArchInit and the **volumes of the
