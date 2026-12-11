@@ -260,7 +260,7 @@ def _site(x, y):
     """Rough ground of a few hundred metres with a ruined building near (250, 140): rooms of
     6 x 8 m whose walls stand 1.5 m high and 0.7 m wide."""
     z = 3.0 * np.sin(x / 37) * np.cos(y / 29) + 1.2 * np.sin(x / 11 + y / 13) + 0.4 * np.sin(x / 3.1) * np.cos(y / 2.7)
-    z += 0.15 * np.sin(1.7 * x + 1.1 * y)
+    z += 0.15 * np.sin(1.7 * x + 1.1 * y) * np.cos(0.9 * x - 1.3 * y)  # roughness repeating in no direction
     u, v = x - 250.0, y - 140.0
     rooms = (np.abs(u) < 12) & (np.abs(v) < 20)
     return z + 1.5 * (rooms & ((np.abs(u) % 6.0 < 0.7) | (np.abs(v) % 8.0 < 0.7)))
@@ -274,12 +274,17 @@ def _site_points(rng, n, x0, x1, y0, y1):
     return np.column_stack([x, y, _site(x, y)]), np.column_stack([g, 0.9 * g, 0.8 * g]).astype(np.uint8)
 
 
-def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path):
+@pytest.mark.parametrize("plan, height, scale, fix_scale", [((2.5, -1.8), 14.0, 1.012, False),
+                                                       ((-2.2, 2.9), 33.0, 1.012, False),
+                                                       ((2.8, 2.1), 35.0, 1.0, True)])
+def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, height, scale, fix_scale):
     """A close-range chunk of a building (18 x 33 m, dense) on the drone survey of the whole site
     (400 x 300 m), both in UTM, the detail georeferenced only by the GPS of its drone: metres off
-    in plan, 21 m in height, a degree and 1 % of scale. Thinned over the whole survey, the reference
-    keeps a point every metre or so around the building, too coarse for the walls: the registration
-    must use the part of the survey around the detail and land within a few centimetres."""
+    in plan, 14-35 m in height (the GPS heights of a drone differ by flight), a degree and 1 % of
+    scale. Thinned over the whole survey, the reference keeps a point every metre or so around the
+    building, too coarse for the walls: the registration must use the part of the survey around the
+    detail, take the height error out before the ICP (35 m is more than the ICP looks around) and
+    land within a few centimetres, with the scale or rigid."""
     from pyarchinit_photogrammetry.core.pointcloud import PointCloud
 
     rng = np.random.default_rng(0)
@@ -297,12 +302,13 @@ def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path):
     truth = geometry.compose_similarity(1.0, geometry.rotation_from_euler_ypr(40, 2, -1), centre)  # internal -> world
     internal = geometry.apply(chunks_mod.affine_inverse(truth), world + origin)
     detail.point_cloud = PointCloud(internal, rgb)
-    gps = geometry.compose_similarity(1.012, geometry.rotation_from_euler_ypr(0.8, 0.3, -0.2), [0.0, 0.0, 0.0])
-    gps = chunks_mod._translation(centre + [2.5, -1.8, 21.0]) @ gps @ chunks_mod._translation(-centre)
+    gps = geometry.compose_similarity(scale, geometry.rotation_from_euler_ypr(0.8, 0.3, -0.2), [0.0, 0.0, 0.0])
+    gps = chunks_mod._translation(centre + [*plan, height]) @ gps @ chunks_mod._translation(-centre)
     detail.transform, detail.crs = gps @ truth, "EPSG:32640"
-    info = doc.align_chunks(ref, [detail], method="points")["chunks"][0]
+    info = doc.align_chunks(ref, [detail], method="points", fix_scale=fix_scale)["chunks"][0]
     assert info["initial"] == "reference" and info["cropped"] and info["distance"] < 0.5
-    assert abs(info["scale"] * 1.012 - 1.0) < 0.002  # the scale error of the GPS undone
+    assert abs(info["height_shift"] + height) < 1.0  # most of the height error, taken out before the ICP
+    assert abs(info["scale"] * scale - 1.0) < 0.002  # the scale error of the GPS undone
     probe = internal[::500]
     errors = np.linalg.norm(geometry.apply(np.asarray(detail.transform), probe) - geometry.apply(truth, probe), axis=1)
     assert errors.max() < 0.03

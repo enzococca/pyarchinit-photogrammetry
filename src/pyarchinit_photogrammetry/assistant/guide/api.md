@@ -1093,6 +1093,12 @@ Methods of `align_chunks`:
   chunk placed by that position (its plan box grown by the ICP start distance and a tenth of its
   size, at any height), thinned there and not over the whole survey: a small detail on a drone
   survey of a whole site keeps the density of the reference where it lies (`cropped` in the report).
+  The distance within which a point counts as fitting follows that density (three times the spacing of
+  the cut), so parts that changed between the two surveys count against the fit more than on the whole
+  survey. From the georeference or the photos, a height error the points agree on (the GPS height of
+  a drone, often tens of metres off and different for every flight) is taken out before the ICP:
+  the median height difference with the reference points nearest in plan, when their interquartile
+  range is below a quarter of it (`height_shift` in the report, 0 when none).
 * `fix_scale=True`: rigid alignment that keeps the scale of each chunk; only for chunks already
   in metres (CRS, references or scale bars), else `ValueError`.
 

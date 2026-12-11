@@ -1138,6 +1138,13 @@ Metodi di `align_chunks`:
   dell'ICP e di un decimo della sua dimensione, a qualsiasi quota), diradata lì e non su tutto il
   rilievo: un dettaglio piccolo sul rilievo da drone di un intero sito conserva la densità del
   riferimento dove si trova (`cropped` nel resoconto).
+  La distanza entro cui un punto conta come corrispondente segue quella densità (tre volte la spaziatura
+  del ritaglio), quindi le parti cambiate fra i due rilievi pesano contro l'adattamento più che sul
+  rilievo intero. Partendo dalla georeferenziazione o dalle foto, un errore di quota su cui i punti
+  concordano (la quota GPS di un drone, spesso sbagliata di decine di metri e diversa per ogni volo)
+  viene tolto prima dell'ICP: la mediana delle differenze di quota con i punti del riferimento più
+  vicini in pianta, quando il loro scarto interquartile è sotto un quarto di essa (`height_shift` nel
+  resoconto, 0 quando non c'è).
 * `fix_scale=True`: allineamento rigido che conserva la scala di ogni chunk; solo per chunk già
   in metri (CRS, riferimenti o barre di scala), altrimenti `ValueError`.
 
