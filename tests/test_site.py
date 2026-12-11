@@ -1492,8 +1492,9 @@ def test_a_coarser_orthophoto_for_the_web(trench_site, tmp_path):
     path = doc.export_site(tmp_path / "leggero", products="orthomosaic", ortho_resolution=native * 2.2)
     with rasterio.open(path.parent / "data/ortho.tif") as half:
         assert half.transform.a == pytest.approx(native * 2)
-        assert (half.width, half.height) == (-(-size[0] // 2), -(-size[1] // 2))
+        assert (half.width, half.height) == (size[0] // 2, size[1] // 2)
         assert half.bounds.left == pytest.approx(bounds.left) and half.bounds.top == pytest.approx(bounds.top)
+        assert bounds.right - half.bounds.right < 2 * native and half.bounds.bottom - bounds.bottom < 2 * native
         assert half.read(4).max() == 255  # the alpha kept
     layer = _layer(json.loads(path.read_text(encoding="utf-8")), "ortho")
     assert layer["resolution"] == pytest.approx(round(native * 2, 6)) and layer["size"] == [half.width, half.height]

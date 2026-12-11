@@ -55,3 +55,52 @@ def test_a_removal_stopped_halfway_leaves_a_site(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         site._prepare(folder)
     assert site.folder_kind(folder) == "site"  # the manifest goes last
+
+
+@pytest.mark.parametrize("width, step", [(1000, 3), (1001, 2), (7, 7)])
+def test_a_coarser_raster_averages_whole_blocks(tmp_path, width, step):
+    """Each pixel of a coarser raster is the average of a whole block of ``step`` x ``step`` source pixels, the
+    partial block at the right and bottom edges left out: a rectangle GDAL has to round would drift by up to a pixel."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    src = tmp_path / "ramp.tif"
+    ramp = np.tile(np.arange(width, dtype=np.float32), (step * 2 + 1, 1))
+    with rasterio.open(src, "w", driver="GTiff", width=width, height=ramp.shape[0], count=1, dtype="float32",
+                       transform=from_origin(100.0, 50.0, 0.5, 0.5)) as dst:
+        dst.write(ramp, 1)
+    info = site._raster_info(src)
+    vrt = site._vrt(tmp_path / "r.vrt", info, [(src, 1, None)], "Float32", site._Shift(0.0, 0.0, 0.0), False,
+                    step=step)
+    with rasterio.open(vrt) as r:
+        out = r.read(1)
+        assert r.width == width // step and r.height == ramp.shape[0] // step
+        assert r.transform.a == 0.5 * step and r.transform.c == 100.0 and r.transform.f == 50.0
+    expected = ramp[0, :(width // step) * step].reshape(-1, step).mean(axis=1)
+    assert np.allclose(out[0], expected, atol=1e-3)
+
+
+def test_the_size_of_a_unit_of_the_orthophoto_in_metres():
+    """``ortho_resolution`` is in metres whatever the reference system: feet and degrees are converted."""
+    from pyproj import CRS
+    from rasterio.transform import from_origin
+
+    def info(epsg, x, y):
+        return {"wkt": CRS.from_epsg(epsg).to_wkt() if epsg else "", "transform": from_origin(x, y, 1e-4, 1e-4),
+                "width": 10, "height": 10}
+
+    assert site._metres_a_unit(info(32640, 500000, 2600000)) == pytest.approx(1.0)
+    assert site._metres_a_unit(info(2263, 1000000, 200000)) == pytest.approx(0.3048006, rel=1e-5)  # US survey foot
+    assert site._metres_a_unit(info(4326, 57.0, 23.6)) == pytest.approx(111320 * 0.9165, rel=0.01)  # a degree at 23.6°
+    assert site._metres_a_unit(info(None, 0, 0)) == 1.0  # a local frame: metres
+
+
+def test_a_folder_with_only_the_files_of_the_system_is_empty(tmp_path):
+    folder = tmp_path / "sito"
+    folder.mkdir()
+    (folder / ".DS_Store").write_bytes(b"x")
+    (folder / "._index.html").write_bytes(b"x")
+    assert site.folder_kind(folder) == "empty"
+    (folder / "appunti.txt").write_text("mine")
+    assert site.folder_kind(folder) == "other"

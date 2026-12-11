@@ -83,8 +83,8 @@ def issue_texts() -> dict[str, str]:
         "bucket_name": tr("Il nome del bucket: 3-63 lettere minuscole, cifre e trattini, non agli estremi"),
         "data_url": tr("L'indirizzo dei dati deve iniziare con https:// (il dominio collegato al bucket)"),
         "r2_put_bytes": tr("File più grandi dei {0} MB che wrangler manda su R2 in una volta ({1}): costruisci di "
-                           "nuovo il sito con un'ortofoto più grossolana (risoluzione dell'ortofoto) o mandali con "
-                           "rclone"),
+                           "nuovo il sito con un'ortofoto più grossolana (risoluzione dell'ortofoto) o meno raster, "
+                           "o mandali con rclone"),
         "r2_billed": tr("I dati superano i 10 GB-mese gratuiti di R2: il resto si paga"),
         "r2_dev": tr("I dati sono serviti dall'indirizzo r2.dev del bucket: limitato e pensato per le prove; per un "
                      "sito che dura collega un dominio al bucket e scrivi qui il suo indirizzo"),

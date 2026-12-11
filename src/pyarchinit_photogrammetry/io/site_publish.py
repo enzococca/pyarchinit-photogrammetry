@@ -92,6 +92,13 @@ class ConsentError(PermissionError):
     """Publishing without the explicit consent the site needs (public; true coordinates)."""
 
 
+# what wrangler 4.173 reads to tell that an AI agent runs it (then it hands ``pages project create`` to Workers): the
+# program runs wrangler as a program of its own, whoever started the program
+AGENT_MARKERS = {"CLAUDECODE", "CURSOR_TRACE_ID", "CODEX_THREAD_ID", "GEMINI_CLI", "AUGMENT_AGENT", "AI_AGENT",
+                 "AMP_CURRENT_THREAD_ID", "PI_CODING_AGENT", "REPL_ID"}
+AGENT_PREFIXES = ("OPENCODE", "ANTIGRAVITY_")
+
+
 class WranglerMissing(RuntimeError):
     """No wrangler on this computer."""
 
@@ -416,7 +423,7 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
     "bucket_name": "the name of the bucket: 3-63 lowercase letters, digits and dashes, not at the ends",
     "data_url": "the address of the data must start with https:// (the custom domain of the bucket)",
     "r2_put_bytes": "files larger than the {0} MB wrangler sends to R2 in one go ({1}): build the site again with "
-                    "a coarser orthophoto (ortho resolution) or send them with rclone",
+                    "a coarser orthophoto (ortho resolution) or fewer rasters, or send them with rclone",
     "r2_billed": "the data are above the 10 GB-month R2 keeps for free: the rest is billed",
     "r2_dev": "the data are served from the r2.dev address of the bucket: rate-limited and meant for development; "
               "connect a custom domain to the bucket for a lasting site and publish with its address",
@@ -594,6 +601,8 @@ class Wrangler:
             first = str(Path(self.command[0]).parent)
             path = os.pathsep.join([first] + [p for p in path.split(os.pathsep) if p != first])
         base.update({"PATH": path, "WRANGLER_SEND_METRICS": "false", "NO_COLOR": "1", "FORCE_COLOR": "0"})
+        for name in [n for n in base if n in AGENT_MARKERS or n.startswith(AGENT_PREFIXES)]:
+            del base[name]  # wrangler 4.173 hands Pages to Workers when it thinks an AI agent runs it
         _cache_env(base)
         self.env = base
         self.transcript: list[str] = []  # the commands run and their output, scrubbed
@@ -940,6 +949,11 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
         code, out = w.run(create, progress)
         if code and _handed_to_workers(out):  # wrangler 4.173: the project made on Pages, as wrangler says to
             code, out = w.run(create + ["--force"], progress)
+        elif not code and re.search(r"(?i)now part of Cloudflare Workers", out):
+            raise WranglerFailed(f"wrangler pages project create {p.project} handed the project to Cloudflare Workers "
+                                 "instead of Pages: remove the Worker it made in the dashboard (Workers & Pages), "
+                                 f"then run once `wrangler pages project create {p.project} --production-branch "
+                                 f"{BRANCH} --force` and publish again", scrub(out))
         if code and not (not ok and re.search(r"(?i)already (exists|taken|in use)", out)):
             raise WranglerFailed(f"wrangler pages project create {p.project} failed (exit code {code}): "
                                  f"{_failure_text(out)}", scrub(out))
