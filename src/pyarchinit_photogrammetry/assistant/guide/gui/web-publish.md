@@ -241,6 +241,31 @@ classes go through the same cleaning as every text of the site (no path of the c
 From the command line: `ppg web rasters PROJECT.ppg` lists the names (`*` marks those a plugin asks to publish),
 `ppg web build PROJECT.ppg SITE --raster NAME` (repeatable) publishes them.
 
+## Opacity and style of the layers on the page
+
+Every layer of the plan - the orthophoto, the shaded relief, the other rasters, the stratigraphic units, the traces of
+the sections, the drawings and each of their groups (*Pietre*, *Curve di livello*...) - has a small **⚙** button at the
+end of its row in the list of the layers. A click opens a panel under the row (a second click, or the button of
+another layer, closes it):
+
+- **Opacity**, 0-100 %, for every layer; for a raster it is all there is: its colours are made at the build and are
+  not changed on the page;
+- for the units, the drawings and each group of drawings also **Colour**, **Line width** (1-8 px), **Point size**
+  (2-12 px, for points) and **Fill** with its **Fill opacity** (for polygons); a control shows only when the layer or
+  the group has that kind of geometry. The choices of a group come over those of its layer; the labels stay as they
+  are;
+- **Reset** brings the layer (or group) back to the looks of the site.
+
+In the 3D tab the model and the point cloud have the same button with the opacity alone; the unit volumes keep their
+own (lighter when not chosen). On the plan a layer at 0 % answers no click.
+
+The choices belong to whoever looks: the page keeps them in that browser, for that site (they survive a reload and a
+new build of the same site), and nobody else sees them; the button of a layer changed is in colour. In a private
+window or with storage blocked the page works the same and forgets the choices when it is closed. Nothing of this goes
+into the site: to change what everybody sees, change the layers in the program and publish again.
+
+![The plan of a published site: the orthophoto at 65 %, the units in green, the panel of the group Pietre open with its colour, line width and fill](../img/gui/web-site-looks.png)
+
 ## Names of people
 
 Since 2.0.0 the site does not publish the attributes in which PyArchInit keeps the name of a person:
