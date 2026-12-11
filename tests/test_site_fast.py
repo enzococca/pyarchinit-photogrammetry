@@ -111,6 +111,71 @@ def test_the_plan_and_its_list_come_before_the_drawings(looks_site, tmp_path):  
         browser.close()
 
 
+def test_what_is_done_before_the_drawings_arrive_holds_after(looks_site, tmp_path):  # noqa: F811 - the fixture
+    """A unit selected (a record) before the units arrive is drawn over them and in view when they come; the panel of
+    the looks of a group opened before its drawings arrive gives then the controls of their kinds; the page is
+    ready when the drawings are read though another tab is shown meanwhile."""
+    import json
+    import shutil
+
+    site = tmp_path / "sito"
+    shutil.copytree(looks_site / "a", site / "a")
+    units = site / "a" / "data" / "units.geojson"
+    data = json.loads(units.read_text(encoding="utf-8"))
+    for feature in data["features"]:
+        feature["properties"]["record"] = "r12"
+    units.write_text(json.dumps(data), encoding="utf-8")
+    browser = _browser(tmp_path)
+    try:
+        with _slow_server(site) as port:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/a/"})
+            browser.wait(SHOWN, 30)
+            browser.js("ppgSite.selectRecord(ppgSite.site.chunks[0], 'r12')")
+            _gear(browser, STONES)
+            controls = "[...document.querySelectorAll('.tune-panel [data-look]')].map((x) => x.dataset.look)"
+            assert "radius" in browser.js(controls)  # no drawing read yet: every control
+            browser.wait("document.documentElement.dataset.state === 'ready'", 30)
+            assert browser.js("ppgSite.state.highlight.getSource().getFeatures().length") == 1
+            assert browser.js(controls) == ["opacity", "colour", "width", "fill", "fillOpacity", "reset"]
+            # another tab shown while the drawings come: the page is ready all the same
+            browser.call("Page.reload")
+            browser.wait(SHOWN, 30)
+            browser.js("ppgSite.setTab('sections')")
+            browser.wait("document.documentElement.dataset.state === 'ready'", DELAY + 10)
+            assert not browser.errors, browser.errors
+    finally:
+        browser.close()
+
+
+@pytest.mark.parametrize("base,expected", [
+    ("https://pub-1.r2.dev", "https://pub-1.r2.dev/data/x.jpg"),
+    ("https://dati.example.org:8443/rilievo/", "https://dati.example.org:8443/rilievo/data/x.jpg"),
+    ("http://127.0.0.1:8000", "http://127.0.0.1:8000/data/x.jpg"),  # a publication staged on this computer
+    ("http://dati.example.org", "data/x.jpg"), ("https://user@dati.example.org", "data/x.jpg"),
+    ("https://dati.example.org/a'b", "data/x.jpg"), ("https://dati.example.org/a?b", "data/x.jpg"),
+    ("javascript:alert(1)", "data/x.jpg"), (None, "data/x.jpg"),
+])
+def test_the_address_of_the_data_follows_the_rule_of_the_publisher(looks_site, tmp_path, base, expected):  # noqa: F811
+    """The page takes a ``data_base`` by the rule the publisher writes it with (``site_publish.DATA_URL``), and the
+    loopback address of a publication staged for a check; anything else leaves the pictures beside the page."""
+    import json
+
+    from pyarchinit_photogrammetry.io import site_publish as sp
+    from test_site import _serving
+
+    if base and base.startswith("https://"):
+        assert bool(sp.DATA_URL.match(base.rstrip("/"))) is (expected != "data/x.jpg")
+    browser = _browser(tmp_path)
+    try:
+        with _serving(looks_site) as port:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/a/"})
+            browser.wait("document.documentElement.dataset.state === 'ready'", 30)
+            got = browser.js(f"(ppgSite.state.site.data_base = {json.dumps(base)}, ppgSite.dataUrl('data/x.jpg'))")
+            assert got == expected
+    finally:
+        browser.close()
+
+
 def test_drawings_that_cannot_be_read_stop_nothing(looks_site, tmp_path):  # noqa: F811 - the fixture
     browser = _browser(tmp_path)
     try:

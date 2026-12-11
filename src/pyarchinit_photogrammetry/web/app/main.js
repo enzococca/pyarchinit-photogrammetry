@@ -331,7 +331,19 @@ function readVectors(projection) {
       entry.loading = false;
       if (entry.mark) entry.mark.remove();
       entry.mark = null;
-      if (state.failed.includes(entry)) showNotice();
+      if (state.failed.includes(entry)) {
+        showNotice();
+        return;
+      }
+      // what was done before its drawings came: the unit selected marked, the open panel of its looks made again
+      // (the controls of the kinds of its drawings)
+      const chosen = state.last && state.last.selected;
+      if (entry.def.id === 'units' && chosen && chosen.chunk === entry.chunk && state.tab === 'plan') {
+        markUnits(chosen.chunk, chosen.key);
+      }
+      if (state.lookOpen && state.lookOpen.layer === entry.layer && state.tuning === state.lookOpen.key) {
+        state.lookOpen.show();
+      }
     }))));
 }
 
@@ -601,6 +613,7 @@ function lookButton(row, item, name) {
       panel.id = `look-panel-${controls}`;
       row.after(panel);
       button.setAttribute('aria-controls', panel.id);
+      state.lookOpen = {key: item.key, layer: item.layer, show: () => show(true)}; // made again when its drawings come
     } else button.removeAttribute('aria-controls');
     button.setAttribute('aria-expanded', String(open));
   };
@@ -899,20 +912,24 @@ function recordOf(chunk, key) {
 
 // The unit ``key`` of ``chunk`` selected: on the plan its polygons drawn over it and in view, in the 3D view its
 // volume marked; the panel shows its record.
+// the polygons of the unit ``key`` of ``chunk`` drawn over the plan and in view (none when its units are not read yet:
+// readVectors marks them when they come)
+function markUnits(chunk, key) {
+  state.highlight.getSource().clear();
+  const units = state.entries.filter((e) => e.chunk === chunk && e.def.id === 'units');
+  const found = units.flatMap((e) => e.layer.getSource().getFeatures()).filter((f) => f.get('record') === key);
+  for (const feature of found) state.highlight.getSource().addFeature(feature.clone());
+  if (found.length) {
+    state.map.getView().fit(state.highlight.getSource().getExtent(), {padding: [80, 80, 80, 80], maxZoom: 22});
+  }
+}
+
 async function selectRecord(chunk, key) {
   const n = newPick();
   await loadRecords(chunk);
   if (n !== state.pick) return;
   mark3d(chunk, key); // the 3D view follows the plan and the relations, opened or not
-  if (state.tab === 'plan') {
-    state.highlight.getSource().clear();
-    const units = state.entries.filter((e) => e.chunk === chunk && e.def.id === 'units');
-    const found = units.flatMap((e) => e.layer.getSource().getFeatures()).filter((f) => f.get('record') === key);
-    for (const feature of found) state.highlight.getSource().addFeature(feature.clone());
-    if (found.length) {
-      state.map.getView().fit(state.highlight.getSource().getExtent(), {padding: [80, 80, 80, 80], maxZoom: 22});
-    }
-  }
+  if (state.tab === 'plan') markUnits(chunk, key);
   document.documentElement.dataset.highlight = key;
   state.last = {tab: state.tab, features: [], selected: {chunk, key}};
   showInfo();
@@ -1268,10 +1285,13 @@ async function showOnPlan(item) {
 // ---------------------------------------------------------------------------------------------- the plugins
 // The address of a picture of the data written relative to the page (``data/...``, as the tables of the plugins write
 // them): under ``data_base`` when the published copy of the site keeps its binary data on another host (an R2
-// bucket: its pictures are there with the rasters), else as written.
+// bucket: its pictures are there with the rasters), else as written. ``data_base`` is taken by the rule the
+// publisher writes it with (site_publish.DATA_URL: https, a host, a port, a plain path), or the loopback address of
+// a publication staged on this computer to check it.
+const DATA_BASE = /^(https:\/\/[A-Za-z0-9.-]+|http:\/\/(127\.0\.0\.1|localhost))(:\d+)?(\/[A-Za-z0-9._~%\/-]*)?$/;
 function dataUrl(path) {
   const base = state.site.data_base;
-  const host = typeof base === 'string' && /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[\w./-]*)?$/.test(base);
+  const host = typeof base === 'string' && DATA_BASE.test(base);
   return host && path.startsWith('data/') ? `${base.replace(/\/+$/, '')}/${path}` : path;
 }
 
@@ -1501,7 +1521,7 @@ async function start() {
   }
   showWords();
   window.ppgSite = {map: state.map, site, state, heightAt, measured, setTab, openModel, openSection, setEpoch,
-    showOnPlan, selectRecord};
+    showOnPlan, selectRecord, dataUrl};
   const nothingOnPlan = !state.entries.length && !state.dems.length;
   if (nothingOnPlan && (state.models.length || state.sections.length)) {
     await setTab(state.models.length ? '3d' : 'sections'); // a survey without a plan opens on what it has
@@ -1511,6 +1531,10 @@ async function start() {
   // the plan is usable now; the page is ready (``data-state``) when its drawings are read too and drawn
   document.documentElement.dataset.state = 'shown';
   await readVectors(projection);
+  if (state.tab !== 'plan') { // the plan hidden (another tab chosen meanwhile) renders nothing to wait for
+    document.documentElement.dataset.state = 'ready';
+    return;
+  }
   state.map.once('rendercomplete', () => {
     document.documentElement.dataset.state = 'ready';
   });
