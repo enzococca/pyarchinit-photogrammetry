@@ -44,38 +44,50 @@ TEXTURE_PACKING = 1.2  # texels lost to the gaps between the charts of the atlas
 GB = 1024 ** 3
 
 
-def texture_side(area: float, gsd: float, memory: int | None) -> int:
-    """The side of the texture of a model whose surface is ``area`` square units, seen by photos of ``gsd`` units a
-    pixel: as many texels as the photos resolve (plus the gaps of the atlas), a power of two from 4096 (the old
-    default) to the cap of the memory of the computer - 32768 (16 pages of 8192) from 24 GB, 16384 from 12 GB or
-    when the memory cannot be told, 8192 below. A 673 x 518 m survey at 1.1 cm took about 18 GB at 32768."""
-    if area <= 0 or gsd <= 0:
+def texture_side(extent: float, gsd: float, memory: int | None) -> int:
+    """The side of the texture of a model ``extent`` units across (:func:`texture_extent`), seen by photos of ``gsd``
+    units a pixel: as many texels as the photos resolve (plus the gaps of the atlas), a power of two from 4096 (the old
+    default) to the cap of the memory of the computer - 32768 (16 pages of 8192) from 32 GB, 16384 from 12 GB or when
+    the memory cannot be told, 8192 below. A 673 x 518 m survey at 1.1 cm took about 18 GB at 32768."""
+    if extent <= 0 or gsd <= 0:
         return 4096
-    cap = 16384 if memory is None else 32768 if memory >= 24 * GB * 0.95 else 16384 if memory >= 12 * GB * 0.95 else 8192
-    need = float(np.sqrt(area) / gsd * TEXTURE_PACKING)
+    cap = 16384 if memory is None else 32768 if memory >= 32 * GB * 0.95 else 16384 if memory >= 12 * GB * 0.95 else 8192
+    need = float(extent / gsd * TEXTURE_PACKING)
     side = 4096
     while side < need and side < cap:
         side *= 2
     return min(side, cap)
 
 
-def auto_texture_size(chunk: Chunk, verts: np.ndarray, faces: np.ndarray) -> int:
-    """:func:`texture_side` for the model ``verts``/``faces`` (internal coordinates) of ``chunk``: its surface in
-    world units and the median ground sampling of the aligned photos."""
+def texture_extent(world: np.ndarray, faces: np.ndarray, mapping: str) -> float:
+    """How far the texture of the faces (vertices ``world`` in world units) is spread: the orthophoto mapping lays its
+    pages over the longest side of the model in plan (a corridor gets the length of the corridor), the generic one
+    packs the triangles, so the side of a square of their surface."""
+    w = np.asarray(world, np.float64)
+    f = np.asarray(faces, np.int64)
+    if not len(f):
+        return 0.0
+    if mapping == "orthophoto":
+        c = w[np.unique(f)]
+        return float(max(np.ptp(c[:, 0]), np.ptp(c[:, 1])))
+    cross = np.cross(w[f[:, 1]] - w[f[:, 0]], w[f[:, 2]] - w[f[:, 0]])
+    return float(np.sqrt(0.5 * np.linalg.norm(cross, axis=1).sum()))
+
+
+def auto_texture_size(chunk: Chunk, verts: np.ndarray, faces: np.ndarray, mapping: str) -> int:
+    """:func:`texture_side` for the model ``verts``/``faces`` (internal coordinates) of ``chunk`` textured with
+    ``mapping``: its extent in world units and the median ground sampling of the aligned photos."""
     from .._env import physical_memory
     from .dem import estimate_gsd
 
-    v = np.asarray(verts, np.float64)
-    f = np.asarray(faces, np.int64)
-    if not len(f):
+    if not len(faces):
         return 4096
-    cross = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    area = float(0.5 * np.linalg.norm(cross, axis=1).sum()) * float(chunk.scale) ** 2
     try:
         gsd = estimate_gsd(chunk)
     except RuntimeError:  # no tie points: the old default
         return 4096
-    return texture_side(area, gsd, physical_memory())
+    return texture_side(texture_extent(chunk.to_world(np.asarray(verts, np.float64)), faces, mapping), gsd,
+                        physical_memory())
 
 
 def _cell_layout(s: int):
@@ -623,7 +635,7 @@ def build_texture(chunk: Chunk, texture_size: int = AUTO_TEXTURE, progress: Prog
     if mapping == "auto":
         mapping = choose_mapping(chunk, verts, faces)
     if not texture_size:  # AUTO_TEXTURE: from the surface of the model and the resolution of the photos
-        texture_size = auto_texture_size(chunk, verts, faces)
+        texture_size = auto_texture_size(chunk, verts, faces, mapping)
     progress(0.01, f"Texture: {mapping} mapping of {len(faces):,} faces")
     build = _orthophoto_pages if mapping == "orthophoto" else _generic_pages
     atlases, uv, page = build(chunk, verts, faces, cams, texture_size, page_size, raycaster, progress.sub(0.01, 0.95),
