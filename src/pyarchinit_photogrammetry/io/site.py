@@ -103,6 +103,8 @@ TEXTURE_PIXEL_BYTES = 0.3  # bytes of a pixel of a texture page (JPEG 85), about
 LANGUAGES = ("it", "en")
 MANIFEST = "site.json"
 OWN = ("index.html", MANIFEST, "app", "data")  # what a site folder holds: rewritten when the site is built again
+WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
+PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
 DECIMALS = 4  # of the coordinates of the drawings: a tenth of a millimetre
 
@@ -592,7 +594,16 @@ def folder_kind(folder: str | os.PathLike) -> str:
         ours = json.loads((folder / MANIFEST).read_text(encoding="utf-8")).get("format") == FORMAT
     except (OSError, ValueError, AttributeError):
         ours = False
-    return "site" if ours else "other"
+    return "site" if ours or _stopped_build(folder) else "other"
+
+
+def _stopped_build(folder: Path) -> bool:
+    """``folder`` is what a build stopped before its manifest leaves: only names of a site (:data:`OWN`), the
+    temporary folder of a build and the record of the publications, with one of the last two to tell it from a
+    folder of the user's that merely holds a ``data`` folder."""
+    names = [f.name for f in folder.iterdir() if not _system_file(f.name)]
+    marked = any(n.startswith(WORK) or n == PUBLISH_STATE for n in names)
+    return marked and all(n in OWN or n.startswith(WORK) or n == PUBLISH_STATE for n in names)
 
 
 def _prepare(folder: Path) -> None:
@@ -605,7 +616,8 @@ def _prepare(folder: Path) -> None:
         raise FileExistsError(f"{folder} holds other files and is not a site built by this program: "
                               "it was left as it is, choose another folder")
     if kind == "site":  # the manifest last: a removal stopped halfway leaves a folder still known as a site
-        for name in sorted(OWN, key=lambda n: n == MANIFEST):
+        stale = [f.name for f in folder.iterdir() if f.name.startswith(WORK)]  # of a build stopped before
+        for name in stale + sorted(OWN, key=lambda n: n == MANIFEST):
             target = folder / name
             if target.is_dir():
                 _remove_tree(target)
@@ -891,7 +903,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 ch, unit_records, project_site, frame=frame, dz=shift.dz, fixed=heights_fixed,
                 usm_heights=usm_heights, people=people, scrub=scrub, units="units" in products,
                 sections=item["sections"], volumes=[e for e, _m in volumes["kept"]] if volumes else [])
-        with tempfile.TemporaryDirectory(prefix=".ppg-site-", dir=folder) as tmp:
+        with tempfile.TemporaryDirectory(prefix=WORK, dir=folder) as tmp:
             tmp = Path(tmp)
             if item["ortho"] is not None:
                 sub(0.05, f"{ch.label}: orthophoto")

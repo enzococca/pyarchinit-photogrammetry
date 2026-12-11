@@ -72,7 +72,7 @@ LIMITS = {"pages_files": PAGES_FREE_FILES, "pages_file_bytes": PAGES_FILE_BYTES,
           "r2_storage": R2_FREE_STORAGE, "r2_class_a": R2_FREE_CLASS_A, "r2_class_b": R2_FREE_CLASS_B}
 
 DATA = "data"  # the folder of a site that may go to R2
-STATE = ".ppg-publish.json"  # what was sent where, inside the site folder (never published)
+STATE = ".ppg-publish.json"  # what was sent where, inside the site folder (never published; site.PUBLISH_STATE)
 RECORDS = 2  # the state records what the program created (bucket_created, dev_url_enabled): since 1.10.2
 DATA_MODES = ("auto", "pages", "r2")
 CACHE_DATA = "public, max-age=3600"

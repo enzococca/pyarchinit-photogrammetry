@@ -104,3 +104,37 @@ def test_a_folder_with_only_the_files_of_the_system_is_empty(tmp_path):
     assert site.folder_kind(folder) == "empty"
     (folder / "appunti.txt").write_text("mine")
     assert site.folder_kind(folder) == "other"
+
+
+def _stopped_build(folder):
+    """What a build stopped after the old site was removed leaves: its temporary folder, a part of ``data`` and the
+    record of the publication, no manifest yet."""
+    (folder / "data").mkdir(parents=True)
+    (folder / "data" / "ortho.tif.ovr.tmp").write_bytes(b"1")
+    (folder / ".ppg-site-4q8rdxow").mkdir()
+    (folder / ".ppg-site-4q8rdxow" / "shade.tif").write_bytes(b"1")
+    (folder / ".ppg-publish.json").write_text('{"project": "p"}')
+
+
+def test_a_build_stopped_halfway_leaves_a_site(tmp_path):
+    folder = tmp_path / "sito"
+    _stopped_build(folder)
+    assert site.folder_kind(folder) == "site"
+    site._prepare(folder)
+    assert sorted(p.name for p in folder.iterdir()) == [".ppg-publish.json"]  # the record of the publication kept
+
+
+def test_a_folder_of_the_user_with_a_data_folder_is_not_a_site(tmp_path):
+    folder = tmp_path / "mine"
+    (folder / "data").mkdir(parents=True)
+    (folder / "data" / "survey.csv").write_text("1")
+    assert site.folder_kind(folder) == "other"
+    (folder / "notes.txt").write_text("x")
+    (folder / ".ppg-site-abc").mkdir()
+    assert site.folder_kind(folder) == "other"  # a file of the user's beside the leftovers: never written
+
+
+def test_the_record_of_the_publications_has_one_name():
+    from pyarchinit_photogrammetry.io import site_publish
+
+    assert site.PUBLISH_STATE == site_publish.STATE
