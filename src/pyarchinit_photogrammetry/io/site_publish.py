@@ -707,6 +707,13 @@ def _last_lines(text: str, n: int = 6) -> str:
     return " | ".join(lines[-n:])
 
 
+def _handed_to_workers(out: str) -> bool:
+    """Whether wrangler handed ``pages project create`` to Workers (wrangler 4.173 and later), which fails for a site
+    with no page in the folder it runs in, and says to make the project on Pages with ``--force``: an older wrangler
+    never says so, and refuses a flag it does not know."""
+    return bool(re.search(r"(?i)now part of Cloudflare Workers", out) and "--force" in out)
+
+
 def _json_in(text: str):
     """The JSON value printed by wrangler, past any banner line before it."""
     for start in (i for i, c in enumerate(text) if c in "[{"):
@@ -929,7 +936,10 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
         not_read("the list of the Pages projects (pages project list --json)", out)
     branch = BRANCH
     if entry is None:
-        code, out = w.run(["pages", "project", "create", p.project, "--production-branch", BRANCH], progress)
+        create = ["pages", "project", "create", p.project, "--production-branch", BRANCH]
+        code, out = w.run(create, progress)
+        if code and _handed_to_workers(out):  # wrangler 4.173: the project made on Pages, as wrangler says to
+            code, out = w.run(create + ["--force"], progress)
         if code and not (not ok and re.search(r"(?i)already (exists|taken|in use)", out)):
             raise WranglerFailed(f"wrangler pages project create {p.project} failed (exit code {code}): "
                                  f"{_failure_text(out)}", scrub(out))

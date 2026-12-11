@@ -4,7 +4,8 @@ calls and answers as the real one does (logged in or not, a failure, a file too 
 The behaviour comes from the environment: ``FAKE_WRANGLER_DIR`` (where it keeps its calls and its "cloud"),
 ``FAKE_WRANGLER_MODE`` (comma separated: ``logged_out``, ``fail_deploy``, ``too_large``, ``old``, ``taken``,
 ``slow``, ``quiet``: no address in the answers of create and deploy, ``garbled``: no JSON either; ``login_fail``,
-``login_hang``: ``wrangler login`` failing or never ending; a ``login`` that succeeds ends ``logged_out``;
+``login_hang``: ``wrangler login`` failing or never ending; ``delegating``: ``pages project create`` handed to
+Workers and failing unless ``--force`` is given, as wrangler 4.173 does; a ``login`` that succeeds ends ``logged_out``;
 ``cache_error``: ``pages project ...`` failing as wrangler 4 does in "/" without a cache folder; removing a site:
 ``fail_object_delete`` (the keys holding ``FAKE_WRANGLER_FAIL_KEY``, all without it), ``slow_delete``,
 ``fail_dev_url``, ``fail_bucket_delete``, ``fail_project_delete``; a bucket that is not empty is not deleted, as
@@ -85,6 +86,12 @@ if args[:3] == ["pages", "project", "list"]:
     rows = [{"Project Name": n, "Project Domains": d["domain"], "Git Provider": "No",
              "Last Modified": "1 day ago"} for n, d in cloud["projects"].items()]
     out("\n" + json.dumps(rows))
+if args[:3] == ["pages", "project", "create"] and "delegating" in modes and "--force" not in args:
+    out("Delegating to the latest version of Cloudflare Pages, now part of Cloudflare Workers\n"
+        "\u25b2 [WARNING] Notice to agents: the deployment to the latest version of Cloudflare Pages (now part of "
+        "Cloudflare Workers) failed and nothing was deployed. To deploy to the previous version of Cloudflare Pages "
+        "directly instead, re-run it with the --force flag: `wrangler pages project create --force`.\n"
+        "\u2718 [ERROR] Could not detect a directory containing static files (e.g. html, css and js) for the project", 1)
 if args[:3] == ["pages", "project", "create"]:
     name = args[3]
     domain = name + ("-7xq" if "taken" in modes else "") + ".pages.dev"

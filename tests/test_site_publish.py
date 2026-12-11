@@ -294,6 +294,18 @@ def test_not_logged_in_names_the_wrangler_folder_of_the_home(tmp_path, wr, monke
     assert "delete it" not in sp._failure_text("X [ERROR] something else")
 
 
+def test_a_wrangler_that_hands_pages_to_workers(tmp_path, wr, monkeypatch):
+    """wrangler 4.173 hands ``pages project create`` to Workers, which fails on a folder without a page: the project is
+    made on Pages again with ``--force``, as wrangler itself says; a wrangler that does not hand it over never gets
+    the flag (older ones refuse an unknown one)."""
+    _mode(monkeypatch, "delegating")
+    result = sp.publish(sp.plan(fake.make_site(tmp_path / "sito"), "scavo"), public=True)
+    assert result.address == "https://scavo.pages.dev"
+    creates = [c for c in fake.calls(wr) if c[:3] == ["pages", "project", "create"]]
+    assert creates == [["pages", "project", "create", "scavo", "--production-branch", "main"],
+                       ["pages", "project", "create", "scavo", "--production-branch", "main", "--force"]]
+
+
 def test_an_old_wrangler_without_json(tmp_path, wr, monkeypatch):
     _mode(monkeypatch, "old")
     assert sp.Wrangler().status().state == "ready"
