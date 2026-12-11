@@ -17,6 +17,9 @@ translation and scale, or no scale with ``fix_scale``) comes from:
              photos, else a global registration (FPFH descriptors from Open3D matched with
              RANSAC), refined by a scaled point-to-plane ICP. A result is accepted when most
              of the overlapping points fit and, with colours, the texture agrees on both sides.
+             From an initial guess, the ICP runs on the part of a large reference around the
+             chunk placed by it (in plan, at any height), thinned there and not over the
+             whole survey: a small detail keeps the density of the reference where it lies.
 
 Estimates are computed in local frames (world coordinates minus a rounded offset), so
 national grid or UTM coordinates (millions of metres) lose no precision. Residuals are in
@@ -410,19 +413,49 @@ def _align_cameras(ch, ref, frame, ref_frame, fix_scale) -> tuple[np.ndarray, di
                "rmse_all": _rmse(res), "robust_check": bool(checked)}
 
 
-def registration_cloud(chunk: "Chunk", max_points: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray | None, str]:
-    """Internal coordinates and colours of the points used to register a chunk (dense
-    cloud, or tie points when there is none), randomly thinned to ``max_points``."""
+def _registration_points(chunk: "Chunk") -> tuple[PointCloud, str]:
+    """The cloud used to register a chunk, whole: its dense cloud, or its tie points when there is none."""
     pc, kind = chunk.point_cloud, "point_cloud"
     if pc is None or len(pc) < 100:
         pc, kind = chunk.tie_points, "tie_points"
     if pc is None or len(pc) < 20:
         raise ValueError(f"{chunk.label}: no dense cloud or tie points to register")
-    xyz, rgb = pc.xyz, pc.rgb
+    return pc, kind
+
+
+def _thinned(xyz: np.ndarray, rgb: np.ndarray | None, max_points: int,
+             seed: int = 0) -> tuple[np.ndarray, np.ndarray | None]:
+    """At most ``max_points`` of the points, picked at random (deterministic: ``seed``) and kept in their order."""
     if len(xyz) > max_points:
         pick = np.sort(np.random.default_rng(seed).choice(len(xyz), max_points, replace=False))
         xyz, rgb = xyz[pick], (rgb[pick] if rgb is not None else None)
-    return xyz, rgb, kind
+    return xyz, rgb
+
+
+def registration_cloud(chunk: "Chunk", max_points: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray | None, str]:
+    """Internal coordinates and colours of the points used to register a chunk (dense
+    cloud, or tie points when there is none), randomly thinned to ``max_points``."""
+    pc, kind = _registration_points(chunk)
+    return (*_thinned(pc.xyz, pc.rgb, max_points, seed), kind)
+
+
+CROP_MARGIN = 0.1  # reference around a placed chunk: its plan box grown by the ICP start + this x its size
+CROP_GAIN = 0.5  # ... used when it keeps less than this share of a reference that has to be thinned anyway
+
+
+def _plan_masks(xyz: np.ndarray, L: np.ndarray, boxes: list[np.ndarray], block: int = 2_000_000) -> list[np.ndarray]:
+    """Per box ``(xmin, ymin, xmax, ymax)`` in a local frame, the points of ``xyz`` (internal
+    coordinates) that ``L`` (internal -> local) puts inside it in plan, at any height. Only x and
+    y are computed, a block at a time: the reference of a drone survey can have tens of
+    millions of points."""
+    masks = [np.zeros(len(xyz), bool) for _ in boxes]
+    for s in range(0, len(xyz), block):
+        part = xyz[s:s + block]
+        x = part @ L[0, :3] + L[0, 3]
+        y = part @ L[1, :3] + L[1, 3]
+        for box, mask in zip(boxes, masks):
+            mask[s:s + block] = (x >= box[0]) & (x <= box[2]) & (y >= box[1]) & (y <= box[3])
+    return masks
 
 
 def point_spacing(xyz: np.ndarray, sample: int = 5000) -> float:
@@ -781,16 +814,26 @@ def _align_points(ch, ref, frame, ref_frame, fix_scale, initial, max_points, pro
     from scipy.spatial import cKDTree
 
     src_int, src_rgb, src_kind = registration_cloud(ch, max(2000, max_points // 4))
-    dst_int, dst_rgb, dst_kind = registration_cloud(ref, max_points)
+    whole, dst_kind = _registration_points(ref)
+    dst_int, dst_rgb = _thinned(whole.xyz, whole.rgb, max_points)
     src, dst = frame.local(src_int), ref_frame.local(dst_int)
     progress(0.05, f"{ch.label}: {len(src):,} {src_kind} on {len(dst):,} {dst_kind} of {ref.label}")
-    tree = cKDTree(dst)
-    normals = estimate_normals(dst, tree)
+    # the reference thinned over its whole extent: the starting distances of the ICP (how far an
+    # initial guess may be off) and the global registration, which has no position to start from
     final = 3.0 * point_spacing(dst)
     extent = float(np.ptp(dst, axis=0).max())
     with_scale = not fix_scale
+    targets = {}  # crop (None: the whole reference) -> (points, colours, tree, normals, final)
 
-    def candidates():
+    def target(crop):
+        if crop not in targets:
+            pts, rgb = (dst, dst_rgb) if crop is None else crops[crop]
+            tree = cKDTree(pts)
+            targets[crop] = (pts, rgb, tree, estimate_normals(pts, tree),
+                             final if crop is None else 3.0 * point_spacing(pts))
+        return targets[crop]
+
+    def positioned():
         if initial in ("auto", "markers"):
             labels, ms, md = common_markers(ch, ref)
             if len(labels) >= 3:
@@ -822,34 +865,65 @@ def _align_points(ch, ref, frame, ref_frame, fix_scale, initial, max_points, pro
                 yield "cameras", W0, max(10 * final, 3 * err), None
             elif initial == "cameras":
                 raise ValueError(f"{ch.label}: not enough photos in common with {ref.label}")
+
+    # A small chunk on a large reference (a building on the drone survey of a whole site): thinned
+    # over the whole survey, the reference keeps a point every metre or so around the chunk, the ICP
+    # ends at a correspondence distance of metres and can shrink the chunk onto a few coarse points.
+    # From an initial guess, the reference is cut to the plan box of the chunk placed by it, grown by
+    # the ICP start of that guess (how far it may be off) and a tenth of the size of the chunk (its
+    # rotation and scale may be off too, moving the far ends most), at any height: the GPS heights of
+    # a drone can be tens of metres off. The cut is thinned, not the survey, so the ICP gets the
+    # density of the reference where the chunk lies. Only for a reference thinned anyway, when the
+    # cut keeps less than half of it; the global registration, without a position, keeps it whole.
+    guesses = list(positioned())
+    crops = {}  # guess -> (local points, colours) of the reference around the chunk it places
+    if len(whole) > max_points and guesses:
+        boxes = []
+        for _name, W0, start, _anchors in guesses:
+            placed = geometry.apply(W0, src)[:, :2]
+            lo, hi = placed.min(axis=0), placed.max(axis=0)
+            margin = start + CROP_MARGIN * float((hi - lo).max())
+            boxes.append(np.concatenate([lo - margin, hi + margin]))
+        for i, mask in enumerate(_plan_masks(whole.xyz, ref_frame.L, boxes)):
+            n = int(mask.sum())
+            if 100 <= n < CROP_GAIN * len(whole):
+                pts, rgb = _thinned(whole.xyz[mask], whole.rgb[mask] if whole.rgb is not None else None, max_points)
+                crops[i] = (ref_frame.local(pts), rgb)
+    del whole  # tens of millions of points for a drone survey: only the thinned clouds are needed now
+
+    def candidates():
+        for i, (name, W0, start, anchors) in enumerate(guesses):
+            yield name, W0, start, anchors, (i if i in crops else None)
         if initial in ("auto", "global"):
             ratio = 1.0
             if with_scale and not (_is_scaled(ch) and _is_scaled(ref)):
                 da, db = scene_depth(ref), scene_depth(ch)
                 ratio = da / db if da and db else 1.0
             for M, voxel in global_guesses(src, dst, ratio, progress=progress):
-                yield "global", M, max(2.0 * voxel, 10 * final), None
+                yield "global", M, max(2.0 * voxel, 10 * final), None, None
 
     best = None
     tried = []
-    for i, (name, W0, start, anchors) in enumerate(candidates()):
-        progress(min(0.9, 0.15 + 0.1 * i), f"{ch.label}: ICP from the {name} position")
-        W = icp(src, dst, W0, with_scale=with_scale, start=start, final=final, tree=tree, normals=normals,
+    for i, (name, W0, start, anchors, crop) in enumerate(candidates()):
+        pts, rgb, tree, normals, dist = target(crop)
+        around = f" on {len(pts):,} points of {ref.label} around it" if crop is not None else ""
+        progress(min(0.9, 0.15 + 0.1 * i), f"{ch.label}: ICP from the {name} position{around}")
+        W = icp(src, pts, W0, with_scale=with_scale, start=start, final=dist, tree=tree, normals=normals,
                 progress=progress, anchors=anchors)
-        q = registration_quality(src, dst, W, final, tree, normals, src_rgb, dst_rgb)
+        q = registration_quality(src, pts, W, dist, tree, normals, src_rgb, rgb)
         q["scale_change"] = _scale_of(W) / _scale_of(W0)
         if abs(np.log(q["scale_change"])) > np.log(MAX_SCALE_CHANGE):  # collapsed or blown up: not a fit
             q["inlier_ratio"] = 0.0
         tried.append({"initial": name, **{k: q[k] for k in ("fitness", "overlap", "inlier_ratio", "color_corr",
-                                                            "scale_change")}})
+                                                            "scale_change")}, "cropped": crop is not None})
         if best is None or _rank(q) > _rank(best[2]):
-            best = (name, W, q)
+            best = (name, W, q, dist, crop is not None)
         if _accepted(q) and (name != "global" or _convincing(q)):  # else every global candidate is tried
             break
     if best is None:
         raise ValueError(f"{ch.label}: no way to place it on {ref.label} (no markers, georeference or photos "
                          f"in common, and no global registration)")
-    name, W, q = best
+    name, W, q, distance, cropped = best
     if not _accepted(q):
         colour = "" if q["color_corr"] is None else f", colour agreement {q['color_corr']:.2f}"
         raise ValueError(f"{ch.label}: the point clouds could not be registered on {ref.label} "
@@ -857,7 +931,8 @@ def _align_points(ch, ref, frame, ref_frame, fix_scale, initial, max_points, pro
                          f"overlap {q['overlap'] * 100:.0f}%{colour}); add markers in common or align by cameras")
     info = {"method": "points", "initial": name, "source": src_kind, "target": dst_kind,
             "correspondences": q["inliers"], "rmse": q["rmse"], "fitness": q["fitness"], "overlap": q["overlap"],
-            "inlier_ratio": q["inlier_ratio"], "color_corr": q["color_corr"], "distance": final, "attempts": tried}
+            "inlier_ratio": q["inlier_ratio"], "color_corr": q["color_corr"], "distance": distance, "cropped": cropped,
+            "attempts": tried}
     labels, ms, md = common_markers(ch, ref)
     if labels:  # the markers after the registration (anchors of the ICP when it started from them)
         res = _residuals(W, labels, frame.local(ms), ref_frame.local(md))

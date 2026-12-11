@@ -1133,6 +1133,11 @@ Metodi di `align_chunks`:
   una. Un ICP point-to-plane con scala la affina; il risultato è accettato quando la maggior parte
   dei punti sovrapposti torna e, con i colori, la luminosità dei punti abbinati concorda
   (altrimenti `ValueError`).
+  Partendo da marker, georeferenziazione o foto, l'ICP usa la parte di un riferimento grande attorno
+  al chunk collocato da quella posizione (il suo riquadro in pianta allargato della distanza iniziale
+  dell'ICP e di un decimo della sua dimensione, a qualsiasi quota), diradata lì e non su tutto il
+  rilievo: un dettaglio piccolo sul rilievo da drone di un intero sito conserva la densità del
+  riferimento dove si trova (`cropped` nel resoconto).
 * `fix_scale=True`: allineamento rigido che conserva la scala di ogni chunk; solo per chunk già
   in metri (CRS, riferimenti o barre di scala), altrimenti `ValueError`.
 

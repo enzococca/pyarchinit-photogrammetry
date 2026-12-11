@@ -1089,6 +1089,10 @@ Methods of `align_chunks`:
   `initial="markers"|"reference"|"cameras"|"global"` forces one. A scaled point-to-plane
   ICP refines it; the result is accepted when most overlapping points fit and, with colours,
   the brightness of matched points agrees (else `ValueError`).
+  From markers, georeference or photos, the ICP uses the part of a large reference around the
+  chunk placed by that position (its plan box grown by the ICP start distance and a tenth of its
+  size, at any height), thinned there and not over the whole survey: a small detail on a drone
+  survey of a whole site keeps the density of the reference where it lies (`cropped` in the report).
 * `fix_scale=True`: rigid alignment that keeps the scale of each chunk; only for chunks already
   in metres (CRS, references or scale bars), else `ValueError`.
 

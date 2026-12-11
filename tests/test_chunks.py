@@ -256,6 +256,58 @@ def test_align_to_georeferenced_chunk(doc, scene, scene_dir):
     assert _shared_centre_errors(a, b).max() < 0.006
 
 
+def _site(x, y):
+    """Rough ground of a few hundred metres with a ruined building near (250, 140): rooms of
+    6 x 8 m whose walls stand 1.5 m high and 0.7 m wide."""
+    z = 3.0 * np.sin(x / 37) * np.cos(y / 29) + 1.2 * np.sin(x / 11 + y / 13) + 0.4 * np.sin(x / 3.1) * np.cos(y / 2.7)
+    z += 0.15 * np.sin(1.7 * x + 1.1 * y)
+    u, v = x - 250.0, y - 140.0
+    rooms = (np.abs(u) < 12) & (np.abs(v) < 20)
+    return z + 1.5 * (rooms & ((np.abs(u) % 6.0 < 0.7) | (np.abs(v) % 8.0 < 0.7)))
+
+
+def _site_points(rng, n, x0, x1, y0, y1):
+    """Points of :func:`_site` and their colours: a texture of a few metres, the same in every survey."""
+    x, y = rng.uniform(x0, x1, n), rng.uniform(y0, y1, n)
+    g = 120 + 50 * np.sin(0.9 * x) * np.cos(0.7 * y) + 35 * np.sin(2.3 * x + 1.9 * y) + 25 * np.cos(0.31 * x - 0.47 * y)
+    g = np.clip(g, 0, 255)
+    return np.column_stack([x, y, _site(x, y)]), np.column_stack([g, 0.9 * g, 0.8 * g]).astype(np.uint8)
+
+
+def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path):
+    """A close-range chunk of a building (18 x 33 m, dense) on the drone survey of the whole site
+    (400 x 300 m), both in UTM, the detail georeferenced only by the GPS of its drone: metres off
+    in plan, 21 m in height, a degree and 1 % of scale. Thinned over the whole survey, the reference
+    keeps a point every metre or so around the building, too coarse for the walls: the registration
+    must use the part of the survey around the detail and land within a few centimetres."""
+    from pyarchinit_photogrammetry.core.pointcloud import PointCloud
+
+    rng = np.random.default_rng(0)
+    origin = np.array([400000.0, 2700000.0, 300.0])
+    doc = ppg.Document()
+    doc.save(tmp_path / "sito.ppg")
+    ref = doc.add_chunk("drone")
+    xyz, rgb = _site_points(rng, 2_000_000, 0, 400, 0, 300)
+    middle = np.array([200.0, 150.0, 0.0])
+    ref.point_cloud = PointCloud(xyz - middle, rgb)
+    ref.transform, ref.crs = chunks_mod._translation(origin + middle), "EPSG:32640"
+    detail = doc.add_chunk("building")
+    world, rgb = _site_points(rng, 300_000, 241, 259, 123.5, 156.5)
+    centre = origin + [250.0, 140.0, 0.0]
+    truth = geometry.compose_similarity(1.0, geometry.rotation_from_euler_ypr(40, 2, -1), centre)  # internal -> world
+    internal = geometry.apply(chunks_mod.affine_inverse(truth), world + origin)
+    detail.point_cloud = PointCloud(internal, rgb)
+    gps = geometry.compose_similarity(1.012, geometry.rotation_from_euler_ypr(0.8, 0.3, -0.2), [0.0, 0.0, 0.0])
+    gps = chunks_mod._translation(centre + [2.5, -1.8, 21.0]) @ gps @ chunks_mod._translation(-centre)
+    detail.transform, detail.crs = gps @ truth, "EPSG:32640"
+    info = doc.align_chunks(ref, [detail], method="points")["chunks"][0]
+    assert info["initial"] == "reference" and info["cropped"] and info["distance"] < 0.5
+    assert abs(info["scale"] * 1.012 - 1.0) < 0.002  # the scale error of the GPS undone
+    probe = internal[::500]
+    errors = np.linalg.norm(geometry.apply(np.asarray(detail.transform), probe) - geometry.apply(truth, probe), axis=1)
+    assert errors.max() < 0.03
+
+
 @pytest.mark.slow
 def test_align_refuses_and_changes_nothing(doc):
     a, b = doc.chunks
