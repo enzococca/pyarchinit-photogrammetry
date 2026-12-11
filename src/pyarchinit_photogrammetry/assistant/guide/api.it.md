@@ -1433,6 +1433,7 @@ dalla verticale restano trasparenti.
 | `engine.colour.estimate(chunk)` | la stessa misura come funzione del modulo |
 | `build_orthomosaic(colour_correction=None)` | None: la calibrazione del chunk se c'è; True: misurata prima se manca; False: nessuna |
 | `build_texture(colour_correction=None)` | la stessa opzione per la texture |
+| `build_orthomosaic(tone_sigma=128.0)` | `mosaic`: il tono delle foto livellato su questo numero di celle (sigma gaussiana) sotto le cuciture; 0 = spento |
 | `build_orthomosaic(ghosting=False)` | con `True`, persone e veicoli visti da poche foto vengono lasciati fuori |
 | `build_orthomosaic(fill_holes=False)` | i buchi di al massimo 100 celle che nessuna foto vede riempiti dai loro bordi (`cv2.inpaint`, solo le celle dello stesso gruppo); i buchi più grandi restano trasparenti |
 
@@ -1442,6 +1443,24 @@ cella (`blend_sigma`, gaussiana), così esposizioni diverse non lasciano un bord
 sfocato; `disabled`: una foto per cella; `average`: ogni foto pesata per quanto bene vede la cella.
 Una patch non cambia mai i pixel intorno a sé: fuori dalle patch i pesi vengono dalle foto che le
 celle prenderebbero senza alcuna patch, dentro una patch dalle sue celle (`engine.ortho._blend`).
+
+**`build_orthomosaic(..., tone_sigma=128.0)`**: sotto le cuciture il mosaico livella il tono delle
+foto su `tone_sigma` celle (1,4 m a 1,09 cm/px, 13 cm a 1 mm/px). Dopo la calibrazione dei colori le
+foto possono differire ancora del 5-8 % in alcuni punti (il sole che si sposta durante il volo, foto
+con poche osservazioni); sfumato solo su `blend_sigma` un salto così è un bordo netto e diritto
+nell'ortofoto vista da lontano. Su una griglia grossolana allineata a tutta l'ortofoto (un punto ogni
+16 celle) ogni foto è confrontata con la foto che il mosaico prende in ogni punto, il rapporto
+logaritmico smussato dove vede la superficie; le foto sono portate al tono delle foto prese intorno,
+pesate come le pesa la banda fine, e il guadagno è interpolato nelle celle. Lontano dalle cuciture
+non cambia niente, i dettagli restano quelli della foto della cella, e due tasselli danno lo stesso
+guadagno nella stessa cella. Si livella solo il mosaico senza cuciture dei colori: mai `disabled`,
+`average` o i valori di una sorgente float (riflettanza, temperature); le celle di una patch tengono
+le loro foto così come sono. `chunk.meta["orthomosaic"]["tone_sigma"]` conserva la larghezza
+(un'ortofoto fatta prima non ce l'ha: non livellata, e le sue patch si ridisegnano così). Riga di
+comando: `ppg ortho scavo.ppg --tone-width 1.5` (metri; `0` = spento). Sul saggio sintetico con i
+guadagni sbagliati del 5-8 % i salti delle cuciture si dimezzano e le basse frequenze si avvicinano
+alla scena di sei volte; un tassello richiede lì il 18 % di tempo in più, il 7-14 % in più su un
+rilievo vero a 1,35 cm/px.
 
 **`chunk.calibrate_colours(...)`** stima la vignettatura come `v(r) = b1 r^2 + b2 r^4 + b3 r^6` sul
 raggio rapportato alla mezza diagonale, da punti della superficie visti da più foto, minimi quadrati

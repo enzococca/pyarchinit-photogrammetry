@@ -227,6 +227,7 @@ volumi poi lo usano. Il rumore (classi 7 e 18) non fa mai un DEM né una mesh.
 | --- | --- |
 | **Superficie** | il DEM, il modello o la nuvola densa su cui si proiettano le foto |
 | **Fusione** | *Mosaico senza cuciture* (di base: i dettagli di ogni cella dalla sua foto migliore, le differenze di luce sfumate lungo le cuciture), *Nessuna (una foto per cella)* o *Media delle foto* |
+| **Livella il tono delle foto su qualche metro** | con il mosaico senza cuciture: le foto rimaste più chiare o più scure delle vicine si raccordano su 128 pixel invece che lungo la sola cucitura, così l'ortofoto vista da lontano non mostra bordi diritti (attivo di base) |
 | **Correzione colore** | esposizione di ogni foto e vignettatura di ogni obiettivo, misurate la prima volta su punti visti da più foto, o prima con *Strumenti > Calibra i colori delle foto* |
 | **Togli persone e mezzi visti da poche foto** | dove tre o più foto vedono una cella, la migliore che va d'accordo con le altre |
 | **Riempi i piccoli buchi** | fino a 100 pixel che nessuna foto vede, dai loro bordi; i buchi più grandi restano trasparenti |
