@@ -66,6 +66,23 @@ div.layer.legend { display: flex; align-items: center; gap: 6px; padding: 2px 0 
 .legend .count { margin-left: 0; font-size: 12px; }
 .ramp { flex: 1; height: 10px; border-radius: 2px; min-width: 40px; }
 .count { color: var(--soft); margin-left: auto; font-variant-numeric: tabular-nums; }
+/* the looks of a layer: the button at the end of its row, its panel under it */
+button.tune { flex: none; margin-left: auto; padding: 0 5px; border-color: transparent; color: var(--soft);
+  font-size: 16px; line-height: 20px; }
+.count ~ button.tune { margin-left: 2px; }
+button.tune:hover, button.tune[aria-expanded="true"] { border-color: var(--line); }
+button.tune.changed { color: var(--mark); }
+.tune-panel { margin: 2px 0 6px 20px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--ground); font-size: 13px; }
+.tune-panel.group { margin-left: 32px; }
+.tune-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; margin: 0 0 4px; }
+.tune-row input[type=range] { grid-column: 1 / -1; width: 100%; margin: 2px 0; }
+.tune-row input[type=range]:disabled { opacity: .45; }
+.tune-row output { color: var(--soft); font-variant-numeric: tabular-nums; }
+.tune-row input[type=color] { width: 44px; height: 22px; padding: 0 2px; border: 1px solid var(--line);
+  border-radius: 3px; background: var(--paper); cursor: pointer; }
+.tune-check { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; }
+.tune-panel button { margin-top: 2px; padding: 2px 10px; }
 .value { margin: 6px 0 0; font-variant-numeric: tabular-nums; min-height: 1.4em; white-space: pre-line; }
 .note { color: var(--soft); margin: 4px 0; }
 table { width: 100%; border-collapse: collapse; }

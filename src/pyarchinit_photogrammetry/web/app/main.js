@@ -16,7 +16,8 @@ const $ = (id) => document.getElementById(id);
 const state = {site: null, language: 'it', map: null, entries: [], dems: [], hidden: new Set(), draw: null,
   last: null, whole: false, left: [], tab: 'plan', models: [], view3d: null, opening: null, result3d: null,
   epoch: -1, sections: [], section: null, sectionMap: null, sectionSketch: null, highlight: null, extras: [],
-  sketch: null, drawMap: null, records: new Map(), selected: null, pick: 0};
+  sketch: null, drawMap: null, records: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
+  lookVersion: new Map(), tuning: null, swatches: []};
 
 // A new pick (a click on the plan, the model or a section, a record chosen): its number. A pick that waited on a
 // file (a records.json, a height) shows nothing when a later one came meanwhile: the panel shows the last one.
@@ -194,23 +195,54 @@ function pictureLayer(def, projection, cog) {
   return new ol.layer.Tile({source, extent: cog.extent, visible: def.visible !== false});
 }
 
+// the group of a feature of ``groups`` (a Map by name) from its value ``value`` of the field that groups them; a value
+// in two languages is in the group of either of its texts
+function groupOf(value, groups) {
+  if (value === undefined || value === null) return undefined;
+  return isWords(value) ? Object.values(value).map(String).find((x) => groups.has(x)) : String(value);
+}
+
+// how the drawings of a vector layer are drawn when the viewer changed nothing
+function plainLook(def) {
+  return {width: def.id === 'sections' ? 4 : 2, radius: 4, fill: true, fillOpacity: def.id === 'units' ? 0.12 : 0.2};
+}
+
 function vectorStyle(def) {
   const groups = new Map((def.groups || []).map((g) => [g.name, g]));
   const by = def.group_by || 'layer';
   const cache = new Map();
+  const looks = new Map(); // what the viewer chose for each group (see lookOf), with the layer's own under it
+  let version = -1;
   const wide = def.id === 'sections';
+  const lookOf = (group) => {
+    if (!looks.has(group)) {
+      const layer = state.looks.get(def.url) || {};
+      const own = group === undefined ? {} : state.looks.get(`${def.url}|${group}`) || {};
+      const all = {...plainLook(def), ...layer, ...own};
+      // the opacity of the whole layer is the layer's (setOpacity); that of a group goes into its colours
+      looks.set(group, {colour: own.colour || layer.colour || null, alpha: own.opacity ?? 1, width: all.width,
+        radius: all.radius, fill: all.fill === false ? 0 : all.fillOpacity});
+    }
+    return looks.get(group);
+  };
   return (feature) => {
+    const now = state.lookVersion.get(def.url) || 0;
+    if (now !== version) { // the looks changed: the styles made again, once for each of their keys
+      cache.clear();
+      looks.clear();
+      version = now;
+    }
     const p = feature.getProperties();
-    const value = p[by];
-    // a value in two languages is in the group of either of its texts
-    const group = value === undefined || value === null ? undefined
-      : isWords(value) ? Object.values(value).map(String).find((x) => groups.has(x)) : String(value);
+    const group = groupOf(p[by], groups);
     if (group !== undefined && state.hidden.has(`${def.url}|${group}`)) return null;
     const known = groups.get(group);
-    const colour = colourOf(p.colour, colourOf(known && known.colour, colourOf(def.colour, '#ffb000')));
+    const look = lookOf(group);
+    const colour = colourOf(look.colour,
+      colourOf(p.colour, colourOf(known && known.colour, colourOf(def.colour, '#ffb000'))));
     const label = p.label === undefined || p.label === null ? '' : text(p.label);
     const kind = feature.getGeometry().getType();
-    const key = `${colour}|${kind}|${label}`;
+    const {alpha, width, radius, fill} = look;
+    const key = `${colour}|${kind}|${label}|${alpha}|${width}|${radius}|${fill}`;
     if (!cache.has(key)) {
       const text = label ? new ol.style.Text({
         text: label, font: '12px system-ui, sans-serif', overflow: kind !== 'Point',
@@ -218,11 +250,12 @@ function vectorStyle(def) {
         offsetY: kind === 'Point' ? -11 : 0, fill: new ol.style.Fill({color: '#111'}),
         stroke: new ol.style.Stroke({color: 'rgba(255,255,255,0.85)', width: 3}),
       }) : undefined;
+      const line = alpha < 1 ? faded(colour, alpha) : colour;
       cache.set(key, new ol.style.Style({
-        stroke: new ol.style.Stroke({color: colour, width: wide ? 4 : 2}),
-        fill: new ol.style.Fill({color: faded(colour, def.id === 'units' ? 0.12 : 0.2)}),
-        image: new ol.style.Circle({radius: 4, fill: new ol.style.Fill({color: colour}),
-          stroke: new ol.style.Stroke({color: '#fff', width: 1})}),
+        stroke: new ol.style.Stroke({color: line, width}),
+        fill: new ol.style.Fill({color: faded(colour, fill * alpha)}),
+        image: new ol.style.Circle({radius, fill: new ol.style.Fill({color: line}),
+          stroke: new ol.style.Stroke({color: `rgba(255, 255, 255, ${alpha})`, width: 1})}),
         text,
       }));
     }
@@ -246,6 +279,235 @@ function sketchLayer() {
   })});
 }
 
+// ---------------------------------------------------------------------------------------------- the looks
+// What a viewer changed in the looks of the layers: the opacity of every layer of the plan and of the model and the
+// cloud of the 3D tab; for the drawings (a vector layer, a group of its drawings) also the colour, the width of the
+// lines, the size of the points and the fill of the polygons. ``state.looks``: {key: look} with key the url of the
+// layer, or ``url|group`` for a group; a look holds only what was changed. Kept in this browser for this site; a
+// page without storage (a private window, storage blocked) keeps them until it is closed.
+const RANGES = {opacity: [0, 1], width: [1, 8], radius: [2, 12], fillOpacity: [0, 1]};
+
+// the key of the looks of this site in the storage: its title and its chunks (a site built again keeps them)
+function looksKey(site) {
+  const words = JSON.stringify([site.title || '', (site.chunks || []).map((c) => [c.id, c.label])]);
+  let hash = 0x811c9dc5; // FNV-1a
+  for (let i = 0; i < words.length; i++) hash = Math.imul(hash ^ words.charCodeAt(i), 0x01000193) >>> 0;
+  return `ppg-site-looks:${hash.toString(16)}`;
+}
+
+// a look read from the storage: only the known values, each within its range
+function cleanLook(value) {
+  const look = {};
+  if (!value || typeof value !== 'object') return look;
+  for (const [name, [lo, hi]] of Object.entries(RANGES)) {
+    const v = value[name];
+    if (typeof v === 'number' && Number.isFinite(v)) look[name] = Math.min(hi, Math.max(lo, v));
+  }
+  if (colourOf(value.colour, null)) look.colour = value.colour;
+  if (typeof value.fill === 'boolean') look.fill = value.fill;
+  return look;
+}
+
+function loadLooks(site) {
+  state.looksKey = looksKey(site);
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(state.looksKey) || '{}');
+    for (const [key, value] of Object.entries(kept && typeof kept === 'object' ? kept : {})) {
+      const look = cleanLook(value);
+      if (Object.keys(look).length) state.looks.set(key, look);
+    }
+  } catch (error) { /* no storage, or nothing readable in it: the looks of the site */ }
+}
+
+function saveLooks() {
+  try {
+    if (state.looks.size) window.localStorage.setItem(state.looksKey, JSON.stringify(Object.fromEntries(state.looks)));
+    else window.localStorage.removeItem(state.looksKey);
+  } catch (error) { /* not kept: the looks last until the page is closed */ }
+}
+
+// The looks of ``item`` on the plan or in the 3D view: the opacity of a whole layer, the drawings styled again.
+// item: {key, layer?, def?, group?, vector?, model?}
+function applyLook(item) {
+  const look = state.looks.get(item.key) || {};
+  if (item.model !== undefined) {
+    if (state.view3d && state.view3d.setOpacity) state.view3d.setOpacity(item.model, look.opacity ?? 1);
+    return;
+  }
+  if (item.group === undefined) item.layer.setOpacity(look.opacity ?? 1);
+  if (item.vector) {
+    state.lookVersion.set(item.def.url, (state.lookVersion.get(item.def.url) || 0) + 1);
+    item.layer.changed();
+  }
+  paintSwatches();
+}
+
+// the swatches of the layer list in the colour chosen, else in that of the site
+function paintSwatches() {
+  for (const {node, key, layer, base} of state.swatches) {
+    const own = state.looks.get(key) || {};
+    const whole = layer ? state.looks.get(layer) || {} : {};
+    node.style.background = colourOf(own.colour, colourOf(whole.colour, base));
+  }
+}
+
+// the swatch of a row: ``key`` its look, ``layer`` the look of its layer (for a group), ``base`` its colour
+function swatchOf(key, layer, base) {
+  const node = el('span', null, 'swatch');
+  state.swatches.push({node, key, layer, base: colourOf(base, '#888')});
+  return node;
+}
+
+// the kinds of geometry of the drawings of ``item`` (of its group when it is one): Point, LineString, Polygon
+function kindsOf(item) {
+  const kinds = new Set();
+  const groups = new Map((item.def.groups || []).map((g) => [g.name, g]));
+  const by = item.def.group_by || 'layer';
+  for (const feature of item.layer.getSource().getFeatures()) {
+    if (item.group !== undefined && groupOf(feature.get(by), groups) !== item.group) continue;
+    const kind = feature.getGeometry().getType().replace('Multi', '');
+    if (kind === 'GeometryCollection') ['Point', 'LineString', 'Polygon'].forEach((k) => kinds.add(k));
+    else kinds.add(kind);
+    if (kinds.size >= 3) break;
+  }
+  return kinds.size ? kinds : new Set(['Point', 'LineString', 'Polygon']); // none read: every control
+}
+
+function tuneRow(panel, name, input, output) {
+  const row = el('label', null, 'tune-row');
+  row.append(el('span', name));
+  if (output) row.append(output);
+  row.append(input);
+  panel.append(row);
+}
+
+function slider(min, max, value) {
+  const input = el('input');
+  input.type = 'range';
+  input.min = String(min);
+  input.max = String(max);
+  input.step = '1';
+  input.value = String(value);
+  return input;
+}
+
+// The panel of the looks of ``item`` under its row: a slider of opacity; for drawings colour, width of the lines,
+// size of the points, fill of the polygons; a button back to the looks of the site (``reopen``: the panel made again).
+function lookPanel(item, button, reopen) {
+  const panel = el('div', null, item.group === undefined ? 'tune-panel' : 'tune-panel group');
+  panel.dataset.look = item.key;
+  const base = item.vector ? plainLook(item.def) : {};
+  const look = () => state.looks.get(item.key) || {};
+  const parent = () => (item.group === undefined ? {} : state.looks.get(item.def.url) || {});
+  const shownValue = (name) => look()[name] ?? parent()[name] ?? base[name];
+  const set = (name, value) => {
+    const next = {...look(), [name]: value};
+    state.looks.set(item.key, next);
+    saveLooks();
+    applyLook(item);
+    button.classList.add('changed');
+  };
+  const percent = (v) => `${Math.round(v)} %`;
+  const opacity = slider(0, 100, Math.round((look().opacity ?? 1) * 100));
+  const opacityOut = el('output', percent(opacity.value));
+  opacity.dataset.look = 'opacity';
+  opacity.addEventListener('input', () => {
+    opacityOut.textContent = percent(opacity.value);
+    set('opacity', Number(opacity.value) / 100);
+  });
+  tuneRow(panel, word('opacity'), opacity, opacityOut);
+  if (item.vector) {
+    const kinds = kindsOf(item);
+    const colour = el('input');
+    colour.type = 'color';
+    colour.dataset.look = 'colour';
+    colour.value = colourOf(shownValue('colour'), item.colour);
+    colour.addEventListener('input', () => set('colour', colour.value));
+    tuneRow(panel, word('colour'), colour);
+    if (kinds.has('LineString') || kinds.has('Polygon')) {
+      const width = slider(RANGES.width[0], RANGES.width[1], shownValue('width'));
+      const out = el('output', `${width.value} px`);
+      width.dataset.look = 'width';
+      width.addEventListener('input', () => {
+        out.textContent = `${width.value} px`;
+        set('width', Number(width.value));
+      });
+      tuneRow(panel, word('lineWidth'), width, out);
+    }
+    if (kinds.has('Point')) {
+      const radius = slider(RANGES.radius[0], RANGES.radius[1], shownValue('radius'));
+      const out = el('output', `${radius.value} px`);
+      radius.dataset.look = 'radius';
+      radius.addEventListener('input', () => {
+        out.textContent = `${radius.value} px`;
+        set('radius', Number(radius.value));
+      });
+      tuneRow(panel, word('pointSize'), radius, out);
+    }
+    if (kinds.has('Polygon')) {
+      const amount = slider(0, 100, Math.round(shownValue('fillOpacity') * 100));
+      const out = el('output', percent(amount.value));
+      amount.dataset.look = 'fillOpacity';
+      const fill = check(shownValue('fill') !== false, (on) => {
+        amount.disabled = !on;
+        set('fill', on);
+      });
+      fill.dataset.look = 'fill';
+      amount.disabled = !fill.checked;
+      amount.addEventListener('input', () => {
+        out.textContent = percent(amount.value);
+        set('fillOpacity', Number(amount.value) / 100);
+      });
+      const line = el('label', null, 'tune-check');
+      line.append(fill, el('span', word('fill')));
+      panel.append(line);
+      tuneRow(panel, word('fillOpacity'), amount, out);
+    }
+  }
+  const reset = el('button', word('reset'));
+  reset.type = 'button';
+  reset.dataset.look = 'reset';
+  reset.addEventListener('click', () => {
+    state.looks.delete(item.key);
+    saveLooks();
+    applyLook(item);
+    button.classList.remove('changed');
+    reopen(); // the controls back to the looks of the site
+  });
+  panel.append(reset);
+  return panel;
+}
+
+// the button of the looks of ``item`` at the end of ``row``; a click opens its panel under the row (one at a time)
+function lookButton(row, item, name) {
+  const button = el('button', '⚙︎', 'tune');
+  button.type = 'button';
+  button.title = word('layerStyle');
+  button.setAttribute('aria-label', `${word('layerStyle')}: ${name}`);
+  button.setAttribute('aria-expanded', 'false');
+  button.dataset.look = item.key;
+  if (state.looks.has(item.key)) button.classList.add('changed');
+  let panel = null;
+  const show = (open) => {
+    if (panel) panel.remove();
+    panel = open ? lookPanel(item, button, () => show(true)) : null;
+    if (panel) row.after(panel);
+    button.setAttribute('aria-expanded', String(open));
+  };
+  button.addEventListener('click', (event) => {
+    event.preventDefault(); // inside the label of the switch: the switch stays as it is
+    const open = state.tuning !== item.key;
+    for (const other of document.querySelectorAll('#layers button.tune[aria-expanded="true"]')) {
+      if (other !== button) other.click();
+    }
+    state.tuning = open ? item.key : null;
+    show(open);
+  });
+  row.append(button);
+  if (state.tuning === item.key && row.parentNode) show(true); // the list made again (another language, date...)
+  return button;
+}
+
 // ---------------------------------------------------------------------------------------------- the side
 function check(checked, onChange) {
   const box = el('input');
@@ -255,7 +517,8 @@ function check(checked, onChange) {
   return box;
 }
 
-function groupRows(box, def, layer) {
+// the rows of the groups of drawings of ``def``; ``tools``: each with the button of its looks (on the plan)
+function groupRows(box, def, layer, tools = false) {
   for (const group of def.groups || []) {
     const key = `${def.url}|${group.name}`;
     const sub = el('label', null, 'layer group');
@@ -264,10 +527,14 @@ function groupRows(box, def, layer) {
       else state.hidden.add(key);
       layer.changed();
     });
-    const swatch = el('span', null, 'swatch');
-    swatch.style.background = colourOf(group.colour, '#888');
+    const swatch = tools ? swatchOf(key, def.url, group.colour) : el('span', null, 'swatch');
+    if (!tools) swatch.style.background = colourOf(group.colour, '#888');
     sub.append(mark, swatch, el('span', title(group.title)), el('span', group.count, 'count'));
     box.append(sub);
+    if (tools) {
+      lookButton(sub, {key, layer, def, group: group.name, vector: true,
+        colour: colourOf(group.colour, colourOf(def.colour, '#ffb000'))}, title(group.title));
+    }
   }
 }
 
@@ -317,6 +584,8 @@ function modelList(box) {
     if (model.def.faces) row.append(el('span', `${Math.round(model.def.faces / 1000)}k △`, 'count'));
     if (model.def.points) row.append(el('span', `${(model.def.points / 1e6).toFixed(2)} M`, 'count'));
     box.append(row);
+    // the opacity of a model or a cloud (the volumes have their own, lighter when not chosen)
+    if (model.def.type !== 'volumes') lookButton(row, {key: model.def.url, model: index}, title(model.def.title));
     if (model.def.type === 'volumes') volumeLegend(box, model, index);
     if (model.def.download) {
       const link = el('a', word('downloadCloud'), 'download');
@@ -418,9 +687,16 @@ function sectionList(box) {
   box.append(tools);
 }
 
+// the looks of a layer of the plan (see applyLook)
+function entryLook(entry) {
+  return {key: entry.def.url, layer: entry.layer, def: entry.def, vector: entry.layer instanceof ol.layer.Vector,
+    colour: colourOf(entry.def.colour, '#ffb000')};
+}
+
 function layerList() {
   const box = $('layers');
   box.replaceChildren();
+  state.swatches = [];
   if (state.tab === '3d') {
     modelList(box);
     return;
@@ -441,17 +717,15 @@ function layerList() {
         entry.def.visible = on;
         entry.layer.setVisible(on && shown(chunk));
       }));
-      if (entry.def.colour) {
-        const swatch = el('span', null, 'swatch');
-        swatch.style.background = colourOf(entry.def.colour, '#888');
-        row.append(swatch);
-      }
+      if (entry.def.colour) row.append(swatchOf(entry.def.url, null, entry.def.colour));
       row.append(el('span', title(entry.def.title)));
       if (entry.def.count && !entry.def.groups) row.append(el('span', entry.def.count, 'count'));
       box.append(row);
-      groupRows(box, entry.def, entry.layer);
+      lookButton(row, entryLook(entry), title(entry.def.title));
+      groupRows(box, entry.def, entry.layer, true);
       legendRows(box, entry.def);
     }
+    paintSwatches();
   }
 }
 
@@ -620,7 +894,7 @@ async function heightAt(x, y) {
 function featuresAt(map, pixel, skip) {
   const found = [];
   map.forEachFeatureAtPixel(pixel, (feature, layer) => {
-    if (!layer || skip.includes(layer)) return;
+    if (!layer || skip.includes(layer) || layer.getOpacity() === 0) return; // a layer made invisible
     const {geometry, ...properties} = feature.getProperties();
     const extras = state.section && state.tab === 'sections' ? state.section.extra || [] : [];
     const entry = state.entries.find((e) => e.layer === layer) || extras.find((e) => e.layer === layer);
@@ -776,6 +1050,10 @@ async function openModel() {
     showMeasure3d(result);
   };
   state.view3d = view;
+  state.models.forEach((model, index) => { // the opacity this viewer left
+    const look = state.looks.get(model.def.url);
+    if (look && look.opacity !== undefined && view.setOpacity) view.setOpacity(index, look.opacity);
+  });
   applyVisibility();
   if (state.tab === '3d') layerList(); // the legend of the volumes, read with the view
   return view;
@@ -994,6 +1272,7 @@ async function start() {
   document.title = site.title || document.title;
   $('title').textContent = site.title || '';
   collect(site);
+  loadLooks(site);
 
   const extent = extentOf(site);
   const projection = new ol.proj.Projection({code: 'PPG:PLAN', units: 'm', extent});
@@ -1013,6 +1292,7 @@ async function start() {
       }
       const layer = def.type === 'image' ? pictureLayer(def, projection, cog) : await vectorLayer(def, projection);
       layer.setVisible(def.visible !== false && shown(chunk));
+      layer.setOpacity((state.looks.get(def.url) || {}).opacity ?? 1); // as this viewer left it
       state.entries.push({chunk, def, layer});
       layers.push(layer);
     }
