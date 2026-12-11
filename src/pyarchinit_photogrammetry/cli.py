@@ -1972,16 +1972,27 @@ def ortho(project: Path, resolution: Optional[float] = None, surface: str = "dem
                                                       "the texture when the chunk has no aligned photo)"),
           supersample: Optional[int] = typer.Option(None, help="--texture: rays per cell side (default: as many as "
                                                                "texels in a cell, at most 4)"),
+          tone_width: Optional[float] = typer.Option(None, help="mosaic: the tone of the photos levelled over this "
+                                                              "width (metres, Gaussian sigma; default 128 cells, "
+                                                              "0 = off)"),
           chunk: Optional[str] = None):
     """Orthomosaic (GeoTIFF RGBA), any size: made tile by tile. A chunk without aligned photos (an imported or merged
     model) gets it from the texture of its model."""
     doc, ch = _open(project, chunk)
     if texture is None and not ch.aligned_cameras:
         typer.echo("note: the chunk has no aligned photos: the orthophoto is made from the texture of the model")
+    extra = {}
+    if tone_width is not None:  # metres to cells of the orthomosaic
+        from .engine.dem import estimate_gsd
+
+        if resolution is None and tone_width > 0:
+            resolution = estimate_gsd(ch)
+        extra["tone_sigma"] = tone_width / resolution if tone_width > 0 else 0.0
     p = ch.build_orthomosaic(resolution=resolution, surface=surface, blending=blending,
                              hide_classes=_classes(hide_classes), progress=print_progress,
                              skip_unreadable=skip_unreadable, max_angle=max_angle, colour_correction=colour,
-                             ghosting=ghosting, fill_holes=fill_holes, texture=texture, supersample=supersample)
+                             ghosting=ghosting, fill_holes=fill_holes, texture=texture, supersample=supersample,
+                             **extra)
     doc.save()
     typer.echo(str(p))
 

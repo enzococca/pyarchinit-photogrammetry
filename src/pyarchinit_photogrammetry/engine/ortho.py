@@ -6,7 +6,9 @@ the mesh when one exists). Blending (``BLENDINGS``):
 
 * ``mosaic`` (default): the details of every cell come from its best photo, as in a true
   orthophoto, while the low frequencies are blended across the seams between photos over a few
-  ``blend_sigma`` cells: different exposures leave no visible edge, nothing is blurred;
+  ``blend_sigma`` cells: different exposures leave no visible edge, nothing is blurred; under
+  that band the tone of the photos is levelled over metres (``tone_sigma``, :class:`_Tone`), so
+  a photo left a few per cent brighter than its neighbours shows no straight edge from afar;
 * ``disabled``: one photo per cell, nothing blended (the seams show where exposures differ);
 * ``average``: every photo that sees a cell, weighted by how well it sees it (soft).
 
@@ -57,6 +59,17 @@ log = logging.getLogger("pyarchinit_photogrammetry")
 
 BLENDINGS = ("mosaic", "disabled", "average")
 BLEND_SIGMA = 8.0  # cells: width of the transition between two photos (Gaussian sigma) in "mosaic"
+TONE_SIGMA = 128.0
+"""Cells: the width (Gaussian sigma) over which the tone of the photos is levelled in "mosaic" (:class:`_Tone`),
+1.4 m at 1.09 cm/px, 13 cm at 1 mm/px. The colour calibration leaves photos 5-8 % apart in places (the sun moving
+during a flight, photos with few observations), and blended over ``BLEND_SIGMA`` alone such a step stays a sharp
+straight edge on the orthophoto seen from afar; spread over this width it is no longer seen. 0 turns it off."""
+TONE_STEP = 16
+"""Cells: the side of a cell of the coarse grid the tone is levelled on, for ``TONE_SIGMA`` (the step follows the
+width, so the smoothing is always over 8 coarse cells and its cost does not grow with the width)."""
+TONE_CLIP = 0.7  # log units: a photo further than this (a factor of 2) from the mosaic at a point shows another thing
+TONE_LEVELS = (4.0, 250.0)  # colour levels outside which a sample says nothing of the exposure (black, blown)
+TONE_COVER = 0.01  # share of its smoothing a photo must see around a point for its tone there to count
 PHOTO_CACHE_ENV = "PPG_PHOTO_CACHE_MB"
 PHOTO_CACHE_SHARE = 0.35
 """The share of the physical memory the photo cache of a context may hold by default: an estimate (about a third,
@@ -89,6 +102,16 @@ def stored_blending(meta: dict | None) -> tuple[str, float]:
     if blending == "mosaic" and "blend_sigma" not in meta:
         return "disabled", 0.0
     return blending, float(meta.get("blend_sigma", BLEND_SIGMA))
+
+
+def stored_tone(meta: dict | None) -> float:
+    """The width the tone of the photos was levelled over (cells, :data:`TONE_SIGMA`) in an orthomosaic, from its
+    ``chunk.meta`` entry: 0 for files made before the levelling (no ``tone_sigma``) and for any blending but the
+    seamless mosaic, so that patches redrawn on them match the rest."""
+    meta = meta or {}
+    if stored_blending(meta)[0] != "mosaic":
+        return 0.0
+    return float(meta.get("tone_sigma", 0.0))
 
 
 # ---------------------------------------------------------------- the surface under the cells
@@ -905,7 +928,8 @@ def _tile(ctx, r0: int, c0: int):
     the result is then ``(rgba, done, from_base)``, the cells made and the cells that take
     the pixels of the unpatched orthomosaic of another program (``ctx.base``). With the
     seamless mosaic the cells within ``ctx.margin`` around the tile are made too (not
-    written): the blending of the cells near its edge looks at them."""
+    written): the blending of the cells near its edge looks at them. With ``ctx.tone_sigma`` the
+    photos of the cells outside the patches are levelled over metres first (:class:`_Tone`)."""
     res = ctx.resolution
     th, tw = min(ctx.tile, ctx.shape[0] - r0), min(ctx.tile, ctx.shape[1] - c0)
     box = (ctx.origin[0] + c0 * res, ctx.origin[1] - (r0 + th) * res,
@@ -995,8 +1019,14 @@ def _tile(ctx, r0: int, c0: int):
             else:
                 paint(miss, tcams)
                 group[miss] = -1
+    tone = None
+    level = got & (group < 0)  # the cells of a patch keep the photos chosen for them as they are
+    if getattr(ctx, "tone_sigma", 0.0) > 0 and frame is None and level.any():
+        tone = _Tone(ctx, er0, ec0, eh, ew) or None
     if blend and got.any():
-        colors = _blend(ctx, pts, rr, cc, (eh, ew), colors, got, keys, seen, group, tcams, cams_by_key)
+        colors = _blend(ctx, pts, rr, cc, (eh, ew), colors, got, keys, seen, group, tcams, cams_by_key, tone)
+    elif tone is not None:
+        colors = colors * tone.own(keys, rr, cc, level)
     if getattr(ctx, "fill_holes", False) and got.any() and not got.all():
         rgb = np.zeros((eh, ew, 3), np.float64)
         rgb[rr, cc] = colors
@@ -1074,7 +1104,159 @@ def _photo_colours(ctx, cam, pts):
     return col, ok
 
 
-def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_by_key) -> np.ndarray:
+class _Tone:
+    """The tone of the photos levelled over ``ctx.tone_sigma`` cells around a tile (the window ``er0``, ``ec0``,
+    ``eh``, ``ew`` of :func:`_tile`): the coarse band of the seamless mosaic, under the fine one of :func:`_blend`.
+
+    On a coarse grid aligned to the whole orthomosaic (a point every ``step`` cells, at the centre of its block),
+    every point takes its photo as a cell does (:func:`_paint`, ghosting included, among the photos whose footprint
+    meets the box of the points, not those of the tile) and the colour of that photo there is the reference. Every
+    photo ``k`` is compared with that reference where it sees the points: ``d_k``, the log ratio of its colours to
+    the reference smoothed over the width (where it sees), is its exposure against the mosaic's there - the scene
+    is the same in both, so what it shows does not enter, only how bright the photo is. The tone the mosaic should
+    have is the mean of the ``d_j`` of the photos weighted by where each is taken (its indicator smoothed over the
+    width), and the photo is brought to it: ``corr_k = mean - d_k`` (log gain, per channel), made a factor at the
+    points and interpolated bilinearly at the cells. Away from the seams only photo ``k`` is taken around a point:
+    the mean is ``d_k`` and nothing changes; across a seam the photos meet halfway over the width instead of within
+    ``BLEND_SIGMA``.
+
+    The points reach ``3 * sigma`` (coarse) beyond those the cells of the window are interpolated from, so every
+    value a cell takes depends on the photos, the surface and the grid only: two tiles give the same correction at
+    the same cell. Samples black or blown (:data:`TONE_LEVELS`), or too far from the reference
+    (:data:`TONE_CLIP`, clipped), say little of the exposure; a photo seen over less than :data:`TONE_COVER` of the
+    smoothing around a point is not corrected there. The correction of a photo is measured when a cell asks for it:
+    the photos taken on the grid at once, any other photo of the tile (taken by a few cells only) on its own."""
+
+    def __init__(self, ctx, er0: int, ec0: int, eh: int, ew: int):
+        sigma = float(ctx.tone_sigma)
+        self.step = step = max(1, int(round(TONE_STEP * sigma / TONE_SIGMA)))
+        self.sigma = sigma / step  # on the coarse grid
+        halo = int(np.ceil(3 * self.sigma))
+        self.ksize = 2 * halo + 1
+        self.ctx = ctx
+
+        def span(first, count):
+            lo = int(np.floor((first + 0.5) / step - 0.5))
+            hi = int(np.floor((first + count - 0.5) / step - 0.5)) + 1
+            return lo - halo, hi + halo
+
+        (i0, i1), (j0, j1) = span(er0, eh), span(ec0, ew)
+        self.i0, self.j0, self.er0, self.ec0 = i0, j0, er0, ec0
+        self.shape = (i1 - i0 + 1, j1 - j0 + 1)
+        rows, cols = np.mgrid[i0:i1 + 1, j0:j1 + 1]
+        res = ctx.resolution
+        X = ctx.origin[0] + (cols.ravel() + 0.5) * step * res
+        Y = ctx.origin[1] - (rows.ravel() + 0.5) * step * res
+        z = _surface_heights(ctx.surface, X, Y)
+        self.at = np.nonzero(np.isfinite(z))[0]  # the points on the surface (flat indices into the grid)
+        self.samples: dict[int, tuple] = {}  # photo -> log colours and where they count, at the points
+        self.corrections: dict[int, np.ndarray | None] = {}  # photo -> its gain at the points (None: none)
+        self.mean = None  # the tone the mosaic should have against the reference (log, per channel)
+        if not len(self.at):
+            return
+        world = np.column_stack([X[self.at], Y[self.at], z[self.at]])
+        self.pts = world @ ctx.inv[:3, :3].T + ctx.inv[:3, 3]
+        box = (X.min() - step * res / 2, Y.min() - step * res / 2, X.max() + step * res / 2, Y.max() + step * res / 2)
+        near = [ctx.cams[i] for i in ctx.footprints.candidates(box, float(np.median(world[:, 2])))]
+        self.by_key = {c.key: c for c in ctx.cams}
+        _c, got, keys = _paint(ctx, self.pts, near, want_choice=True, colours=False)
+        choice = np.where(got, keys, -1)
+        chosen = [int(k) for k in np.unique(choice[choice >= 0])]
+        if not chosen:
+            return
+        n = len(self.at)
+        self.ref = np.zeros((n, 3), np.float32)
+        self.ref_ok = np.zeros(n, bool)
+        for key in chosen:
+            log_c, ok = self._sample(key)
+            mine = choice == key
+            self.ref[mine], self.ref_ok[mine] = log_c[mine], ok[mine]
+        num = np.zeros(self.shape + (3,), np.float32)
+        den = np.zeros(self.shape, np.float32)
+        for key in sorted(chosen):
+            taken = np.zeros(n, np.float32)
+            taken[choice == key] = 1.0
+            weight = self._smooth(self._grid(taken))
+            d_num, d_den = self._difference(key)
+            num += weight[..., None] * d_num
+            den += weight * d_den
+        with np.errstate(invalid="ignore", divide="ignore"):
+            self.mean = np.where(den[..., None] > 1e-6, num / den[..., None], np.nan).astype(np.float32)
+
+    def __bool__(self) -> bool:
+        return self.mean is not None
+
+    def _grid(self, values: np.ndarray) -> np.ndarray:
+        g = np.zeros((self.shape[0] * self.shape[1],) + values.shape[1:], np.float32)
+        g[self.at] = values
+        return g.reshape(self.shape + values.shape[1:])
+
+    def _smooth(self, img: np.ndarray) -> np.ndarray:
+        import cv2
+
+        return cv2.GaussianBlur(img, (self.ksize, self.ksize), self.sigma, borderType=cv2.BORDER_CONSTANT)
+
+    def _sample(self, key: int):
+        """Log colours of photo ``key`` at the points and where they tell its exposure."""
+        if key not in self.samples:
+            col, ok = _photo_colours(self.ctx, self.by_key[key], self.pts)
+            lo, hi = TONE_LEVELS
+            ok &= (col >= lo).all(axis=1) & (col <= hi).all(axis=1)
+            self.samples[key] = (np.log(np.maximum(col, 1.0)).astype(np.float32), ok)
+        return self.samples[key]
+
+    def _difference(self, key: int):
+        """The log ratio of photo ``key`` to the reference, smoothed where both count (sum and weight)."""
+        log_c, ok = self._sample(key)
+        valid = ok & self.ref_ok
+        d = np.clip(log_c - self.ref, -TONE_CLIP, TONE_CLIP) * valid[:, None]
+        return self._smooth(self._grid(d)), self._smooth(self._grid(valid.astype(np.float32)))
+
+    def _gains(self, key: int):
+        """The gain of photo ``key`` at the points (log correction made a factor), None where it has none."""
+        if key not in self.corrections:
+            gains = None
+            if key in self.by_key:
+                d_num, d_den = self._difference(key)
+                ok = (d_den > TONE_COVER)[..., None] & np.isfinite(self.mean)
+                if ok.any():
+                    with np.errstate(invalid="ignore", divide="ignore"):
+                        corr = np.where(ok, self.mean - d_num / np.maximum(d_den, 1e-12)[..., None], 0.0)
+                    gains = np.exp(corr).astype(np.float32)
+            self.corrections[key] = gains
+        return self.corrections[key]
+
+    def gain(self, key: int, rr: np.ndarray, cc: np.ndarray) -> np.ndarray:
+        """The gain (n, 3) of photo ``key`` at the cells ``rr``, ``cc`` of the window: interpolated bilinearly
+        between the points around each cell, the same arithmetic whatever the tile (global indices). Made over the
+        box of the cells, rows then columns: a photo's cells lie together, and the gathers of a cell at a time
+        cost more than the box."""
+        gains = self._gains(int(key))
+        if gains is None or not len(rr):
+            return np.ones((len(rr), 3), np.float32)
+        rr, cc = np.asarray(rr), np.asarray(cc)
+        r0, c0 = int(rr.min()), int(cc.min())
+        u = (self.er0 + np.arange(r0, int(rr.max()) + 1) + 0.5) / self.step - 0.5
+        v = (self.ec0 + np.arange(c0, int(cc.max()) + 1) + 0.5) / self.step - 0.5
+        iu, iv = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
+        fu, fv = (u - iu).astype(np.float32)[:, None, None], (v - iv).astype(np.float32)[None, :, None]
+        a, b = iu - self.i0, iv - self.j0
+        lo = int(b.min())
+        part = gains[:, lo:int(b.max()) + 2]
+        rows = part[a] * (1 - fu) + part[a + 1] * fu
+        box = rows[:, b - lo] * (1 - fv) + rows[:, b + 1 - lo] * fv
+        return box[rr - r0, cc - c0]
+
+    def own(self, keys: np.ndarray, rr: np.ndarray, cc: np.ndarray, mask: np.ndarray) -> np.ndarray:
+        """The gain (n, 3) of every cell of ``mask`` for the photo it is painted from (1 elsewhere)."""
+        out = np.ones((len(keys), 3), np.float32)
+        for key in np.unique(keys[mask]):
+            sel = np.nonzero(mask & (keys == key))[0]
+            out[sel] = self.gain(int(key), rr[sel], cc[sel])
+        return out
+
+
+def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_by_key, tone=None) -> np.ndarray:
     """Seamless colours of the cells (``rr``, ``cc`` on a grid of ``shape``): two bands. The
     low band of every photo (its colours smoothed over ``ctx.blend_sigma`` cells where it sees
     the surface) is averaged with weights that pass from one photo to the next across a seam;
@@ -1083,7 +1265,14 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
     ``group``: -1 for the cells outside the patches (and those of a patch its photos do not see),
     else the patch. The cells of group -1 are weighted by the photos they would take without any
     patch, those of a patch only by the cells of the same patch: a patch never changes the
-    pixels around it, and taking it away gives them back exactly."""
+    pixels around it, and taking it away gives them back exactly.
+
+    ``tone`` (:class:`_Tone`): the photos of the cells of group -1 levelled first - every one of
+    them times its gain, where a cell is painted from it and in its low band - so that this band
+    blends what the coarse one left; the cells of a patch keep their photos as they are. The gain
+    varies over ``tone_sigma``, many times this band (sixteen by default): the low band of the
+    levelled photo is that of the photo times its gain at the cell, so the gains are looked up near
+    the seams only, not over every cell a photo is sampled at."""
     import cv2
 
     sigma = float(ctx.blend_sigma)
@@ -1106,7 +1295,9 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
         idx = np.nonzero(patched)[0]
         _c, g, kk = _paint(ctx, pts[idx], tcams, want_choice=True, colours=False)
         base_keys[idx] = np.where(g, kk, -1)
-    out = colors.copy()
+    level = tone is not None
+    painted = colors * tone.own(keys, rr, cc, got & (group < 0)) if level else colors  # as levelled
+    out = painted.copy()
     sampled: dict[int, tuple] = {}  # photo -> colours, sees, sampled yet (over the cells, filled as needed)
 
     def photo(key, cells):
@@ -1156,6 +1347,9 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
             c_s = smooth(grid((col * vis[:, None]).astype(np.float32))).reshape(-1, 3)[flat]
             good = need & vis & (v_s > 1e-3)
             low = c_s[good] / v_s[good, None]
+            if level and g_id < 0:  # the low band of the photo as levelled: its gain hardly moves over this band
+                gi = np.nonzero(good)[0]
+                low = low * tone.gain(key, rr[gi], cc[gi])
             num[good] += weight[good, None] * low
             den[good] += weight[good]
             own = keys[good] == key
@@ -1164,7 +1358,7 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
             low_own[gi[own]] = low[own]
             has_own[gi[own]] = True
         upd = target & has_own & (den > 1e-6) & (other > 1e-3 * den)  # another photo takes part
-        out[upd] = num[upd] / den[upd, None] + colors[upd] - low_own[upd]
+        out[upd] = num[upd] / den[upd, None] + painted[upd] - low_own[upd]
     return out
 
 
@@ -1172,12 +1366,14 @@ def _context(chunk: Chunk, resolution: float, cams, surface, raycaster, blending
              max_angle: float = 70.0, max_cameras: int = 8, workers: int | None = None, hide_classes=None,
              patches=None, tile: int = 512, lock=None, blend_sigma: float = BLEND_SIGMA, correction=None,
              ghosting: bool = False, fill_holes: bool = False, source=None, float_output: bool = False,
-             caches: int = 1):
+             caches: int = 1, tone_sigma: float = 0.0):
     """Everything a tile needs: ``surface`` gives the grid (its ``origin`` and ``shape``). ``source``:
     the image of a camera instead of its photo (three channels of any dtype, e.g. reflectance
     bands); ``float_output``: tiles of float32 values as they are, NaN where nothing. ``caches``:
     how many contexts the caller keeps at once, in this process or others: their photo caches
-    share the budget of the memory (:func:`photo_cache_budget`)."""
+    share the budget of the memory (:func:`photo_cache_budget`). ``tone_sigma``: the tone of the
+    photos levelled over that many cells (:class:`_Tone`), in the seamless mosaic of colours only
+    (never on the values of a float source); 0, the default here, leaves it to the fine band alone."""
     if blending not in BLENDINGS:
         raise ValueError(f"blending: one of {', '.join(BLENDINGS)}")
     ctx = _Context()
@@ -1206,6 +1402,7 @@ def _context(chunk: Chunk, resolution: float, cams, surface, raycaster, blending
     ctx.cache = _PhotoCache(max_items, correction, loader=source, max_bytes=max_bytes)
     ctx.uncounted = set()  # the nodes whose tiles came without the counts of their cache (_share_tiles)
     ctx.float_output = bool(float_output)
+    ctx.tone_sigma = float(tone_sigma) if blending == "mosaic" and not ctx.float_output else 0.0
     ctx.hidden = _ClassGrid(chunk, ctx.origin, resolution, hide_classes) if hide_classes else None
     from .patches import prepare
 
@@ -1232,7 +1429,8 @@ def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: st
                       max_angle: float = 70.0, patches=None, blend_sigma: float = BLEND_SIGMA,
                       colour_correction: bool | None = None, ghosting: bool = False,
                       fill_holes: bool = False, source=None, out_path: Path | None = None,
-                      texture: bool | None = None, supersample: int | None = None) -> Path:
+                      texture: bool | None = None, supersample: int | None = None,
+                      tone_sigma: float = TONE_SIGMA) -> Path:
     """``hide_classes``: classes of the dense cloud left out of the orthomosaic (transparent
     where they are the visible surface: excavation tools, people, vegetation). Photos that
     cannot be read (e.g. kept online only by Dropbox) stop the step
@@ -1244,10 +1442,13 @@ def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: st
     DEM interpolated beyond the reconstruction) only smear the photo over the surface.
     ``patches`` (default: the patches of the chunk, see :mod:`.patches`) take their colours
     from the photos assigned to them. ``blending``: see :data:`BLENDINGS`; ``blend_sigma``: the
-    width of the seams of the mosaic (cells). ``colour_correction``: gains of the photos and
-    vignetting (:mod:`.colour`): None = the one measured in the chunk if any, True = measured now
-    when missing, False = none. ``ghosting``: where three or more photos see a cell, the best one
-    that agrees with the others (people and vehicles seen by a few photos left out).
+    width of the seams of the mosaic (cells); ``tone_sigma``: the width (cells, :data:`TONE_SIGMA`)
+    over which the tone of the photos is levelled in the mosaic, under the seams (:class:`_Tone`;
+    0 = off, as the files made before it; never on the values of a ``source``).
+    ``colour_correction``: gains of the photos and vignetting (:mod:`.colour`): None = the one
+    measured in the chunk if any, True = measured now when missing, False = none. ``ghosting``:
+    where three or more photos see a cell, the best one that agrees with the others (people and
+    vehicles seen by a few photos left out).
     ``fill_holes``: holes of at most ``HOLE_CELLS`` cells no photo sees filled from their edges.
 
     ``texture``: the orthophoto from the texture of the model instead of the photos (:mod:`.texture_ortho`,
@@ -1295,7 +1496,7 @@ def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: st
     hidden_classes = sorted({int(c) for c in hide_classes}) if hide_classes else None
     ctx = _context(chunk, resolution, cams, surf, raycaster, blending, max_angle, max_cameras, workers,
                    hidden_classes, patches, tile, lock, blend_sigma, correction, ghosting, fill_holes,
-                   source=source, float_output=source is not None)
+                   source=source, float_output=source is not None, tone_sigma=tone_sigma)
     h, w = ctx.shape
     progress(0.02, f"Orthomosaic {w}x{h} px at {resolution:.4g} m/px from {len(cams)} photos"
              + (f", {len(ctx.patches)} patches" if ctx.patches else ""))
@@ -1309,7 +1510,7 @@ def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: st
                               "max_cameras": int(max_cameras), "hide_classes": hidden_classes,
                               "patches": [dict(p) for p in patches or []], "colour": correction is not None,
                               "ghosting": bool(ghosting), "fill_holes": bool(fill_holes),
-                              "cameras": [c.key for c in ctx.cams]})
+                              "tone_sigma": float(ctx.tone_sigma), "cameras": [c.key for c in ctx.cams]})
     profile = {"driver": "GTiff", "height": h, "width": w, "count": 4, "dtype": "uint8",
                "transform": from_origin(ctx.origin[0], ctx.origin[1], resolution, resolution),
                "compress": "deflate", "photometric": "RGB", "BIGTIFF": "IF_SAFER"}
@@ -1337,7 +1538,8 @@ def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: st
     chunk._set_product("orthomosaic", out_path)
     stamps.inherit(chunk, "orthomosaic", *(("dem",) if isinstance(surf, _DemSurface) else ()))  # on a stale DEM: stale
     chunk.meta["orthomosaic"] = {"resolution": resolution, "surface": surface, "blending": blending,
-                                 "blend_sigma": float(ctx.blend_sigma), "colour_correction": correction is not None,
+                                 "blend_sigma": float(ctx.blend_sigma), "tone_sigma": float(ctx.tone_sigma),
+                                 "colour_correction": correction is not None,
                                  "ghosting": ctx.ghosting, "fill_holes": ctx.fill_holes,
                                  "hidden_classes": hidden_classes, "max_angle": float(max_angle),
                                  "max_cameras": int(max_cameras), "photos": len(cams)}
@@ -1541,7 +1743,8 @@ def _node_context(root: Path, state: str, mapping):
             raise RuntimeError("the surface of the orthomosaic is not the same on this computer")
     return _context(chunk, resolution, cams, surf, raycaster, spec["blending"], spec["max_angle"],
                     spec["max_cameras"], None, spec.get("hide_classes"), spec.get("patches"), int(spec["tile"]), lock,
-                    spec["blend_sigma"], correction, spec.get("ghosting", False), spec.get("fill_holes", False))
+                    spec["blend_sigma"], correction, spec.get("ghosting", False), spec.get("fill_holes", False),
+                    tone_sigma=float(spec.get("tone_sigma", 0.0)))
 
 
 def render_surface(chunk: Chunk, origin, shape, resolution: float, cams=None, raycaster=None,
@@ -1583,18 +1786,19 @@ def render_surface(chunk: Chunk, origin, shape, resolution: float, cams=None, ra
 
 def render_area(chunk: Chunk, origin, shape, resolution: float, cams=None, surface: str = "dem", raycaster=None,
                 max_angle: float = 89.0, patches=None, blending: str = "mosaic", max_cameras: int = 8,
-                blend_sigma: float = BLEND_SIGMA, correction=None) -> np.ndarray:
+                blend_sigma: float = BLEND_SIGMA, correction=None, tone_sigma: float = 0.0) -> np.ndarray:
     """RGBA ``(4, h, w)`` of a small grid on the surface of the orthomosaic, in this thread
-    (the preview of a patch from one photo)."""
+    (the preview of a patch from one photo); ``tone_sigma`` as the orthomosaic was levelled."""
     cams = list(readable_cameras(chunk, True)[0] if cams is None else cams)
     raycaster = raycaster if raycaster is not None else raycaster_for_chunk(chunk)
     lock = threading.Lock()
     surf = _on_grid(_surface(chunk, resolution, surface, raycaster, lock), origin, shape, resolution)
     ctx = _context(chunk, resolution, cams, surf, raycaster, blending, max_angle, max_cameras, 1, None,
-                   patches, max(int(shape[0]), int(shape[1]), 1), lock, blend_sigma, correction)
+                   patches, max(int(shape[0]), int(shape[1]), 1), lock, blend_sigma, correction,
+                   tone_sigma=tone_sigma)
     block = _tile(ctx, 0, 0)
     return np.zeros((4, int(shape[0]), int(shape[1])), np.uint8) if block is None else block
 
 
 __all__ = ["build_orthomosaic", "correction_for", "hidden_cells", "photo_cache_budget", "render_area",
-           "render_surface", "stored_blending", "BLENDINGS", "NODATA"]
+           "render_surface", "stored_blending", "stored_tone", "BLENDINGS", "NODATA", "TONE_SIGMA"]

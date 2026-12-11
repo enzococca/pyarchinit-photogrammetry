@@ -997,13 +997,15 @@ class Chunk:
                           max_angle: float = 70.0, blend_sigma: float = 8.0,
                           colour_correction: bool | None = None, ghosting: bool = False,
                           fill_holes: bool = False, texture: bool | None = None,
-                          supersample: int | None = None) -> Path:
+                          supersample: int | None = None, tone_sigma: float = 128.0) -> Path:
         """Orthomosaic (GeoTIFF RGBA), made tile by tile (any size). ``hide_classes``: where the
         visible surface belongs to these classes of the dense cloud the orthomosaic is
         transparent. Photos that cannot be read stop the step unless ``skip_unreadable``.
         ``workers``: tiles made at once (default: the cores but two). ``max_angle``: cells seen
         only from further than this from the vertical (degrees) stay transparent. ``blending``:
-        ``mosaic`` (seamless), ``disabled`` or ``average``; ``colour_correction``: gains of the
+        ``mosaic`` (seamless), ``disabled`` or ``average``; ``tone_sigma``: in the mosaic, the tone of the
+        photos levelled over that many cells (0 = off, see :data:`engine.ortho.TONE_SIGMA`);
+        ``colour_correction``: gains of the
         photos and vignetting (None = the one measured in the chunk, see :meth:`calibrate_colours`);
         ``ghosting``: people and vehicles seen by a few photos left out; ``fill_holes``: small holes
         no photo sees filled from their edges. ``texture``: from the texture of the model instead of the photos
@@ -1016,7 +1018,7 @@ class Chunk:
                                        skip_unreadable=skip_unreadable, workers=workers, max_angle=max_angle,
                                        blend_sigma=blend_sigma, colour_correction=colour_correction,
                                        ghosting=ghosting, fill_holes=fill_holes, texture=texture,
-                                       supersample=supersample)
+                                       supersample=supersample, tone_sigma=tone_sigma)
 
     def provenance(self, product: str, path: str | os.PathLike | None = None, operator: str | None = None) -> dict:
         """How ``product`` was made, as W3C PROV in JSON-LD (:mod:`core.paradata`); ``path``: a copy
