@@ -17,7 +17,7 @@ const state = {site: null, language: 'it', map: null, entries: [], dems: [], hid
   last: null, whole: false, left: [], tab: 'plan', models: [], view3d: null, opening: null, result3d: null,
   epoch: -1, sections: [], section: null, sectionMap: null, sectionSketch: null, highlight: null, extras: [],
   sketch: null, drawMap: null, records: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
-  lookVersion: new Map(), tuning: null, swatches: []};
+  lookVersion: new Map(), tuning: null, swatches: [], failed: []};
 
 // A new pick (a click on the plan, the model or a section, a record chosen): its number. A pick that waited on a
 // file (a records.json, a height) shows nothing when a later one came meanwhile: the panel shows the last one.
@@ -155,21 +155,33 @@ async function raster(chunk, def) {
   }
 }
 
+// The notice of the page: the host serves no ranges (and the rasters too large to be taken whole are left out), and
+// the drawings that could not be read.
 function showNotice() {
   const box = $('notice');
-  box.hidden = !state.whole;
+  box.hidden = !state.whole && !state.failed.length;
   document.documentElement.dataset.ranges = state.whole ? 'none' : 'served';
-  if (!state.whole) return;
-  box.replaceChildren(el('p', word('noRanges')));
-  if (!state.left.length) return;
-  box.append(el('p', word('noRangesLeft')));
-  const list = el('ul');
+  box.replaceChildren();
   const several = state.site.chunks.length > 1;
-  for (const {chunk, def, size} of state.left) {
-    const name = (several ? `${chunk.label}: ` : '') + title(def.title);
-    list.append(el('li', size ? `${name} (${Math.ceil(size / 1048576)} MB)` : name));
+  const named = (chunk, def) => (several ? `${chunk.label}: ` : '') + title(def.title);
+  if (state.whole) {
+    box.append(el('p', word('noRanges')));
+    if (state.left.length) {
+      box.append(el('p', word('noRangesLeft')));
+      const list = el('ul');
+      for (const {chunk, def, size} of state.left) {
+        const name = named(chunk, def);
+        list.append(el('li', size ? `${name} (${Math.ceil(size / 1048576)} MB)` : name));
+      }
+      box.append(list);
+    }
   }
-  box.append(list);
+  if (state.failed.length) {
+    box.append(el('p', word('layersFailed')));
+    const list = el('ul');
+    for (const {chunk, def} of state.failed) list.append(el('li', named(chunk, def)));
+    box.append(list);
+  }
 }
 
 function pictureLayer(def, projection, cog) {
@@ -287,13 +299,52 @@ function vectorStyle(def) {
   };
 }
 
-async function vectorLayer(def, projection) {
+// a vector layer of ``def``, empty: its drawings come with readVector
+function vectorOf(def) {
+  return new ol.layer.Vector({source: new ol.source.Vector(), style: vectorStyle(def), visible: def.visible !== false,
+    declutter: true});
+}
+
+// the drawings of ``def`` (its GeoJSON, read whole) put in ``layer``
+async function readVector(layer, def, projection) {
   const answer = await fetch(def.url);
   if (!answer.ok) throw new Error(`${def.url}: HTTP ${answer.status}`);
   const features = new ol.format.GeoJSON().readFeatures(await answer.json(),
     {dataProjection: projection, featureProjection: projection});
-  return new ol.layer.Vector({source: new ol.source.Vector({features}), style: vectorStyle(def),
-    visible: def.visible !== false, declutter: true});
+  layer.getSource().addFeatures(features);
+  return layer;
+}
+
+async function vectorLayer(def, projection) {
+  return readVector(vectorOf(def), def, projection);
+}
+
+// The drawings of the layers of the plan, read after the plan and its list are shown (a host slow to give a large
+// GeoJSON leaves the page usable meanwhile): each layer drawn when its file comes, its row no longer marked as
+// loading; one that cannot be read is named in the notice and the others go on.
+function readVectors(projection) {
+  return Promise.all(state.entries.filter((e) => e.loading).map((entry) => (
+    readVector(entry.layer, entry.def, projection).catch((error) => {
+      console.warn(`${entry.def.url}: ${error && error.message}`);
+      state.failed.push(entry);
+    }).finally(() => {
+      entry.loading = false;
+      if (entry.mark) entry.mark.remove();
+      entry.mark = null;
+      if (state.failed.includes(entry)) {
+        showNotice();
+        return;
+      }
+      // what was done before its drawings came: the unit selected marked, the open panel of its looks made again
+      // (the controls of the kinds of its drawings)
+      const chosen = state.last && state.last.selected;
+      if (entry.def.id === 'units' && chosen && chosen.chunk === entry.chunk && state.tab === 'plan') {
+        markUnits(chosen.chunk, chosen.key);
+      }
+      if (state.lookOpen && state.lookOpen.layer === entry.layer && state.tuning === state.lookOpen.key) {
+        state.lookOpen.show();
+      }
+    }))));
 }
 
 function sketchLayer() {
@@ -562,6 +613,7 @@ function lookButton(row, item, name) {
       panel.id = `look-panel-${controls}`;
       row.after(panel);
       button.setAttribute('aria-controls', panel.id);
+      state.lookOpen = {key: item.key, layer: item.layer, show: () => show(true)}; // made again when its drawings come
     } else button.removeAttribute('aria-controls');
     button.setAttribute('aria-expanded', String(open));
   };
@@ -789,6 +841,10 @@ function layerList() {
       }));
       if (entry.def.colour) row.append(swatchOf(entry.def.url, null, entry.def.colour));
       row.append(el('span', title(entry.def.title)));
+      if (entry.loading) { // its drawings on their way
+        entry.mark = el('span', word('loading'), 'loading');
+        row.append(entry.mark);
+      }
       if (entry.def.count && !entry.def.groups) row.append(el('span', entry.def.count, 'count'));
       lookLine(box, row, entryLook(entry), title(entry.def.title));
       groupRows(box, entry.def, entry.layer, true);
@@ -856,20 +912,24 @@ function recordOf(chunk, key) {
 
 // The unit ``key`` of ``chunk`` selected: on the plan its polygons drawn over it and in view, in the 3D view its
 // volume marked; the panel shows its record.
+// the polygons of the unit ``key`` of ``chunk`` drawn over the plan and in view (none when its units are not read yet:
+// readVectors marks them when they come)
+function markUnits(chunk, key) {
+  state.highlight.getSource().clear();
+  const units = state.entries.filter((e) => e.chunk === chunk && e.def.id === 'units');
+  const found = units.flatMap((e) => e.layer.getSource().getFeatures()).filter((f) => f.get('record') === key);
+  for (const feature of found) state.highlight.getSource().addFeature(feature.clone());
+  if (found.length) {
+    state.map.getView().fit(state.highlight.getSource().getExtent(), {padding: [80, 80, 80, 80], maxZoom: 22});
+  }
+}
+
 async function selectRecord(chunk, key) {
   const n = newPick();
   await loadRecords(chunk);
   if (n !== state.pick) return;
   mark3d(chunk, key); // the 3D view follows the plan and the relations, opened or not
-  if (state.tab === 'plan') {
-    state.highlight.getSource().clear();
-    const units = state.entries.filter((e) => e.chunk === chunk && e.def.id === 'units');
-    const found = units.flatMap((e) => e.layer.getSource().getFeatures()).filter((f) => f.get('record') === key);
-    for (const feature of found) state.highlight.getSource().addFeature(feature.clone());
-    if (found.length) {
-      state.map.getView().fit(state.highlight.getSource().getExtent(), {padding: [80, 80, 80, 80], maxZoom: 22});
-    }
-  }
+  if (state.tab === 'plan') markUnits(chunk, key);
   document.documentElement.dataset.highlight = key;
   state.last = {tab: state.tab, features: [], selected: {chunk, key}};
   showInfo();
@@ -1223,6 +1283,18 @@ async function showOnPlan(item) {
 }
 
 // ---------------------------------------------------------------------------------------------- the plugins
+// The address of a picture of the data written relative to the page (``data/...``, as the tables of the plugins write
+// them): under ``data_base`` when the published copy of the site keeps its binary data on another host (an R2
+// bucket: its pictures are there with the rasters), else as written. ``data_base`` is taken by the rule the
+// publisher writes it with (site_publish.DATA_URL: https, a host, a port, a plain path), or the loopback address of
+// a publication staged on this computer to check it.
+const DATA_BASE = /^(https:\/\/[A-Za-z0-9.-]+|http:\/\/(127\.0\.0\.1|localhost))(:\d+)?(\/[A-Za-z0-9._~%\/-]*)?$/;
+function dataUrl(path) {
+  const base = state.site.data_base;
+  const host = typeof base === 'string' && DATA_BASE.test(base);
+  return host && path.startsWith('data/') ? `${base.replace(/\/+$/, '')}/${path}` : path;
+}
+
 async function showExtra(key) {
   const extra = state.extras.find((x) => x.key === key);
   const box = $('extra');
@@ -1236,7 +1308,7 @@ async function showExtra(key) {
     const part = el('section', null, 'extra-part');
     part.append(el('h2', several ? `${title(entry.title)} · ${chunk.label}` : title(entry.title)));
     try {
-      if (entry.kind === 'table') await showTable(part, entry, title, text);
+      if (entry.kind === 'table') await showTable(part, entry, title, text, dataUrl);
       else await showPage(part, {...entry, url: isWords(entry.url) ? title(entry.url) : entry.url});
     } catch (error) {
       console.error(error);
@@ -1351,25 +1423,35 @@ async function start() {
   const projection = new ol.proj.Projection({code: 'PPG:PLAN', units: 'm', extent});
   const order = {ortho: 0, hillshade: 1, units: 2, drawings: 3, sections: 4};
   const layers = [];
+  // the heads of the rasters read all at once (each a request or two); the drawings after the plan is shown
+  const wanted = [];
   for (const chunk of site.chunks) {
     for (const def of [...chunk.layers].sort((a, b) => (order[a.id] ?? 9) - (order[b.id] ?? 9))) {
       if (def.type === 'tiles' || def.type === 'points' || def.type === 'volumes') { // in the 3D tab
         state.models.push({chunk, def});
         continue;
       }
-      const cog = def.type === 'vector' ? null : await raster(chunk, def);
-      if (def.type !== 'vector' && !cog) continue; // left out: the notice names it
-      if (def.type === 'heights') {
-        state.dems.push({chunk, cog});
-        continue;
-      }
-      const layer = def.type === 'image' ? pictureLayer(def, projection, cog) : await vectorLayer(def, projection);
-      layer.setVisible(def.visible !== false && shown(chunk));
-      layer.setOpacity((state.looks.get(def.url) || {}).opacity ?? 1); // as this viewer left it
-      state.entries.push({chunk, def, layer});
-      layers.push(layer);
+      const cog = def.type === 'vector' ? null : raster(chunk, def);
+      if (cog) cog.catch(() => {}); // its failure is met where it is awaited, below (not as unhandled)
+      wanted.push({chunk, def, cog});
     }
   }
+  for (const {chunk, def, cog: opening} of wanted) {
+    const cog = await opening;
+    if (def.type !== 'vector' && !cog) continue; // left out: the notice names it
+    if (def.type === 'heights') {
+      state.dems.push({chunk, cog});
+      continue;
+    }
+    const layer = def.type === 'image' ? pictureLayer(def, projection, cog) : vectorOf(def);
+    layer.setVisible(def.visible !== false && shown(chunk));
+    layer.setOpacity((state.looks.get(def.url) || {}).opacity ?? 1); // as this viewer left it
+    state.entries.push({chunk, def, layer, loading: def.type === 'vector'});
+    layers.push(layer);
+  }
+  // the rasters left out in the order of the layers (their heads were read together, each answered when it came)
+  const rank = new Map(wanted.map((w, i) => [w.def, i]));
+  state.left.sort((a, b) => rank.get(a.def) - rank.get(b.def));
   // pictures under the drawings, whatever the chunk
   layers.sort((a, b) => (a instanceof ol.layer.Vector) - (b instanceof ol.layer.Vector));
   state.sketch = sketchLayer();
@@ -1439,16 +1521,24 @@ async function start() {
   }
   showWords();
   window.ppgSite = {map: state.map, site, state, heightAt, measured, setTab, openModel, openSection, setEpoch,
-    showOnPlan, selectRecord};
+    showOnPlan, selectRecord, dataUrl};
   const nothingOnPlan = !state.entries.length && !state.dems.length;
   if (nothingOnPlan && (state.models.length || state.sections.length)) {
     await setTab(state.models.length ? '3d' : 'sections'); // a survey without a plan opens on what it has
     document.documentElement.dataset.state = 'ready';
     return;
   }
+  // the plan is usable now; the page is ready (``data-state``) when its drawings are read too and drawn
+  document.documentElement.dataset.state = 'shown';
+  await readVectors(projection);
+  if (state.tab !== 'plan') { // the plan hidden (another tab chosen meanwhile) renders nothing to wait for
+    document.documentElement.dataset.state = 'ready';
+    return;
+  }
   state.map.once('rendercomplete', () => {
     document.documentElement.dataset.state = 'ready';
   });
+  state.map.render();
 }
 
 start().catch((error) => {

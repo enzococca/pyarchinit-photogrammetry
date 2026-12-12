@@ -67,8 +67,9 @@ export async function showPage(box, entry) {
 }
 
 // A table of a plugin as cards (entry: {url}); ``title`` gives a title in the language of the page, ``text`` a value
-// (one given in both languages in the language of the page).
-export async function showTable(box, entry, title, text) {
+// (one given in both languages in the language of the page), ``place`` the address of a picture of the data (on the
+// host of the data when it is not the page's).
+export async function showTable(box, entry, title, text, place = (path) => path) {
   const answer = await fetch(entry.url);
   if (!answer.ok) throw new Error(`${entry.url}: HTTP ${answer.status}`);
   const data = await answer.json();
@@ -77,7 +78,7 @@ export async function showTable(box, entry, title, text) {
     const card = el('article', null, 'card');
     if (typeof row._image === 'string' && /^[\w/.-]+\.jpg$/.test(row._image) && !row._image.includes('..')) {
       const picture = el('img');
-      picture.src = row._image;
+      picture.src = place(row._image);
       picture.alt = '';
       picture.loading = 'lazy';
       card.append(picture);

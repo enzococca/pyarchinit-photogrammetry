@@ -15,7 +15,7 @@ from pyarchinit_photogrammetry.io import site_publish as sp
 import wrangler_fake as fake
 
 MiB = 1024 * 1024
-DATA = {"ortho.tif": 26 * MiB, "units.geojson": 300, "model/tileset.json": 200}
+DATA = {"ortho.tif": 26 * MiB, "volume.glb": 300, "model/tileset.json": 200}
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_the_plan_of_a_site_with_r2(tmp_path, wr):
     r = sp.removal_plan(folder)
     assert len(fake.calls(wr)) == n  # the plan runs nothing
     assert r.ok and r.project == "scavo" and r.bucket == "scavo-dati" and r.confirm_name == "scavo"
-    assert r.objects == ["data/model/tileset.json", "data/ortho.tif", "data/units.geojson"]
+    assert r.objects == ["data/model/tileset.json", "data/ortho.tif", "data/volume.glb"]
     assert r.dev_url == "disable" and r.bucket_allowed and not r.delete_bucket
     text = "\n".join(r.lines())
     assert "project scavo is deleted" in text and "3 objects" in text and "bucket scavo-dati is kept" in text
@@ -81,7 +81,7 @@ def test_full_removal(tmp_path, wr):
     assert new[0] == ["pages", "project", "delete", "scavo", sp.PAGES_DELETE_YES]
     assert new[1] == ["r2", "bucket", "dev-url", "disable", "scavo-dati", sp.DEV_URL_DISABLE_YES]
     assert sorted(new[2:5]) == [["r2", "object", "delete", f"scavo-dati/data/{name}", "--remote"]
-                                for name in ("model/tileset.json", "ortho.tif", "units.geojson")]
+                                for name in ("model/tileset.json", "ortho.tif", "volume.glb")]
     assert new[5:] == [["r2", "bucket", "delete", "scavo-dati"]]
     assert not (folder / sp.STATE).exists()  # removed at the end
     assert sorted(p.name for p in folder.rglob("*")) == before  # the local folder kept whole
@@ -122,16 +122,16 @@ def test_objects_not_sent_by_the_program_are_never_deleted(tmp_path, wr):
 def test_partial_failure_then_the_rest(tmp_path, wr, monkeypatch):
     folder = _published(tmp_path)
     monkeypatch.setenv("FAKE_WRANGLER_MODE", "fail_object_delete,fail_project_delete")
-    monkeypatch.setenv("FAKE_WRANGLER_FAIL_KEY", "units")
+    monkeypatch.setenv("FAKE_WRANGLER_FAIL_KEY", "volume")
     w = sp.Wrangler()
     out = sp.unpublish(folder, delete_bucket=True, wrangler=w)
-    assert not out.complete and out.objects_deleted == 2 and out.objects_left == ["data/units.geojson"]
+    assert not out.complete and out.objects_deleted == 2 and out.objects_left == ["data/volume.glb"]
     assert not out.project_deleted and not out.bucket_deleted  # the bucket waits for its objects
     assert out.dev_url_disabled
-    assert any("units.geojson" in f and "Internal error" in f for f in out.failures)
+    assert any("volume.glb" in f and "Internal error" in f for f in out.failures)
     _no_secret("\n".join(out.failures + w.transcript))
     r = sp.removal_plan(folder, delete_bucket=True)  # what is left
-    assert r.objects == ["data/units.geojson"] and r.dev_url == "done" and not r.project_done
+    assert r.objects == ["data/volume.glb"] and r.dev_url == "done" and not r.project_done
     assert "scavo" in fake.cloud(wr)["projects"]
 
     monkeypatch.setenv("FAKE_WRANGLER_MODE", "")
@@ -139,7 +139,7 @@ def test_partial_failure_then_the_rest(tmp_path, wr, monkeypatch):
     out = sp.unpublish(folder, delete_bucket=True)
     new = fake.calls(wr)[n:]
     assert out.complete and out.project_deleted and out.bucket_deleted
-    assert [c[3] for c in new if c[:3] == ["r2", "object", "delete"]] == ["scavo-dati/data/units.geojson"]
+    assert [c[3] for c in new if c[:3] == ["r2", "object", "delete"]] == ["scavo-dati/data/volume.glb"]
     assert not any(c[:4] == ["r2", "bucket", "dev-url", "disable"] for c in new)  # done before
     cloud = fake.cloud(wr)
     assert "scavo" not in cloud["projects"] and "scavo-dati" not in cloud["buckets"]
@@ -267,10 +267,10 @@ def test_cancel_then_go_on(tmp_path, wr, monkeypatch):
 def test_a_new_publication_after_a_removal_left_halfway(tmp_path, wr, monkeypatch):
     folder = _published(tmp_path)
     monkeypatch.setenv("FAKE_WRANGLER_MODE", "fail_object_delete")
-    monkeypatch.setenv("FAKE_WRANGLER_FAIL_KEY", "units")
+    monkeypatch.setenv("FAKE_WRANGLER_FAIL_KEY", "volume")
     out = sp.unpublish(folder)
     assert not out.complete and out.project_deleted and out.dev_url_disabled
-    assert out.objects_left == ["data/units.geojson"]
+    assert out.objects_left == ["data/volume.glb"]
     assert sp.read_state(folder)["removing"]["project_deleted"] is True
     monkeypatch.setenv("FAKE_WRANGLER_MODE", "")
     result = sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)  # published again
@@ -361,7 +361,7 @@ def test_a_record_before_1_10_2_stays_unknown_when_published_again(tmp_path, wr)
     for key in ("records", "bucket_created", "dev_url_enabled"):  # as 1.10.0-1.10.1 wrote it
         state["cloudflare"].pop(key)
     (folder / sp.STATE).write_text(json.dumps(state))
-    (folder / "data" / "units.geojson").write_bytes(b"{}")  # something changed
+    (folder / "data" / "volume.glb").write_bytes(b"{}")  # something changed
     sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)  # with 1.10.2, the same bucket
     cf = sp.read_state(folder)["cloudflare"]
     # who created the bucket and turned its address on is not known, and publishing again does not make it known

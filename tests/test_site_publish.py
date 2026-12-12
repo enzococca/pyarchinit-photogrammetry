@@ -361,7 +361,7 @@ def test_a_name_taken_gives_another_address(tmp_path, wr, monkeypatch):
 
 
 def test_publish_with_the_data_in_r2_and_again(tmp_path, wr):
-    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "units.geojson": 300,
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "dem.tif": 300,
                                                            "model/tileset.json": 200})
     manifest_before = (folder / "site.json").read_text()
     w = sp.Wrangler()
@@ -372,7 +372,7 @@ def test_publish_with_the_data_in_r2_and_again(tmp_path, wr):
     bucket = cloud["buckets"]["scavo-dati"]
     assert bucket["dev_url"] is True
     assert bucket["objects"]["data/ortho.tif"]["type"] == "image/tiff"
-    assert bucket["objects"]["data/units.geojson"]["type"].startswith("application/geo+json")
+    assert bucket["objects"]["data/dem.tif"]["type"] == "image/tiff"
     assert bucket["objects"]["data/ortho.tif"]["cache"] == sp.CACHE_DATA
     rule = bucket["cors"]["rules"][0]
     assert rule["allowed"]["origins"] == ["https://scavo.pages.dev"]
@@ -399,24 +399,156 @@ def test_publish_with_the_data_in_r2_and_again(tmp_path, wr):
     assert "[hidden]" in text and fake.R2_DEV in text
 
     # again: only what changed is sent, what is gone is deleted
-    (folder / "data" / "units.geojson").write_bytes(b'{"type": "FeatureCollection", "features": []}')
+    (folder / "data" / "dem.tif").write_bytes(b"II*\0 changed")
     (folder / "data" / "model" / "tileset.json").unlink()
     p2 = sp.plan(folder, "scavo", bucket="scavo-dati")
-    assert p2.upload == ["data/units.geojson"] and p2.remove == ["data/model/tileset.json"]
+    assert p2.upload == ["data/dem.tif"] and p2.remove == ["data/model/tileset.json"]
     assert "data/ortho.tif" in p2.unchanged
     n = len(fake.calls(wr))
     again = sp.publish(p2, public=True)
     new_calls = fake.calls(wr)[n:]
     assert again.sent == 1 and again.removed == 1
-    assert [c[3] for c in new_calls if c[:3] == ["r2", "object", "put"]] == ["scavo-dati/data/units.geojson"]
+    assert [c[3] for c in new_calls if c[:3] == ["r2", "object", "put"]] == ["scavo-dati/data/dem.tif"]
     assert ["r2", "object", "delete", "scavo-dati/data/model/tileset.json", "--remote"] in new_calls
     assert ["r2", "bucket", "create", "scavo-dati"] not in new_calls
     assert ["pages", "project", "create", "scavo", "--production-branch", "main"] not in new_calls
     assert "data/model/tileset.json" not in fake.cloud(wr)["buckets"]["scavo-dati"]["objects"]
 
 
-def test_a_bucket_deleted_meanwhile_gets_every_file_again(tmp_path, wr):
+def test_the_text_data_stay_on_pages_when_the_data_go_to_r2(tmp_path, wr):
+    """The data the viewer reads whole (GeoJSON, JSON of records and tables) stay on Pages, which compresses them and
+    does not limit the rate of their requests; the rasters read by ranges, the 3D tiles (the tileset with its tiles)
+    and a text file above the limit of Pages go to R2. ``site.json`` points to each where it is."""
+    folder = fake.make_site(tmp_path / "sito", data_files={
+        "ortho.tif": 26 * MiB, "units.geojson": 300, "records.json": 200, "plugins/x/catalogo.json": 150,
+        "model/tileset.json": 200, "model/0.glb": 100, "huge.geojson": 26 * MiB})
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    assert p.ok and p.data == "r2", p.problems
+    assert {e.path for e in p.r2_files} == {"data/ortho.tif", "data/model/tileset.json", "data/model/0.glb",
+                                            "data/huge.geojson"}
+    pages = {e.path for e in p.pages_files}
+    assert {"data/units.geojson", "data/records.json", "data/plugins/x/catalogo.json", "site.json"} <= pages
+    result = sp.publish(p, public=True)
+    assert result.sent == 4
+    cloud = fake.cloud(wr)
+    assert set(cloud["buckets"]["scavo-dati"]["objects"]) == {e.path for e in p.r2_files}
+    deployed = cloud["projects"]["scavo"]["deployments"][-1]
+    assert {"data/units.geojson", "data/records.json", "data/plugins/x/catalogo.json"} <= set(deployed["files"])
+    assert not {"data/ortho.tif", "data/model/tileset.json", "data/huge.geojson"} & set(deployed["files"])
+    urls = {Path(x["url"]).name: x["url"] for x in deployed["manifest"]["chunks"][0]["layers"]}
+    assert urls["units.geojson"] == "data/units.geojson" and urls["records.json"] == "data/records.json"
+    assert urls["ortho.tif"] == f"{fake.R2_DEV}/data/ortho.tif"
+    assert urls["tileset.json"] == f"{fake.R2_DEV}/data/model/tileset.json"
+    assert urls["huge.geojson"] == f"{fake.R2_DEV}/data/huge.geojson"
+    assert set(sp.read_state(folder)["cloudflare"]["objects"]) == {e.path for e in p.r2_files}
+
+
+def test_a_file_that_moves_from_r2_to_pages_leaves_the_bucket(tmp_path, wr):
+    """A site published before the text data stayed on Pages: its GeoJSON is in the bucket and in the record of
+    what was sent. Published again, it goes to Pages and is deleted from the bucket and from the record."""
     folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    state = sp.read_state(folder)
+    state["cloudflare"]["objects"]["data/units.geojson"] = "f" * 64  # as an earlier version sent it
+    (folder / sp.STATE).write_text(json.dumps(state), encoding="utf-8")
+    cloud = fake.cloud(wr)
+    cloud["buckets"]["scavo-dati"]["objects"]["data/units.geojson"] = {"type": "application/geo+json",
+                                                                      "cache": sp.CACHE_DATA}
+    (wr / "cloud.json").write_text(json.dumps(cloud))
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    assert p.remove == ["data/units.geojson"] and p.unchanged == ["data/ortho.tif"] and not p.upload
+    n = len(fake.calls(wr))
+    again = sp.publish(p, public=True)
+    assert again.removed == 1 and again.sent == 0 and again.unchanged == 1
+    assert ["r2", "object", "delete", "scavo-dati/data/units.geojson", "--remote"] in fake.calls(wr)[n:]
+    cloud = fake.cloud(wr)
+    assert set(cloud["buckets"]["scavo-dati"]["objects"]) == {"data/ortho.tif"}
+    assert "data/units.geojson" in cloud["projects"]["scavo"]["deployments"][-1]["files"]
+    assert set(sp.read_state(folder)["cloudflare"]["objects"]) == {"data/ortho.tif"}
+    rule = cloud["buckets"]["scavo-dati"]["cors"]["rules"][0]
+    assert rule["allowed"]["origins"] == ["https://scavo.pages.dev"]
+
+
+def _moved_to_pages(tmp_path, wr):
+    """A site published with its GeoJSON in the bucket (as before the text data stayed on Pages): its folder."""
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "units.geojson": 300})
+    sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    state = sp.read_state(folder)
+    state["cloudflare"]["objects"]["data/units.geojson"] = "f" * 64
+    (folder / sp.STATE).write_text(json.dumps(state), encoding="utf-8")
+    cloud = fake.cloud(wr)
+    cloud["buckets"]["scavo-dati"]["objects"]["data/units.geojson"] = {"type": "application/geo+json",
+                                                                      "cache": sp.CACHE_DATA}
+    (wr / "cloud.json").write_text(json.dumps(cloud))
+    return folder
+
+
+def test_files_leave_the_bucket_only_after_the_page_is_deployed(tmp_path, wr, monkeypatch):
+    """The live site.json points to the bucket until the new one is deployed: a file that moves to Pages is deleted
+    from the bucket only after a deploy that succeeded; a failed deploy leaves it there and in the record."""
+    folder = _moved_to_pages(tmp_path, wr)
+    _mode(monkeypatch, "fail_deploy")
+    with pytest.raises(sp.WranglerFailed):
+        sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    assert "data/units.geojson" in fake.cloud(wr)["buckets"]["scavo-dati"]["objects"]
+    assert "data/units.geojson" in sp.read_state(folder)["cloudflare"]["objects"]
+    _mode(monkeypatch, "")
+    n = len(fake.calls(wr))
+    again = sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    calls = fake.calls(wr)[n:]
+    deploy = next(i for i, c in enumerate(calls) if c[:2] == ["pages", "deploy"])
+    delete = calls.index(["r2", "object", "delete", "scavo-dati/data/units.geojson", "--remote"])
+    assert deploy < delete and again.removed == 1
+    assert "data/units.geojson" not in fake.cloud(wr)["buckets"]["scavo-dati"]["objects"]
+    assert "data/units.geojson" not in sp.read_state(folder)["cloudflare"]["objects"]
+
+
+def test_an_object_that_will_not_delete_stays_in_the_record(tmp_path, wr, monkeypatch):
+    """A deletion that fails leaves the key in the record (the next publication, or removing the site, tries it
+    again) and is said; one already gone from the bucket is dropped."""
+    folder = _moved_to_pages(tmp_path, wr)
+    _mode(monkeypatch, "fail_object_delete")
+    monkeypatch.setenv("FAKE_WRANGLER_FAIL_KEY", "units")
+    result = sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    assert result.removed == 0
+    assert "data/units.geojson" in sp.read_state(folder)["cloudflare"]["objects"]
+    assert any("data/units.geojson" in x for x in result.unread)
+    _no_secret("\n".join(result.unread + result.unread_output))
+    _mode(monkeypatch, "")
+    cloud = fake.cloud(wr)
+    del cloud["buckets"]["scavo-dati"]["objects"]["data/units.geojson"]  # gone meanwhile, in the dashboard
+    (wr / "cloud.json").write_text(json.dumps(cloud))
+    monkeypatch.setenv("FAKE_WRANGLER_MODE", "gone_object")
+    result = sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    assert "data/units.geojson" not in sp.read_state(folder)["cloudflare"]["objects"] and not result.unread
+
+
+def test_the_text_kept_on_pages_leaves_room_for_the_headers(tmp_path, monkeypatch):
+    """The files of Pages count the ``_headers`` the publication adds: the text data kept there stop one file
+    short of the limit."""
+    monkeypatch.setattr(sp, "PAGES_FREE_FILES", 6)  # site.json, index.html, app/main.js, _headers and two more
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "a.geojson": 10, "b.geojson": 10,
+                                                           "c.geojson": 10})
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    kept = [e.path for e in p.pages_files if e.path.startswith("data/")]
+    assert p.ok and len(kept) == 2 and len(p.pages_files) + 1 <= 6, (kept, p.problems)
+
+
+@pytest.mark.parametrize("url,ok", [
+    ("https://dati.example.org", True), ("https://dati.example.org:8443/rilievo/2026", True),
+    ("http://dati.example.org", False), ("https://user@dati.example.org", False),
+    ("https://dati.example.org/a'b", False), ("https://dati.example.org/a\"b", False),
+    ("https://dati.example.org/a?b=1", False), ("javascript:alert(1)", False), ("https://dati.example.org/a<b", False),
+])
+def test_the_address_of_the_data_is_a_plain_https_address(tmp_path, url, ok):
+    folder = fake.make_site(tmp_path / "sito")
+    p = sp.plan(folder, "scavo", bucket="scavo-dati", data="r2", data_url=url)
+    assert p.ok is ok and (ok or any("https://" in x for x in p.problems)), p.problems
+    assert bool(sp.DATA_URL.match(url)) is ok
+
+
+def test_a_bucket_deleted_meanwhile_gets_every_file_again(tmp_path, wr):
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "dem.tif": 300})
     first = sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
     assert first.sent == 2
     cloud = fake.cloud(wr)
@@ -426,9 +558,9 @@ def test_a_bucket_deleted_meanwhile_gets_every_file_again(tmp_path, wr):
     assert not p.upload and len(p.unchanged) == 2  # as the state file remembers it
     again = sp.publish(p, public=True)
     assert again.sent == 2 and again.unchanged == 0 and again.removed == 0
-    assert set(fake.cloud(wr)["buckets"]["scavo-dati"]["objects"]) == {"data/ortho.tif", "data/units.geojson"}
+    assert set(fake.cloud(wr)["buckets"]["scavo-dati"]["objects"]) == {"data/ortho.tif", "data/dem.tif"}
     cf = sp.read_state(folder)["cloudflare"]
-    assert set(cf["objects"]) == {"data/ortho.tif", "data/units.geojson"} and cf["bucket_created"] is True
+    assert set(cf["objects"]) == {"data/ortho.tif", "data/dem.tif"} and cf["bucket_created"] is True
 
 
 def test_a_custom_domain_for_the_data(tmp_path, wr):

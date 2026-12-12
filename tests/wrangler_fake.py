@@ -9,8 +9,8 @@ Workers and failing unless ``--force`` is given, as wrangler 4.173 does; ``deleg
 succeeding there (a Worker made, no Pages project); a ``login`` that succeeds ends ``logged_out``;
 ``cache_error``: ``pages project ...`` failing as wrangler 4 does in "/" without a cache folder; removing a site:
 ``fail_object_delete`` (the keys holding ``FAKE_WRANGLER_FAIL_KEY``, all without it), ``slow_delete``,
-``fail_dev_url``, ``fail_bucket_delete``, ``fail_project_delete``; a bucket that is not empty is not deleted, as
-the real one). Each call writes
+``fail_dev_url``, ``fail_bucket_delete``, ``fail_project_delete``, ``gone_object``: deleting an object the bucket
+does not hold answers that the key does not exist; a bucket that is not empty is not deleted, as the real one). Each call writes
 ``WRANGLER_CACHE_DIR`` as it got it in ``cache_dir``."""
 from __future__ import annotations
 
@@ -135,6 +135,8 @@ if args[:2] == ["r2", "object"]:
             import time
             (home / "deleting").write_text("1")
             time.sleep(60)
+        if "gone_object" in modes and key not in b["objects"]:
+            out("✘ [ERROR] The specified key does not exist.", 1)
         if "fail_object_delete" in modes and os.environ.get("FAKE_WRANGLER_FAIL_KEY", "") in key:
             out("✘ [ERROR] A request to the Cloudflare API (/accounts/%(account)s/r2/buckets) failed.\n"
                 "  Internal error [code: 10001] Bearer %(secret)s", 1)

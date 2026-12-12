@@ -66,6 +66,7 @@ div.layer.legend { display: flex; align-items: center; gap: 6px; padding: 2px 0 
 .legend .count { margin-left: 0; font-size: 12px; }
 .ramp { flex: 1; height: 10px; border-radius: 2px; min-width: 40px; }
 .count { color: var(--soft); margin-left: auto; font-variant-numeric: tabular-nums; }
+.loading { color: var(--soft); font-size: 12px; }  /* the drawings of a layer on their way */
 /* the looks of a layer: a line with the label of its switch, then its button (24 px at least, to be hit); its panel
    under the line */
 .layer-line { display: flex; align-items: center; gap: 2px; }

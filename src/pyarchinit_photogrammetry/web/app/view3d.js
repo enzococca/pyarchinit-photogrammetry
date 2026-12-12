@@ -248,10 +248,18 @@ export async function createView(container, models) {
     }
   }
 
+  // the matrices of the scene and the camera as they are now: a pick or a projection right after the view was made
+  // or moved, before a frame of the view ran, would use the old ones
+  function fresh() {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+  }
+
   // the point of the model under a pixel of the page (clientX, clientY), in the frame of the site; null if none.
   // ``preferVolumes``: a unit volume hit by the ray is taken whatever lies in front of it (to name a unit: the
   // volumes are usually under the surface of the model); else the nearest hit (to measure).
   function pick(clientX, clientY, {preferVolumes = true} = {}) {
+    fresh();
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -292,6 +300,7 @@ export async function createView(container, models) {
 
   // a point of the frame of the site on the page: [clientX, clientY]
   view.project = (x, y, z) => {
+    fresh();
     const v = new THREE.Vector3(x - centre.x, y - centre.y, z - centre.z).project(camera);
     const rect = renderer.domElement.getBoundingClientRect();
     return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height];
