@@ -2,7 +2,7 @@
    reader's system (macOS: the dmg; Windows: the ARM64 zip when the browser says the machine is
    ARM, the x64 zip otherwise) and a menu with every build. The links are the fixed ones of the
    latest release (releases/latest/download/<file without version>): they download without any
-   script; the GitHub API, when it answers, only adds the version and the size. A download followed from
+   script; the GitHub API, asked only when the reader accepted it in the consent banner, adds the version and the size. A download followed from
    here is counted as an event of GoatCounter (download-macos, download-windows-x64, download-windows-arm64)
    when the counter is on the page (extra.goatcounter in mkdocs.yml): country and source of those who
    download from the site, for the page "Downloads and visits". */
@@ -64,6 +64,8 @@
     document.addEventListener("click", function (e) { if (!box.contains(e.target)) close(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
 
+    var consent = typeof __md_get === "function" ? __md_get("__consent") : null;
+    if (!consent || !consent.github) return;  // the GitHub API only with the reader's consent: the links work without it
     fetch(API)
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (release) {

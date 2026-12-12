@@ -5,9 +5,15 @@ site_author: Enzo Cocca
 repo_url: https://github.com/enzococca/pyarchinit-photogrammetry
 repo_name: enzococca/pyarchinit-photogrammetry
 edit_uri: edit/main/docs/
-copyright: GPL-2.0-or-later - Enzo Cocca
+copyright: >-
+  GPL-2.0-or-later - Enzo Cocca ·
+  <a href="/pyarchinit-photogrammetry/privacy/">Privacy and cookies</a> ·
+  <a href="#__consent">Cookie settings</a>
 
 docs_dir: docs
+not_in_nav: |
+  /privacy.md
+  /privacy.it.md
 exclude_docs: |
   superpowers/
 
@@ -44,6 +50,9 @@ theme:
 
 plugins:
   - search
+  # fonts and any other file the theme would fetch from another host (Google Fonts) are downloaded at build
+  # time and served from this site: a page opens without telling a third party who reads it
+  - privacy
   - i18n:
       docs_structure: suffix
       fallback_to_default: true
@@ -58,6 +67,28 @@ plugins:
           name: Italiano
           build: true
           site_description: Fotogrammetria open source per l'archeologia, integrata con PyArchInit
+          copyright: >-
+            GPL-2.0-or-later - Enzo Cocca ·
+            <a href="/pyarchinit-photogrammetry/it/privacy/">Privacy e cookie</a> ·
+            <a href="#__consent">Impostazioni dei cookie</a>
+          extra:
+            goatcounter: pyarchinit-photogrammetry
+            consent:
+              title: Privacy e cookie
+              description: >-
+                Questo sito non usa cookie di profilazione. Con il tuo consenso conta le visite in forma anonima
+                (GoatCounter, senza cookie) e chiede a GitHub la versione e la dimensione dei download e i numeri
+                del repository; senza consenso nessun servizio esterno viene contattato e i download funzionano
+                lo stesso. Puoi cambiare idea in ogni momento da «Impostazioni dei cookie» in fondo a ogni pagina.
+                <a href="/pyarchinit-photogrammetry/it/privacy/">Informativa</a>.
+              actions: [accept, reject, manage]
+              cookies:
+                analytics:
+                  name: Statistiche delle visite (GoatCounter)
+                  checked: false
+                github:
+                  name: Dati del repository e dei download (GitHub)
+                  checked: false
           nav_translations:
             Home: Home
             Installation: Installazione
@@ -132,6 +163,23 @@ hooks:
 # buttons count nothing.
 extra:
   goatcounter: pyarchinit-photogrammetry
+  # the consent banner of the theme: GoatCounter and the calls to the GitHub API (repository box, version and size
+  # of the downloads) start only after the reader accepts them; the choice stays in the reader's browser
+  consent:
+    title: Privacy and cookies
+    description: >-
+      This site uses no profiling cookies. With your consent it counts visits anonymously (GoatCounter, no
+      cookies) and asks GitHub for the version and size of the downloads and the numbers of the repository;
+      without it no outside service is contacted and the downloads work all the same. You can change your mind
+      at any time from "Cookie settings" at the bottom of every page. <a href="/pyarchinit-photogrammetry/privacy/">Privacy notice</a>.
+    actions: [accept, reject, manage]
+    cookies:
+      analytics:
+        name: Visit statistics (GoatCounter)
+        checked: false
+      github:
+        name: Repository and download data (GitHub)
+        checked: false
 
 extra_css:
   - css/download.css

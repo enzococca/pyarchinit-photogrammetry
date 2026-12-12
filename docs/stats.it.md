@@ -35,4 +35,6 @@ giorno per giorno. Una persona che torna in tre giorni conta tre volte. Le visit
 separare e sono comprese. I clone non sono mostrati: quasi tutti vengono dall'integrazione continua.
 
 **Privacy.** Si raccolgono e si pubblicano solo totali e conteggi per paese, sistema, browser, versione e pagina.
-GoatCounter non usa cookie e non conserva indirizzi IP; niente qui identifica una persona.
+GoatCounter non usa cookie e non conserva indirizzi IP; niente qui identifica una persona. Conta solo chi accetta
+le statistiche delle visite nel banner dei cookie, quindi visite e clic di download sono meno di quelli reali
+(vedi [Privacy e cookie](privacy.md)).

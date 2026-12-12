@@ -1,9 +1,21 @@
-{#- The counting script of GoatCounter on every page, when extra.goatcounter in mkdocs.yml names the site
-    code: visits without cookies, for the page "Downloads and visits" (docs/stats.md). -#}
+{#- The counting script of GoatCounter, when extra.goatcounter in mkdocs.yml names the site code: visits without
+    cookies, for the page "Downloads and visits" (docs/stats.md). It is loaded only after the reader accepts the
+    visit statistics in the consent banner (extra.consent, the choice kept by the theme in the reader's browser);
+    the banner reloads the page after a choice, so reading the choice when the page opens is enough. -#}
 {% extends "base.html" %}
 {% block analytics %}
   {{ super() }}
   {% if config.extra.goatcounter %}
-    <script data-goatcounter="https://{{ config.extra.goatcounter }}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+    <script>
+      (function () {
+        var consent = typeof __md_get === "function" ? __md_get("__consent") : null;
+        if (!consent || !consent.analytics) return;
+        var s = document.createElement("script");
+        s.async = true;
+        s.src = "https://gc.zgo.at/count.js";
+        s.setAttribute("data-goatcounter", "https://{{ config.extra.goatcounter }}.goatcounter.com/count");
+        document.head.appendChild(s);
+      })();
+    </script>
   {% endif %}
 {% endblock %}

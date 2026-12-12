@@ -35,4 +35,6 @@ day by day. A person who comes back on three days counts three times. The author
 apart and are included. The clones are not shown: almost all of them are continuous integration.
 
 **Privacy.** Only totals and counts by country, system, browser, version and page are collected and published.
-GoatCounter uses no cookies and stores no IP address; nothing here identifies a person.
+GoatCounter uses no cookies and stores no IP address; nothing here identifies a person. It counts only the readers
+who accept the visit statistics in the cookie banner, so visits and download clicks are fewer than the real ones
+(see [Privacy and cookies](privacy.md)).
