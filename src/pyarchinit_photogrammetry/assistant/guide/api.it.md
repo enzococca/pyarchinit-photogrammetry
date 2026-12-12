@@ -1143,8 +1143,11 @@ Metodi di `align_chunks`:
   rilievo intero. Partendo dalla georeferenziazione o dalle foto, un errore di quota su cui i punti
   concordano (la quota GPS di un drone, spesso sbagliata di decine di metri e diversa per ogni volo)
   viene tolto prima dell'ICP: la mediana delle differenze di quota con i punti del riferimento più
-  vicini in pianta, quando il loro scarto interquartile è sotto un quarto di essa (`height_shift` nel
-  resoconto, 0 quando non c'è).
+  vicini in pianta, quando il loro scarto interquartile è sotto un quarto di essa, almeno il 30 % dei
+  punti ha un punto del riferimento vicino in pianta e l'errore supera dieci volte la distanza di
+  adattamento (quelli minori li corregge l'ICP). `height_shift` nel resoconto è la correzione aggiunta
+  alle quote del chunk (l'errore cambiato di segno), 0 quando non c'è. Un terreno abbassato in modo
+  uniforme fra i due rilievi (uno scavo) appare come un errore GPS: questi chunk vanno allineati con i marker.
 * `fix_scale=True`: allineamento rigido che conserva la scala di ogni chunk; solo per chunk già
   in metri (CRS, riferimenti o barre di scala), altrimenti `ValueError`.
 

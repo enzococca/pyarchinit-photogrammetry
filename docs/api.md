@@ -1098,7 +1098,11 @@ Methods of `align_chunks`:
   survey. From the georeference or the photos, a height error the points agree on (the GPS height of
   a drone, often tens of metres off and different for every flight) is taken out before the ICP:
   the median height difference with the reference points nearest in plan, when their interquartile
-  range is below a quarter of it (`height_shift` in the report, 0 when none).
+  range is below a quarter of it, at least 30 % of the points have a reference point near them in plan,
+  and the error is more than ten times the distance of a fit (smaller ones are left to the ICP).
+  `height_shift` in the report is the correction added to the heights of the chunk (minus the
+  error), 0 when none. A ground lowered evenly between the two surveys (an excavation) looks the
+  same as a GPS error: align such chunks by markers.
 * `fix_scale=True`: rigid alignment that keeps the scale of each chunk; only for chunks already
   in metres (CRS, references or scale bars), else `ValueError`.
 

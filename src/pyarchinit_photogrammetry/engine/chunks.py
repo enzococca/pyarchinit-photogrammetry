@@ -494,6 +494,7 @@ def reference_crops(xyz: np.ndarray, rgb: np.ndarray | None, L: np.ndarray, boxe
 
 HEIGHT_SAMPLE = 20_000  # points of the placed chunk compared in height with the reference below them
 HEIGHT_CONSISTENCY = 0.25  # a height shift is taken when the IQR of the differences is below this x the shift
+HEIGHT_MIN_SHIFT = 10.0  # ... and when it is above this x the distance of a fit: smaller ones are left to the ICP
 
 
 def height_shift(placed: np.ndarray, dst: np.ndarray, radius: float, sample: int = HEIGHT_SAMPLE,
@@ -977,7 +978,7 @@ def _align_points(ch, ref, frame, ref_frame, fix_scale, initial, max_points, pro
             return W0, None
         pts, _rgb, _tree, _normals, dist = target(crop)
         dz, stats = height_shift(geometry.apply(W0, src), pts, dist)
-        if dz is None:
+        if dz is None or abs(dz) <= HEIGHT_MIN_SHIFT * dist:  # within reach of the ICP: as without a shift
             return W0, None
         log.info("%s: the %s position is %.2f m off in height on %s (spread %.2f m, %d%% of the points "
                  "compared): shifted before the ICP", ch.label, name, -dz, ref.label, stats["iqr"],

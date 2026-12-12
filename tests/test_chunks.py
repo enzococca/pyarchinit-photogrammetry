@@ -252,6 +252,7 @@ def test_align_to_georeferenced_chunk(doc, scene, scene_dir):
     scale = b.scale
     info = doc.align_chunks(a, [b], method="points", fix_scale=True, initial="reference")["chunks"][0]
     assert info["initial"] == "reference" and abs(info["scale"] - 1.0) < 1e-12
+    assert info["height_shift"] == 0.0 and not info["cropped"]  # two chunks of a size: as before the crops
     assert abs(b.scale - scale) < 1e-9 * scale
     assert _shared_centre_errors(a, b).max() < 0.006
 
