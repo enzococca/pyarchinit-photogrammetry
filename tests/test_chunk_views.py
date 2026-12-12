@@ -214,6 +214,23 @@ def test_colour_contrast_finds_where_the_texture_lines_up():
     assert chunks_mod.colour_contrast(placed[:10], src_rgb[:10], dst, dst_rgb, 0.4) is None  # too few to tell
 
 
+@pytest.mark.parametrize("slope", [0.0, 0.1, 0.3])
+def test_colour_contrast_moves_the_chunk_along_its_surface(slope):
+    """A chunk slid 3 m down a slope whose brightness is only a smooth shading, no texture: moved
+    along the slope the shading agrees as much, so the slide is not taken for a located fit."""
+    rng = np.random.default_rng(9)
+    x, y = rng.uniform(0, 40, 200_000), rng.uniform(0, 40, 200_000)
+    dst = np.column_stack([x, y, slope * (x + y)])
+    g = 60 + 3 * (x + y)
+    dst_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    x, y = rng.uniform(12, 28, 60_000), rng.uniform(12, 28, 60_000)
+    g = 60 + 3 * (x + y) + rng.normal(0, 30, len(x))
+    slid = np.column_stack([x + 3.0, y, slope * (x + 3.0 + y)])
+    src_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    c = chunks_mod.colour_contrast(slid, src_rgb, dst, dst_rgb, 0.4)
+    assert c is not None and c[0] - c[1] < chunks_mod.MIN_COLOUR_CONTRAST
+
+
 def test_cli_chunk_distances_and_align_check(three):
     from typer.testing import CliRunner
 

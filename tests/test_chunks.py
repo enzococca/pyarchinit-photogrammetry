@@ -278,7 +278,8 @@ def _site_points(rng, n, x0, x1, y0, y1):
 @pytest.mark.parametrize("plan, height, scale, fix_scale, light", [((2.5, -1.8), 14.0, 1.012, False, False),
                                                               ((-2.2, 2.9), 33.0, 1.012, False, False),
                                                               ((2.8, 2.1), 35.0, 1.0, True, False),
-                                                              ((-1.9, -2.4), 19.0, 1.0, True, True)])
+                                                              ((-1.9, -2.4), 19.0, 1.0, True, True),
+                                                              ((2.1, 1.7), 21.0, 1.0, True, "unrelated")])
 def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, height, scale, fix_scale, light):
     """A close-range chunk of a building (18 x 33 m, dense) on the drone survey of the whole site
     (400 x 300 m), both in UTM, the detail georeferenced only by the GPS of its drone: metres off
@@ -288,7 +289,9 @@ def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, he
     detail, take the height error out before the ICP (35 m is more than the ICP looks around) and
     land within a few centimetres, with the scale or rigid. With ``light`` the detail was flown
     on another day: darker, flatter colours with the grain of single pebbles, so the colours of
-    single points barely agree and the fit is told by where the texture lines up."""
+    single points barely agree and the fit is told by where the texture lines up. With colours
+    unrelated to the survey the geometry fits as well, but nothing tells it is the right place:
+    refused."""
     from pyarchinit_photogrammetry.core.pointcloud import PointCloud
 
     rng = np.random.default_rng(0)
@@ -302,7 +305,10 @@ def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, he
     ref.transform, ref.crs = chunks_mod._translation(origin + middle), "EPSG:32640"
     detail = doc.add_chunk("building")
     world, rgb = _site_points(rng, 300_000, 241, 259, 123.5, 156.5)
-    if light:
+    if light == "unrelated":
+        g = 120 + 60 * np.sin(1.3 * world[:, 1] - 0.4 * world[:, 0]) + rng.normal(0, 30, len(rgb))
+        rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    elif light:
         g = 40 + 0.5 * rgb[:, 0].astype(float) + rng.normal(0, 70, len(rgb))
         rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
     centre = origin + [250.0, 140.0, 0.0]
@@ -312,6 +318,12 @@ def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, he
     gps = geometry.compose_similarity(scale, geometry.rotation_from_euler_ypr(0.8, 0.3, -0.2), [0.0, 0.0, 0.0])
     gps = chunks_mod._translation(centre + [*plan, height]) @ gps @ chunks_mod._translation(-centre)
     detail.transform, detail.crs = gps @ truth, "EPSG:32640"
+    if light == "unrelated":
+        before = detail.transform.copy()
+        with pytest.raises(ValueError, match="could not be registered"):
+            doc.align_chunks(ref, [detail], method="points", fix_scale=fix_scale)
+        assert np.array_equal(detail.transform, before)
+        return
     info = doc.align_chunks(ref, [detail], method="points", fix_scale=fix_scale)["chunks"][0]
     assert info["initial"] == "reference" and info["cropped"] and info["distance"] < 0.5
     assert (info["color_corr"] < chunks_mod.MIN_COLOR_CORR) == light and bool(info["color_located"]) == light

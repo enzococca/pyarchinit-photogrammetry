@@ -684,15 +684,17 @@ def _cell_brightness(xyz: np.ndarray, luma: np.ndarray, cell: float) -> tuple[np
     return keys, np.bincount(inv, luma) / np.bincount(inv)
 
 
-def _cells_corr(a: tuple, b: tuple) -> float | None:
+def _cells_corr(a: tuple, b: tuple) -> tuple[float | None, int]:
+    """Correlation of the brightness of the cells two sets have in common, and how many they are."""
     keys, inv = np.unique(np.concatenate([a[0], b[0]]), axis=0, return_inverse=True)
     inv = inv.ravel()
     va, vb = np.full(len(keys), np.nan), np.full(len(keys), np.nan)
     va[inv[:len(a[0])]], vb[inv[len(a[0]):]] = a[1], b[1]
     ok = np.isfinite(va) & np.isfinite(vb)
-    if ok.sum() < 30 or va[ok].std() < 1.0 or vb[ok].std() < 1.0:
-        return None
-    return float(np.corrcoef(va[ok], vb[ok])[0, 1])
+    n = int(ok.sum())
+    if n < 30 or va[ok].std() < 1.0 or vb[ok].std() < 1.0:
+        return None, n
+    return float(np.corrcoef(va[ok], vb[ok])[0, 1]), n
 
 
 def colour_contrast(placed: np.ndarray, src_rgb: np.ndarray, dst: np.ndarray, dst_rgb: np.ndarray,
@@ -702,17 +704,28 @@ def colour_contrast(placed: np.ndarray, src_rgb: np.ndarray, dst: np.ndarray, ds
     with the chunk moved ``COLOUR_SHIFT x distance`` aside in each of four directions. Single points
     of two surveys flown on different days barely agree in colour (another light, the grain of single
     pebbles against the average of a coarser survey); averaged where the chunk truly lies they agree
-    more than anywhere near it. ``None`` with fewer than 30 cells in common."""
-    cell = distance / 2.0
-    ref = _cell_brightness(dst, _luma(dst_rgb), cell)
-    luma = _luma(src_rgb)
-    at = _cells_corr(_cell_brightness(placed, luma, cell), ref)
+    more than anywhere near it. The cells lie on the plane of the chunk (its two main axes) and the
+    chunk moves along it, so a slope or a wall is compared with itself and not with the air above it.
+    ``None`` when it cannot tell: fewer than 30 cells in common, or fewer than three of the moved
+    positions with at least half as many."""
+    from scipy.spatial import cKDTree
+
+    if not distance > 0 or len(placed) < 30:
+        return None
+    cell, step = distance / 2.0, COLOUR_SHIFT * distance
+    centre = placed.mean(axis=0)
+    sample = placed[:: max(1, len(placed) // 20000)] - centre
+    axes = np.linalg.svd(sample, full_matrices=False)[2][:2]  # the plane of the chunk
+    near = np.isfinite(cKDTree(placed).query(dst, k=1, distance_upper_bound=step + distance)[0])
+    ref = _cell_brightness((dst[near] - centre) @ axes.T, _luma(dst_rgb[near]), cell)
+    uv, luma = (placed - centre) @ axes.T, _luma(src_rgb)
+    at, n = _cells_corr(_cell_brightness(uv, luma, cell), ref)
     if at is None:
         return None
-    step = COLOUR_SHIFT * distance
-    moved = [_cells_corr(_cell_brightness(placed + d, luma, cell), ref)
-             for d in ([step, 0, 0], [-step, 0, 0], [0, step, 0], [0, -step, 0])]
-    return at, max((m for m in moved if m is not None), default=-1.0)
+    moved = [_cells_corr(_cell_brightness(uv + d, luma, cell), ref)
+             for d in ([step, 0.0], [-step, 0.0], [0.0, step], [0.0, -step])]
+    moved = [c for c, m in moved if c is not None and m >= n / 2]
+    return (at, max(moved)) if len(moved) >= 3 else None
 
 
 def _accepted(q: dict) -> bool:

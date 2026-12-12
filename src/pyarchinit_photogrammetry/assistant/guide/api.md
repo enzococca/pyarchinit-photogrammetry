@@ -1092,8 +1092,9 @@ Methods of `align_chunks`:
   photos, colours of another day (another light, the grain of single pebbles against a coarser
   survey) may agree little point by point: the fit is then accepted when the texture lines up
   where the chunk lands, the brightness averaged in cells of half the fit distance agreeing
-  there at least 0.15 and by 0.1 more than with the chunk moved five fit distances aside
-  (`color_located` in the report).
+  there at least 0.15 and by 0.1 more than with the chunk moved five fit distances aside along
+  its own plane, in at least three of four directions (`color_located` in the report; where
+  this cannot be told, the fit is refused as before).
   From markers, georeference or photos, the ICP uses the part of a large reference around the
   chunk placed by that position (its plan box grown by the ICP start distance and a tenth of its
   size, at any height), thinned there and not over the whole survey: a small detail on a drone

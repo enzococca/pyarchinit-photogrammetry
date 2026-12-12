@@ -1136,8 +1136,9 @@ Metodi di `align_chunks`:
   giorno (un'altra luce, la grana dei singoli sassi contro un rilievo più rado) possono concordare
   poco punto per punto: l'adattamento è allora accettato quando la tessitura combacia dove il chunk
   si posa, cioè la luminosità media in celle di metà della distanza di adattamento concorda lì
-  almeno 0,15 e di 0,1 più che con il chunk spostato di cinque distanze di lato (`color_located` nel
-  resoconto).
+  almeno 0,15 e di 0,1 più che con il chunk spostato di cinque distanze di lato lungo il suo stesso
+  piano, in almeno tre direzioni su quattro (`color_located` nel resoconto; quando non si può dire,
+  l'adattamento è rifiutato come prima).
   Partendo da marker, georeferenziazione o foto, l'ICP usa la parte di un riferimento grande attorno
   al chunk collocato da quella posizione (il suo riquadro in pianta allargato della distanza iniziale
   dell'ICP e di un decimo della sua dimensione, a qualsiasi quota), diradata lì e non su tutto il
