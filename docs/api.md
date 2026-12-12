@@ -1384,6 +1384,7 @@ that every photo sees from further than `max_angle` degrees from the vertical st
 | `engine.colour.estimate(chunk)` | the same measurement as a module function |
 | `build_orthomosaic(colour_correction=None)` | None: the calibration of the chunk if there is one; True: measured first when missing; False: none |
 | `build_texture(colour_correction=None)` | the same option for the texture |
+| `build_orthomosaic(tone_sigma=128.0)` | `mosaic`: the tone of the photos levelled over this many cells (Gaussian sigma) under the seams; 0 = off |
 | `build_orthomosaic(ghosting=False)` | with `True`, people and vehicles seen by a few photos are left out |
 | `build_orthomosaic(fill_holes=False)` | holes of at most 100 cells that no photo sees filled from their edges (`cv2.inpaint`, the cells of the same group only); larger holes stay transparent |
 
@@ -1393,6 +1394,27 @@ of every cell from its best photo, the low frequencies blended across the seams 
 `disabled`: one photo per cell; `average`: every photo weighted by how well it sees the cell. A
 patch never changes the pixels around it: outside the patches the weights come from the photos the
 cells would take without any patch, inside a patch from its own cells (`engine.ortho._blend`).
+
+**`build_orthomosaic(..., tone_sigma=128.0)`**: under the seams the mosaic levels the tone of the
+photos over `tone_sigma` cells (1.4 m at 1.09 cm/px, 13 cm at 1 mm/px). After the colour
+calibration photos can still differ by 5-8 % in places (the sun moving during the flight, photos
+with few observations); blended over `blend_sigma` alone such a step is a sharp straight edge on the
+orthophoto seen from afar. On a coarse grid aligned to the whole orthomosaic (a point every 16 cells)
+every photo is compared with the photo the mosaic takes at each point, the log ratio smoothed where
+it sees the surface (samples black or blown in the photo as taken, or more than 35 % off the
+mosaic - a shadow that moved, a vehicle - left out); the photos are brought to the tone of the
+photos taken around them, weighted as the fine band weights them, and the gain is interpolated at
+the cells, fading where a photo sees little. Away from the seams nothing changes, the details stay
+those of the photo of the cell, and two tiles give the same gain at the same cell (the photos of the
+coarse points are looked for over all their heights). Only the seamless mosaic of colours is
+levelled: never `disabled`, `average` or the values of a float source (reflectance, temperatures).
+The cells of a patch take the gain of their photo as the others do, and the gains do not depend on
+the patches: a patch drawn with the photo the mosaic takes there leaves no outline.
+`chunk.meta["orthomosaic"]["tone_sigma"]` keeps the width (an orthomosaic made before it has none:
+not levelled, and its patches are redrawn so). Command line: `ppg ortho scavo.ppg
+--tone-width 1.5` (metres; `0` = off). On the synthetic trench with the gains left 5-8 % wrong the
+steps of the seams halve and the low frequencies come five times closer to the scene; a tile takes
+18 % more time there, about 10 % more on a real survey of 1043 photos at 1.09 cm/px.
 
 **`chunk.calibrate_colours(...)`** fits the vignetting as `v(r) = b1 r^2 + b2 r^4 + b3 r^6` on the
 radius over the half diagonal, from surface points seen by several photos, least squares on all

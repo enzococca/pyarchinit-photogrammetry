@@ -221,6 +221,7 @@ terrain model (DTM), with the gaps under what is left out interpolated; contours
 | --- | --- |
 | **Surface** | the DEM, the model or the dense cloud the photos are projected on |
 | **Blending** | *Seamless mosaic* (default: the details of each cell from its best photo, the differences of light faded along the seams), *None (one photo per cell)* or *Average of the photos* |
+| **Level the tone of the photos over a few metres** | with the seamless mosaic: photos left brighter or darker than their neighbours are joined over 128 pixels instead of along the seam alone, so the orthophoto seen from afar shows no straight edge (on by default) |
 | **Colour correction** | exposure of each photo and vignetting of each lens, measured the first time on points seen by several photos, or before with *Tools > Calibrate the colours of the photos* |
 | **Remove people and vehicles seen by few photos** | where three or more photos see a cell, the best one that agrees with the others |
 | **Fill small holes** | up to 100 pixels no photo sees, from their edges; larger holes stay transparent |

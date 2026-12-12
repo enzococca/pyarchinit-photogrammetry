@@ -1,5 +1,7 @@
 {
  "texts": {
+  "Livella il tono delle foto su qualche metro (mosaico)": "Level the tone of the photos over a few metres (mosaic)",
+  "Le foto che restano più chiare o più scure delle vicine si raccordano su una larghezza di 128 pixel invece che lungo la sola cucitura: nessun bordo netto nell'ortofoto vista da lontano": "Photos left brighter or darker than their neighbours are joined over a width of 128 pixels instead of along the seam alone: no sharp edge in the orthophoto seen from afar",
   "Schede US non lette: PyArchInit non è collegato (le US hanno id stabili propri)": "US forms not read: PyArchInit is not connected (the units get stable ids of their own)",
   "IFC del progetto (IFC 4.3)...": "Project IFC (IFC 4.3)...",
   "IFC del progetto (IFC 4.3)": "Project IFC (IFC 4.3)",

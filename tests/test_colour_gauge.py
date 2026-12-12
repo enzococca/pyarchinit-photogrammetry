@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import rasterio
 
-from pyarchinit_photogrammetry.engine import colour
+from pyarchinit_photogrammetry.engine import colour, ortho
 from pyarchinit_photogrammetry.engine.visibility import project_valid
 
 NOISE = 0.03
@@ -307,3 +307,60 @@ def test_photos_that_do_not_see_the_cloud_are_measured_on_the_surface(autoexpose
     m = _common(fixed, plain, truth)
     assert np.abs(_tone(fixed, m) / _tone(plain, m) - 1).max() < TONE
     assert _low_error(fixed, truth, m) < 0.2 * _low_error(plain, truth, m)
+
+
+# ---- tone levelled across the photos over metres (the low band of the mosaic, ortho.TONE_SIGMA) -----------------
+
+def _detail(img, truth, m) -> float:
+    """Mean difference of the details (the image less its blur over 3 cells) from the scene, after the overall
+    exposure: what the photo of a cell gives and the levelling must not touch."""
+    out = []
+    for c in range(3):
+        a = img[c].astype(np.float32) * (np.median(truth[c][m]) / np.median(img[c][m]))
+        t = truth[c].astype(np.float32)
+        high = (a - cv2.GaussianBlur(a, (0, 0), 3)) - (t - cv2.GaussianBlur(t, (0, 0), 3))
+        out.append(np.abs(high)[m].mean())
+    return float(np.mean(out))
+
+
+@pytest.fixture(scope="module")
+def left_wrong(autoexposed):
+    """The calibration of the whole cloud with the gain of every photo left wrong by 5-8 % (as on a real survey:
+    the sun moving, photos with few observations), and the seamless mosaic without and with the tone levelled."""
+    ch, cloud, _local, _gains, truth, _plain = autoexposed
+    ch.point_cloud = cloud
+    info = dict(ch.calibrate_colours())
+    rng = np.random.default_rng(11)
+    off = {}
+    for i, c in enumerate(ch.aligned_cameras):
+        f = (1 + rng.uniform(0.05, 0.08) * (1 if i % 2 else -1))
+        off[str(c.key)] = [float(v) * f for v in info["gains"][str(c.key)]]
+    info["gains"] = off
+    ch.meta["colour"] = info
+    flat = _read(ch.build_orthomosaic(resolution=RES, blending="mosaic", colour_correction=True, tone_sigma=0))[0]
+    assert ch.meta["orthomosaic"]["tone_sigma"] == 0
+    level = _read(ch.build_orthomosaic(resolution=RES, blending="mosaic", colour_correction=True))[0]
+    assert ch.meta["orthomosaic"]["tone_sigma"] == ortho.TONE_SIGMA  # on by default
+    return ch, truth, flat, level
+
+
+def test_tone_levelled_over_metres_takes_the_steps_of_the_gains_away(left_wrong):
+    """The seams of the mosaic blended over 8 cells only: a tone step of 5-8 % left a sharp straight edge on the
+    orthophoto seen from afar. Levelled over TONE_SIGMA cells the steps go, the details and the tone stay."""
+    _ch, truth, flat, level = left_wrong
+    m = _common(flat, level, truth)
+    assert _seams(level, truth, m) < 0.6 * _seams(flat, truth, m)
+    assert _low_error(level, truth, m) < _low_error(flat, truth, m)
+    assert _detail(level, truth, m) < 1.02 * _detail(flat, truth, m)
+    assert np.abs(_tone(level, m) / _tone(flat, m) - 1).max() < 0.02
+
+
+def test_tone_levelled_the_same_whatever_the_tiles(left_wrong):
+    """The coarse grid is the orthomosaic's and the photos of its points come from their own box: two tiles give
+    the same correction at the same cell, so a seam that crosses the edge of a tile shows no step there."""
+    ch, _truth, _flat, level = left_wrong
+    small = _read(ortho.build_orthomosaic(ch, resolution=RES, blending="mosaic", colour_correction=True, tile=96,
+                                          out_path=ch.data_dir / "small_tiles.tif"))[0]
+    assert np.array_equal(small[3], level[3])
+    diff = np.abs(small.astype(int) - level.astype(int))[:3].max(axis=0)
+    assert diff.max() <= 1 and (diff > 0).sum() <= 10  # a level in a pixel or two, as the fine band alone gives

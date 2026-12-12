@@ -5589,7 +5589,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return ch.build_dem(saved.get("resolution"), saved.get("source") or "point_cloud", True,
                                 classes=list(classes) if classes else None, progress=p)
         if product == "orthomosaic":
-            from ..engine.ortho import BLEND_SIGMA
+            from ..engine.ortho import BLEND_SIGMA, stored_tone
 
             saved = ch.meta.get("orthomosaic") or {}
             hidden = saved.get("hidden_classes")
@@ -5600,7 +5600,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                         blend_sigma=float(saved.get("blend_sigma", BLEND_SIGMA)),
                                         colour_correction=bool(saved.get("colour_correction", True)),
                                         ghosting=bool(saved.get("ghosting", False)),
-                                        fill_holes=bool(saved.get("fill_holes", False)))
+                                        fill_holes=bool(saved.get("fill_holes", False)),
+                                        tone_sigma=stored_tone(saved))
         if product == "dem_precision":
             from ..engine import precision
 
@@ -9009,6 +9010,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._warn_dem_limited()
 
     def build_ortho(self) -> None:
+        from ..engine.ortho import TONE_SIGMA
+
         ch = self.chunk
         if ch is not None and not ch.aligned_cameras and ch.product_path("model") is not None:
             self._build_ortho_from_texture()
@@ -9026,6 +9029,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   choices=[("mosaic", "Mosaico senza cuciture"), ("disabled", "Nessuna (una foto per cella)"),
                            ("average", "Media delle foto")],
                   tip="Mosaico: i dettagli dalla foto migliore, le differenze di luce sfumate lungo le cuciture"),
+            Field("tone", "Livella il tono delle foto su qualche metro (mosaico)", True,
+                  tip="Le foto che restano più chiare o più scure delle vicine si raccordano su una larghezza di "
+                      "128 pixel invece che lungo la sola cucitura: nessun bordo netto nell'ortofoto vista da lontano"),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
                   tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)"),
             Field("ghosting", "Togli persone e mezzi visti da poche foto", False,
@@ -9049,7 +9055,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Ortofoto", self._versioned("orthomosaic", v, lambda p: self.chunk.build_orthomosaic(
             v["resolution"], v["surface"], v["blending"], hide_classes=hide, progress=p, skip_unreadable=skip,
             max_angle=v.get("max_angle", 70.0), colour_correction=bool(v.get("colour", True)),
-            ghosting=bool(v.get("ghosting")), fill_holes=bool(v.get("fill_holes", True)))),
+            ghosting=bool(v.get("ghosting")), fill_holes=bool(v.get("fill_holes", True)),
+            tone_sigma=TONE_SIGMA if v.get("tone", True) else 0.0)),
             lambda _r: self._show_raster("ortho"))
 
     def _build_ortho_from_texture(self) -> None:

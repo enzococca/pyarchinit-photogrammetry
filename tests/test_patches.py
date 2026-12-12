@@ -81,7 +81,7 @@ def test_assigned_photo_inside_the_polygon_only(processed, tmp_path, plain_photo
 
     _doc, ch = _copy(processed, tmp_path)
     _prepare(ch)
-    ch.build_orthomosaic(resolution=0.01)
+    ch.build_orthomosaic(resolution=0.01, tone_sigma=0)  # the plain colour of a photo tells it: not levelled
     before, tr = _read(ch.orthomosaic_path)
     poly = _area(ch)
     ranked = P.photos_for_area(ch, poly)
@@ -109,7 +109,7 @@ def test_assigned_photo_inside_the_polygon_only(processed, tmp_path, plain_photo
     assert np.array_equal(after[:, outside], before[:, outside])  # the rest of the file as it was
     assert P.changed_patches(ch) == []
     # a new build applies the patch the same way, pixel for pixel
-    rebuilt, _ = _read(ch.build_orthomosaic(resolution=0.01))
+    rebuilt, _ = _read(ch.build_orthomosaic(resolution=0.01, tone_sigma=0))
     assert np.array_equal(rebuilt, after)
     # taking the patch away gives the orthomosaic back
     P.remove_patch(ch, "p1")
@@ -123,7 +123,7 @@ def test_excluded_photo_is_left_out(processed, tmp_path, plain_photos):
 
     _doc, ch = _copy(processed, tmp_path)
     _prepare(ch)
-    ch.build_orthomosaic(resolution=0.01)
+    ch.build_orthomosaic(resolution=0.01, tone_sigma=0)  # the plain colour of a photo tells it: not levelled
     before, tr = _read(ch.orthomosaic_path)
     poly = _area(ch, 0.4)
     most = max(P.photos_for_area(ch, poly), key=lambda d: d["used"])
