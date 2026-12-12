@@ -19,3 +19,20 @@
     </script>
   {% endif %}
 {% endblock %}
+{#- "Accept" in the banner accepts every service: the theme saves only the boxes that are ticked, and they are
+    unticked and hidden until "Manage" opens them, so without this "Accept" saved the same as "Reject". With the
+    options open, the boxes the reader ticked are the choice. -#}
+{% block scripts %}
+  {{ super() }}
+  {% if config.extra.consent %}
+    <script>
+      document.addEventListener("click", function (e) {
+        var button = e.target.closest && e.target.closest(".md-consent__controls button");
+        if (!button || button.type === "reset") return;
+        var manage = document.getElementById("__settings");
+        if (manage && manage.checked) return;
+        for (var input of document.forms.consent.elements) if (input.name) input.checked = true;
+      }, true);
+    </script>
+  {% endif %}
+{% endblock %}

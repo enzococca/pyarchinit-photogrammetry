@@ -76,8 +76,8 @@ plugins:
             consent:
               title: Privacy e cookie
               description: >-
-                Questo sito non usa cookie di profilazione. Con il tuo consenso conta le visite in forma anonima
-                (GoatCounter, senza cookie) e chiede a GitHub la versione e la dimensione dei download e i numeri
+                Questo sito non usa cookie di profilazione. Con il tuo consenso conta le visite
+                (GoatCounter, senza cookie e senza conservare il tuo indirizzo IP) e chiede a GitHub la versione e la dimensione dei download e i numeri
                 del repository; senza consenso nessun servizio esterno viene contattato e i download funzionano
                 lo stesso. Puoi cambiare idea in ogni momento da «Impostazioni dei cookie» in fondo a ogni pagina.
                 <a href="/pyarchinit-photogrammetry/it/privacy/">Informativa</a>.
@@ -168,8 +168,8 @@ extra:
   consent:
     title: Privacy and cookies
     description: >-
-      This site uses no profiling cookies. With your consent it counts visits anonymously (GoatCounter, no
-      cookies) and asks GitHub for the version and size of the downloads and the numbers of the repository;
+      This site uses no profiling cookies. With your consent it counts visits (GoatCounter, without cookies and
+      without storing your IP address) and asks GitHub for the version and size of the downloads and the numbers of the repository;
       without it no outside service is contacted and the downloads work all the same. You can change your mind
       at any time from "Cookie settings" at the bottom of every page. <a href="/pyarchinit-photogrammetry/privacy/">Privacy notice</a>.
     actions: [accept, reject, manage]
