@@ -67,9 +67,8 @@ withdrawal applies from then on.
 
 ## Links to other sites
 
-Links to other sites take you to pages with their own privacy rules. These include GitHub, among them the
-"edit this page" links, which only open the page on GitHub, as well as PyPI, PayPal and the sites of the
-libraries and plugins.
+Links to other sites take you to pages with their own privacy rules. These include GitHub, PyPI, PayPal and the
+sites of the libraries and plugins. The "edit this page" links only open the page on GitHub.
 
 ## No profiling
 

@@ -70,9 +70,8 @@ revoca vale da quel momento in poi.
 
 ## Link ad altri siti
 
-I link ad altri siti portano a pagine con regole privacy proprie. Tra questi ci sono GitHub, compresi i link
-"modifica questa pagina", che aprono soltanto la pagina su GitHub, PyPI, PayPal e i siti delle librerie e dei
-plugin.
+I link ad altri siti portano a pagine con regole privacy proprie. Tra questi ci sono GitHub, PyPI, PayPal e i
+siti delle librerie e dei plugin. I link "modifica questa pagina" aprono soltanto la pagina su GitHub.
 
 ## Nessuna profilazione
 
