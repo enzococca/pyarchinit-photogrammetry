@@ -1088,7 +1088,27 @@ Methods of `align_chunks`:
   (FPFH descriptors from Open3D, matched with a seeded RANSAC: needs the `[mesh]` extra);
   `initial="markers"|"reference"|"cameras"|"global"` forces one. A scaled point-to-plane
   ICP refines it; the result is accepted when most overlapping points fit and, with colours,
-  the brightness of matched points agrees (else `ValueError`).
+  the brightness of matched points agrees (else `ValueError`). From markers, georeference or
+  photos, colours of another day (another light, the grain of single pebbles against a coarser
+  survey) may agree little point by point: the fit is then accepted when the texture lines up
+  where the chunk lands, the brightness averaged in cells of half the fit distance agreeing
+  there at least 0.15 and by 0.1 more than with the chunk moved five fit distances aside along
+  its own plane, in at least three of four directions (`color_located` in the report; where
+  this cannot be told, the fit is refused as before).
+  From markers, georeference or photos, the ICP uses the part of a large reference around the
+  chunk placed by that position (its plan box grown by the ICP start distance and a tenth of its
+  size, at any height), thinned there and not over the whole survey: a small detail on a drone
+  survey of a whole site keeps the density of the reference where it lies (`cropped` in the report).
+  The distance within which a point counts as fitting follows that density (three times the spacing of
+  the cut), so parts that changed between the two surveys count against the fit more than on the whole
+  survey. From the georeference or the photos, a height error the points agree on (the GPS height of
+  a drone, often tens of metres off and different for every flight) is taken out before the ICP:
+  the median height difference with the reference points nearest in plan, when their interquartile
+  range is below a quarter of it, at least 30 % of the points have a reference point near them in plan,
+  and the error is more than ten times the distance of a fit (smaller ones are left to the ICP).
+  `height_shift` in the report is the correction added to the heights of the chunk (minus the
+  error), 0 when none. A ground lowered evenly between the two surveys (an excavation) looks the
+  same as a GPS error: align such chunks by markers.
 * `fix_scale=True`: rigid alignment that keeps the scale of each chunk; only for chunks already
   in metres (CRS, references or scale bars), else `ValueError`.
 
@@ -1106,7 +1126,7 @@ The report: `{"reference": {"key", "label"}, "method", "fix_scale", "crs", "leve
 `transform` (the new `chunk.transform`), `delta` (old world -> reference world), `stale_products`;
 `residuals` (per marker or photo: `error`, `dx`, `dy`, `dz`; `angle_deg` for photos) and
 `max_error` for markers/cameras; `initial`, `source`/`target` (`point_cloud` or `tie_points`),
-`fitness`, `overlap`, `inlier_ratio`, `color_corr`, `attempts` and `check` (residuals of the
+`fitness`, `overlap`, `inlier_ratio`, `color_corr`, `color_located`, `attempts` and `check` (residuals of the
 common markers; when the ICP started from them they also anchor it - point-to-point terms
 weighing together as much as the cloud - so a flat or noisy cloud cannot slide away from them,
 `anchored`) for points; with `check=True`, `distances` (`cloud_distances` of the chunk once aligned, `None` when it

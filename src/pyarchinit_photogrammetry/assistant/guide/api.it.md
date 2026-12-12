@@ -1132,7 +1132,28 @@ Metodi di `align_chunks`:
   seminato: serve l'extra `[mesh]`); `initial="markers"|"reference"|"cameras"|"global"` ne impone
   una. Un ICP point-to-plane con scala la affina; il risultato è accettato quando la maggior parte
   dei punti sovrapposti torna e, con i colori, la luminosità dei punti abbinati concorda
-  (altrimenti `ValueError`).
+  (altrimenti `ValueError`). Partendo da marker, georeferenziazione o foto, i colori di un altro
+  giorno (un'altra luce, la grana dei singoli sassi contro un rilievo più rado) possono concordare
+  poco punto per punto: l'adattamento è allora accettato quando la tessitura combacia dove il chunk
+  si posa, cioè la luminosità media in celle di metà della distanza di adattamento concorda lì
+  almeno 0,15 e di 0,1 più che con il chunk spostato di cinque distanze di lato lungo il suo stesso
+  piano, in almeno tre direzioni su quattro (`color_located` nel resoconto; quando non si può dire,
+  l'adattamento è rifiutato come prima).
+  Partendo da marker, georeferenziazione o foto, l'ICP usa la parte di un riferimento grande attorno
+  al chunk collocato da quella posizione (il suo riquadro in pianta allargato della distanza iniziale
+  dell'ICP e di un decimo della sua dimensione, a qualsiasi quota), diradata lì e non su tutto il
+  rilievo: un dettaglio piccolo sul rilievo da drone di un intero sito conserva la densità del
+  riferimento dove si trova (`cropped` nel resoconto).
+  La distanza entro cui un punto conta come corrispondente segue quella densità (tre volte la spaziatura
+  del ritaglio), quindi le parti cambiate fra i due rilievi pesano contro l'adattamento più che sul
+  rilievo intero. Partendo dalla georeferenziazione o dalle foto, un errore di quota su cui i punti
+  concordano (la quota GPS di un drone, spesso sbagliata di decine di metri e diversa per ogni volo)
+  viene tolto prima dell'ICP: la mediana delle differenze di quota con i punti del riferimento più
+  vicini in pianta, quando il loro scarto interquartile è sotto un quarto di essa, almeno il 30 % dei
+  punti ha un punto del riferimento vicino in pianta e l'errore supera dieci volte la distanza di
+  adattamento (quelli minori li corregge l'ICP). `height_shift` nel resoconto è la correzione aggiunta
+  alle quote del chunk (l'errore cambiato di segno), 0 quando non c'è. Un terreno abbassato in modo
+  uniforme fra i due rilievi (uno scavo) appare come un errore GPS: questi chunk vanno allineati con i marker.
 * `fix_scale=True`: allineamento rigido che conserva la scala di ogni chunk; solo per chunk già
   in metri (CRS, riferimenti o barre di scala), altrimenti `ValueError`.
 
@@ -1150,7 +1171,7 @@ Il rapporto: `{"reference": {"key", "label"}, "method", "fix_scale", "crs", "lev
 `transform` (il nuovo `chunk.transform`), `delta` (vecchio mondo -> mondo del riferimento),
 `stale_products`; `residuals` (per marker o foto: `error`, `dx`, `dy`, `dz`; `angle_deg` per le
 foto) e `max_error` per marker/camere; `initial`, `source`/`target` (`point_cloud` o `tie_points`),
-`fitness`, `overlap`, `inlier_ratio`, `color_corr`, `attempts` e `check` (residui dei marker in
+`fitness`, `overlap`, `inlier_ratio`, `color_corr`, `color_located`, `attempts` e `check` (residui dei marker in
 comune; quando l'ICP è partito da loro ne sono anche le ancore - termini punto-punto che insieme
 pesano quanto la nuvola - così una nuvola piatta o rumorosa non può scivolare via da loro,
 `anchored`) per i punti; con `check=True`, `distances` (`cloud_distances` del chunk una volta allineato, `None` quando

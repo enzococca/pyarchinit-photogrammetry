@@ -125,6 +125,112 @@ def test_align_chunks_check_reports_overlap_and_distance(three):
     assert "distances" not in report["chunks"][0]
 
 
+def test_align_points_keeps_the_whole_reference_when_a_cut_would_not_help(three):
+    """C lies on the whole of A: the box around it keeps all of A, the reference is thinned whole as before."""
+    info = three.align_chunks("A", ["C"], method="points", max_points=5000)["chunks"][0]
+    assert info["initial"] == "markers" and not info["cropped"] and info["height_shift"] == 0.0
+    assert abs(info["delta"][2][3] + 0.03) < 0.003  # the 3 cm of C taken out
+
+
+def test_a_georeference_that_cannot_be_converted_does_not_stop_the_markers(three, monkeypatch, caplog):
+    """Every initial position is computed before the first ICP: one PROJ cannot compute (a missing
+    grid, a frame) is left out with a warning when it was not asked for, and raised when it was."""
+    def broken(*_args):
+        raise RuntimeError("no grid for this conversion")
+
+    monkeypatch.setattr(chunks_mod, "_reference_guess", broken)
+    with caplog.at_level("WARNING", logger="pyarchinit_photogrammetry.engine.chunks"):
+        info = three.align_chunks("A", ["C"], method="points")["chunks"][0]
+    assert info["initial"] == "markers" and "no grid for this conversion" in caplog.text
+    with pytest.raises(RuntimeError, match="no grid"):
+        three.align_chunks("A", ["C"], method="points", initial="reference")
+
+
+def test_plan_masks_block_by_block():
+    rng = np.random.default_rng(5)
+    xyz = rng.uniform(-10, 10, (1000, 3))
+    L = geometry.compose_similarity(2.0, geometry.rotation_from_euler_ypr(30, 4, -2), [5.0, -3.0, 100.0])
+    boxes = [np.array([-5.0, -8.0, 12.0, 4.0]), np.array([30.0, 30.0, 40.0, 40.0])]
+    local = geometry.apply(L, xyz)
+    for box, mask in zip(boxes, chunks_mod._plan_masks(xyz, L, boxes, block=7)):
+        direct = (local[:, 0] >= box[0]) & (local[:, 0] <= box[2]) & (local[:, 1] >= box[1]) & (local[:, 1] <= box[3])
+        assert np.array_equal(mask, direct)
+    assert mask.sum() == 0 and 0 < chunks_mod._plan_masks(xyz, L, boxes[:1])[0].sum() < len(xyz)
+
+
+def test_reference_crops_thin_the_cut_and_fall_back():
+    """A cut is the points in the box thinned as the whole cloud would be thinned; no cut for a box
+    holding half of the cloud or more, fewer than 100 points, or a cloud that is not thinned anyway."""
+    rng = np.random.default_rng(6)
+    xyz = np.column_stack([rng.uniform(0, 100, 50_000), rng.uniform(0, 100, 50_000), rng.normal(0, 30, 50_000)])
+    rgb = rng.integers(0, 255, (50_000, 3)).astype(np.uint8)
+    L = geometry.identity()
+    small, half, tiny = np.array([10.0, 10.0, 40, 40]), np.array([-1.0, -1, 101, 60]), np.array([0.0, 0, 4, 4])
+    cut, wide, few = chunks_mod.reference_crops(xyz, rgb, L, [small, half, tiny], max_points=2000)
+    mask = chunks_mod._plan_masks(xyz, L, [small])[0]
+    assert 2000 < mask.sum() < 25_000  # thinned, at any height
+    expected = chunks_mod._thinned(xyz[mask], rgb[mask], 2000)
+    assert np.array_equal(cut[0], expected[0]) and np.array_equal(cut[1], expected[1])
+    assert wide is None and few is None
+    assert chunks_mod.reference_crops(xyz, None, L, [small], max_points=50_000) == [None]
+    assert chunks_mod.reference_crops(xyz, None, L, [small], max_points=2000)[0][1] is None
+
+
+def test_height_shift_takes_a_consistent_offset_only():
+    rng = np.random.default_rng(7)
+    x, y = rng.uniform(0, 30, 40_000), rng.uniform(0, 30, 40_000)
+    dst = np.column_stack([x, y, surface(x, y)])
+    x, y = rng.uniform(5, 20, 5000), rng.uniform(5, 20, 5000)
+    placed = np.column_stack([x + 0.3, y, surface(x, y) + 27.0])  # 30 cm off in plan, 27 m too high
+    dz, stats = chunks_mod.height_shift(placed, dst, 0.3)
+    assert abs(dz + 27.0) < 0.1 and stats["matched"] > 0.9 and stats["iqr"] < 0.2
+    noise = placed.copy()
+    noise[:, 2] = rng.uniform(-20, 20, len(noise))  # no single height: nothing to take
+    assert chunks_mod.height_shift(noise, dst, 0.3)[0] is None
+    assert chunks_mod.height_shift(placed + [200.0, 0.0, 0.0], dst, 0.3)[0] is None  # nothing below it
+
+
+def test_colour_contrast_finds_where_the_texture_lines_up():
+    """Brightness averaged in small cells: higher where the chunk is than with it moved aside,
+    even when the colours of single points barely agree (another light, the grain of pebbles)."""
+    rng = np.random.default_rng(8)
+
+    def texture(x, y):
+        return 120 + 50 * np.sin(0.9 * x) * np.cos(0.7 * y) + 35 * np.sin(2.3 * x + 1.9 * y)
+
+    x, y = rng.uniform(0, 30, 200_000), rng.uniform(0, 30, 200_000)
+    dst = np.column_stack([x, y, surface(x, y)])
+    g = texture(x, y)
+    dst_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    x, y = rng.uniform(8, 22, 60_000), rng.uniform(8, 22, 60_000)
+    placed = np.column_stack([x, y, surface(x, y)])
+    g = 40 + 0.5 * texture(x, y) + rng.normal(0, 70, len(x))  # darker, flatter, and a grain of its own
+    src_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    at, moved = chunks_mod.colour_contrast(placed, src_rgb, dst, dst_rgb, 0.4)
+    assert at > 0.3 and at - moved > 0.15
+    aside = placed + [4.0, 3.0, 0.0]
+    at, moved = chunks_mod.colour_contrast(aside, src_rgb, dst, dst_rgb, 0.4)
+    assert at < 0.2 and at - moved < 0.1
+    assert chunks_mod.colour_contrast(placed[:10], src_rgb[:10], dst, dst_rgb, 0.4) is None  # too few to tell
+
+
+@pytest.mark.parametrize("slope", [0.0, 0.1, 0.3])
+def test_colour_contrast_moves_the_chunk_along_its_surface(slope):
+    """A chunk slid 3 m down a slope whose brightness is only a smooth shading, no texture: moved
+    along the slope the shading agrees as much, so the slide is not taken for a located fit."""
+    rng = np.random.default_rng(9)
+    x, y = rng.uniform(0, 40, 200_000), rng.uniform(0, 40, 200_000)
+    dst = np.column_stack([x, y, slope * (x + y)])
+    g = 60 + 3 * (x + y)
+    dst_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    x, y = rng.uniform(12, 28, 60_000), rng.uniform(12, 28, 60_000)
+    g = 60 + 3 * (x + y) + rng.normal(0, 30, len(x))
+    slid = np.column_stack([x + 3.0, y, slope * (x + 3.0 + y)])
+    src_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    c = chunks_mod.colour_contrast(slid, src_rgb, dst, dst_rgb, 0.4)
+    assert c is not None and c[0] - c[1] < chunks_mod.MIN_COLOUR_CONTRAST
+
+
 def test_cli_chunk_distances_and_align_check(three):
     from typer.testing import CliRunner
 
