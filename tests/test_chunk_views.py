@@ -190,6 +190,30 @@ def test_height_shift_takes_a_consistent_offset_only():
     assert chunks_mod.height_shift(placed + [200.0, 0.0, 0.0], dst, 0.3)[0] is None  # nothing below it
 
 
+def test_colour_contrast_finds_where_the_texture_lines_up():
+    """Brightness averaged in small cells: higher where the chunk is than with it moved aside,
+    even when the colours of single points barely agree (another light, the grain of pebbles)."""
+    rng = np.random.default_rng(8)
+
+    def texture(x, y):
+        return 120 + 50 * np.sin(0.9 * x) * np.cos(0.7 * y) + 35 * np.sin(2.3 * x + 1.9 * y)
+
+    x, y = rng.uniform(0, 30, 200_000), rng.uniform(0, 30, 200_000)
+    dst = np.column_stack([x, y, surface(x, y)])
+    g = texture(x, y)
+    dst_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    x, y = rng.uniform(8, 22, 60_000), rng.uniform(8, 22, 60_000)
+    placed = np.column_stack([x, y, surface(x, y)])
+    g = 40 + 0.5 * texture(x, y) + rng.normal(0, 70, len(x))  # darker, flatter, and a grain of its own
+    src_rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
+    at, moved = chunks_mod.colour_contrast(placed, src_rgb, dst, dst_rgb, 0.4)
+    assert at > 0.3 and at - moved > 0.15
+    aside = placed + [4.0, 3.0, 0.0]
+    at, moved = chunks_mod.colour_contrast(aside, src_rgb, dst, dst_rgb, 0.4)
+    assert at < 0.2 and at - moved < 0.1
+    assert chunks_mod.colour_contrast(placed[:10], src_rgb[:10], dst, dst_rgb, 0.4) is None  # too few to tell
+
+
 def test_cli_chunk_distances_and_align_check(three):
     from typer.testing import CliRunner
 

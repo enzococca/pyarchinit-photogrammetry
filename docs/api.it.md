@@ -1132,7 +1132,12 @@ Metodi di `align_chunks`:
   seminato: serve l'extra `[mesh]`); `initial="markers"|"reference"|"cameras"|"global"` ne impone
   una. Un ICP point-to-plane con scala la affina; il risultato è accettato quando la maggior parte
   dei punti sovrapposti torna e, con i colori, la luminosità dei punti abbinati concorda
-  (altrimenti `ValueError`).
+  (altrimenti `ValueError`). Partendo da marker, georeferenziazione o foto, i colori di un altro
+  giorno (un'altra luce, la grana dei singoli sassi contro un rilievo più rado) possono concordare
+  poco punto per punto: l'adattamento è allora accettato quando la tessitura combacia dove il chunk
+  si posa, cioè la luminosità media in celle di metà della distanza di adattamento concorda lì
+  almeno 0,15 e di 0,1 più che con il chunk spostato di cinque distanze di lato (`color_located` nel
+  resoconto).
   Partendo da marker, georeferenziazione o foto, l'ICP usa la parte di un riferimento grande attorno
   al chunk collocato da quella posizione (il suo riquadro in pianta allargato della distanza iniziale
   dell'ICP e di un decimo della sua dimensione, a qualsiasi quota), diradata lì e non su tutto il
@@ -1165,7 +1170,7 @@ Il rapporto: `{"reference": {"key", "label"}, "method", "fix_scale", "crs", "lev
 `transform` (il nuovo `chunk.transform`), `delta` (vecchio mondo -> mondo del riferimento),
 `stale_products`; `residuals` (per marker o foto: `error`, `dx`, `dy`, `dz`; `angle_deg` per le
 foto) e `max_error` per marker/camere; `initial`, `source`/`target` (`point_cloud` o `tie_points`),
-`fitness`, `overlap`, `inlier_ratio`, `color_corr`, `attempts` e `check` (residui dei marker in
+`fitness`, `overlap`, `inlier_ratio`, `color_corr`, `color_located`, `attempts` e `check` (residui dei marker in
 comune; quando l'ICP è partito da loro ne sono anche le ancore - termini punto-punto che insieme
 pesano quanto la nuvola - così una nuvola piatta o rumorosa non può scivolare via da loro,
 `anchored`) per i punti; con `check=True`, `distances` (`cloud_distances` del chunk una volta allineato, `None` quando

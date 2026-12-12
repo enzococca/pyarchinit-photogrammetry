@@ -275,17 +275,20 @@ def _site_points(rng, n, x0, x1, y0, y1):
     return np.column_stack([x, y, _site(x, y)]), np.column_stack([g, 0.9 * g, 0.8 * g]).astype(np.uint8)
 
 
-@pytest.mark.parametrize("plan, height, scale, fix_scale", [((2.5, -1.8), 14.0, 1.012, False),
-                                                       ((-2.2, 2.9), 33.0, 1.012, False),
-                                                       ((2.8, 2.1), 35.0, 1.0, True)])
-def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, height, scale, fix_scale):
+@pytest.mark.parametrize("plan, height, scale, fix_scale, light", [((2.5, -1.8), 14.0, 1.012, False, False),
+                                                              ((-2.2, 2.9), 33.0, 1.012, False, False),
+                                                              ((2.8, 2.1), 35.0, 1.0, True, False),
+                                                              ((-1.9, -2.4), 19.0, 1.0, True, True)])
+def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, height, scale, fix_scale, light):
     """A close-range chunk of a building (18 x 33 m, dense) on the drone survey of the whole site
     (400 x 300 m), both in UTM, the detail georeferenced only by the GPS of its drone: metres off
     in plan, 14-35 m in height (the GPS heights of a drone differ by flight), a degree and 1 % of
     scale. Thinned over the whole survey, the reference keeps a point every metre or so around the
     building, too coarse for the walls: the registration must use the part of the survey around the
     detail, take the height error out before the ICP (35 m is more than the ICP looks around) and
-    land within a few centimetres, with the scale or rigid."""
+    land within a few centimetres, with the scale or rigid. With ``light`` the detail was flown
+    on another day: darker, flatter colours with the grain of single pebbles, so the colours of
+    single points barely agree and the fit is told by where the texture lines up."""
     from pyarchinit_photogrammetry.core.pointcloud import PointCloud
 
     rng = np.random.default_rng(0)
@@ -299,6 +302,9 @@ def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, he
     ref.transform, ref.crs = chunks_mod._translation(origin + middle), "EPSG:32640"
     detail = doc.add_chunk("building")
     world, rgb = _site_points(rng, 300_000, 241, 259, 123.5, 156.5)
+    if light:
+        g = 40 + 0.5 * rgb[:, 0].astype(float) + rng.normal(0, 70, len(rgb))
+        rgb = np.column_stack([g, g, g]).clip(0, 255).astype(np.uint8)
     centre = origin + [250.0, 140.0, 0.0]
     truth = geometry.compose_similarity(1.0, geometry.rotation_from_euler_ypr(40, 2, -1), centre)  # internal -> world
     internal = geometry.apply(chunks_mod.affine_inverse(truth), world + origin)
@@ -308,6 +314,7 @@ def test_align_points_places_a_small_detail_on_a_large_survey(tmp_path, plan, he
     detail.transform, detail.crs = gps @ truth, "EPSG:32640"
     info = doc.align_chunks(ref, [detail], method="points", fix_scale=fix_scale)["chunks"][0]
     assert info["initial"] == "reference" and info["cropped"] and info["distance"] < 0.5
+    assert (info["color_corr"] < chunks_mod.MIN_COLOR_CORR) == light and bool(info["color_located"]) == light
     assert abs(info["height_shift"] + height) < 1.0  # most of the height error, taken out before the ICP
     assert abs(info["scale"] * scale - 1.0) < 0.002  # the scale error of the GPS undone
     probe = internal[::500]

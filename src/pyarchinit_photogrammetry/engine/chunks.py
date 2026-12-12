@@ -82,6 +82,12 @@ MIN_INLIER_RATIO = 0.6
 OVERLAP_RADIUS = 5.0
 MIN_OVERLAP = 0.02  # and at least this fraction of the points overlaps
 MIN_COLOR_CORR = 0.4  # and, with colours, the brightness of the matched points agrees this much
+# ... or, from a position (not the global registration), the texture lines up there: the brightness
+# averaged in cells of half the fit distance agrees at least MIN_LOCATED_CORR, and by MIN_COLOUR_CONTRAST
+# more than with the chunk moved COLOUR_SHIFT x the fit distance aside (another day, another light).
+MIN_LOCATED_CORR = 0.15
+MIN_COLOUR_CONTRAST = 0.1
+COLOUR_SHIFT = 5.0
 MAX_SCALE_CHANGE = 1.25  # the ICP may change the scale of its initial position by this factor at most
 
 
@@ -667,9 +673,51 @@ def registration_quality(src: np.ndarray, dst: np.ndarray, M: np.ndarray, final:
     return out
 
 
+def _luma(rgb: np.ndarray) -> np.ndarray:
+    return rgb.astype(float) @ np.array([0.299, 0.587, 0.114])
+
+
+def _cell_brightness(xyz: np.ndarray, luma: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
+    """The cells of side ``cell`` holding points and the mean brightness of each."""
+    keys, inv = np.unique(np.floor(xyz / cell).astype(np.int64), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    return keys, np.bincount(inv, luma) / np.bincount(inv)
+
+
+def _cells_corr(a: tuple, b: tuple) -> float | None:
+    keys, inv = np.unique(np.concatenate([a[0], b[0]]), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    va, vb = np.full(len(keys), np.nan), np.full(len(keys), np.nan)
+    va[inv[:len(a[0])]], vb[inv[len(a[0]):]] = a[1], b[1]
+    ok = np.isfinite(va) & np.isfinite(vb)
+    if ok.sum() < 30 or va[ok].std() < 1.0 or vb[ok].std() < 1.0:
+        return None
+    return float(np.corrcoef(va[ok], vb[ok])[0, 1])
+
+
+def colour_contrast(placed: np.ndarray, src_rgb: np.ndarray, dst: np.ndarray, dst_rgb: np.ndarray,
+                    distance: float) -> tuple[float, float] | None:
+    """Whether the texture of a placed chunk lines up with the reference: the correlation of the
+    brightness averaged in cells of ``distance / 2`` where the chunk is, and the highest of the same
+    with the chunk moved ``COLOUR_SHIFT x distance`` aside in each of four directions. Single points
+    of two surveys flown on different days barely agree in colour (another light, the grain of single
+    pebbles against the average of a coarser survey); averaged where the chunk truly lies they agree
+    more than anywhere near it. ``None`` with fewer than 30 cells in common."""
+    cell = distance / 2.0
+    ref = _cell_brightness(dst, _luma(dst_rgb), cell)
+    luma = _luma(src_rgb)
+    at = _cells_corr(_cell_brightness(placed, luma, cell), ref)
+    if at is None:
+        return None
+    step = COLOUR_SHIFT * distance
+    moved = [_cells_corr(_cell_brightness(placed + d, luma, cell), ref)
+             for d in ([step, 0, 0], [-step, 0, 0], [0, step, 0], [0, -step, 0])]
+    return at, max((m for m in moved if m is not None), default=-1.0)
+
+
 def _accepted(q: dict) -> bool:
     return (q["inlier_ratio"] >= MIN_INLIER_RATIO and q["overlap"] >= MIN_OVERLAP
-            and (q["color_corr"] is None or q["color_corr"] >= MIN_COLOR_CORR))
+            and (q["color_corr"] is None or q["color_corr"] >= MIN_COLOR_CORR or bool(q.get("color_located"))))
 
 
 def _convincing(q: dict) -> bool:
@@ -1010,8 +1058,16 @@ def _align_points(ch, ref, frame, ref_frame, fix_scale, initial, max_points, pro
         q["scale_change"] = _scale_of(W) / _scale_of(W0)
         if abs(np.log(q["scale_change"])) > np.log(MAX_SCALE_CHANGE):  # collapsed or blown up: not a fit
             q["inlier_ratio"] = 0.0
+        q["color_located"] = None
+        if (name != "global" and q["color_corr"] is not None and q["color_corr"] < MIN_COLOR_CORR
+                and q["inlier_ratio"] >= MIN_INLIER_RATIO and q["overlap"] >= MIN_OVERLAP and rgb is not None):
+            # colours of another day: from a position, the texture has to line up where the chunk lands
+            c = colour_contrast(geometry.apply(W, src), src_rgb, pts, rgb, dist)
+            q["color_located"] = bool(c and c[0] >= MIN_LOCATED_CORR and c[0] - c[1] >= MIN_COLOUR_CONTRAST)
+            log.info("%s: colours of single points agree %.2f; averaged in cells %s", ch.label, q["color_corr"],
+                     "too few in common" if c is None else f"{c[0]:.2f} there, {c[1]:.2f} aside")
         tried.append({"initial": name, **{k: q[k] for k in ("fitness", "overlap", "inlier_ratio", "color_corr",
-                                                            "scale_change")}, "cropped": crop is not None,
+                                                            "scale_change", "color_located")}, "cropped": crop is not None,
                       "height_shift": dz or 0.0})
         if best is None or _rank(q) > _rank(best[2]):
             best = (name, W, q, dist, crop is not None, dz or 0.0)
@@ -1028,7 +1084,8 @@ def _align_points(ch, ref, frame, ref_frame, fix_scale, initial, max_points, pro
                          f"overlap {q['overlap'] * 100:.0f}%{colour}); add markers in common or align by cameras")
     info = {"method": "points", "initial": name, "source": src_kind, "target": dst_kind,
             "correspondences": q["inliers"], "rmse": q["rmse"], "fitness": q["fitness"], "overlap": q["overlap"],
-            "inlier_ratio": q["inlier_ratio"], "color_corr": q["color_corr"], "distance": distance, "cropped": cropped,
+            "inlier_ratio": q["inlier_ratio"], "color_corr": q["color_corr"], "color_located": q["color_located"],
+            "distance": distance, "cropped": cropped,
             "height_shift": dz, "attempts": tried}
     labels, ms, md = common_markers(ch, ref)
     if labels:  # the markers after the registration (anchors of the ICP when it started from them)
