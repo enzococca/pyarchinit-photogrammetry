@@ -59,19 +59,30 @@ def two_tiles(tmp_path):
     return raster(tmp_path, W, H, DISKS)
 
 
-def test_tile_cores_are_a_partition():
+def test_tile_cores():
+    """The cores cover the area, each inside its tile, less half the overlap on the inner sides only; on a regular
+    grid they meet edge to edge; the last tile, pulled back to end on the border, shares a band with its neighbour."""
+    from shapely.ops import unary_union
+
     from pyarchinit_photogrammetry.ai.sam import _tiles
 
+    margin = 64 * RES
     for bounds in [(0.0, 0.0, 6.4, 3.84), (0.0, 0.0, 10.03, 7.7), (2.0, 3.0, 2.5, 3.2), (0.0, 0.0, 9.0, 3.0)]:
         tiles = list(_tiles(bounds, RES, 384, 128))
-        cores = st.tile_cores(tiles, bounds)
+        cores = st.tile_cores(tiles, bounds, margin)
         assert len(cores) == len(tiles)
-        whole = box(*bounds)
-        assert sum(c.area for c in cores) == pytest.approx(whole.area, rel=1e-9)
-        for i, c in enumerate(cores):
-            assert c.within(box(*tiles[i]).buffer(1e-9))
-            for d in cores[i + 1:]:
-                assert c.intersection(d).area < 1e-12
+        assert unary_union(cores).area == pytest.approx(box(*bounds).area, rel=1e-9)
+        for c, t in zip(cores, tiles):
+            assert c.within(box(*t).buffer(1e-9))
+    regular = (0.0, 0.0, 8.96, 3.84)  # three tiles across (0, 2.56, 5.12 m): no tile pulled back
+    tiles = list(_tiles(regular, RES, 384, 128))
+    cores = st.tile_cores(tiles, regular, margin)
+    assert len(tiles) == 3 and sum(c.area for c in cores) == pytest.approx(box(*regular).area, rel=1e-9)
+    assert cores[0].bounds == pytest.approx((0.0, 0.0, 3.2, 3.84)) and cores[1].bounds[0] == pytest.approx(3.2)
+    pulled = (0.0, 0.0, 6.0, 3.84)  # the second tile starts at 2.16 m, not 2.56: its core shares a band
+    tiles = list(_tiles(pulled, RES, 384, 128))
+    cores = st.tile_cores(tiles, pulled, margin)
+    assert cores[0].intersection(cores[1]).area > 0
 
 
 def test_cut_by_inner_border():
@@ -137,6 +148,25 @@ def test_only_the_stones_with_their_centre_in_the_area(two_tiles, method):
     inside = [d for d in DISKS if d[0] < 300]
     assert len(stones) == len(inside)
     assert all(area.contains(g.centroid) for g in stones)
+
+
+@pytest.mark.parametrize("method", ["tiles", "merge"])
+def test_a_stone_across_the_edge_of_the_area_is_kept_whole(tmp_path, method):
+    """The box searched is the area widened by the largest stone: a stone with its centre inside the area and its
+    body across the edge is seen whole, and kept whole; a stone with its centre outside is left out."""
+    disks = [(200, 200, 30, GREY), (235, 120, 25, GREY), (100, 100, 18, GREY)]
+    path = raster(tmp_path, 640, 384, disks)
+    x0, y1 = world(0, 0, 384)
+    edge_x = (215 + 0.5) * RES  # the right edge of the area, across the first stone (cols 170-230, centre inside)
+    area = box(x0 + 0.5, y1 - 3.0, edge_x, y1 - 0.5)  # also cuts through the second stone, whose centre is outside
+    seg = DarkSegmenter()
+    stones = st.find_stones(path, seg, min_size=0.08, max_size=1.0, resolution=RES, method=method, area=area)
+    across = [g for g in stones if g.contains(Point(world(200, 200, 384)))]
+    assert len(across) == 1
+    assert across[0].area == pytest.approx(math.pi * (30 * RES) ** 2, rel=0.08)  # whole, not cut by the area
+    assert across[0].bounds[2] > edge_x + 0.1  # it reaches beyond the edge of the area
+    assert not any(g.contains(Point(world(235, 120, 384))) for g in stones)  # centre outside: left out
+    assert len(stones) == 2
 
 
 def test_area_keeps_only_tiles_near_it(tmp_path):

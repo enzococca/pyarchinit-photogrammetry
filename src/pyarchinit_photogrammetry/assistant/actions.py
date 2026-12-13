@@ -527,38 +527,103 @@ def _photos_of_area(chunk, window, area) -> list:
 
 
 # ------------------------------------------------------------------ stones
+def _area(area, window):
+    """``area`` as a shapely polygon: None, "selection" (the polygon selected in the 2D view), a shapely geometry, a
+    GeoJSON geometry or a list of at least three [x, y] vertices."""
+    from shapely.geometry import Polygon, shape
+
+    if area is None:
+        return None
+    if isinstance(area, str):
+        if area.strip().lower() not in ("selection", "selezione"):
+            raise ValueError(f"area «{area}»: un poligono o \"selection\"")
+        polygon = window.selected_polygon() if window is not None else None
+        if polygon is None or polygon.is_empty:
+            raise ValueError("nessun poligono selezionato: selezionane uno nella vista 2D (strumento Seleziona)")
+        return polygon
+    if hasattr(area, "geom_type"):
+        geom = area
+    elif isinstance(area, dict):
+        geom = shape(area)
+    else:
+        try:
+            geom = Polygon([(float(x), float(y)) for x, y, *_ in area])
+        except (TypeError, ValueError):
+            raise ValueError("l'area è un poligono: una lista di vertici [x, y], un GeoJSON o \"selection\"") from None
+    geom = geom if geom.is_valid else geom.buffer(0)
+    if geom.is_empty or geom.area <= 0:
+        raise ValueError("l'area è vuota: servono almeno tre vertici che non stiano su una linea")
+    return geom
+
+
 def stones(chunk, window, raster: str | None = None, bounds=None, min_size: float = 0.05, max_size: float = 1.0,
-           thoroughness: str = "alta", progress=None) -> dict:
+           thoroughness: str = "alta", progress=None, method: str = "auto", resolution: float | None = None,
+           tile: int | None = None, points_per_side: int | None = None, iou_threshold: float | None = None,
+           stability_threshold: float | None = None, min_solidity: float = 0.75, area=None,
+           max_green: float | None = None) -> dict:
     """The stones SAM 2.1 finds on ``raster`` (a name of the raster calculator or an elevation; None: the raster
     the window shows, else the orthomosaic) inside ``bounds`` (a box in its coordinates, "selection" or None: all
     of it), between ``min_size`` and ``max_size`` metres across; kept as the tool *Pietre (SAM)* keeps them (layer
-    «Pietre» of that image: the stones there before inside the box are found again, those outside kept)."""
-    from ..archaeo.stones import find_stones
+    «Pietre» of that image: the stones there before inside the box are found again, those outside kept).
+
+    The other keywords are those of :func:`archaeo.stones.find_stones` (``method``, ``resolution``, ``tile``,
+    ``points_per_side``, ``iou_threshold``, ``stability_threshold``, ``min_solidity``, ``max_green``); ``area`` (a
+    polygon, "selection" or a list of [x, y] vertices) keeps the stones whose centre is in it, and only the stones
+    there before with their centre in it are found again."""
+    from ..archaeo.stones import METHODS, MIN_TILE, find_stones
 
     _thoroughness(thoroughness)
     if not (0 < float(min_size) < float(max_size)):
         raise ValueError("serve 0 < min_size < max_size (metri)")
+    if method not in METHODS:
+        raise ValueError(f"method «{method}»: {', '.join(METHODS)}")
+    if tile is not None and int(tile) < MIN_TILE:
+        raise ValueError(f"tile: almeno {MIN_TILE} pixel")
+    for name, value in (("iou_threshold", iou_threshold), ("stability_threshold", stability_threshold),
+                        ("min_solidity", min_solidity)):
+        if value is not None and not 0.0 <= float(value) <= 1.0:
+            raise ValueError(f"{name}: un numero fra 0 e 1")
+    if resolution is not None and float(resolution) <= 0:
+        raise ValueError("resolution: metri per pixel, più di 0")
     chunk = _chunk(chunk, window)
     target = _image_with_colours(chunk, window, raster, "lo strumento delle pietre")
     _plan_box_on_elevation(bounds, target)
+    if target.get("frame") is not None and area is not None and not isinstance(area, str) \
+            and not hasattr(area, "geom_type"):
+        raise ValueError("su un prospetto l'area è il poligono selezionato (\"selection\"), non vertici in "
+                         "coordinate della pianta")
     box_ = _box(bounds, window)
+    polygon = _area(area, window)
+    if box_ is None and polygon is not None:
+        box_ = tuple(float(v) for v in polygon.bounds)
     progress = as_progress(progress)
+
+    def whole(v):
+        return None if v is None else int(v)
+
+    def real(v):
+        return None if v is None else float(v)
+
     with _segmenter(chunk, window) as seg:
-        found = find_stones(target["path"], seg, bounds=box_, min_size=float(min_size), max_size=float(max_size),
-                            thoroughness=thoroughness, progress=progress)
+        found = find_stones(target["path"], seg, bounds=box_ if bounds is not None else None,
+                            min_size=float(min_size), max_size=float(max_size), min_solidity=float(min_solidity),
+                            thoroughness=thoroughness, resolution=real(resolution), progress=progress, method=method,
+                            tile=whole(tile), points_per_side=whole(points_per_side),
+                            iou_threshold=real(iou_threshold), stability_threshold=real(stability_threshold),
+                            area=polygon, max_green=real(max_green))
     key = target["frame"] if target["frame"] is not None else target["path"].name
     if _active(chunk, window):
-        total = window.set_stones(key, found, box_)
+        total = window.set_stones(key, found, box_, **({"area": polygon} if polygon is not None else {}))
     else:
-        total = _store_stones(chunk, key, target["frame"], found, box_)
+        total = _store_stones(chunk, key, target["frame"], found, box_, polygon)
     return {**({"note": target["note"]} if target.get("note") else {}),
             "stones": len(found), "total": total, "layer": STONES_LAYER, "raster": target["name"],
             "chunk": chunk.label}
 
 
-def _store_stones(chunk, key: str, frame: str | None, found: list, bounds) -> int:
+def _store_stones(chunk, key: str, frame: str | None, found: list, bounds, area=None) -> int:
     """The stones into ``chunk`` as the window saves them: ``meta["stones"][file name]`` on the plan, the frame's
-    ``stones[id]`` for an elevation."""
+    ``stones[id]`` for an elevation (``area``: only the stones there before with their centre in it are replaced)."""
     from shapely import wkt
     from shapely.geometry import box
 
@@ -567,8 +632,14 @@ def _store_stones(chunk, key: str, frame: str | None, found: list, bounds) -> in
     else:
         frames = chunk.meta.setdefault("drawings", {}).setdefault("frames", {})
         rows = frames.setdefault(frame, {"units": [], "quote": []}).setdefault("stones", {})
-    area = box(*bounds) if bounds is not None else None
-    kept = [r for r in rows.get(key, []) if area is not None and not wkt.loads(r).intersects(area)]
+    searched = box(*bounds) if bounds is not None else None
+
+    def replaced(s) -> bool:
+        if area is not None and not area.contains(s.centroid):
+            return False
+        return searched is None or s.intersects(searched)
+
+    kept = [r for r in rows.get(key, []) if not replaced(wkt.loads(r))]
     rows[key] = kept + [g.wkt for g in found]
     total = len(rows[key])
     if not rows[key]:
@@ -1007,7 +1078,31 @@ ACTIONS: dict[str, tuple] = {
                    "bounds": _BOUNDS,
                    "min_size": _prop("number", "Pietra più piccola (m)", "Smallest stone (m)", default=0.05),
                    "max_size": _prop("number", "Pietra più grande (m)", "Largest stone (m)", default=1.0),
-                   "thoroughness": _prop("string", "Scansione", "Thoroughness", _THOROUGH, "alta")}}),
+                   "thoroughness": _prop("string", "Scansione (immagine unica)", "Thoroughness (one image)",
+                                         _THOROUGH, "alta"),
+                   "method": _prop("string", "Metodo: auto (immagine unica fino a 1024 px, altrimenti tasselli), "
+                                   "tiles (tasselli di 384 px, memoria di un tassello), merge (immagine unica)",
+                                   "Method: auto (one image up to 1024 px, else tiles), tiles (tiles of 384 px, the "
+                                   "memory of one tile), merge (one image)", ["auto", "tiles", "merge"], "auto"),
+                   "resolution": _prop("number", "Pixel cercato (m/px); vuoto: un ottavo della pietra più piccola",
+                                       "Pixel searched (m/px); empty: an eighth of the smallest stone"),
+                   "tile": _prop("integer", "Lato di un tassello (pixel); vuoto: 384 o 1024",
+                                 "Side of a tile (pixels); empty: 384 or 1024"),
+                   "points_per_side": _prop("integer", "Punti per lato che SAM prova su ogni tassello; vuoto: 48",
+                                            "Points per side SAM tries on each tile; empty: 48"),
+                   "iou_threshold": _prop("number", "Soglia di qualità delle maschere (0-1); vuoto: 0,7",
+                                          "Quality threshold of the masks (0-1); empty: 0.7"),
+                   "stability_threshold": _prop("number", "Soglia di stabilità delle maschere (0-1); vuoto: 0,85",
+                                                "Stability threshold of the masks (0-1); empty: 0.85"),
+                   "min_solidity": _prop("number", "Compattezza minima (area sull'inviluppo convesso)",
+                                         "Minimum solidity (area over the convex hull)", default=0.75),
+                   "area": _prop(["array", "string"], "Solo le pietre col centro in quest'area: \"selection\" (il "
+                                 "poligono selezionato) o i vertici [[x, y], ...] in coordinate della pianta",
+                                 "Only the stones with their centre in this area: \"selection\" (the selected "
+                                 "polygon) or the vertices [[x, y], ...] in plan coordinates", items="array"),
+                   "max_green": _prop("number", "Toglie le pietre più verdi di questa soglia (0,03 toglie le "
+                                      "piante); vuoto: nessun filtro",
+                                      "Drops the stones greener than this (0.03 drops plants); empty: no filter")}}),
     "build": (build, False,
               "Ricostruisce un prodotto del chunk con i parametri dati (la versione di prima resta conservata)",
               "Builds a product of the chunk again with the parameters given (the version before is kept)",

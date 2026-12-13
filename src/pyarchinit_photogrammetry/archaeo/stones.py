@@ -98,21 +98,18 @@ def _overlap(tile: int, res: float, max_size: float) -> int:
     return int(min(tile // 2, max(tile // 3, math.ceil(max_size / res))))
 
 
-def tile_cores(tiles, bounds) -> list:
-    """The core of each tile of :func:`ai.sam._tiles` over ``bounds``: the tile less half the overlap on its inner
-    sides, split in the middle of the overlap with each neighbour. The cores are a partition of ``bounds``: every
-    centre falls in one core, so a mask seen whole by two tiles is kept once."""
+def tile_cores(tiles, bounds, margin: float) -> list:
+    """The core of each tile of :func:`ai.sam._tiles` over ``bounds``: the tile less ``margin`` (half the overlap,
+    metres) on its inner sides; a side on the border of ``bounds`` is not cut. On a regular grid the cores meet
+    edge to edge, so a mask seen whole by two tiles is kept by one. The last tile of a row or a column, pulled back to
+    end on the border, overlaps its neighbour more: there the two cores share a band, both tiles look at it, and a
+    stone both keep is kept once by :func:`resolve_overlaps` (a stone only one of them sees is kept too)."""
     from shapely.geometry import box
 
-    xs = sorted({(t[0], t[2]) for t in tiles})
-    ys = sorted({(t[1], t[3]) for t in tiles})
-
-    def cuts(spans, lo, hi):
-        edges = [lo] + [(spans[k + 1][0] + spans[k][1]) / 2.0 for k in range(len(spans) - 1)] + [hi]
-        return {span: (edges[k], edges[k + 1]) for k, span in enumerate(spans)}
-
-    cx, cy = cuts(xs, bounds[0], bounds[2]), cuts(ys, bounds[1], bounds[3])
-    return [box(cx[(t[0], t[2])][0], cy[(t[1], t[3])][0], cx[(t[0], t[2])][1], cy[(t[1], t[3])][1]) for t in tiles]
+    return [box(t[0] + margin if t[0] > bounds[0] + _EPS else bounds[0],
+                t[1] + margin if t[1] > bounds[1] + _EPS else bounds[1],
+                t[2] - margin if t[2] < bounds[2] - _EPS else bounds[2],
+                t[3] - margin if t[3] < bounds[3] - _EPS else bounds[3]) for t in tiles]
 
 
 def cut_by_inner_border(mask: np.ndarray, tile, bounds) -> bool:
@@ -159,8 +156,9 @@ def stones_by_tiles(raster: str | os.PathLike, segmenter, bounds=None, resolutio
     res, b = _window(raster, bounds, area, resolution, min_size, max_size)
     min_area_m2 = math.pi * (min_size / 2.0) ** 2 * 0.5
     options = {**TILE_SAM, "min_area": max(4, int(min_area_m2 / res ** 2)), **(sam_options or {})}
-    tiles = list(_tiles(b, res, tile, _overlap(tile, res, max_size)))
-    cores = tile_cores(tiles, b)
+    overlap = _overlap(tile, res, max_size)
+    tiles = list(_tiles(b, res, tile, overlap))
+    cores = tile_cores(tiles, b, overlap * res / 2.0)
     near = area.buffer(max_size) if area is not None else None
     found = []
     progress(0.0, f"SAM: {len(tiles)} tasselli")
