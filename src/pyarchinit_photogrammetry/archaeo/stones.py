@@ -5,14 +5,16 @@ the orthophoto, kept by its size and shape, and written as a draughtsman draws i
   elevation in its own metres) at a pixel fine enough for the smallest stone, in one of two ways:
 
   - ``method="tiles"`` (:func:`stones_by_tiles`): square tiles of ``tile`` pixels (384, or twice the largest
-    stone when that is more: :func:`tile_for`) overlapping by a third (or by the largest stone); a mask cut by an inner border of its tile is left to the neighbour, which sees it whole; a mask
+    stone when that is more, at most 1024: :func:`tile_for`) overlapping by a third (or by the largest
+    stone); a mask cut by an inner border of its tile is left to the neighbour, which sees it whole; a mask
     is kept only by the tile whose core (:func:`tile_cores`: the tile less half the overlap on its inner
     sides) holds its centre; the overlaps are then resolved smallest first (:func:`resolve_overlaps`). SAM
     sees small images with no crops: the memory is that of one tile whatever the size of the area.
   - ``method="merge"``: :func:`ai.sam.auto_units` - tiles of 1024 pixels, the parts of an object cut by a
     seam joined again, the thoroughness of :data:`ai.sam.THOROUGHNESS`.
   - ``method="auto"`` (default): ``merge`` when the area fits in one image of 1024 pixels (one image for
-    SAM, as up to 2.3), ``tiles`` when it is larger.
+    SAM, as up to 2.3) or when the largest stone needs tiles beyond 1024 pixels (:func:`needs_merge`),
+    ``tiles`` otherwise.
 
   :func:`keep_stones` keeps the stones; an ``area`` (a polygon) keeps those whose centre is inside it;
   ``max_green`` drops the outlines of plants (:func:`excess_green`).
@@ -113,15 +115,31 @@ def tile_for(tile: int | None, res: float, max_size: float) -> int:
     """The side of a tile (pixels) for stones up to ``max_size`` metres at ``res`` m/px: ``tile`` (None:
     :data:`TILE`), raised to twice the largest stone when it is smaller - the overlap is then wide enough that a
     stone with its centre in a core is whole in that tile, and no large stone is lost on a seam. A ``tile`` given
-    and raised is said in the log."""
+    and raised is said in the log. Never more than :data:`ONE_IMAGE`: SAM works on 1024 pixels (a larger tile is
+    shrunk, the small stones lose their detail) and its memory grows with the square of the tile; the stones too
+    large for that tile may be lost near a seam, said in the log (:func:`find_stones` with ``method="auto"`` takes
+    the merge scan instead)."""
     need = 2 * _stone_px(res, max_size) + 2
     if tile is None:
-        return max(TILE, need)
-    if int(tile) < need:
+        out = max(TILE, need)
+    elif int(tile) < need:
         log.warning("tile of %d pixels too small for stones of %.2f m at %.4f m/px: %d pixels used", int(tile),
                     max_size, res, need)
-        return need
-    return int(tile)
+        out = need
+    else:
+        out = int(tile)
+    if out > ONE_IMAGE:
+        largest = (ONE_IMAGE - 2) / (2 * ELONGATION) * res
+        log.warning("tiles of at most %d pixels (SAM works on %d): stones larger than about %.2f m may be lost near "
+                    "the seams of the tiles; use a coarser pixel or method merge", ONE_IMAGE, ONE_IMAGE, largest)
+        out = ONE_IMAGE
+    return out
+
+
+def needs_merge(res: float, max_size: float) -> bool:
+    """Whether the largest stone needs tiles larger than SAM's 1024 pixels (``method="auto"`` then takes the merge
+    scan, which joins the parts of a stone across its seams)."""
+    return 2 * _stone_px(res, max_size) + 2 > ONE_IMAGE
 
 
 def tile_cores(tiles, bounds, margin: float) -> list:
@@ -301,7 +319,8 @@ def find_stones(raster: str | os.PathLike, segmenter, bounds=None, min_size: flo
     area = _polygonal(area) if area is not None else None
     res, box_ = _window(raster, bounds, area, resolution, min_size, max_size)
     if method == "auto":
-        method = "merge" if max(box_[2] - box_[0], box_[3] - box_[1]) / res <= ONE_IMAGE else "tiles"
+        one_image = max(box_[2] - box_[0], box_[3] - box_[1]) / res <= ONE_IMAGE
+        method = "merge" if one_image or needs_merge(res, max_size) else "tiles"
     diameter_px = min_size / res
     min_area_px = math.pi * (diameter_px / 2) ** 2 / 2
     min_area_m2 = math.pi * (min_size / 2) ** 2 * 0.5

@@ -11186,7 +11186,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._sam_area = None
         elif self.ortho_view.mode != "sam":  # the view drops its selection: the polygon selected is the stones' area
             polygon = self.selected_polygon() if self.ortho_view.selection else None
-            self._sam_area = (polygon, self.ortho_view.path) if polygon is not None else None
+            self._sam_area = (polygon, self.ortho_view.path, list(self.ortho_view.selection)) \
+                if polygon is not None else None
         self.ortho_view.set_mode(mode)
         self.draw_actions["free" if mode in self.ortho_view.FREE_MODES else mode].setChecked(True)
         self.show_view(self.ortho_view)
@@ -18100,8 +18101,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
         polygon = self.selected_polygon()
         remembered = getattr(self, "_sam_area", None)  # selected before the SAM tool was chosen (set_draw_mode)
+        if remembered is not None and not all(self._feature_shown(it) for it in remembered[2]):
+            remembered = self._sam_area = None  # deleted, or undone, since: forgotten
         if polygon is None and remembered is not None and remembered[1] == view.path:
             polygon = remembered[0]
+        if polygon is not None and bounds is not None:
+            from shapely.geometry import box as _box
+
+            if not polygon.intersects(_box(*bounds)):  # a box away from the area: the stones of the box
+                polygon = None
         v = ParamDialog.ask(self, "Pietre (SAM)", self._stones_fields(polygon is not None),
                             intro=tr("SAM cerca ogni oggetto nel riquadro; restano quelli della misura di una pietra e "
                                      "di forma compatta. Le pietre vanno nel layer «Pietre» di questa immagine; le "
@@ -18139,6 +18147,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                         "resolution": ("stones/resolution", None), "tile": ("stones/tile", None),
                         "points_per_side": ("stones/points_per_side", None), "iou": ("stones/iou", None),
                         "stability": ("stones/stability", None), "min_solidity": ("stones/min_solidity", 0.75)}
+
+    def _feature_shown(self, item) -> bool:
+        """Whether ``item`` (a feature of the 2D view) is still in its layer: not deleted, not undone."""
+        layer = self.ortho_view.layers.get(item.data(0))
+        return layer is not None and any(f[0] is item for f in layer["features"])
 
     def _stones_setting(self, name: str):
         key, default = self._STONES_SETTINGS[name]

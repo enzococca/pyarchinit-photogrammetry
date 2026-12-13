@@ -193,6 +193,31 @@ def test_large_stones_on_the_seams_are_kept(tmp_path, caplog):
     assert st.tile_for(1024, res, 1.2) == 1024
 
 
+def test_the_tile_never_passes_one_image(tmp_path, caplog):
+    """SAM works on 1024 pixels: a tile the largest stone would need beyond that is not made. Under auto the merge
+    scan (which joins the parts across its seams) takes over; under tiles the tile is 1024, said in the log."""
+    import logging
+
+    res = 0.002  # 1.2 m stones would need tiles of 1502 pixels
+    img = np.full((300, 1300, 3), GROUND, np.uint8)
+    for c in (150, 650, 1150):
+        cv2.circle(img, (c, 150), 60, GREY, -1)
+    path = write_geotiff(tmp_path / "fine.tif", np.moveaxis(img, -1, 0), (0.0, 300 * res), res, None)
+    seg = DarkSegmenter()
+    stones = st.find_stones(path, seg, min_size=0.1, max_size=1.2, resolution=res)  # auto
+    assert len(stones) == 3
+    assert seg.options[0].get("crop_n_layers") == 1  # the merge scan at "alta", not TILE_SAM
+    assert max(max(s) for s in seg.shapes) <= st.ONE_IMAGE
+    seg = DarkSegmenter()
+    with caplog.at_level(logging.WARNING):
+        stones = st.find_stones(path, seg, min_size=0.1, max_size=1.2, resolution=res, method="tiles")
+    assert len(stones) == 3 and seg.options[0]["crop_n_layers"] == 0
+    assert max(max(s) for s in seg.shapes) <= st.ONE_IMAGE
+    assert "merge" in caplog.text
+    assert st.tile_for(None, res, 1.2) == st.ONE_IMAGE and st.tile_for(4096, 0.01, 1.0) == st.ONE_IMAGE
+    assert st.tile_for(None, 0.000625, 5.0) == st.ONE_IMAGE
+
+
 def test_area_keeps_only_tiles_near_it(tmp_path):
     path = raster(tmp_path, 1400, 384, [(100, 100, 18, GREY), (1300, 100, 18, GREY)])
     seg = DarkSegmenter()

@@ -276,7 +276,28 @@ def test_stones_area_from_the_polygon_selected_before_the_tool(wall, tmp_path, m
     app.processEvents()
     assert asked and asked[0].get("in_area") is True
     assert seen["area"].equals(area)
-    # another mode in between, nothing selected: the polygon is forgotten
+    # a box away from the polygon: no area offered, and the stones of that box found
+    asked.clear()
+    seen.clear()
+    w._sam_rect(1.2, 0.0, 2.0, 0.7)
+    w.runner.wait()
+    app.processEvents()
+    assert asked and "in_area" not in asked[0] and seen["area"] is None
+    # the feature deleted (or undone) after it was selected: forgotten
+    asked.clear()
+    layer = view.layers["Aree"]
+    layer["features"] = [f for f in layer["features"] if f[0] is not item]
+    view.scene().removeItem(item)
+    w._sam_rect(0.0, 0.0, 2.0, 1.5)
+    w.runner.wait()
+    app.processEvents()
+    assert asked and "in_area" not in asked[0] and w._sam_area is None
+    # selected again, then another mode in between with nothing selected: the polygon is forgotten
+    item = view.add_polygon(np.asarray(area.exterior.coords)[:-1], "area", layer="Aree")
+    w.set_draw_mode("select")
+    view.select_items([item])
+    w.set_draw_mode("sam")
+    assert w._sam_area is not None
     asked.clear()
     w.set_draw_mode("pan")
     w.set_draw_mode("sam")
