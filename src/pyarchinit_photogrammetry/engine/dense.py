@@ -690,10 +690,11 @@ class _GrayCache:
 
 def depth_workers(width: int, height: int, partners: int = 6, budget: float = 3e9) -> int:
     """Photos computed at the same time: one per two cores, at most six, and within ``budget``
-    bytes of depth estimates (a 20 Mpx photo at full size needs about half a gigabyte)."""
+    bytes of depth estimates: the estimates of the partners, the copy of them the combination stacks, and a few maps
+    more (a 20 Mpx photo at full size with four partners needs about 0.9 GB, with eight 1.5 GB)."""
     import os
 
-    per_photo = (partners + 3) * 4.0 * width * height
+    per_photo = (2 * partners + 3) * 4.0 * width * height
     return int(max(1, min(6, (os.cpu_count() or 2) // 2, budget // max(per_photo, 1.0))))
 
 
@@ -713,13 +714,16 @@ def _filtered_depth(estimates: list[np.ndarray], filter_mode: str) -> np.ndarray
     """The depth map of a photo from the estimates of its partners, as the filter asks: ``none`` keeps every
     estimate, ``mild`` and ``moderate`` keep the pixels two partners agree on (within 2 % and 1 %) and those only one
     partner sees (SGBM already did a left-right check), ``aggressive`` keeps only the pixels two partners agree on,
-    within 0.5 %. It used to ask three: of the partners of a photo in a grid flight rarely three see the same pixel,
+    within 0.5 % of the median of the estimates. It used to ask three: of the partners of a photo in a grid flight rarely three see the same pixel,
     and whole depth maps were lost."""
     min_agree, tol, _ = FILTER_MODES.get(filter_mode, FILTER_MODES["moderate"])
     if min_agree < 2:
         return _combine(estimates, min_agree, tol)
     depth = _combine(estimates, 1, tol)  # two that agree, and what a single partner sees ...
-    depth[(np.stack(estimates) > 0).sum(axis=0) < 2] = 0  # ... less what a single partner sees
+    seen = np.zeros(depth.shape, np.uint8)  # (counted one map at a time: no second stack of the estimates)
+    for e in estimates:
+        seen += e > 0
+    depth[seen < 2] = 0  # ... less what a single partner sees
     return depth
 
 
