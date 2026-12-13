@@ -11182,6 +11182,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self.draw_actions["pan"].setChecked(True)
             self.ortho_view.set_mode("pan")
             return
+        if mode != "sam":
+            self._sam_area = None
+        elif self.ortho_view.mode != "sam":  # the view drops its selection: the polygon selected is the stones' area
+            polygon = self.selected_polygon() if self.ortho_view.selection else None
+            self._sam_area = (polygon, self.ortho_view.path, list(self.ortho_view.selection)) \
+                if polygon is not None else None
         self.ortho_view.set_mode(mode)
         self.draw_actions["free" if mode in self.ortho_view.FREE_MODES else mode].setChecked(True)
         self.show_view(self.ortho_view)
@@ -18091,27 +18097,36 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         if not self._sam_available(then=lambda: self.draw_stones(bounds)):
             return
-        from ..ai.sam import THOROUGHNESS
-        from ..archaeo.stones import find_stones
+        from ..archaeo import stones as stones_mod
 
-        v = ParamDialog.ask(self, "Pietre (SAM)", [
-            Field("min_size", "Pietra più piccola (m)", float(self.settings.value("stones/min", 0.05)), minimum=0.005,
-                  maximum=5.0, decimals=3),
-            Field("max_size", "Pietra più grande (m)", float(self.settings.value("stones/max", 0.8)), minimum=0.01,
-                  maximum=20.0, decimals=3),
-            Field("thoroughness", "Scansione", "alta", choices=[(k, k.capitalize()) for k in THOROUGHNESS])],
-            intro=tr("SAM cerca ogni oggetto nel riquadro; restano quelli della misura di una pietra e di forma "
-                     "compatta. Le pietre vanno nel layer «Pietre» di questa immagine; le sbagliate si tolgono con "
-                     "Seleziona e Canc, Esporta il disegno delle pietre le scrive in DXF, SVG in scala o GeoJSON."))
+        polygon = self.selected_polygon()
+        remembered = getattr(self, "_sam_area", None)  # selected before the SAM tool was chosen (set_draw_mode)
+        if remembered is not None and not all(self._feature_shown(it) for it in remembered[2]):
+            remembered = self._sam_area = None  # deleted, or undone, since: forgotten
+        if polygon is None and remembered is not None and remembered[1] == view.path:
+            polygon = remembered[0]
+        if polygon is not None and bounds is not None:
+            from shapely.geometry import box as _box
+
+            if not polygon.intersects(_box(*bounds)):  # a box away from the area: the stones of the box
+                polygon = None
+        v = ParamDialog.ask(self, "Pietre (SAM)", self._stones_fields(polygon is not None),
+                            intro=tr("SAM cerca ogni oggetto nel riquadro; restano quelli della misura di una pietra e "
+                                     "di forma compatta. Le pietre vanno nel layer «Pietre» di questa immagine; le "
+                                     "sbagliate si tolgono con Seleziona e Canc, Esporta il disegno delle pietre le "
+                                     "scrive in DXF, SVG in scala o GeoJSON."))
         if not v:
             return
-        self.settings.setValue("stones/min", v["min_size"])
-        self.settings.setValue("stones/max", v["max_size"])
+        try:
+            options = self._stones_options(v)
+        except ValueError as exc:
+            self._warn(str(exc))
+            return
+        area = polygon if polygon is not None and v.get("in_area", True) else None
         path, key, frame, chunk = view.path, self._stones_key(), self.drawings_frame, self.chunk
 
         def job(p):
-            return find_stones(path, self._segmenter(), bounds=bounds, min_size=v["min_size"], max_size=v["max_size"],
-                               thoroughness=v["thoroughness"], progress=p)
+            return stones_mod.find_stones(path, self._segmenter(), bounds=bounds, area=area, progress=p, **options)
 
         def done(found):
             if chunk is not self.chunk:  # another chunk is active now: its stones are not these
@@ -18121,9 +18136,116 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 entry = self._frame_entry(frame) if frame is not None else None
                 self.log_pane.info(tr("Le pietre trovate vanno all'immagine della ricerca ({0}), non a quella mostrata",
                                       entry["name"] if entry else (tr("la pianta") if frame is None else frame)))
-            self.set_stones(key, found, bounds)
+            self.set_stones(key, found, bounds, area=area)
 
         self.run_task("SAM - pietre", job, done, refresh=False, save=False)
+
+    # the fields of the dialog *Pietre (SAM)*: {name: (QSettings key, default)}; an empty advanced field is automatic
+    _STONES_SETTINGS = {"min_size": ("stones/min", 0.05), "max_size": ("stones/max", 0.8),
+                        "method": ("stones/method", "auto"), "thoroughness": ("stones/thoroughness", "alta"),
+                        "green": ("stones/green", False), "max_green": ("stones/max_green", 0.03),
+                        "resolution": ("stones/resolution", None), "tile": ("stones/tile", None),
+                        "points_per_side": ("stones/points_per_side", None), "iou": ("stones/iou", None),
+                        "stability": ("stones/stability", None), "min_solidity": ("stones/min_solidity", 0.75)}
+
+    def _feature_shown(self, item) -> bool:
+        """Whether ``item`` (a feature of the 2D view) is still in its layer: not deleted, not undone."""
+        layer = self.ortho_view.layers.get(item.data(0))
+        return layer is not None and any(f[0] is item for f in layer["features"])
+
+    def _stones_setting(self, name: str):
+        key, default = self._STONES_SETTINGS[name]
+        value = self.settings.value(key, default)
+        if isinstance(default, bool):
+            return value in (True, "true", "1", 1)
+        if isinstance(default, float):
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return default
+        if default is None:  # optional numbers: "" is automatic
+            try:
+                return float(value) if value not in (None, "") else None
+            except (TypeError, ValueError):
+                return None
+        return str(value)
+
+    def _stones_fields(self, with_area: bool) -> list:
+        """The fields of *Pietre (SAM)*, with the values used last; ``with_area``: a polygon is selected."""
+        from ..ai.sam import THOROUGHNESS
+
+        s = self._stones_setting
+        fields = [
+            Field("min_size", "Pietra più piccola (m)", s("min_size"), minimum=0.005, maximum=5.0, decimals=3),
+            Field("max_size", "Pietra più grande (m)", s("max_size"), minimum=0.01, maximum=20.0, decimals=3),
+            Field("method", "Metodo", s("method"), choices=[
+                ("auto", "Automatico"), ("tiles", "Tasselli"), ("merge", "Immagine unica (fino a 1024 px)")],
+                tip="Automatico: immagine unica se il riquadro sta in 1024 pixel, altrimenti tasselli. "
+                    "Tasselli: quadrati di 384 pixel, ogni pietra tenuta dal tassello che ne contiene il centro; "
+                    "memoria limitata a un tassello. Immagine unica: il riquadro intero, a tasselli di 1024 pixel "
+                    "se è più grande, con la Scansione."),
+            Field("thoroughness", "Scansione (immagine unica)", s("thoroughness"),
+                  choices=[(k, k.capitalize()) for k in THOROUGHNESS]),
+            Field("green", "Togli le piante (filtro del verde)", s("green"),
+                  tip="Toglie i contorni più verdi della soglia: cespugli e ciuffi d'erba su un'ortofoto da drone."),
+            Field("max_green", "Soglia del verde", s("max_green"), minimum=-1.0, maximum=1.0, decimals=3,
+                  tip="Eccesso di verde medio (2g - r - b sui colori normalizzati): 0 per pietre grigie o brune. "
+                      "0,03 ha tolto le piante senza togliere pietre su un rilievo da drone."),
+        ]
+        if with_area:
+            fields.append(Field("in_area", "Solo le pietre col centro nel poligono selezionato", True))
+        opt = self._stones_setting
+        fields += [
+            Field("advanced", "Avanzate", kind="heading"),
+            Field("resolution", "Pixel (m/px)", opt("resolution"), kind="optional_float",
+                  tip="Vuoto: un ottavo della pietra più piccola, mai più fine del raster. Più fine: più pietre "
+                      "piccole, più tasselli e più tempo."),
+            Field("tile", "Tassello (pixel)", opt("tile"), kind="optional_float",
+                  tip="Vuoto: 384 (tasselli), di più quando la pietra più grande lo chiede, o 1024 (immagine unica). "
+                      "Più grande: meno tasselli, pietre piccole meno viste."),
+            Field("points_per_side", "Punti per lato (densità)", opt("points_per_side"), kind="optional_float",
+                  tip="Vuoto: 48 (tasselli). La griglia di punti che SAM prova su ogni tassello: più punti, più "
+                      "pietre piccole e più tempo (cresce col quadrato)."),
+            Field("iou", "Soglia di qualità (IoU)", opt("iou"), kind="optional_float",
+                  tip="Vuoto: 0,7 (tasselli). Più alta: meno contorni, più sicuri."),
+            Field("stability", "Soglia di stabilità", opt("stability"), kind="optional_float",
+                  tip="Vuoto: 0,85 (tasselli). Più alta: meno contorni, più netti."),
+            Field("min_solidity", "Compattezza minima", s("min_solidity"), minimum=0.0, maximum=1.0, decimals=2,
+                  tip="Area sul suo inviluppo convesso: sotto, la forma non è una pietra (malta, gruppi)."),
+        ]
+        return fields
+
+    def _stones_options(self, v: dict) -> dict:
+        """The values of *Pietre (SAM)* kept for next time and as keywords of :func:`archaeo.stones.find_stones`;
+        a value out of its range is a :class:`ValueError` with the message for the user (nothing kept)."""
+        from ..archaeo.stones import MIN_TILE
+
+        def number(x):
+            return None if x in (None, "") else float(x)
+
+        def whole(x):
+            return None if x in (None, "") else int(round(float(x)))
+
+        out = {"min_size": v["min_size"], "max_size": v["max_size"], "thoroughness": v.get("thoroughness", "alta"),
+               "method": v.get("method", "auto"), "resolution": number(v.get("resolution")),
+               "tile": whole(v.get("tile")), "points_per_side": whole(v.get("points_per_side")),
+               "iou_threshold": number(v.get("iou")), "stability_threshold": number(v.get("stability")),
+               "min_solidity": float(v.get("min_solidity", 0.75)),
+               "max_green": float(v["max_green"]) if v.get("green") else None}
+        if not out["min_size"] < out["max_size"]:
+            raise ValueError(tr("La pietra più piccola deve essere minore della più grande."))
+        if out["tile"] is not None and out["tile"] < MIN_TILE:
+            raise ValueError(tr("Tassello: almeno {0} pixel.", MIN_TILE))
+        if out["points_per_side"] is not None and out["points_per_side"] < 1:
+            raise ValueError(tr("Punti per lato: almeno 1."))
+        if out["resolution"] is not None and out["resolution"] <= 0:
+            raise ValueError(tr("Pixel: un numero di metri maggiore di 0."))
+        if any(x is not None and not 0.0 <= x <= 1.0 for x in (out["iou_threshold"], out["stability_threshold"])):
+            raise ValueError(tr("Le soglie di qualità e di stabilità vanno da 0 a 1."))
+        for name, (key, _default) in self._STONES_SETTINGS.items():
+            if name in v:
+                self.settings.setValue(key, "" if v[name] is None else v[name])
+        return out
 
     def _draw_stones(self) -> None:
         from ..archaeo.stones import size_of
@@ -18197,21 +18319,27 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._show_pane(self.left_tabs, self.layers_pane)
         return len(units)
 
-    def set_stones(self, key: str, polygons, bounds=None) -> int:
+    def set_stones(self, key: str, polygons, bounds=None, area=None) -> int:
         """The stones ``polygons`` (shapely, in the raster's coordinates) of the image ``key`` - the file name of a
         raster of the plan, or the id of an elevation - kept as *Pietre (SAM)* keeps them (layer «Pietre» of that
         image) and drawn when it is shown. ``bounds``: the box searched: the stones there before are replaced, those
-        outside it kept; None: all of them replaced. Returns how many stones that image has now."""
+        outside it kept; None: all of them replaced. ``area``: the polygon searched within it: only the stones there
+        before with their centre in it are replaced. Returns how many stones that image has now."""
         from shapely.geometry import box
 
         ch = self.chunk
         if ch is None:
             raise ValueError("nessun chunk attivo")
-        area = box(*bounds) if bounds is not None else None
+        searched = box(*bounds) if bounds is not None else None
         found = list(polygons)
 
+        def replaced(s) -> bool:
+            if area is not None and not area.contains(s.centroid):
+                return False
+            return searched is None or s.intersects(searched)
+
         def merged(old):
-            return [s for s in old if area is not None and not s.intersects(area)] + found
+            return [s for s in old if not replaced(s)] + found
 
         frames = {e.get("id") for e in ch.meta.get("elevations") or []}
         frame = key if key in frames else None

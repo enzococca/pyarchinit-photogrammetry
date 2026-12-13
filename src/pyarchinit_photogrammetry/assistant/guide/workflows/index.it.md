@@ -12,6 +12,7 @@ PyArchInit - la pagina lo dice.
 |---|---|---|
 | [Dal piano di volo al sito web](survey-to-site.md) | Piani di volo, programma, Terreno, Samgeo, PyArchInit o Archivio GIS, sito web | un rilievo da drone pianificato, volato, elaborato, letto, archiviato e pubblicato |
 | [Un muro in elevato](wall.md) | prospetti del programma, Murature, PhotoCAD, Conservazione, PyArchInit | forma e pietre di un paramento, USM con i rapporti, la mappa del suo stato, tavole, DXF, IFC |
+| [Le pietre di un sito](stones.md) | lo strumento delle pietre (SAM 2.1) su ortofoto e prospetti, Murature | ogni pietra di strutture crollate o di un paramento, disegnata e misurata |
 | [Uno splat pulito](splat.md) | maschere con SAM 2.1, Spirula, Mesh (MeshLab), Blender ed EMtools | uno splat di un oggetto senza il suo sfondo, una mesh da quello, abbastanza leggera da presentare in Blender |
 | [La stratigrafia in 3D](stratigraphy-3d.md) | disegni delle unità, GeoAI, proxy delle US, PyArchInit, Blender ed EMtools, IFC, sito web | unità disegnate e imparate, i loro solidi e volumi, l'Extended Matrix in Blender, un modello IFC |
 | [Prospezione del paesaggio](landscape.md) | terrio o la classificazione del programma, Sentinel-2, Geofisica, Terreno, Geoarcheologia, Paesaggio nel tempo, Mappa delle anomalie | crop mark, anomalie geofisiche, una mappa delle anomalie verificata con i sondaggi, forme del rilievo, superfici dai sondaggi e scenari della superficie in un solo progetto |

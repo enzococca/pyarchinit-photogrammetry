@@ -165,6 +165,49 @@ def test_stones_headless_stored_where_the_tool_stores_them(wall):
     assert r["total"] == outside + r["stones"] == len(ch.meta["stones"]["orthomosaic.tif"])
 
 
+def test_stones_with_the_settings_of_find_stones(wall, monkeypatch):
+    """The keywords of find_stones reach it under the same names; an area keeps the stones with their centre in it
+    and replaces only the stones there before with their centre in it; wrong values are refused."""
+    from shapely import wkt
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.archaeo import stones as st
+    from pyarchinit_photogrammetry.assistant import actions
+
+    _doc, ch, n = wall
+    actions.stones(ch, None, min_size=0.1, max_size=0.6, thoroughness="normale")
+    before = [wkt.loads(s) for s in ch.meta["stones"]["orthomosaic.tif"]]
+    assert len(before) == n
+    seen = {}
+    real = st.find_stones
+
+    def spy(raster, segmenter, **kw):
+        seen.update(kw)
+        return real(raster, segmenter, **kw)
+
+    monkeypatch.setattr(st, "find_stones", spy)
+    area = [[0.0, 0.75], [1.0, 0.75], [1.0, 1.5], [0.0, 1.5]]
+    r = actions.stones(ch, None, min_size=0.1, max_size=0.6, method="tiles", resolution=0.005, tile=256,
+                       points_per_side=24, iou_threshold=0.6, stability_threshold=0.8, min_solidity=0.7,
+                       area=area, max_green=0.05)
+    assert (seen["method"], seen["resolution"], seen["tile"], seen["points_per_side"]) == ("tiles", 0.005, 256, 24)
+    assert (seen["iou_threshold"], seen["stability_threshold"], seen["min_solidity"], seen["max_green"]) == \
+        (0.6, 0.8, 0.7, 0.05)
+    polygon = box(0.0, 0.75, 1.0, 1.5)
+    assert seen["area"].equals(polygon) and seen["bounds"] is None
+    kept = [wkt.loads(s) for s in ch.meta["stones"]["orthomosaic.tif"]]
+    inside_before = sum(polygon.contains(s.centroid) for s in before)
+    assert 0 < r["stones"] and all(polygon.contains(s.centroid) for s in kept[-r["stones"]:])
+    assert r["total"] == len(kept) == n - inside_before + r["stones"]  # the others kept, even across its box
+    for bad in ({"method": "veloce"}, {"tile": 8}, {"iou_threshold": 1.5}, {"resolution": 0},
+                {"area": "dappertutto"}, {"area": [[0, 0], [1, 1]]}):
+        with pytest.raises(ValueError):
+            actions.stones(ch, None, min_size=0.1, max_size=0.6, **bad)
+    props = actions.ACTIONS["stones"][4]["properties"]
+    assert {"method", "resolution", "tile", "points_per_side", "iou_threshold", "stability_threshold",
+            "min_solidity", "area", "max_green"} <= set(props)
+
+
 def test_stones_refuse_a_dem_and_unknown_rasters(wall):
     from pyarchinit_photogrammetry.assistant import actions
 

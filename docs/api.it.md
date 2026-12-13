@@ -1964,7 +1964,11 @@ ppg web unpublish cloudflare site --delete-bucket --record scavo.ppg   # dalla 1
 | `munsell.correct(rgb, ccm)` | la matrice applicata ai colori |
 | `munsell.munsell(rgb)` | notazione Munsell (illuminante C, colour-science) e chip più vicino della tavola dei suoli |
 | `munsell.area_colour(raster, polygon, ccm=None)` | il colore mediano di un raster dentro un poligono, ombre e riflessi lasciati fuori |
-| `archaeo.stones.find_stones(raster, segmenter, bounds=None, min_size=0.05, max_size=1.0)` | disegno pietra a pietra: le maschere automatiche di SAM su qualsiasi raster RGB a tasselli, una partizione, poi `keep_stones` |
+| `archaeo.stones.find_stones(raster, segmenter, bounds=None, min_size=0.05, max_size=1.0, min_solidity=0.75, thoroughness='alta', resolution=None, progress=None, *, method='auto', tile=None, points_per_side=None, iou_threshold=None, stability_threshold=None, area=None, max_green=None)` | disegno pietra a pietra: le maschere automatiche di SAM su qualsiasi raster RGB a tasselli, una partizione, poi `keep_stones` |
+| `stones.stones_by_tiles(raster, segmenter, bounds=None, resolution=None, tile=384, ...)` | i contorni candidati della scansione a tasselli: ogni maschera tenuta dal tassello il cui nucleo ne contiene il centro, le maschere tagliate da un bordo interno lasciate al vicino |
+| `stones.tile_cores(tiles, bounds, margin)`, `stones.cut_by_inner_border(mask, tile, bounds)`, `stones.resolve_overlaps(polygons, min_area)` | i pezzi della scansione a tasselli: i nuclei (ogni tassello meno metà della sovrapposizione sui lati interni), la prova del bordo, le sovrapposizioni risolte dalla più piccola |
+| `stones.excess_green(raster, polygons, resolution=None)` | l'eccesso di verde medio `2g - r - b` di ogni poligono (coordinate cromatiche), letto a finestre |
+| `stones.read_area(path, layer=None)` | il poligono di un'area da un GeoJSON o un GeoPackage, nelle sue coordinate |
 | `stones.export_stones(stones, path, scale=20)` | i contorni come DXF (layer `PIETRE`), SVG in scala 1:`scale` (millimetri sulla carta) o GeoJSON |
 | `ai.sam.auto_units(..., path=raster)` | segmenta qualsiasi raster |
 | `ai.sam_env.ExternalSam2Segmenter(model='small', max_requests=50, memory_limit_mb=6144)` | SAM 2.1 nel suo processo a parte (quello che restituisce `make_segmenter()`): dopo ogni richiesta il processo restituisce la cache della GPU e viene sostituito da uno nuovo, senza che chi lo usa se ne accorga, dopo `max_requests` segmentazioni automatiche (`segment_auto`), quando si è chiuso o non è partito, oppure quando la sua memoria prima di una richiesta (su macOS l'impronta fisica, GPU Apple compresa) supera `memory_limit_mb`; 0 disattiva l'uno o l'altro, valori predefiniti da `PPG_SAM_MAX_REQUESTS` e `PPG_SAM_MEMORY_LIMIT_MB`; `memory`, `restarts` |
@@ -2014,7 +2018,18 @@ esportato.
 **`munsell.munsell(rgb)`** riprova e, se non converge, prende il chip più vicino in CIELAB.
 
 **`archaeo.stones.find_stones(...)`** legge l'ortofoto o l'ortofoto di un prospetto; `keep_stones`
-tiene un diametro equivalente compreso tra le due dimensioni e una solidità >= 0,75.
+tiene un diametro equivalente compreso tra le due dimensioni e una solidità >= `min_solidity`.
+
+`method="tiles"` scandisce tasselli quadrati di `tile` pixel (384) sovrapposti di un terzo (di più se `max_size` è
+più largo, mai oltre mezzo tassello) con `TILE_SAM` (`points_per_side` 48, `crop_n_layers` 0, `pred_iou_thresh`
+0,7, `stability_score_thresh` 0,85): la memoria di SAM è quella di un tassello. `method="merge"` è la scansione di
+`auto_units` (1024 pixel, `thoroughness`). `method="auto"` prende `merge` quando l'area sta in un'immagine di 1024
+pixel, `tiles` altrimenti. `points_per_side`, `iou_threshold` e `stability_threshold` sostituiscono i valori
+predefiniti di entrambi; `area` tiene le pietre col centro nel poligono e restringe la ricerca intorno a esso;
+`max_green` (None: spento) toglie i contorni più verdi della soglia. Da riga di comando: `ppg stones
+PROGETTO|ORTOFOTO.tif --out pietre.dxf|.svg|.geojson` con `--method`, `--resolution`, `--tile`, `--points-per-side`,
+`--iou`, `--stability`, `--min-solidity`, `--area FILE [--area-layer TABELLA]`, `--max-green`; i parametri sono
+spiegati in [Disegno pietra per pietra](gui/drawing.md#disegno-pietra-per-pietra).
 
 **`chunk.build_relief(...)`** conserva i parametri e i percentili 2°/98° in `meta["relief"]`: `svf`
 sky-view factor (1 - seno medio dell'angolo dell'orizzonte), `openness_pos` / `openness_neg`

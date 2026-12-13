@@ -1415,28 +1415,59 @@ def stones(project: Path, out: Path = typer.Option(..., help="drawing: .dxf, .sv
            min_size: float = typer.Option(0.05, help="smallest stone (metres)"),
            max_size: float = typer.Option(0.8, help="largest stone (metres)"),
            bounds: Optional[str] = typer.Option(None, help="only inside 'xmin,ymin,xmax,ymax' of the raster"),
-           thoroughness: str = typer.Option("alta", help="normale, alta, massima"),
+           thoroughness: str = typer.Option("alta", help="normale, alta, massima (merge scan only)"),
+           method: str = typer.Option("auto", help="auto (one image up to 1024 px, else tiles), tiles, merge"),
+           resolution: Optional[float] = typer.Option(None, help="pixel searched (m/px; default min-size/8, "
+                                                                 "never finer than the raster)"),
+           tile: Optional[int] = typer.Option(None, help="pixels of a tile (default 384 tiles, raised to twice "
+                                                         "the largest stone when needed; 1024 merge)"),
+           points_per_side: Optional[int] = typer.Option(None, help="SAM's grid of prompts on each tile "
+                                                                    "(default 48 tiles)"),
+           iou: Optional[float] = typer.Option(None, help="SAM's predicted quality of a mask, 0-1 (default 0.7 "
+                                                          "tiles)"),
+           stability: Optional[float] = typer.Option(None, help="SAM's stability of a mask, 0-1 (default 0.85 "
+                                                                "tiles)"),
+           min_solidity: float = typer.Option(0.75, help="area over convex hull of a stone, 0-1"),
+           area: Optional[Path] = typer.Option(None, help="GeoJSON or GeoPackage polygon: only the stones with "
+                                                          "their centre inside (raster coordinates)"),
+           area_layer: Optional[str] = typer.Option(None, help="table of the GeoPackage of --area"),
+           max_green: Optional[float] = typer.Option(None, help="drop the stones greener than this (excess "
+                                                                "green; 0.03 drops plants; default off)"),
            scale: float = typer.Option(20.0, help="SVG: scale 1:N"), model: str = typer.Option("small"),
            chunk: Optional[str] = None):
     """Stone-by-stone drawing with SAM 2.1 on the orthomosaic or on the orthophoto of an
-    elevation: the outlines of the stones as DXF (layer PIETRE), SVG at scale or GeoJSON."""
+    elevation: the outlines of the stones as DXF (layer PIETRE), SVG at scale or GeoJSON.
+    PROJECT may also be a GeoTIFF (an orthophoto outside a project)."""
     from .ai.sam_env import make_segmenter
-    from .archaeo.stones import export_stones, find_stones
+    from .archaeo.stones import METHODS, export_stones, find_stones, read_area
     from .engine.elevation import elevation_paths
 
-    doc, ch = _open(project, chunk)
-    if elevation:
+    if method not in METHODS:
+        raise typer.BadParameter(f"--method: one of {', '.join(METHODS)}")
+    try:
+        polygon = read_area(area, area_layer) if area is not None else None
+    except (OSError, ValueError) as e:
+        raise typer.BadParameter(f"--area: {e}") from e
+    if project.suffix.lower() in (".tif", ".tiff"):
+        if elevation or chunk:
+            raise typer.BadParameter("--elevation and --chunk need a project, not a GeoTIFF")
+        raster = project
+    elif elevation:
+        doc, ch = _open(project, chunk)
         entry = next((e for e in ch.meta.get("elevations", []) if elevation in (e.get("name"), e.get("id"))), None)
         if entry is None:
             raise typer.BadParameter(f"no elevation {elevation!r}")
         raster = elevation_paths(ch, entry)[0]
     else:
+        doc, ch = _open(project, chunk)
         raster = ch.orthomosaic_path
         if raster is None:
             raise typer.BadParameter("build the orthomosaic first")
     box = tuple(float(v) for v in bounds.split(",")) if bounds else None
     found = find_stones(raster, make_segmenter(model), bounds=box, min_size=min_size, max_size=max_size,
-                        thoroughness=thoroughness, progress=print_progress)
+                        min_solidity=min_solidity, thoroughness=thoroughness, resolution=resolution,
+                        progress=print_progress, method=method, tile=tile, points_per_side=points_per_side,
+                        iou_threshold=iou, stability_threshold=stability, area=polygon, max_green=max_green)
     export_stones(found, out, scale=scale, title=Path(raster).stem)
     typer.echo(f"{len(found)} stones: {out}")
 

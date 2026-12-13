@@ -414,7 +414,98 @@ a box drawn again replaces the stones inside it, and wrong ones go with *Select*
 `PIETRE`), SVG at a scale or GeoJSON, in the coordinates of the image (metres along and up the wall for an
 elevation).
 
+#### Two ways of scanning
+
+* **Tiles**: square tiles of 384 pixels that overlap by a third. A stone cut by the inner border of a tile is left to
+  the neighbour tile, which sees it whole; a stone seen whole by two tiles is kept by the one whose core holds its
+  centre. Overlaps are then resolved smallest first: each larger outline loses what the smaller ones cover. SAM only
+  ever sees one small tile, so its memory does not grow with the area: this is the way for large areas.
+* **One image**: the whole box in one image for SAM, or in tiles of 1024 pixels joined at the seams when it is
+  larger, with the *Thoroughness* (*High* and *Maximum* also look at crops of each image: more small stones, much
+  more memory).
+* **Automatic** (default): one image when the box fits in 1024 pixels at the pixel searched, tiles otherwise. A
+  small box is scanned as before.
+
+#### The parameters
+
+| Field | CLI / API | What it does | Raise it | Lower it | Cost |
+| --- | --- | --- | --- | --- | --- |
+| *Smallest stone (m)* | `--min-size` / `min_size` | stones narrower than this (equivalent diameter) are left out; also sets the default pixel (an eighth of it) | pebbles and gravel crowd the drawing | small stones are missing | lower: a finer default pixel, more tiles |
+| *Largest stone (m)* | `--max-size` / `max_size` | wider outlines (a whole wall face, a patch of soil) are left out | big blocks are missing | patches of ground pass as stones | none |
+| *Method* | `--method` / `method` | `auto`, `tiles`, `merge` (one image) | - | - | tiles: memory of one tile |
+| *Thoroughness (one image)* | `--thoroughness` / `thoroughness` | `normale`, `alta`, `massima`: SAM's crops on each image; one image only | small stones are missing on a small box | memory runs out on a large raster | high and maximum: several times the memory and time |
+| *Remove plants*, *Green threshold* | `--max-green` / `max_green` | outlines whose mean excess green (`2g - r - b` on the normalised colours) is above the threshold are dropped; off by default | greenish stones are dropped | tufts and bushes remain | one more reading of the raster |
+| *Only the stones with their centre in the selected polygon* | `--area` / `area` | keeps the stones whose centre is in the area; the tiles far from it are not read | - | - | less: only the tiles near the area |
+| *Pixel (m/px)* | `--resolution` / `resolution` | the pixel SAM sees; empty: an eighth of the smallest stone, never finer than the raster | the run is too slow; the stones are large | small stones are missing | finer: about four times the tiles for half the pixel |
+| *Tile (pixels)* | `--tile` / `tile` | the side of a tile; empty: 384 (tiles, more when the largest stone needs it) or 1024 (one image) | small stones are many and the run is slow | small stones are missing | larger: fewer tiles, each slower, more memory |
+| *Points per side (density)* | `--points-per-side` / `points_per_side` | SAM tries a grid of this many points a side on each tile; empty: 48 (tiles) | small stones between others are missing | the run is too slow | time grows with its square |
+| *Quality threshold (IoU)* | `--iou` / `iou_threshold` | how good SAM must judge a mask; empty: 0.7 (tiles) | doubtful outlines (shadows, joints) | real stones are missing | none |
+| *Stability threshold* | `--stability` / `stability_threshold` | how little a mask may change with its threshold; empty: 0.85 (tiles) | blurred outlines | real stones are missing | none |
+| *Minimum solidity* | `--min-solidity` / `min_solidity` | area over its convex hull: groups of stones and mortar are less compact | groups of stones pass as one | irregular stones are dropped | none |
+
+The tiles overlap by a third of a tile, or by the largest stone when it is wider. The tile itself grows to twice
+the largest stone (with room for an elongated one) when that is more than 384 pixels - 602 pixels at 5 mm/px for
+stones up to 1.2 m - so that a stone with its centre in a tile's core is whole in that tile and no large stone is
+lost on a seam. A *Tile* given smaller is raised the same way, and the log says so.
+
+A tile is never larger than 1024 pixels: SAM works on images of 1024 pixels (a larger one is shrunk and the
+small stones lose their detail) and its memory grows with the square of the tile. When the largest stone would
+need more - stones of 1.2 m at 2 mm/px, for example - *Automatic* takes the one-image method, which joins the
+parts of a stone across its seams; with *Tiles* the tile stays at 1024 pixels, and the log warns that stones
+larger than about 409 pixels (0.82 m at 2 mm/px) may be lost near the seams: choose a coarser pixel or the
+one-image method.
+
+#### Starting values
+
+| Case | Pixel | Method | Smallest / largest (m) | Tile | Points | Green |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drone orthophoto of collapses, 1-1.5 cm/px | the raster's (empty) | Tiles | 0.08 / 1.0 | 384 | 48 | 0.03 |
+| Close-range detail orthophoto, 3-5 mm/px | 0.003-0.005 | Tiles | 0.08 / 1.0 | 384 | 48 | 0.03 where there are plants |
+| Wall elevation, 5 mm/px | 0.005 | Tiles | 0.1 / 1.2 | empty (602) | 48 | off |
+| Paving | 0.005 | Automatic | 0.05 / 0.8 | empty | empty | off |
+
+The same structures on detail orthophotos at 3 mm/px gave about 2.4 to 2.75 times the stones of the drone orthophoto at 1.09 cm/px
+([The stones of a site](../workflows/stones.md)). On a huge elevation *High* at 1.25 cm/px filled the memory of the
+Apple GPU: use *Tiles*, or *Normal*.
+
+#### From the interface
+
+Choose **Stones** from the menu of **SAM** in the tool rail, show the orthophoto (or an elevation) and drag a box. To keep only an area
+- the outline of a structure, the face of a wall - select its polygon first with *Select* (a unit, a drawn polygon):
+the dialog then offers *Only the stones with their centre in the selected polygon*, and only the stones there before
+with their centre in it are replaced. The dialog keeps the values used last; an empty field under *Advanced* is
+automatic.
+
+![The dialog of the stone tool](../img/gui/dialog-stones.png)
+
+#### From the command line
+
+`ppg stones` takes a project (the orthomosaic, or `--elevation NAME`) or a GeoTIFF outside a project:
+
+```bash
+# drone orthophoto of collapses, 1.09 cm/px: the areas drawn in a GeoPackage, plants removed
+ppg stones orthophoto.tif --out stones.dxf --method tiles --min-size 0.08 --max-size 1.0 \
+    --area areas.gpkg --area-layer areas --max-green 0.03
+
+# close-range detail orthophoto resampled to 3 mm/px
+ppg stones detail.tif --out detail_stones.geojson --method tiles --resolution 0.003 \
+    --min-size 0.08 --max-size 1.0 --max-green 0.03
+
+# wall elevation at 5 mm/px
+ppg stones wall.ppg --elevation "North face" --out face_stones.dxf --method tiles --resolution 0.005 \
+    --min-size 0.1 --max-size 1.2
+```
+
+`--area` reads a GeoJSON or a GeoPackage (`--area-layer`: its table; default the first) in the coordinates of the
+raster; several polygons count as one area. `--bounds xmin,ymin,xmax,ymax` still limits the search to a box. The
+API is `archaeo.stones.find_stones(raster, segmenter, ..., method=, tile=, points_per_side=, iou_threshold=,
+stability_threshold=, area=, max_green=)` ([API](../api.md)).
+
+What to check by hand afterwards: stones in deep shadow (SAM outlines the shadow, or misses the stone), pebbles on
+gravel taken as stones, and the outlines joined across a narrow joint.
+
 ??? example "Command line and API"
+    `ppg stones`; `archaeo.stones.find_stones`, `stones_by_tiles`, `excess_green`, `read_area`;
     `ai.sam.segment_orthomosaic(chunk, segmenter, points=, labels=, box=, bounds=)`,
     `auto_units(chunk, segmenter, bounds=, resolution=, thoroughness=)`, `read_orthomosaic`,
     `segment_photo_and_classify(...)`

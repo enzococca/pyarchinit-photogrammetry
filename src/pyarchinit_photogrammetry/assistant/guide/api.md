@@ -1899,7 +1899,11 @@ ppg web unpublish cloudflare site --delete-bucket --record scavo.ppg   # since 1
 | `munsell.correct(rgb, ccm)` | the matrix applied to colours |
 | `munsell.munsell(rgb)` | Munsell notation (illuminant C, colour-science) and nearest soil chart chip |
 | `munsell.area_colour(raster, polygon, ccm=None)` | the median colour of a raster inside a polygon, shadows and glare left out |
-| `archaeo.stones.find_stones(raster, segmenter, bounds=None, min_size=0.05, max_size=1.0)` | stone-by-stone drawing: SAM's automatic masks over any RGB raster by tiles, a partition, then `keep_stones` |
+| `archaeo.stones.find_stones(raster, segmenter, bounds=None, min_size=0.05, max_size=1.0, min_solidity=0.75, thoroughness='alta', resolution=None, progress=None, *, method='auto', tile=None, points_per_side=None, iou_threshold=None, stability_threshold=None, area=None, max_green=None)` | stone-by-stone drawing: SAM's automatic masks over any RGB raster by tiles, a partition, then `keep_stones` |
+| `stones.stones_by_tiles(raster, segmenter, bounds=None, resolution=None, tile=384, ...)` | the candidate outlines of the tiled scan: each mask kept by the tile whose core holds its centre, masks cut by an inner tile border left to the neighbour |
+| `stones.tile_cores(tiles, bounds, margin)`, `stones.cut_by_inner_border(mask, tile, bounds)`, `stones.resolve_overlaps(polygons, min_area)` | the pieces of the tiled scan: the cores (each tile less half the overlap on its inner sides), the border test, the overlaps resolved smallest first |
+| `stones.excess_green(raster, polygons, resolution=None)` | the mean excess green `2g - r - b` of each polygon (chromatic coordinates), read in windows |
+| `stones.read_area(path, layer=None)` | the polygon of an area from a GeoJSON or a GeoPackage, in its coordinates |
 | `stones.export_stones(stones, path, scale=20)` | the outlines as DXF (layer `PIETRE`), SVG at 1:`scale` (millimetres on paper) or GeoJSON |
 | `ai.sam.auto_units(..., path=raster)` | segments any raster |
 | `ai.sam_env.ExternalSam2Segmenter(model='small', max_requests=50, memory_limit_mb=6144)` | SAM 2.1 in its worker process (what `make_segmenter()` returns): the worker gives back its GPU cache after each request and is replaced by a fresh one, transparently, after `max_requests` automatic segmentations (`segment_auto`), when it died or failed to start, or when its memory before a request (on macOS the physical footprint, Apple GPU included) is above `memory_limit_mb`; 0 turns either off, defaults from `PPG_SAM_MAX_REQUESTS` and `PPG_SAM_MEMORY_LIMIT_MB`; `memory`, `restarts` |
@@ -1946,7 +1950,18 @@ written by QGIS's Python (relative paths, value maps) and `ppg_qfield.json` says
 **`munsell.munsell(rgb)`** retries and, if it does not converge, takes the nearest chip in CIELAB.
 
 **`archaeo.stones.find_stones(...)`** reads the orthomosaic or the orthophoto of an elevation;
-`keep_stones` keeps an equivalent diameter between the sizes and a solidity >= 0.75.
+`keep_stones` keeps an equivalent diameter between the sizes and a solidity >= `min_solidity`.
+
+`method="tiles"` scans square tiles of `tile` pixels (384) overlapping by a third (more when `max_size` is wider,
+never more than half a tile) with `TILE_SAM` (`points_per_side` 48, `crop_n_layers` 0, `pred_iou_thresh` 0.7,
+`stability_score_thresh` 0.85): the memory of SAM is that of one tile. `method="merge"` is the scan of `auto_units`
+(1024 pixels, `thoroughness`). `method="auto"` takes `merge` when the area fits in one image of 1024 pixels,
+`tiles` otherwise. `points_per_side`, `iou_threshold` and `stability_threshold` override the defaults of both;
+`area` keeps the stones whose centre is in the polygon and narrows the search to it; `max_green` (None: off) drops
+the outlines greener than it. From the command line: `ppg stones PROJECT|ORTHO.tif --out stones.dxf|.svg|.geojson`
+with `--method`, `--resolution`, `--tile`, `--points-per-side`, `--iou`, `--stability`, `--min-solidity`,
+`--area FILE [--area-layer TABLE]`, `--max-green`; the parameters are explained in
+[Stone-by-stone drawing](gui/drawing.md#stone-by-stone-drawing).
 
 **`chunk.build_relief(...)`** keeps the parameters and the 2nd/98th percentiles in `meta["relief"]`:
 `svf` sky-view factor (1 - mean sin of the horizon angle), `openness_pos` / `openness_neg` (mean
