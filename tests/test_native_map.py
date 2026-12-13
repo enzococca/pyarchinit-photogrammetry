@@ -566,7 +566,7 @@ def test_what_the_native_mapper_cannot_do_goes_classic(matched_trench, tmp_path,
 
 def test_the_mappers_take_the_seed_and_the_threads(monkeypatch):
     """COLMAP's incremental and global mapper options (and their inner mapper options) get the seed of
-    PPG_RANSAC_SEED and the threads of PPG_MAPPER_THREADS; unset, COLMAP's defaults (-1: the clock, every core);
+    PPG_RANSAC_SEED and the threads of PPG_MAPPER_THREADS, the hierarchical one its threads and one cluster at a time; unset, COLMAP's defaults (-1: the clock, every core);
     a value that is not a whole number is refused, naming the variable."""
     import pycolmap
 
@@ -582,6 +582,11 @@ def test_the_mappers_take_the_seed_and_the_threads(monkeypatch):
         monkeypatch.delenv(sfm.MAPPER_THREADS_ENV)
         opts = sfm.seed_mapper(make())
         assert (opts.random_seed, opts.num_threads, opts.mapper.random_seed, opts.mapper.num_threads) == (-1, -1, -1, -1)
+    monkeypatch.setenv(sfm.MAPPER_THREADS_ENV, "1")  # the hierarchical mapper: its clusters one at a time, one thread
+    hopts = sfm.seed_mapper(pycolmap.HierarchicalPipelineOptions())
+    assert (hopts.num_threads, hopts.num_workers) == (1, 1)
+    monkeypatch.delenv(sfm.MAPPER_THREADS_ENV)
+    assert (sfm.seed_mapper(pycolmap.HierarchicalPipelineOptions()).num_workers) == -1
     for bad in ("0", "two", "-3"):
         monkeypatch.setenv(sfm.MAPPER_THREADS_ENV, bad)
         with pytest.raises(ValueError, match=sfm.MAPPER_THREADS_ENV):

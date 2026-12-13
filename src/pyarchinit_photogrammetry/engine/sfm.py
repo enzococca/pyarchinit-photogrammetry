@@ -97,7 +97,7 @@ def mapper_threads(environ=None) -> int:
 
 
 def seed_mapper(opts):
-    """COLMAP's options of a mapper (incremental or global), and their inner ``mapper`` options, with
+    """COLMAP's options of a mapper (incremental, global or hierarchical), and their inner ``mapper`` options, with
     ``random_seed`` from :func:`ransac_seed` and ``num_threads`` from :func:`mapper_threads`; unset, both stay
     -1 (the clock, every core), COLMAP's defaults. The seed makes the random draws repeat; the same result needs
     one thread too, because the order in which COLMAP's threads finish changes it."""
@@ -109,6 +109,8 @@ def seed_mapper(opts):
             o.random_seed = seed
         if hasattr(o, "num_threads"):
             o.num_threads = threads
+        if hasattr(o, "num_workers") and threads == 1:  # the clusters of the hierarchical mapper, one at a time
+            o.num_workers = 1
     return opts
 
 
@@ -2154,7 +2156,7 @@ def _align_cameras(chunk: Chunk, progress: Progress | None = None, mapper: str =
         with colmap_log.relay(progress.sub(0.05, 0.8), work, total=n, phases={"register": (0.0, 1.0)},
                               stages=stages):
             if mapper == "hierarchical":
-                hopts = pycolmap.HierarchicalPipelineOptions()
+                hopts = seed_mapper(pycolmap.HierarchicalPipelineOptions())  # its threads; the seed is in opts
                 hopts.incremental_options = opts
                 recs = pycolmap.hierarchical_mapping(str(mapper_db), root, str(out), hopts)
             else:
