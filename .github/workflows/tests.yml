@@ -4,13 +4,28 @@ on:
   push:
   pull_request:
 
+# a new push to a branch (or to a pull request) cancels the run of the commit it replaces; the runs of tags all go on
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+# The suite is cut in SHARDS jobs per system and Python (pytest --shard I/N, tests/sharding.py: whole files, balanced
+# on tests/durations.json), and each job runs its files on every core of the runner with pytest-xdist (-n logical): the tests with
+# Qt in one worker, alone and in order (the group "gui"), every other file in whichever worker is free. The first shard
+# also proves that the shards add up to the suite. Each job leaves the seconds of its files (artifact "durations-*"):
+# .github/scripts/merge_durations.py makes tests/durations.json of them again when the split is no longer even.
+env:
+  SHARDS: 4
+
 jobs:
   test:
+    name: test (${{ matrix.python-version }}, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -41,6 +56,9 @@ jobs:
           cli="$(.github/scripts/get_rustgis_cli.sh v0.4.0 "$RUNNER_TEMP/rustgis")"
           ls -l "$cli"
           echo "PPG_RUSTGIS_CLI=$cli" >> "$GITHUB_ENV"
+      - name: The shards add up to the suite (each test in exactly one)
+        if: matrix.shard == 1
+        run: python .github/scripts/check_shards.py "$SHARDS"
       - name: Tests
         shell: bash
         env:
@@ -71,27 +89,34 @@ jobs:
             while sleep 60; do
               n=$((n + 1))
               # memory of the runner and of pytest every five minutes: a runner that "lost communication"
-              # may have been starved, and the last line seen in the live log tells
+              # may have been starved, and the last line seen in the live log tells (the workers of xdist summed,
+              # and the largest of them)
               if [ $((n % 5)) -eq 0 ]; then
-                echo "[mem] $(free -m | awk '/^Mem:/ {print "used " $3 " MB, available " $7 " MB"} /^Swap:/ {print "swap " $3 " MB"}' | paste -sd, -), pytest rss $(ps -o rss= -C python | sort -n | tail -1 | awk '{print int($1 / 1024)}') MB, load $(cut -d' ' -f1 /proc/loadavg)"
+                echo "[mem] $(free -m | awk '/^Mem:/ {print "used " $3 " MB, available " $7 " MB"} /^Swap:/ {print "swap " $3 " MB"}' | paste -sd, -), pytest rss $(ps -o rss= -C python | awk '{s += $1; if ($1 > m) m = $1} END {print int(s / 1024) " MB, largest " int(m / 1024)}') MB, load $(cut -d' ' -f1 /proc/loadavg)"
               fi
               age=$(( $(date +%s) - $(stat -c %Y pytest.log) ))
               if [ "$age" -gt 900 ]; then
                 pid=$(pgrep -f "python -m pytest" | head -1)
-                echo "::group::Native stacks of pytest ($pid), silent for ${age}s"
-                [ -n "$pid" ] && sudo gdb -p "$pid" -batch -ex "thread apply all bt 60" 2>&1 | grep -v "^\[New LWP\|^warning:" | tail -600
-                echo "::endgroup::"
+                # the controller and its workers (xdist): the test that blocks runs in one of these
+                for p in $pid $([ -n "$pid" ] && pgrep -P "$pid"); do
+                  echo "::group::Native stacks of pytest ($p), silent for ${age}s"
+                  sudo gdb -p "$p" -batch -ex "thread apply all bt 60" 2>&1 | grep -v "^\[New LWP\|^warning:" | tail -600
+                  echo "::endgroup::"
+                done
                 break
               fi
             done
           ) &
           watchdog=$!
           python -m pytest -q --tb=line -rfE --capture=sys -o faulthandler_timeout=1200 \
-            -o faulthandler_exit_on_timeout=true 2>&1 | tee pytest.log
+            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" \
+            -n logical --dist loadgroup --no-loadscope-reorder --durations-file "$RUNNER_TEMP/durations.json" \
+            2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
           kill "$watchdog" 2>/dev/null
-          if [ "$status" -ge 128 ]; then
-            echo "--- last tests started"; tail -4 "$PPG_TEST_TRACE"
+          # a crash of the controller (status 128 + signal) or of a worker, which xdist reports and replaces
+          if [ "$status" -ge 128 ] || grep -q "crashed while running\|node down:" pytest.log; then
+            echo "--- last tests started (each worker writes its own: [gw0], [gw1]...)"; tail -12 "$PPG_TEST_TRACE"
             for core in "$RUNNER_TEMP"/core.*; do
               [ -f "$core" ] || continue
               sudo apt-get install -y -q gdb > /dev/null 2>&1
@@ -100,18 +125,33 @@ jobs:
             done
           fi
           # failures as annotations, readable on the run page
-          grep -E "^(FAILED|ERROR) |^/.*:[0-9]+: " pytest.log | head -10 | while IFS= read -r line; do
+          grep -E "^(FAILED|ERROR) |^/.*:[0-9]+: |crashed while running" pytest.log | head -10 | while IFS= read -r line; do
             echo "::error::${line}"
           done
           { echo '```'; tail -60 pytest.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Seconds of the test files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: durations-linux-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/durations.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   windows:
     # the suite on Windows x64: there a file cannot be replaced, moved or deleted while the program
     # holds it open or memory-mapped (POSIX allows it), paths have backslashes and there is no
     # /bin/sh. No SpatiaLite in the runner image: the tests of PyArchInit databases skip themselves.
+    name: windows (shard ${{ matrix.shard }}/4)
     runs-on: windows-latest
-    timeout-minutes: 330   # the suite took 2 h 58 min on main on 2026-11-25; slow runners stopped at 87 % after 3 hours
+    # the whole suite took 2 h 58 min in one job on main on 2026-11-25 (slow runners stopped at 87 % after 3 hours);
+    # a shard is a quarter of it
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -123,6 +163,10 @@ jobs:
           pip install -e ".[all,dev]"
       - name: Native core (Rust, as in the Windows application)
         run: pip install ./native
+      - name: The shards add up to the suite (each test in exactly one)
+        if: matrix.shard == 1
+        shell: bash
+        run: python .github/scripts/check_shards.py "$SHARDS"
       - name: Tests
         shell: bash
         env:
@@ -132,10 +176,20 @@ jobs:
           set +e
           export GLOG_minloglevel=2
           python -m pytest -q --tb=short -rfEs --capture=sys -o faulthandler_timeout=1200 \
-            -o faulthandler_exit_on_timeout=true 2>&1 | tee pytest.log
+            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" \
+            -n logical --dist loadgroup --no-loadscope-reorder --durations-file "$RUNNER_TEMP/durations.json" \
+            2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
-          grep -E "^(FAILED|ERROR) " pytest.log | head -10 | while IFS= read -r line; do
+          grep -E "^(FAILED|ERROR) |crashed while running" pytest.log | head -10 | while IFS= read -r line; do
             echo "::error::${line}"
           done
           { echo '```'; tail -60 pytest.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Seconds of the test files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: durations-windows-3.12-${{ matrix.shard }}
+          path: ${{ runner.temp }}/durations.json
+          if-no-files-found: ignore
+          retention-days: 30
