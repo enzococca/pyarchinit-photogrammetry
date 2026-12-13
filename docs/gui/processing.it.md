@@ -159,7 +159,10 @@ controllo e alla loro accuratezza (o al GPS delle foto).
 ![La finestra Costruisci nuvola densa](../img/gui/dialog-dense.png)
 
 *Flusso di lavoro > Costruisci nuvola densa...*: qualità, filtro di profondità e motore; *Solo le mappe di
-profondità* fa solo le mappe (per il modello fuso, senza nuvola densa). *Ritaglia nuvola densa...* tiene un
+profondità* fa solo le mappe (per il modello fuso, senza nuvola densa). Con il motore a due viste il filtro di profondità
+tiene, per ogni pixel: *Nessuno* ogni stima; *Leggero* e *Moderato* quello su cui due foto compagne concordano (entro il
+2 % e l'1 %) e quello che ne vede una sola; *Aggressivo* solo quello su cui due compagne concordano entro lo 0,5 %,
+confrontando ogni foto con otto compagne invece di quattro. *Ritaglia nuvola densa...* tiene un
 intervallo di quote e/o un cilindro attorno all'asse del turntable: toglie il tappetino e i target prima di fare
 la mesh di un oggetto.
 

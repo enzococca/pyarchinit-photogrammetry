@@ -29,7 +29,7 @@ from .visibility import UnreadablePhotos, unreadable_photos  # noqa: F401 - part
 
 log = logging.getLogger(__name__)
 
-FILTER_MODES = {  # min agreeing neighbours, relative depth tolerance, fusion min pixels
+FILTER_MODES = {  # min agreeing neighbours, relative depth tolerance, fusion min pixels (see _filtered_depth)
     "none": (0, 0.0, 2),
     "mild": (1, 0.02, 2),
     "moderate": (1, 0.01, 3),
@@ -697,12 +697,37 @@ def depth_workers(width: int, height: int, partners: int = 6, budget: float = 3e
     return int(max(1, min(6, (os.cpu_count() or 2) // 2, budget // max(per_photo, 1.0))))
 
 
+STEREO_PARTNERS = 4  # partners of a photo for the two-view depth maps
+AGGRESSIVE_PARTNERS = 8  # ... with the aggressive filter, which needs two of them on every pixel
+
+
+def stereo_partners(filter_mode: str) -> int:
+    """The partners each photo is matched with for its two-view depth maps: more with the aggressive filter, which
+    keeps only the pixels two partners agree on. In a grid flight the four best partners of a photo (ahead, behind,
+    beside) mostly see different parts of it: with eight, twice as many pixels are seen twice (a survey of 242 photos:
+    241 depth maps and 5.4 million points instead of 205 and 1.9 million, for half again the time)."""
+    return AGGRESSIVE_PARTNERS if filter_mode == "aggressive" else STEREO_PARTNERS
+
+
+def _filtered_depth(estimates: list[np.ndarray], filter_mode: str) -> np.ndarray:
+    """The depth map of a photo from the estimates of its partners, as the filter asks: ``none`` keeps every
+    estimate, ``mild`` and ``moderate`` keep the pixels two partners agree on (within 2 % and 1 %) and those only one
+    partner sees (SGBM already did a left-right check), ``aggressive`` keeps only the pixels two partners agree on,
+    within 0.5 %. It used to ask three: of the partners of a photo in a grid flight rarely three see the same pixel,
+    and whole depth maps were lost."""
+    min_agree, tol, _ = FILTER_MODES.get(filter_mode, FILTER_MODES["moderate"])
+    if min_agree < 2:
+        return _combine(estimates, min_agree, tol)
+    depth = _combine(estimates, 1, tol)  # two that agree, and what a single partner sees ...
+    depth[(np.stack(estimates) > 0).sum(axis=0) < 2] = 0  # ... less what a single partner sees
+    return depth
+
+
 def _cpu_depth_maps(chunk: Chunk, ws: Path, filter_mode: str, progress: Progress, workers: int | None = None) -> None:
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     rec = _read_workspace_model(ws)
-    neigh = _neighbors(rec, wide=_panorama_images(chunk, rec))
-    min_agree, tol, _ = FILTER_MODES.get(filter_mode, FILTER_MODES["moderate"])
+    neigh = _neighbors(rec, max_neighbors=stereo_partners(filter_mode), wide=_panorama_images(chunk, rec))
     (ws / "stereo" / "depth_maps").mkdir(parents=True, exist_ok=True)
     (ws / "stereo" / "normal_maps").mkdir(parents=True, exist_ok=True)
     ids = list(rec.images)
@@ -734,7 +759,7 @@ def _cpu_depth_maps(chunk: Chunk, ws: Path, filter_mode: str, progress: Progress
                 estimates.append(d)
         if not estimates:
             return None
-        depth = _combine(estimates, min_agree, tol)
+        depth = _filtered_depth(estimates, filter_mode)
         if image.name in masked:  # no depth where the photo is masked
             from .masks import mask_for_undistorted
 
