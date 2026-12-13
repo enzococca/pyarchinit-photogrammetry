@@ -213,8 +213,8 @@ lungo le linee epipolari del modello che danno; forza bruta dove la prima fase �
 che la preselezione non ha scelto viene scartata quando ha troppo poco. Il risultato viene scritto nel
 `database.db` di COLMAP come lo scrive il passo classico, così `align_cameras` vi fa girare il mapper
 dell'uno o dell'altro motore. Gli argomenti sono quelli del passo classico; `guided_matching` viene ignorato (il matching
-nativo segue sempre le linee epipolari). `PPG_RANSAC_SEED` (il seme della verifica geometrica di COLMAP,
-`ppg bench run --seed`) vale solo per il matching classico: il passo nativo non lo legge.
+nativo segue sempre le linee epipolari). `PPG_RANSAC_SEED` (il seme della verifica geometrica di COLMAP e dei suoi mapper,
+`ppg bench run --seed`) vale solo per il matching e l'allineamento classici: i passi nativi non lo leggono.
 
 Quando il motore nativo non può fare il passo - il nucleo assente, spento (`PPG_NATIVE=0`) o più vecchio
 dell'API 15, un `matcher` appreso, rig di foto a 360 gradi, nodi di elaborazione, un modello di camera

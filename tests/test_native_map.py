@@ -375,6 +375,24 @@ def matched_trench(scene_dir, tmp_path_factory):
     return _matched_project(tmp_path_factory.mktemp("native_trench"), scene_dir / "photos", "trench", quality="high")
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _one_seed():
+    """The matchings and the classic alignments of this module draw their random numbers from one seed
+    (PPG_RANSAC_SEED), not from the clock: a count such as the photos the classic chain places on the weak ring is
+    then the same at every run, alone or beside other tests (it once fell to 39 of 48 under the load of the CI)."""
+    import os
+
+    from pyarchinit_photogrammetry.engine import sfm
+
+    previous = os.environ.get(sfm.RANSAC_SEED_ENV)
+    os.environ[sfm.RANSAC_SEED_ENV] = "7"
+    yield
+    if previous is None:
+        os.environ.pop(sfm.RANSAC_SEED_ENV, None)
+    else:
+        os.environ[sfm.RANSAC_SEED_ENV] = previous
+
+
 @pytest.fixture(scope="module")
 def matched_ring(tmp_path_factory):
     """The reduced weak ring (:data:`RING_PHOTOS` photos, a GPS position in the EXIF of each), its photos matched
@@ -541,6 +559,38 @@ def test_what_the_native_mapper_cannot_do_goes_classic(matched_trench, tmp_path,
     monkeypatch.setattr(_native, "native_mapper", lambda: None)
     aligned(ch, f"the native core with the mapper (API {_native.MAPPER_API}) is not installed")
     assert spy.calls == {}
+
+
+@pytest.mark.slow
+def test_the_classic_chain_repeats_itself_with_a_seed(matched_ring, tmp_path, monkeypatch):
+    """With PPG_RANSAC_SEED set, COLMAP's mappers of the classic chain (the global one, then the incremental one it
+    falls back to) draw their random numbers from that seed, not from the clock: two alignments of the same matches
+    place the same photos at the same poses, whatever else the computer is doing."""
+    import pycolmap
+
+    from pyarchinit_photogrammetry.engine import sfm
+
+    seeds = []
+    for name in ("incremental_mapping", "global_mapping"):
+        real = getattr(pycolmap, name)
+
+        def spy(*args, _real=real, _name=name, **kwargs):
+            opts = next(a for a in (*args, *kwargs.values()) if hasattr(a, "random_seed"))
+            seeds.append((_name, opts.random_seed, getattr(getattr(opts, "mapper", None), "random_seed", None)))
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(pycolmap, name, spy)
+    project, _scene = matched_ring
+    monkeypatch.setenv(sfm.RANSAC_SEED_ENV, "7")
+    runs = []
+    for name in ("a", "b"):
+        ch = _copy(project, tmp_path, name).chunk
+        n = ch.align_cameras(engine="classic", mapper="incremental")
+        runs.append((n, {c.label: np.array(c.transform) for c in ch.cameras if c.transform is not None}))
+    assert seeds and all(s[1] == 7 and s[2] in (None, 7) for s in seeds), seeds
+    (n_a, poses_a), (n_b, poses_b) = runs
+    assert n_a == n_b and poses_a.keys() == poses_b.keys()
+    assert all(np.allclose(poses_a[k], poses_b[k], atol=1e-6) for k in poses_a)
 
 
 @pytest.mark.slow

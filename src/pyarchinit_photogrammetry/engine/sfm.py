@@ -49,10 +49,11 @@ def set_engine_verbosity(verbose: bool = False) -> None:
 
 set_engine_verbosity()
 
-# the seed of the RANSAC of the geometric verification of the matches (COLMAP's ``ransac.random_seed``): a whole
-# number, 0 or more, in this variable makes two matchings of the same photos verify the same pairs with the same
-# inliers, so the repeats of ``ppg bench run --seed`` and the tests compare like with like; unset or empty, COLMAP's
-# default (-1) seeds from the clock, another seed at every run
+# the seed of the RANSAC of the geometric verification of the matches (COLMAP's ``ransac.random_seed``) and of
+# COLMAP's mappers (their ``random_seed``): a whole number, 0 or more, in this variable makes two matchings of the
+# same photos verify the same pairs with the same inliers, and two classic alignments of the same matches draw the
+# same random numbers, so the repeats of ``ppg bench run --seed`` and the tests compare like with like; unset or
+# empty, COLMAP's default (-1) seeds from the clock, another seed at every run
 RANSAC_SEED_ENV = "PPG_RANSAC_SEED"
 
 
@@ -77,6 +78,16 @@ def verification_options():
 
     opts = pycolmap.TwoViewGeometryOptions()
     opts.ransac.random_seed = ransac_seed()
+    return opts
+
+
+def seed_mapper(opts):
+    """COLMAP's options of a mapper (incremental or global) with ``random_seed``, and that of their inner
+    ``mapper`` options, from :func:`ransac_seed`: -1 (the clock) unless :data:`RANSAC_SEED_ENV` is set."""
+    seed = ransac_seed()
+    for o in (opts, getattr(opts, "mapper", None)):
+        if o is not None and hasattr(o, "random_seed"):
+            o.random_seed = seed
     return opts
 
 
@@ -1539,7 +1550,7 @@ def _global_mapping(chunk: Chunk, db_path: Path, root: str, out: Path, n: int):
     import pycolmap
 
     per_view = max(500, int((chunk.meta.get("sfm") or {}).get("tiepoint_limit", 8000)) // 4)
-    opts = pycolmap.GlobalPipelineOptions()
+    opts = seed_mapper(pycolmap.GlobalPipelineOptions())
     opts.image_path = opts.mapper.image_path = root  # as pycolmap.global_mapping sets them: the colours of the points
     opts.mapper.track_required_tracks_per_view = per_view
     opts.mapper.keep_max_num_tracks = per_view * max(n, 1)
@@ -2089,7 +2100,7 @@ def _align_cameras(chunk: Chunk, progress: Progress | None = None, mapper: str =
         else:
             chunk.meta["sfm"].pop("global_fallback", None)
     if mapper in ("incremental", "hierarchical"):
-        opts = pycolmap.IncrementalPipelineOptions()
+        opts = seed_mapper(pycolmap.IncrementalPipelineOptions())
         opts.multiple_models = not continuing
         opts.min_model_size = 3
         opts.extract_colors = True
