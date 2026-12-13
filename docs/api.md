@@ -209,7 +209,8 @@ preselection did not choose dropped when it has too little. The result is writte
 `database.db` as the classic step writes it, so `align_cameras` runs either engine's mapper on it. The
 arguments are those of the classic step; `guided_matching` is ignored (the native matching always
 follows the epipolar lines). `PPG_RANSAC_SEED` (the seed of COLMAP's geometric verification and of its mappers, `ppg bench run
---seed`) applies to the classic matching and to the classic alignment only: the native steps do not read it.
+--seed`) applies to the classic matching and to the classic alignment only: the native steps do not read it. A seeded classic alignment gives the same
+result every time only on one thread of COLMAP's mappers: `PPG_MAPPER_THREADS=1` (unset: every core).
 
 When the native engine cannot do the step - the core missing, switched off (`PPG_NATIVE=0`) or older
 than API 15, a learned `matcher`, rigs of 360-degree photos, processing nodes, a camera model it does

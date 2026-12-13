@@ -52,8 +52,9 @@ set_engine_verbosity()
 # the seed of the RANSAC of the geometric verification of the matches (COLMAP's ``ransac.random_seed``) and of
 # COLMAP's mappers (their ``random_seed``): a whole number, 0 or more, in this variable makes two matchings of the
 # same photos verify the same pairs with the same inliers, and two classic alignments of the same matches draw the
-# same random numbers, so the repeats of ``ppg bench run --seed`` and the tests compare like with like; unset or
-# empty, COLMAP's default (-1) seeds from the clock, another seed at every run
+# same random numbers (the same result too with one thread of the mappers, PPG_MAPPER_THREADS=1), so the repeats of
+# ``ppg bench run --seed`` and the tests compare like with like; unset or empty, COLMAP's default (-1) seeds from the
+# clock, another seed at every run
 RANSAC_SEED_ENV = "PPG_RANSAC_SEED"
 
 
@@ -81,13 +82,33 @@ def verification_options():
     return opts
 
 
+MAPPER_THREADS_ENV = "PPG_MAPPER_THREADS"
+
+
+def mapper_threads(environ=None) -> int:
+    """The threads of COLMAP's mappers: :data:`MAPPER_THREADS_ENV` as a whole number, 1 or more; ``-1`` (every
+    core, COLMAP's default) when unset or empty. Any other text raises ValueError naming the variable."""
+    text = (os.environ if environ is None else environ).get(MAPPER_THREADS_ENV, "").strip()
+    if not text:
+        return -1
+    if not (text.isascii() and text.isdigit() and int(text) >= 1):
+        raise ValueError(f"{MAPPER_THREADS_ENV} must be a whole number, 1 or more, not {text!r}")
+    return int(text)
+
+
 def seed_mapper(opts):
-    """COLMAP's options of a mapper (incremental or global) with ``random_seed``, and that of their inner
-    ``mapper`` options, from :func:`ransac_seed`: -1 (the clock) unless :data:`RANSAC_SEED_ENV` is set."""
-    seed = ransac_seed()
+    """COLMAP's options of a mapper (incremental or global), and their inner ``mapper`` options, with
+    ``random_seed`` from :func:`ransac_seed` and ``num_threads`` from :func:`mapper_threads`; unset, both stay
+    -1 (the clock, every core), COLMAP's defaults. The seed makes the random draws repeat; the same result needs
+    one thread too, because the order in which COLMAP's threads finish changes it."""
+    seed, threads = ransac_seed(), mapper_threads()
     for o in (opts, getattr(opts, "mapper", None)):
-        if o is not None and hasattr(o, "random_seed"):
+        if o is None:
+            continue
+        if hasattr(o, "random_seed"):
             o.random_seed = seed
+        if hasattr(o, "num_threads"):
+            o.num_threads = threads
     return opts
 
 

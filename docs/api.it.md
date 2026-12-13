@@ -214,7 +214,8 @@ che la preselezione non ha scelto viene scartata quando ha troppo poco. Il risul
 `database.db` di COLMAP come lo scrive il passo classico, così `align_cameras` vi fa girare il mapper
 dell'uno o dell'altro motore. Gli argomenti sono quelli del passo classico; `guided_matching` viene ignorato (il matching
 nativo segue sempre le linee epipolari). `PPG_RANSAC_SEED` (il seme della verifica geometrica di COLMAP e dei suoi mapper,
-`ppg bench run --seed`) vale solo per il matching e l'allineamento classici: i passi nativi non lo leggono.
+`ppg bench run --seed`) vale solo per il matching e l'allineamento classici: i passi nativi non lo leggono. Un allineamento classico con il seme dà
+ogni volta lo stesso risultato solo con un thread dei mapper di COLMAP: `PPG_MAPPER_THREADS=1` (se non c'è: tutti i core).
 
 Quando il motore nativo non può fare il passo - il nucleo assente, spento (`PPG_NATIVE=0`) o più vecchio
 dell'API 15, un `matcher` appreso, rig di foto a 360 gradi, nodi di elaborazione, un modello di camera
