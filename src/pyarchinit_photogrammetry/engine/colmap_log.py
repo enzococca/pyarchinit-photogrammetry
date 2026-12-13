@@ -116,15 +116,23 @@ class _Tail(threading.Thread):
 
     def run(self) -> None:
         fh = None
+        current = None
+        read = set()  # the files read to the end: never read again
         buffer = ""
         while True:
-            if fh is None:
-                path = self._file()
-                if path is not None:
-                    try:
-                        fh = open(path, "r", errors="replace")
-                    except OSError:
-                        fh = None
+            path = self._file()
+            if path is not None and path != current and path not in read:  # a newer file (glog may have opened one
+                # of its own first):
+                if fh is not None:  # the rest of the old one, then the new one
+                    for line in (buffer + fh.read()).split("\n"):
+                        self.line(line)
+                    fh.close()
+                    fh, buffer = None, ""
+                    read.add(current)
+                try:
+                    fh, current = open(path, "r", errors="replace"), path
+                except OSError:
+                    fh = None
             if fh is not None:
                 chunk = fh.read()
                 if chunk:
