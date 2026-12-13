@@ -103,9 +103,11 @@ def run(photos: Path, out: Path, name: str, steps: str = "align", repeat: int = 
     that is not a whole number (ValueError, as the child would refuse it), every photo online-only (RuntimeError; no
     child is started). Photos that are online-only are left out of the run and make the record not valid.
 
-    ``seed`` (0 or more) fixes the RANSAC of the geometric verification of the matches in the child, through
-    ``PPG_RANSAC_SEED`` (:func:`..engine.sfm.verification_options`): runs with the same seed verify the same pairs, so
-    the repeats compare like with like. The record keeps the seed the child runs with as ``settings["ransac_seed"]``:
+    ``seed`` (0 or more) fixes the RANSAC of the geometric verification of the matches and the random draws of
+    COLMAP's mappers in the child, through ``PPG_RANSAC_SEED`` (:func:`..engine.sfm.verification_options`,
+    :func:`..engine.sfm.seed_mapper`): runs with the same seed verify the same pairs, so the repeats compare like
+    with like (the classic alignment repeats exactly only with ``PPG_MAPPER_THREADS=1``, which the bench does not set:
+    it measures times on every core). The record keeps the seed the child runs with as ``settings["ransac_seed"]``:
     ``seed``, else the variable inherited from the environment, else ``-1`` (COLMAP's default, a seed from the clock).
 
     ``targets``, ``reference`` and ``crs`` go to the child, which detects the markers and imports the reference when

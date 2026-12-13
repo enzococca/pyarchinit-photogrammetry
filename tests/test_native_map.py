@@ -375,6 +375,27 @@ def matched_trench(scene_dir, tmp_path_factory):
     return _matched_project(tmp_path_factory.mktemp("native_trench"), scene_dir / "photos", "trench", quality="high")
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _one_seed():
+    """The matchings and the classic alignments of this module draw their random numbers from one seed
+    (PPG_RANSAC_SEED) and COLMAP's mappers run on one thread (PPG_MAPPER_THREADS): a count such as the photos the
+    classic chain places on the weak ring is then the same at every run, alone or beside other tests (it once fell
+    to 39 of 48 under the load of the CI)."""
+    import os
+
+    from pyarchinit_photogrammetry.engine import sfm
+
+    names = {sfm.RANSAC_SEED_ENV: "7", sfm.MAPPER_THREADS_ENV: "1"}
+    previous = {k: os.environ.get(k) for k in names}
+    os.environ.update(names)
+    yield
+    for k, v in previous.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+
 @pytest.fixture(scope="module")
 def matched_ring(tmp_path_factory):
     """The reduced weak ring (:data:`RING_PHOTOS` photos, a GPS position in the EXIF of each), its photos matched
@@ -541,6 +562,64 @@ def test_what_the_native_mapper_cannot_do_goes_classic(matched_trench, tmp_path,
     monkeypatch.setattr(_native, "native_mapper", lambda: None)
     aligned(ch, f"the native core with the mapper (API {_native.MAPPER_API}) is not installed")
     assert spy.calls == {}
+
+
+def test_the_mappers_take_the_seed_and_the_threads(monkeypatch):
+    """COLMAP's incremental and global mapper options (and their inner mapper options) get the seed of
+    PPG_RANSAC_SEED and the threads of PPG_MAPPER_THREADS, the hierarchical one its threads and one cluster at a time; unset, COLMAP's defaults (-1: the clock, every core);
+    a value that is not a whole number is refused, naming the variable."""
+    import pycolmap
+
+    from pyarchinit_photogrammetry.engine import sfm
+
+    for make in (pycolmap.IncrementalPipelineOptions, pycolmap.GlobalPipelineOptions):
+        monkeypatch.setenv(sfm.RANSAC_SEED_ENV, "11")
+        monkeypatch.setenv(sfm.MAPPER_THREADS_ENV, "1")
+        opts = sfm.seed_mapper(make())
+        assert (opts.random_seed, opts.num_threads) == (11, 1)
+        assert (opts.mapper.random_seed, opts.mapper.num_threads) == (11, 1)
+        monkeypatch.delenv(sfm.RANSAC_SEED_ENV)
+        monkeypatch.delenv(sfm.MAPPER_THREADS_ENV)
+        opts = sfm.seed_mapper(make())
+        assert (opts.random_seed, opts.num_threads, opts.mapper.random_seed, opts.mapper.num_threads) == (-1, -1, -1, -1)
+    monkeypatch.setenv(sfm.MAPPER_THREADS_ENV, "1")  # the hierarchical mapper: its clusters one at a time, one thread
+    hopts = sfm.seed_mapper(pycolmap.HierarchicalPipelineOptions())
+    assert (hopts.num_threads, hopts.num_workers) == (1, 1)
+    monkeypatch.delenv(sfm.MAPPER_THREADS_ENV)
+    assert (sfm.seed_mapper(pycolmap.HierarchicalPipelineOptions()).num_workers) == -1
+    for bad in ("0", "two", "-3"):
+        monkeypatch.setenv(sfm.MAPPER_THREADS_ENV, bad)
+        with pytest.raises(ValueError, match=sfm.MAPPER_THREADS_ENV):
+            sfm.seed_mapper(pycolmap.IncrementalPipelineOptions())
+
+
+@pytest.mark.slow
+def test_the_classic_chain_repeats_itself_with_a_seed_on_one_thread(matched_ring, tmp_path, monkeypatch):
+    """With PPG_RANSAC_SEED and one thread (PPG_MAPPER_THREADS=1, both set for this module), COLMAP's incremental
+    mapper repeats itself: two alignments of the same matches place the same photos at the same poses."""
+    import pycolmap
+
+    from pyarchinit_photogrammetry.engine import sfm
+
+    seen = []
+    real = pycolmap.incremental_mapping
+
+    def spy(*args, **kwargs):
+        opts = next(a for a in (*args, *kwargs.values()) if isinstance(a, pycolmap.IncrementalPipelineOptions))
+        seen.append((opts.random_seed, opts.num_threads, opts.mapper.random_seed, opts.mapper.num_threads))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pycolmap, "incremental_mapping", spy)
+    project, _scene = matched_ring
+    runs = []
+    for name in ("a", "b"):
+        ch = _copy(project, tmp_path, name).chunk
+        n = ch.align_cameras(engine="classic", mapper="incremental")
+        runs.append((n, {c.label: np.array(c.transform) for c in ch.cameras if c.transform is not None}))
+    assert seen == [(7, 1, 7, 1)] * 2, seen
+    (n_a, poses_a), (n_b, poses_b) = runs
+    assert n_a == n_b and poses_a.keys() == poses_b.keys()
+    assert all(np.allclose(poses_a[k], poses_b[k], atol=1e-9) for k in poses_a)
 
 
 @pytest.mark.slow

@@ -49,10 +49,12 @@ def set_engine_verbosity(verbose: bool = False) -> None:
 
 set_engine_verbosity()
 
-# the seed of the RANSAC of the geometric verification of the matches (COLMAP's ``ransac.random_seed``): a whole
-# number, 0 or more, in this variable makes two matchings of the same photos verify the same pairs with the same
-# inliers, so the repeats of ``ppg bench run --seed`` and the tests compare like with like; unset or empty, COLMAP's
-# default (-1) seeds from the clock, another seed at every run
+# the seed of the RANSAC of the geometric verification of the matches (COLMAP's ``ransac.random_seed``) and of
+# COLMAP's mappers (their ``random_seed``): a whole number, 0 or more, in this variable makes two matchings of the
+# same photos verify the same pairs with the same inliers, and two classic alignments of the same matches draw the
+# same random numbers (the same result too with one thread of the mappers, PPG_MAPPER_THREADS=1), so the repeats of
+# ``ppg bench run --seed`` and the tests compare like with like; unset or empty, COLMAP's default (-1) seeds from the
+# clock, another seed at every run
 RANSAC_SEED_ENV = "PPG_RANSAC_SEED"
 
 
@@ -77,6 +79,38 @@ def verification_options():
 
     opts = pycolmap.TwoViewGeometryOptions()
     opts.ransac.random_seed = ransac_seed()
+    return opts
+
+
+MAPPER_THREADS_ENV = "PPG_MAPPER_THREADS"
+
+
+def mapper_threads(environ=None) -> int:
+    """The threads of COLMAP's mappers: :data:`MAPPER_THREADS_ENV` as a whole number, 1 or more; ``-1`` (every
+    core, COLMAP's default) when unset or empty. Any other text raises ValueError naming the variable."""
+    text = (os.environ if environ is None else environ).get(MAPPER_THREADS_ENV, "").strip()
+    if not text:
+        return -1
+    if not (text.isascii() and text.isdigit() and int(text) >= 1):
+        raise ValueError(f"{MAPPER_THREADS_ENV} must be a whole number, 1 or more, not {text!r}")
+    return int(text)
+
+
+def seed_mapper(opts):
+    """COLMAP's options of a mapper (incremental, global or hierarchical), and their inner ``mapper`` options, with
+    ``random_seed`` from :func:`ransac_seed` and ``num_threads`` from :func:`mapper_threads`; unset, both stay
+    -1 (the clock, every core), COLMAP's defaults. The seed makes the random draws repeat; the same result needs
+    one thread too, because the order in which COLMAP's threads finish changes it."""
+    seed, threads = ransac_seed(), mapper_threads()
+    for o in (opts, getattr(opts, "mapper", None)):
+        if o is None:
+            continue
+        if hasattr(o, "random_seed"):
+            o.random_seed = seed
+        if hasattr(o, "num_threads"):
+            o.num_threads = threads
+        if hasattr(o, "num_workers") and threads == 1:  # the clusters of the hierarchical mapper, one at a time
+            o.num_workers = 1
     return opts
 
 
@@ -1539,7 +1573,7 @@ def _global_mapping(chunk: Chunk, db_path: Path, root: str, out: Path, n: int):
     import pycolmap
 
     per_view = max(500, int((chunk.meta.get("sfm") or {}).get("tiepoint_limit", 8000)) // 4)
-    opts = pycolmap.GlobalPipelineOptions()
+    opts = seed_mapper(pycolmap.GlobalPipelineOptions())
     opts.image_path = opts.mapper.image_path = root  # as pycolmap.global_mapping sets them: the colours of the points
     opts.mapper.track_required_tracks_per_view = per_view
     opts.mapper.keep_max_num_tracks = per_view * max(n, 1)
@@ -2089,7 +2123,7 @@ def _align_cameras(chunk: Chunk, progress: Progress | None = None, mapper: str =
         else:
             chunk.meta["sfm"].pop("global_fallback", None)
     if mapper in ("incremental", "hierarchical"):
-        opts = pycolmap.IncrementalPipelineOptions()
+        opts = seed_mapper(pycolmap.IncrementalPipelineOptions())
         opts.multiple_models = not continuing
         opts.min_model_size = 3
         opts.extract_colors = True
@@ -2122,7 +2156,7 @@ def _align_cameras(chunk: Chunk, progress: Progress | None = None, mapper: str =
         with colmap_log.relay(progress.sub(0.05, 0.8), work, total=n, phases={"register": (0.0, 1.0)},
                               stages=stages):
             if mapper == "hierarchical":
-                hopts = pycolmap.HierarchicalPipelineOptions()
+                hopts = seed_mapper(pycolmap.HierarchicalPipelineOptions())  # its threads; the seed is in opts
                 hopts.incremental_options = opts
                 recs = pycolmap.hierarchical_mapping(str(mapper_db), root, str(out), hopts)
             else:
