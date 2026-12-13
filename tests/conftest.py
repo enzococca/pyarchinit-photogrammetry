@@ -16,6 +16,17 @@ import tempfile  # noqa: E402
 # the temporary folders the session makes, removed when it ends (pytest_sessionfinish)
 _MADE: list[str] = []
 
+# A worker of pytest-xdist (``-n``) has a temporary folder of its own, for itself and the processes it starts: what the
+# program keeps under a fixed name in the temporary folder (the scripts of the terminal, wrangler's cache, the units of
+# the nodes, RustGIS's fallback run folder) is then never shared by two tests running at once. Removed at the end.
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
+_WORKER_TEMP = ""
+if _WORKER:
+    _WORKER_TEMP = tempfile.mkdtemp(prefix=f"ppg-test-{_WORKER}-")
+    for _var in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[_var] = _WORKER_TEMP
+    tempfile.tempdir = _WORKER_TEMP
+
 
 def _folder(prefix: str) -> str:
     path = tempfile.mkdtemp(prefix=prefix)
@@ -71,8 +82,112 @@ def _settings_of_the_tests() -> None:
 _settings_of_the_tests()
 
 
+import sharding  # noqa: E402  (tests/sharding.py: the shards of the CI and the groups of pytest-xdist)
+
+# the state of the session that the hooks share: whether this process is the controller of xdist workers, the
+# file of durations to write (--durations-file) and the seconds measured per test file
+_SESSION: dict = {"controller": False, "durations_file": "", "seconds": {}}
+
+
+def pytest_addoption(parser):
+    parser.addoption("--shard", default=os.environ.get("PPG_TEST_SHARD", ""), metavar="I/N",
+                     help="run only shard I of N (1-based) of the test files (tests/sharding.py); also PPG_TEST_SHARD")
+    parser.addoption("--part", default="all", choices=("all", "parallel", "serial"),
+                     help="parallel: leave out the tests that hold the clock to a limit; serial: run only those "
+                          "(tests/sharding.py, clock_tests); all (the default): every test")
+    parser.addoption("--durations-file", default="", metavar="PATH",
+                     help="write the seconds of every test file run to PATH (JSON, as tests/durations.json)")
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "network: a test that reaches a server on the network (none should)")
+    sharding.parse_shard(config.getoption("--shard"))  # a wrong value stops the run before collecting
+    _SESSION["controller"] = not _WORKER and bool(getattr(config.option, "numprocesses", None))  # -n W
+    _SESSION["durations_file"] = "" if _WORKER else config.getoption("--durations-file")
+
+
+def pytest_ignore_collect(collection_path, config):
+    """The test files of the other shards are not even imported: collecting is quicker, and a file skipped whole
+    (``importorskip`` at its top) is counted once, in its own shard."""
+    shard = sharding.parse_shard(config.getoption("--shard"))
+    if shard is None or not collection_path.name.startswith("test_") or collection_path.suffix != ".py":
+        return None
+    return True if sharding.shard_of(collection_path, shard[1]) != shard[0] - 1 else None
+
+
+_GROUP = pytest.StashKey[str]()
+
+
+def pytest_collection_modifyitems(session, config, items):
+    """Keep the files of ``--shard I/N`` and the tests of ``--part``; in a worker of xdist, put every test in its group (``gui`` for the files
+    with Qt, the file otherwise) and order them for the workers: the ``gui`` group first, as the serial run had it,
+    then the other files, longest first."""
+    shard = sharding.parse_shard(config.getoption("--shard"))
+    if shard is not None:
+        index, n = shard
+        keep, drop = [], []
+        for item in items:
+            (keep if sharding.shard_of(item.path, n) == index - 1 else drop).append(item)
+        if drop:
+            config.hook.pytest_deselected(items=drop)
+            items[:] = keep
+    part = config.getoption("--part")
+    if part != "all":
+        keep, drop = [], []
+        for item in items:
+            clock = getattr(item, "originalname", item.name) in sharding.clock_tests(item.path)
+            (keep if clock == (part == "serial") else drop).append(item)
+        if drop:
+            config.hook.pytest_deselected(items=drop)
+            items[:] = keep
+    if not _WORKER:
+        return
+    seconds = sharding.durations()
+    qt = {}
+    for item in items:
+        path = item.path
+        if path not in qt:
+            qt[path] = sharding.uses_qt(path)
+        group = sharding.GUI_GROUP if qt[path] else sharding.relative(path)
+        item.stash[_GROUP] = group
+        item.add_marker(pytest.mark.xdist_group(group))
+    items.sort(key=lambda item: (0, 0.0, "") if qt[item.path] else
+               (1, -seconds.get(sharding.relative(item.path), sharding.DEFAULT_SECONDS), sharding.relative(item.path)))
+
+
+@pytest.fixture(autouse=True)
+def _qt_only_in_the_gui_group(request):
+    """In a worker of xdist only the tests of the ``gui`` group may make a QApplication: the others run beside other
+    tests, and a file that uses Qt without tests/sharding.py knowing it would run its windows at the same time."""
+    import sys
+
+    if not _WORKER or request.node.stash.get(_GROUP, sharding.GUI_GROUP) == sharding.GUI_GROUP:
+        yield
+        return
+
+    def application() -> bool:
+        core = sys.modules.get("PySide6.QtCore")
+        return core is not None and core.QCoreApplication.instance() is not None
+
+    before = application()
+    yield
+    if not before and application():
+        pytest.fail(f"{request.node.path.name} makes a QApplication outside the serial group of the tests with Qt: "
+                    "tests/sharding.py (uses_qt) must recognise the file", pytrace=False)
+
+
+def pytest_runtest_logreport(report):
+    """The seconds of each test file (setup, call and teardown), for --durations-file: in the controller, which
+    receives the reports of every worker, or in a run without workers."""
+    if _SESSION["durations_file"]:
+        name = report.nodeid.split("::")[0]
+        _SESSION["seconds"][name] = _SESSION["seconds"].get(name, 0.0) + float(report.duration or 0.0)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """The drops of the reference count of None measured by a worker, summed up by the controller."""
+    _NONE_DROPS.extend(tuple(d) for d in getattr(node, "workeroutput", {}).get("none_drops", []))
 
 
 def _this_computer(host) -> bool:
@@ -547,6 +662,15 @@ _exit_status = {"code": 0}
 
 def pytest_sessionfinish(session, exitstatus):
     _exit_status["code"] = int(exitstatus)
+    if _WORKER and hasattr(session.config, "workeroutput"):  # handed to the controller (pytest_testnodedown)
+        session.config.workeroutput["none_drops"] = [list(d) for d in _NONE_DROPS]
+    if _SESSION["durations_file"] and _SESSION["seconds"]:
+        import json
+
+        out = Path(_SESSION["durations_file"])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        files = {k: round(v, 1) for k, v in sorted(_SESSION["seconds"].items())}
+        out.write_text(json.dumps({"files": files}, indent=1) + "\n", encoding="utf-8")
     for path in _MADE:  # the temporary folders of the session (the exit guard skips the handlers of atexit)
         shutil.rmtree(path, ignore_errors=True)
     try:  # and those of the documents never saved that the tests left alive
@@ -555,6 +679,8 @@ def pytest_sessionfinish(session, exitstatus):
         remove_temporary_folders()
     except Exception:
         pass
+    if _WORKER_TEMP:  # the temporary folder of this worker, last
+        shutil.rmtree(_WORKER_TEMP, ignore_errors=True)
 
 
 def pytest_unconfigure(config):
@@ -580,10 +706,11 @@ def pytest_unconfigure(config):
 
 def pytest_runtest_logstart(nodeid, location):
     """Name each test as it starts in the file PPG_TEST_TRACE names: after a native crash the CI reads
-    there which test was running (the Python stack of a crash in a teardown does not say it)."""
+    there which test was running (the Python stack of a crash in a teardown does not say it). With xdist each worker
+    names its own tests, after its name (gw0, gw1...); the controller, which only hears of them, writes nothing."""
     import os
 
     trace = os.environ.get("PPG_TEST_TRACE")
-    if trace:
+    if trace and not _SESSION["controller"]:
         with open(trace, "a", encoding="utf-8") as f:
-            f.write(nodeid + "\n")
+            f.write((f"[{_WORKER}] " if _WORKER else "") + nodeid + "\n")
