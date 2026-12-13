@@ -120,6 +120,7 @@ plugins:
             Workflows: Flussi di lavoro
             From the flight plan to the web site: Dal piano di volo al sito web
             A standing wall: Un muro in elevato
+            The stones of a site: Le pietre di un sito
             A clean splat: Uno splat pulito
             Stratigraphy in 3D: La stratigrafia in 3D
             Landscape prospection: Prospezione del paesaggio
@@ -240,6 +241,7 @@ nav:
       - workflows/index.md
       - From the flight plan to the web site: workflows/survey-to-site.md
       - A standing wall: workflows/wall.md
+      - The stones of a site: workflows/stones.md
       - A clean splat: workflows/splat.md
       - Stratigraphy in 3D: workflows/stratigraphy-3d.md
       - Landscape prospection: workflows/landscape.md

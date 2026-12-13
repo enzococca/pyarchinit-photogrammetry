@@ -423,7 +423,91 @@ tolgono con *Seleziona* e ++delete++.
 *Strumenti > Segment Anything 2.1 > Esporta il disegno delle pietre* le scrive come DXF (polilinee chiuse sul layer
 `PIETRE`), SVG in scala o GeoJSON, nelle coordinate dell'immagine (metri lungo e su per il muro per un prospetto).
 
+#### Due modi di scansione
+
+* **Tasselli**: tasselli quadrati di 384 pixel sovrapposti di un terzo. Una pietra tagliata dal bordo interno di un
+  tassello è lasciata al tassello vicino, che la vede intera; una pietra vista intera da due tasselli la tiene quello
+  il cui nucleo ne contiene il centro. Le sovrapposizioni si risolvono poi dalla più piccola: ogni contorno più
+  grande perde quello che coprono i più piccoli. SAM vede sempre un solo tassello piccolo, quindi la sua memoria non
+  cresce con l'area: è il modo per le aree grandi.
+* **Immagine unica**: tutto il riquadro in un'immagine per SAM, o a tasselli di 1024 pixel uniti alle cuciture se
+  è più grande, con la *Scansione* (*Alta* e *Massima* guardano anche ritagli di ogni immagine: più pietre piccole,
+  molta più memoria).
+* **Automatico** (predefinito): immagine unica quando il riquadro sta in 1024 pixel al pixel cercato, tasselli
+  altrimenti. Un riquadro piccolo è scandito come prima.
+
+#### I parametri
+
+| Campo | CLI / API | Che cosa fa | Alzalo | Abbassalo | Costo |
+| --- | --- | --- | --- | --- | --- |
+| *Pietra più piccola (m)* | `--min-size` / `min_size` | le pietre più strette (diametro equivalente) restano fuori; fissa anche il pixel predefinito (un ottavo) | ciottoli e ghiaia affollano il disegno | mancano le pietre piccole | più bassa: pixel predefinito più fine, più tasselli |
+| *Pietra più grande (m)* | `--max-size` / `max_size` | i contorni più larghi (un paramento intero, una chiazza di terra) restano fuori | mancano i blocchi grandi | chiazze di terreno passano per pietre | nessuno |
+| *Metodo* | `--method` / `method` | `auto`, `tiles` (tasselli), `merge` (immagine unica) | - | - | tasselli: la memoria di un tassello |
+| *Scansione (immagine unica)* | `--thoroughness` / `thoroughness` | `normale`, `alta`, `massima`: i ritagli di SAM su ogni immagine; solo immagine unica | mancano pietre piccole in un riquadro piccolo | la memoria finisce su un raster grande | alta e massima: più volte memoria e tempo |
+| *Togli le piante*, *Soglia del verde* | `--max-green` / `max_green` | i contorni con eccesso di verde medio (`2g - r - b` sui colori normalizzati) sopra la soglia vengono tolti; spento in partenza | si perdono pietre verdastre | restano ciuffi e cespugli | una lettura in più del raster |
+| *Solo le pietre col centro nel poligono selezionato* | `--area` / `area` | tiene le pietre col centro nell'area; i tasselli lontani non vengono letti | - | - | meno: solo i tasselli vicini all'area |
+| *Pixel (m/px)* | `--resolution` / `resolution` | il pixel che SAM vede; vuoto: un ottavo della pietra più piccola, mai più fine del raster | il lavoro è troppo lento; le pietre sono grandi | mancano le pietre piccole | più fine: circa quattro volte i tasselli per metà pixel |
+| *Tassello (pixel)* | `--tile` / `tile` | il lato di un tassello; vuoto: 384 (tasselli) o 1024 (immagine unica) | le pietre più grandi vengono tagliate dai tasselli | mancano le pietre piccole | più grande: meno tasselli, ognuno più lento, più memoria |
+| *Punti per lato (densità)* | `--points-per-side` / `points_per_side` | SAM prova una griglia di tanti punti per lato su ogni tassello; vuoto: 48 (tasselli) | mancano pietre piccole fra le altre | il lavoro è troppo lento | il tempo cresce col quadrato |
+| *Soglia di qualità (IoU)* | `--iou` / `iou_threshold` | quanto buona SAM deve giudicare una maschera; vuoto: 0,7 (tasselli) | contorni dubbi (ombre, giunti) | mancano pietre vere | nessuno |
+| *Soglia di stabilità* | `--stability` / `stability_threshold` | quanto poco una maschera può cambiare con la sua soglia; vuoto: 0,85 (tasselli) | contorni sfocati | mancano pietre vere | nessuno |
+| *Compattezza minima* | `--min-solidity` / `min_solidity` | area sul suo inviluppo convesso: gruppi di pietre e malta sono meno compatti | gruppi di pietre passano per una | pietre irregolari vengono tolte | nessuno |
+
+I tasselli si sovrappongono di un terzo di tassello, o della pietra più grande quando è più larga (mai oltre mezzo
+tassello): una pietra più larga della sovrapposizione che sta su una cucitura può andare persa. Con pixel fini alza
+*Tassello* invece di abbassare *Pietra più grande*.
+
+#### Valori di partenza
+
+| Caso | Pixel | Metodo | Più piccola / più grande (m) | Tassello | Punti | Verde |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ortofoto da drone di crolli, 1-1,5 cm/px | quello del raster (vuoto) | Tasselli | 0,08 / 1,0 | 384 | 48 | 0,03 |
+| Ortofoto di dettaglio ravvicinata, 3-5 mm/px | 0,003-0,005 | Tasselli | 0,08 / 1,0 | 384 | 48 | 0,03 dove ci sono piante |
+| Prospetto di un muro, 5 mm/px | 0,005 | Tasselli, o immagine unica a *Normale* | 0,1 / 1,2 | 384 | 48 | spento |
+| Lastricato | 0,005 | Automatico | 0,05 / 0,8 | vuoto | vuoto | spento |
+
+Le stesse strutture su ortofoto di dettaglio a 3 mm/px hanno dato più del doppio delle pietre dell'ortofoto da drone a
+1,1 cm/px ([Le pietre di un sito](../workflows/stones.md)). Su un prospetto enorme *Alta* a 1,25 cm/px ha riempito la
+memoria della GPU Apple: usa *Tasselli*, o *Normale*.
+
+#### Dall'interfaccia
+
+Scegli **Pietre** dal menu di **SAM** nella barra laterale, mostra l'ortofoto (o un prospetto) e trascina un
+riquadro. Per tenere solo un'area - il contorno di una struttura, il paramento di un muro - selezionane prima il
+poligono con *Seleziona* (un'unità, un poligono disegnato): la finestra offre allora *Solo le pietre col centro nel
+poligono selezionato*, e vengono sostituite solo le pietre di prima col centro lì dentro. La finestra ricorda i
+valori usati l'ultima volta; un campo vuoto sotto *Avanzate* è automatico.
+
+![La finestra dello strumento delle pietre](../img/gui/dialog-stones.png)
+
+#### Da riga di comando
+
+`ppg stones` prende un progetto (l'ortofoto, o `--elevation NOME`) o un GeoTIFF fuori da un progetto:
+
+```bash
+# ortofoto da drone di crolli, 1,1 cm/px: le aree disegnate in un GeoPackage, piante tolte
+ppg stones ortofoto.tif --out pietre.dxf --method tiles --min-size 0.08 --max-size 1.0 \
+    --area aree.gpkg --area-layer aree --max-green 0.03
+
+# ortofoto di dettaglio ravvicinata ricampionata a 3 mm/px
+ppg stones dettaglio.tif --out pietre_dettaglio.geojson --method tiles --resolution 0.003 \
+    --min-size 0.08 --max-size 1.0 --max-green 0.03
+
+# prospetto di un muro a 5 mm/px
+ppg stones muro.ppg --elevation "Paramento nord" --out pietre_paramento.dxf --method tiles --resolution 0.005 \
+    --min-size 0.1 --max-size 1.2
+```
+
+`--area` legge un GeoJSON o un GeoPackage (`--area-layer`: la sua tabella; predefinita la prima) nelle coordinate
+del raster; più poligoni contano come un'area sola. `--bounds xmin,ymin,xmax,ymax` limita ancora la ricerca a un
+riquadro. L'API è `archaeo.stones.find_stones(raster, segmenter, ..., method=, tile=, points_per_side=,
+iou_threshold=, stability_threshold=, area=, max_green=)` ([API](../api.md)).
+
+Che cosa controllare a mano dopo: le pietre in ombra profonda (SAM contorna l'ombra, o salta la pietra), i ciottoli
+sulla ghiaia presi per pietre, e i contorni uniti attraverso un giunto stretto.
+
 ??? example "Riga di comando e API"
+    `ppg stones`; `archaeo.stones.find_stones`, `stones_by_tiles`, `excess_green`, `read_area`;
     `ai.sam.segment_orthomosaic(chunk, segmenter, points=, labels=, box=, bounds=)`,
     `auto_units(chunk, segmenter, bounds=, resolution=, thoroughness=)`, `read_orthomosaic`,
     `segment_photo_and_classify(...)`

@@ -12,6 +12,7 @@ PyArchInit - the page says so.
 |---|---|---|
 | [From the flight plan to the web site](survey-to-site.md) | Flight plans, program, Terrain, Samgeo, PyArchInit or GIS archive, web site | a drone survey planned, flown, processed, read, archived and published |
 | [A standing wall](wall.md) | program elevations, Masonry, PhotoCAD, Conservation, PyArchInit | shape and stones of a face, USM with relationships, the map of its state, plates, DXF, IFC |
+| [The stones of a site](stones.md) | the stone tool (SAM 2.1) on orthophotos and elevations, Masonry | every stone of collapsed structures or of a wall face, drawn and measured |
 | [A clean splat](splat.md) | masks with SAM 2.1, Spirula, Mesh (MeshLab), Blender and EMtools | a splat of an object without its background, a mesh from it, light enough for a presentation in Blender |
 | [Stratigraphy in 3D](stratigraphy-3d.md) | unit drawings, GeoAI, US proxies, PyArchInit, Blender and EMtools, IFC, web site | units drawn and learnt, their solids and volumes, the Extended Matrix in Blender, an IFC model |
 | [Landscape prospection](landscape.md) | terrio or the program's classification, Sentinel-2, Geophysics, Terrain, Geoarchaeology, Landscape through time, Anomaly map | crop marks, geophysical anomalies, an anomaly map checked against the boreholes, landforms, borehole surfaces and scenarios of the surface in one project |
