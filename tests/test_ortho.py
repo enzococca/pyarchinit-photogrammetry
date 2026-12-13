@@ -102,6 +102,87 @@ def test_dem_surface_wider_than_opencv_maps(tmp_path):
     assert np.all(np.diff(t2[1][np.isfinite(t2[1])]) > 0)
 
 
+def test_a_cell_has_the_same_height_whatever_the_window_of_the_dem(tmp_path):
+    """The height of a cell of the orthomosaic came from ``cv2.remap`` with the coordinates relative to the window
+    read, in float32: the same cell came out a float32 unit or two apart in two tiles (a thousand cells of the
+    trench between tiles of 512 and 96), and a unit moved its sample in the photo by a level or tipped the photo it
+    takes - the orthomosaic changed with the tiling. Every cell is now interpolated on its own: the same bits."""
+    from rasterio.transform import from_origin
+
+    from pyarchinit_photogrammetry.engine.ortho import _DemSurface, _surface_heights
+
+    rng = np.random.default_rng(3)
+    w, h = 400, 300
+    yy, xx = np.mgrid[0:h, 0:w]
+    z = (100.0 + 0.002 * xx - 0.001 * yy + 0.05 * np.sin(xx / 7.0) * np.cos(yy / 5.0)
+         + rng.normal(0, 0.003, (h, w))).astype(np.float32)
+    z[100:104, 200:230] = -32767.0
+    path = tmp_path / "dem.tif"
+    # a DEM step that is no multiple of the cell, far from the origin of the frame (as the trench: UTM metres)
+    with rasterio.open(path, "w", driver="GTiff", width=w, height=h, count=1, dtype="float32", nodata=-32767.0,
+                       transform=from_origin(2479999.8068244085, 4500003.0121118, 0.0045644423300481045,
+                                             0.0045644423300481045)) as dst:
+        dst.write(z, 1)
+    s = _DemSurface(path, 0.004)
+    H, W = s.shape
+    whole = s.tile(0, 0, H, W)
+    assert np.isfinite(whole).mean() > 0.95 and np.isnan(whole).any()
+    for r0, c0, th, tw in [(-24, -24, 144, 144), (72, 72, 144, 144), (0, 0, 560, 560), (95, 199, 7, 301),
+                           (37, 411, 96, 96), (283, 150, 64, 200)]:
+        part = s.tile(r0, c0, th, tw)
+        rs, cs = slice(max(r0, 0), min(r0 + th, H)), slice(max(c0, 0), min(c0 + tw, W))
+        np.testing.assert_array_equal(part[rs.start - r0:rs.stop - r0, cs.start - c0:cs.stop - c0], whole[rs, cs])
+    # the points of the coarse grid of the tone (_surface_heights) the same way: one at a time or all together
+    x = s.origin[0] + rng.uniform(0, W * 0.004, 500)
+    y = s.origin[1] - rng.uniform(0, H * 0.004, 500)
+    together = _surface_heights(s, x, y)
+    alone = np.array([_surface_heights(s, x[i:i + 1], y[i:i + 1])[0] for i in range(len(x))])
+    np.testing.assert_array_equal(alone, together)
+    # and a point at the centre of a cell has the height of the cell
+    r, c = rng.integers(0, H, 300), rng.integers(0, W, 300)
+    at = _surface_heights(s, s.origin[0] + (c + 0.5) * 0.004, s.origin[1] - (r + 0.5) * 0.004)
+    both = np.isfinite(whole[r, c])
+    np.testing.assert_array_equal(at[both], whole[r, c][both])
+
+
+def test_a_tile_looks_among_every_photo_that_sees_its_cells(processed):
+    """The photos of a tile were those whose footprint met it at the median height of its cells: on the trench a
+    dozen photos that saw cells of a tile of 96 were left out of it, and such a cell took another photo than in the
+    tile beside or in a tile of 512 - the orthomosaic changed with the tiling (by 7 levels in a pixel on a run of
+    CI). At every height of its cells none is left out."""
+    from pyarchinit_photogrammetry.engine.visibility import raycaster_for_chunk
+
+    _doc, ch, _ = processed
+    res, size = 0.004, 96
+    lock = threading.Lock()
+    raycaster = raycaster_for_chunk(ch)
+    ctx = ortho._context(ch, res, ch.aligned_cameras, ortho._surface(ch, res, "dem", raycaster, lock), raycaster,
+                         "mosaic", tile=size, lock=lock)
+    (h, w), m = ctx.shape, ctx.margin
+    missing, tiles = [], 0
+    for r0 in range(0, h, size):
+        for c0 in range(0, w, size):
+            th, tw = min(size, h - r0), min(size, w - c0)
+            er0, ec0 = r0 - m, c0 - m
+            zz = ctx.surface.tile(er0, ec0, th + 2 * m, tw + 2 * m)
+            rr, cc = np.nonzero(np.isfinite(zz))
+            if not ((rr >= m) & (rr < m + th) & (cc >= m) & (cc < m + tw)).any():
+                continue
+            tiles += 1
+            world = np.column_stack([ctx.origin[0] + (ec0 + cc + 0.5) * res, ctx.origin[1] - (er0 + rr + 0.5) * res,
+                                     zz[rr, cc]])
+            pts = world @ ctx.inv[:3, :3].T + ctx.inv[:3, 3]
+            ebox = (ctx.origin[0] + ec0 * res, ctx.origin[1] - (er0 + th + 2 * m) * res,
+                    ctx.origin[0] + (ec0 + tw + 2 * m) * res, ctx.origin[1] - er0 * res)
+            near = {c.key for c in ortho._tile_photos(ctx, ebox, world)}
+            for cam in ctx.cams:
+                _px, score = ortho._scores(ch, cam, pts, ctx.centres, ctx.up_int, ctx.min_cos)
+                if np.isfinite(score).any() and cam.key not in near:
+                    missing.append((r0, c0, cam.label))
+    assert tiles > 50
+    assert not missing, f"photos that see cells of a tile left out of it: {missing[:10]}"
+
+
 def test_cancelled_orthomosaic_leaves_no_file(processed, tmp_path):
     import pytest
 

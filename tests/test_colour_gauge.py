@@ -363,4 +363,7 @@ def test_tone_levelled_the_same_whatever_the_tiles(left_wrong):
                                           out_path=ch.data_dir / "small_tiles.tif"))[0]
     assert np.array_equal(small[3], level[3])
     diff = np.abs(small.astype(int) - level.astype(int))[:3].max(axis=0)
-    assert diff.max() <= 1 and (diff > 0).sum() <= 10  # a level in a pixel or two, as the fine band alone gives
+    # a level in a pixel or two at most: the float32 smoothing of the bands over windows of another shape, never
+    # another photo (2-7 levels on CI came from the heights and the photos of a cell changing with the tile:
+    # tests/test_ortho.py, test_a_cell_has_the_same_height_whatever_the_window_of_the_dem and the next)
+    assert diff.max() <= 1 and (diff > 0).sum() <= 10

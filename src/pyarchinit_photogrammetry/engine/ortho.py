@@ -152,31 +152,10 @@ class _DemSurface:
         return src
 
     def tile(self, r0: int, c0: int, th: int, tw: int) -> np.ndarray:
-        import cv2
-        from rasterio.windows import Window
-
-        res, t = self.resolution, self.t
+        res = self.resolution
         x = self.origin[0] + (c0 + np.arange(tw) + 0.5) * res
         y = self.origin[1] - (r0 + np.arange(th) + 0.5) * res
-        colf = (x - t.c) / t.a - 0.5  # fractional DEM pixel, centres on integers
-        rowf = (y - t.f) / t.e - 0.5
-        a0 = max(int(np.floor(colf.min())) - 1, 0)
-        a1 = min(int(np.ceil(colf.max())) + 2, self.width)
-        b0 = max(int(np.floor(rowf.min())) - 1, 0)
-        b1 = min(int(np.ceil(rowf.max())) + 2, self.height)
-        if a1 <= a0 or b1 <= b0:
-            return np.full((th, tw), np.nan)
-        dem = self._src().read(1, window=Window(a0, b0, a1 - a0, b1 - b0)).astype(np.float32)
-        valid = np.isfinite(dem)
-        if self.nodata is not None:
-            valid &= dem != self.nodata
-        mx, my = np.meshgrid((colf - a0).astype(np.float32), (rowf - b0).astype(np.float32))
-        filled = np.where(valid, dem, 0).astype(np.float32)
-        v = valid.astype(np.float32)
-        num = cv2.remap(filled, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-        den = cv2.remap(v, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            return np.where(den > 0.5, num / den, np.nan).astype(np.float64)
+        return _dem_heights(self, x, y, min_weight=0.5, grid=True)
 
 
 class _GridSurface(_DemSurface):
@@ -252,35 +231,58 @@ def _surface_heights(surface, x, y) -> np.ndarray:
         with surface.lock:
             t = surface.raycaster.hit_distance(start, np.repeat(surface.down[None], len(start), 0))
         return np.where(np.isfinite(t), surface.top - t * surface.chunk.scale, np.nan)
+    return _dem_heights(surface, x, y, min_weight=0.25)
+
+
+def _dem_heights(surface, x, y, min_weight: float, grid: bool = False) -> np.ndarray:
+    """Bilinear heights of a DEM (a :class:`_DemSurface`) at world points ``x``, ``y`` (``grid``: at every column
+    ``x`` of every row ``y``, shape (len(y), len(x))), NaN where the DEM cells around a point with data weigh
+    ``min_weight`` or less. Every point on its own, in float64 from the global index of its DEM cell: a point gets
+    the same bits whatever window of the DEM is read and whatever other points come with it. (``cv2.remap`` took
+    the coordinates relative to the window in float32: the same cell of the orthomosaic came out one or two float32
+    units of the height apart in two tiles - a thousand cells of the trench - and a unit was enough to move its
+    sample in the photo by a level or to tip the photo it takes.)"""
     from rasterio.windows import Window
 
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    shape = (len(y), len(x)) if grid else (len(x),)
+    out = np.full(shape, np.nan)
+    if not len(x) or not len(y):
+        return out
     t = surface.t
     colf = (x - t.c) / t.a - 0.5  # fractional DEM pixel, centres on integers
     rowf = (y - t.f) / t.e - 0.5
-    a0 = max(int(np.floor(colf.min())) - 1, 0)
-    a1 = min(int(np.ceil(colf.max())) + 2, surface.width)
-    b0 = max(int(np.floor(rowf.min())) - 1, 0)
-    b1 = min(int(np.ceil(rowf.max())) + 2, surface.height)
+    c0, r0 = np.floor(colf), np.floor(rowf)
+    fc, fr = colf - c0, rowf - r0  # in [0, 1), exact: what the window is does not enter
+    a0, a1 = max(int(c0.min()), 0), min(int(c0.max()) + 2, surface.width)
+    b0, b1 = max(int(r0.min()), 0), min(int(r0.max()) + 2, surface.height)
     if a1 <= a0 or b1 <= b0:
-        return np.full(len(x), np.nan)
+        return out
     dem = np.asarray(surface._src().read(1, window=Window(a0, b0, a1 - a0, b1 - b0)), np.float64)
     valid = np.isfinite(dem)
     if surface.nodata is not None:
         valid &= dem != surface.nodata
-    c, r = colf - a0, rowf - b0
-    c0, r0 = np.floor(c).astype(int), np.floor(r).astype(int)
-    num = np.zeros(len(x))
-    den = np.zeros(len(x))
-    for dr in (0, 1):
-        for dc in (0, 1):
-            rr, cc = r0 + dr, c0 + dc
-            w = (1 - np.abs(r - rr)) * (1 - np.abs(c - cc))
-            ok = (rr >= 0) & (rr < dem.shape[0]) & (cc >= 0) & (cc < dem.shape[1])
-            ok[ok] &= valid[rr[ok], cc[ok]]
-            num[ok] += w[ok] * dem[rr[ok], cc[ok]]
-            den[ok] += w[ok]
+    # a border of cells without data around the window: a neighbour outside it weighs nothing
+    dh, dw = dem.shape
+    padded = np.zeros((dh + 2, dw + 2))
+    padded[1:-1, 1:-1] = np.where(valid, dem, 0.0)
+    has = np.zeros((dh + 2, dw + 2), bool)
+    has[1:-1, 1:-1] = valid
+    ci, ri = c0.astype(np.int64) - a0, r0.astype(np.int64) - b0
+    num, den = np.zeros(shape), np.zeros(shape)
+    for dr, wr in ((0, 1.0 - fr), (1, fr)):
+        rows = np.clip(ri + dr, -1, dh) + 1
+        for dc, wc in ((0, 1.0 - fc), (1, fc)):
+            cols = np.clip(ci + dc, -1, dw) + 1
+            if grid:
+                w, z, ok = wr[:, None] * wc[None, :], padded[rows][:, cols], has[rows][:, cols]
+            else:
+                w, z, ok = wr * wc, padded[rows, cols], has[rows, cols]
+            w[~ok] = 0.0  # adds nothing where the neighbour has no data: the same bits
+            num += w * z
+            den += w
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(den > 0.25, num / den, np.nan)
+        return np.where(den > min_weight, num / den, np.nan)
 
 
 def _model_world_bounds(chunk: Chunk) -> tuple[np.ndarray, np.ndarray]:
@@ -939,6 +941,15 @@ def _in_any(geoms, box, X, Y) -> np.ndarray:
     return inside
 
 
+def _tile_photos(ctx, ebox, world) -> list:
+    """The photos a tile looks among: those whose footprint meets its window ``ebox`` at some height of its cells
+    ``world`` (world frame) - every photo that sees one of them. At the median height of the tile, as before, a
+    photo that saw a cell near the edge of its footprint was found in one tile and not in another, where the cell
+    took another photo: the orthophoto changed with the tiling."""
+    heights = (float(world[:, 2].min()), float(world[:, 2].max()))
+    return [ctx.cams[i] for i in ctx.footprints.candidates(ebox, heights)]
+
+
 def _tile(ctx, r0: int, c0: int):
     """RGBA of one tile (4, th, tw), or None when the surface is empty there. When updating
     patches (``ctx.redo``: the polygons that changed) only the cells inside them are made:
@@ -989,9 +1000,9 @@ def _tile(ctx, r0: int, c0: int):
         ctx.up_int = view / np.linalg.norm(view)
         near = list(ctx.cams)
     else:
-        # the photos of this tile: those whose footprint meets it, ranked on a sample of all its
-        # cells - with or without patches, and when only some cells are made again
-        near = [ctx.cams[i] for i in ctx.footprints.candidates(ebox, float(np.median(world[in_core, 2])))]
+        # the photos of this tile, ranked on a sample of all its cells - with or without patches, and when only
+        # some cells are made again
+        near = _tile_photos(ctx, ebox, world)
     probe = _probe(pts[in_core])
     average = ctx.blending == "average"
     tcams = _rank(ctx, probe, near) if average else near  # mosaic: every cell picks among all its photos
