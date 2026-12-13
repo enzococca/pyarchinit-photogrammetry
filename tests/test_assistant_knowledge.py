@@ -91,12 +91,10 @@ def test_accents_and_case_do_not_matter():
 
 
 def test_index_builds_fast_for_both_languages():
-    # the processor time of this process: the work of building, the same whether other tests (the workers of xdist in
-    # the CI) share the cores or not, where the time on the clock grew past the budget on a busy runner
-    start = time.process_time()
+    start = time.perf_counter()
     for lang in ("it", "en"):
         K.Index.build(K.guide_folder(), lang)
-    assert time.process_time() - start < 2.0
+    assert time.perf_counter() - start < 2.0
 
 
 def test_scripting_page_is_indexed():
