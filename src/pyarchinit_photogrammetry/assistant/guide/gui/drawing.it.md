@@ -459,6 +459,13 @@ pixel - 602 pixel a 5 mm/px per pietre fino a 1,2 m - così una pietra col centr
 intera in quel tassello e nessuna pietra grande si perde su una cucitura. Un *Tassello* dato più piccolo viene
 alzato allo stesso modo, e il log lo dice.
 
+Un tassello non supera mai 1024 pixel: SAM lavora su immagini di 1024 pixel (una più grande viene rimpicciolita
+e le pietre piccole perdono il dettaglio) e la sua memoria cresce col quadrato del tassello. Quando la pietra più
+grande chiederebbe di più - pietre di 1,2 m a 2 mm/px, per esempio - *Automatico* prende il metodo a immagine
+unica, che unisce le parti di una pietra attraverso le cuciture; con *Tasselli* il tassello resta di 1024 pixel,
+e il log avverte che le pietre più grandi di circa 409 pixel (0,82 m a 2 mm/px) possono perdersi vicino alle
+cuciture: scegli un pixel più grosso o il metodo a immagine unica.
+
 #### Valori di partenza
 
 | Caso | Pixel | Metodo | Più piccola / più grande (m) | Tassello | Punti | Verde |

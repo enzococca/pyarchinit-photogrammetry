@@ -448,6 +448,13 @@ the largest stone (with room for an elongated one) when that is more than 384 pi
 stones up to 1.2 m - so that a stone with its centre in a tile's core is whole in that tile and no large stone is
 lost on a seam. A *Tile* given smaller is raised the same way, and the log says so.
 
+A tile is never larger than 1024 pixels: SAM works on images of 1024 pixels (a larger one is shrunk and the
+small stones lose their detail) and its memory grows with the square of the tile. When the largest stone would
+need more - stones of 1.2 m at 2 mm/px, for example - *Automatic* takes the one-image method, which joins the
+parts of a stone across its seams; with *Tiles* the tile stays at 1024 pixels, and the log warns that stones
+larger than about 409 pixels (0.82 m at 2 mm/px) may be lost near the seams: choose a coarser pixel or the
+one-image method.
+
 #### Starting values
 
 | Case | Pixel | Method | Smallest / largest (m) | Tile | Points | Green |
