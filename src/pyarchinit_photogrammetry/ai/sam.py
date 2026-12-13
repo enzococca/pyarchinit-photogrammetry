@@ -145,8 +145,9 @@ def read_orthomosaic(path, bounds, max_side: int | None = None, resolution: floa
         inv = ~src.transform
         cols, rows = zip(*((inv.a * x + inv.b * y + inv.c, inv.d * x + inv.e * y + inv.f)
                            for x, y in ((bounds[0], bounds[3]), (bounds[2], bounds[1]))))
-        c0, c1 = int(np.floor(max(min(cols), 0))), int(np.ceil(min(max(cols), src.width)))
-        r0, r1 = int(np.floor(max(min(rows), 0))), int(np.ceil(min(max(rows), src.height)))
+        # a millionth of a pixel of rounding (a box of whole pixels in world coordinates) is not one more pixel
+        c0, c1 = int(np.floor(max(min(cols), 0) + 1e-6)), int(np.ceil(min(max(cols), src.width) - 1e-6))
+        r0, r1 = int(np.floor(max(min(rows), 0) + 1e-6)), int(np.ceil(min(max(rows), src.height) - 1e-6))
         if c1 <= c0 or r1 <= r0:
             raise ValueError("the area is outside the orthomosaic")
         w, h = c1 - c0, r1 - r0
@@ -218,8 +219,9 @@ def _tiles(bounds, res: float, tile: int, overlap: int):
     """World bounds of square tiles of ``tile`` pixels at ``res`` overlapping by ``overlap`` px."""
     x0, y0, x1, y1 = bounds
     size, step = tile * res, (tile - overlap) * res
-    nx = max(1, int(np.ceil(max(x1 - x0 - size, 0) / step)) + 1)
-    ny = max(1, int(np.ceil(max(y1 - y0 - size, 0) / step)) + 1)
+    # a rounding error of the division (6.4 - 3.84) / 2.56 = 1.0000000000000002 is not one more tile
+    nx = max(1, int(np.ceil(max(x1 - x0 - size, 0) / step - 1e-9)) + 1)
+    ny = max(1, int(np.ceil(max(y1 - y0 - size, 0) / step - 1e-9)) + 1)
     for j in range(ny):
         for i in range(nx):
             tx0 = min(x0 + i * step, max(x1 - size, x0))

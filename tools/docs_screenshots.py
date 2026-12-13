@@ -355,6 +355,20 @@ def _worker(args) -> int:
             ErrorDialog("Apertura progetto", tr("Impossibile aprire {0}: {1}", "scavo_spostato.ppg", exc),
                         traceback.format_exc(), parent=w).exec()
 
+    def stones_window() -> None:  # Pietre (SAM) on the orthophoto, with a polygon selected (its area field shown)
+        from shapely.geometry import box
+
+        w._show_raster("ortho")
+        pump(300)
+        bounds = w.ortho_view.visible_world_bounds()
+        w._sam_available = lambda then=None: True  # the dialog whether SAM is installed here or not
+        w.selected_polygon = lambda: box(*bounds)
+        try:
+            w.draw_stones(bounds)
+        finally:
+            del w._sam_available, w.selected_polygon
+            w._show_raster("dem")
+
     dialogs = [("dialog-error", error_window),
                ("dialog-raster-calculator", lambda: w.raster_calculator("dem - dem_prima", "differenza")),
                ("dialog-contours", w.contours),
@@ -364,7 +378,7 @@ def _worker(args) -> int:
                ("dialog-clean-cloud", w.clean_cloud), ("dialog-cut-model", lambda: w.cut_model()),
                ("dialog-batch", w.batch_process), ("dialog-nodes", w.show_nodes),
                ("dialog-relief", lambda: w.relief_visualisation()), ("dialog-volume", w.compute_volume),
-               ("dialog-proxies", w.create_proxies)]
+               ("dialog-proxies", w.create_proxies), ("dialog-stones", stones_window)]
     for name, call in dialogs:
         if wanted(name):
             dialog_shot(name, call)

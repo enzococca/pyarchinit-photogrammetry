@@ -126,3 +126,77 @@ def test_stones_in_the_window(wall, tmp_path, monkeypatch):
     assert len(again.stones[key]) == n - 1
     again.setWindowModified(False)
     again.close()
+
+
+def test_stones_dialog_advanced_fields(wall, tmp_path, monkeypatch):
+    """The dialog of *Pietre (SAM)*: method, green filter, area and the advanced SAM settings reach find_stones and
+    are kept for next time; an empty advanced field is automatic."""
+    import os
+
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ.setdefault("PPG_RENDERER", "software")
+    import shutil
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QLineEdit
+    from shapely.geometry import box
+
+    import pyarchinit_photogrammetry as ppg
+
+    app = QApplication.instance() or QApplication([])
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "settings"))
+    from pyarchinit_photogrammetry.gui import main_window as mw
+
+    path, n = wall
+    doc = ppg.Document()
+    ch = doc.add_chunk("Muro")
+    doc.save(tmp_path / "muro.ppg")
+    ch.data_dir.mkdir(parents=True, exist_ok=True)
+    ch._set_product("orthomosaic", shutil.copy(path, ch.data_dir / "orthomosaic.tif"))
+    doc.save()
+    w = mw.MainWindow(doc, autoconnect=False, check_updates=False)
+    w.runner.show_dialog = False
+    w.show()
+    app.processEvents()
+    area = box(0.0, 0.75, 1.0, 1.5)
+    monkeypatch.setattr(w, "_segmenter", lambda: WallSegmenter())
+    monkeypatch.setattr(w, "_sam_available", lambda then=None: True)
+    monkeypatch.setattr(w, "selected_polygon", lambda: area)
+    seen, asked = {}, []
+    real = st.find_stones
+
+    def spy(raster, segmenter, **kw):
+        seen.update(kw)
+        return real(raster, segmenter, **kw)
+
+    monkeypatch.setattr(st, "find_stones", spy)
+
+    def ask(cls, parent, title, fields, intro=""):
+        asked.append([f.name for f in fields])
+        dlg = mw.ParamDialog(title, fields, parent)  # the real widgets of the fields
+        for name, value in {"resolution": "0.005", "points_per_side": "24", "iou": "0.6", "tile": ""}.items():
+            edit = dlg.widgets[name][1]
+            assert isinstance(edit, QLineEdit)
+            edit.setText(value)
+        v = dlg.values()
+        dlg.deleteLater()
+        return {**v, "min_size": 0.1, "max_size": 0.6, "method": "tiles", "green": True, "max_green": 0.05}
+
+    monkeypatch.setattr(mw.ParamDialog, "ask", classmethod(ask))
+    w.draw_stones((0.0, 0.0, 2.0, 1.5))
+    w.runner.wait()
+    app.processEvents()
+    assert {"min_size", "max_size", "method", "thoroughness", "green", "max_green", "in_area", "resolution", "tile",
+            "points_per_side", "iou", "stability", "min_solidity"} <= set(asked[0])
+    assert seen["method"] == "tiles" and seen["resolution"] == 0.005 and seen["points_per_side"] == 24
+    assert seen["iou_threshold"] == 0.6 and seen["stability_threshold"] is None and seen["tile"] is None
+    assert seen["max_green"] == 0.05 and seen["min_solidity"] == 0.75 and seen["area"].equals(area)
+    stones = w.stones["orthomosaic.tif"]
+    assert 0 < len(stones) < n and all(area.contains(s.centroid) for s in stones)
+    assert w.settings.value("stones/method") == "tiles"
+    fields = {f.name: f for f in w._stones_fields(False)}
+    assert "in_area" not in fields and fields["points_per_side"].default == 24.0 and fields["tile"].default is None
+    w.setWindowModified(False)
+    w.close()
