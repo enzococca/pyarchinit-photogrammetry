@@ -380,3 +380,38 @@ def test_a_part_half_off_the_surface_weighs_its_covered_half(processed):
     assert abs(full["weight"].sum() / inside.area - 1) < 0.1
     share = part["weight"].sum() / half.area
     assert 0.3 < share < 0.7, share
+
+
+def test_the_photos_of_an_area_are_those_the_orthomosaic_looks_among(processed):
+    """The photo the orthomosaic takes at the points of an area (the "used" share of the suggestions) was predicted
+    among the photos whose footprint met the area at the median height of its points: on the trench a photo that saw
+    points of a box of a metre was left out fifteen times in forty boxes, and such a point could take another photo
+    than in the mosaic. The area looks among the photos as a tile of the orthomosaic does: every one that sees a point
+    of it."""
+    import threading
+
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.engine import ortho
+    from pyarchinit_photogrammetry.engine.visibility import raycaster_for_chunk
+
+    _doc, ch, _ = processed
+    with rasterio.open(ch.orthomosaic_path) as src:
+        b = src.bounds
+    raycaster, lock = raycaster_for_chunk(ch), threading.Lock()
+    rng = np.random.default_rng(0)
+    missing, areas = [], 0
+    for _ in range(40):
+        side = rng.uniform(0.2, 1.2)
+        x, y = rng.uniform(b.left, b.right - side), rng.uniform(b.bottom, b.top - side)
+        s = P._area_samples(ch, box(x, y, x + side, y + side), 32, None, ch.aligned_cameras, raycaster, lock)
+        if s is None:
+            continue
+        areas += 1
+        near, ctx = {c.key for c in s["near"]}, s["ctx"]
+        for cam in ctx.cams:
+            _px, score = ortho._scores(ch, cam, s["pts"], ctx.centres, ctx.up_int, ctx.min_cos)
+            if np.isfinite(score).any() and cam.key not in near:
+                missing.append((round(x - b.left, 3), round(y - b.bottom, 3), cam.label))
+    assert areas > 20
+    assert not missing, f"photos that see points of an area left out of it: {missing[:8]}"

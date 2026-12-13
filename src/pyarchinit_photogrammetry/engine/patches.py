@@ -444,7 +444,7 @@ def _area_samples(chunk: Chunk, part, cells: int, entry, cams, raycaster, lock) 
     takes for each point (``got``, ``keys``). ``None`` when no point of the surface falls inside."""
     from shapely import contains_xy
 
-    from .ortho import _colour, _context, _on_grid, _surface, stored_blending
+    from .ortho import _colour, _context, _on_grid, _surface, _tile_photos, stored_blending
 
     origin, shape, res = _area_grid(part, cells)
     if entry is None:
@@ -485,9 +485,8 @@ def _area_samples(chunk: Chunk, part, cells: int, entry, cams, raycaster, lock) 
         view = ctx.inv[:3, :3] @ surf.frame.view(np.array([X[ok].mean()]), np.array([Y[ok].mean()]))[0]
         ctx.up_int = view / np.linalg.norm(view)
     pts = world @ ctx.inv[:3, :3].T + ctx.inv[:3, 3]
-    if entry is None:
-        x0, y0, x1, y1 = part.bounds
-        near = [ctx.cams[i] for i in ctx.footprints.candidates((x0, y0, x1, y1), float(np.median(world[:, 2])))]
+    if entry is None:  # as a tile of the orthomosaic: every photo that sees a point (not those at the median height)
+        near = _tile_photos(ctx, part.bounds, world)
     else:
         near = list(ctx.cams)
     _c, got, keys = _colour(ctx, pts, near, want_choice=True, colours=False)
