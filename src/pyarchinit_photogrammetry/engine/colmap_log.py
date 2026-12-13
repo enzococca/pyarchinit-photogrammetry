@@ -111,20 +111,39 @@ class _Tail(threading.Thread):
         self.lines = 0
 
     def _file(self) -> Path | None:
-        files = sorted(self.prefix.parent.glob(self.prefix.name + "*"), key=lambda p: p.stat().st_mtime)
-        return files[-1] if files else None
+        """The newest log file of the prefix; a file that goes between the listing and its date is left out."""
+        dated = []
+        for p in self.prefix.parent.glob(self.prefix.name + "*"):
+            with contextlib.suppress(OSError):
+                dated.append((p.stat().st_mtime, p))
+        return max(dated, key=lambda d: d[0])[1] if dated else None
 
     def run(self) -> None:
         fh = None
+        current = None
+        read = set()  # the files read to the end: never read again
         buffer = ""
+        def follow():
+            """Move to a newer file (glog may have opened one of its own first): the rest of the old one, then
+            the new one."""
+            nonlocal fh, current, buffer
+            path = self._file()
+            if path is None or path == current or path in read:
+                return
+            if fh is not None:
+                for line in (buffer + fh.read()).split("\n"):
+                    self.line(line)
+                fh.close()
+                fh, buffer = None, ""
+                read.add(current)
+            try:
+                fh, current = open(path, "r", errors="replace"), path
+            except OSError:
+                fh = None
+
         while True:
-            if fh is None:
-                path = self._file()
-                if path is not None:
-                    try:
-                        fh = open(path, "r", errors="replace")
-                    except OSError:
-                        fh = None
+            stopping = self.stop.is_set()  # read before the last look: a file made meanwhile is still followed
+            follow()
             if fh is not None:
                 chunk = fh.read()
                 if chunk:
@@ -132,7 +151,7 @@ class _Tail(threading.Thread):
                     *lines, buffer = buffer.split("\n")
                     for line in lines:
                         self.line(line)
-            if self.stop.is_set():
+            if stopping:
                 if fh is not None:
                     for line in (buffer + fh.read()).split("\n"):
                         self.line(line)

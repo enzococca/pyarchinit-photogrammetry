@@ -88,6 +88,27 @@ def test_the_tail_marks_the_stages_colmap_announces(tmp_path):
                                (0.4, "Global alignment: global positioning")]
 
 
+def test_the_relay_follows_the_newest_log_file(tmp_path, monkeypatch):
+    """glog may open a file of its own for a line written before COLMAP's (a pycolmap thread of an earlier step):
+    the relay leaves it for the newer file COLMAP writes, instead of reading the first one it found to the end."""
+    pycolmap = pytest.importorskip("pycolmap")
+    monkeypatch.setattr(colmap_log, "_ACTIVE", [])
+    from pyarchinit_photogrammetry.engine.timing import Stages
+
+    now = [0.0]
+    stages = Stages(clock=lambda: now[0])
+    work = tmp_path / "work"
+    with colmap_log.relay(Progress(), work, stages=stages):
+        pycolmap.logging.info("a line of another step, in a file of its own")
+        time.sleep(0.6)  # the relay has opened glog's file by now
+        log = work / f"colmap_log.20261124-101500.{os.getpid()}"
+        log.write_text(f"{PREFIX}global_mapper.cc:553] === Running rotation averaging ===\n")
+        os.utime(log, (time.time() + 60.0, time.time() + 60.0))
+    now[0] = 5.0
+    stages.close()
+    assert stages.as_dict() == {"rotation_averaging": 0.0}
+
+
 def test_a_relay_marks_the_stages_of_its_log_and_closes_the_last_one(tmp_path, monkeypatch):
     """The stages the log of the block announces are marked as they come - names outside ``STAGES`` too - and the
     last one ends with the block: a later close adds nothing to it.
