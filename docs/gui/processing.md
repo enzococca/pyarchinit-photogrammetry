@@ -155,7 +155,10 @@ their accuracy (or to the GPS of the photos).
 ![The Build dense cloud window](../img/gui/dialog-dense.png)
 
 *Workflow > Build dense cloud...*: quality, depth filter and engine; *Depth maps only* makes the maps alone
-(for the fused model, without a dense cloud). *Crop dense cloud...* keeps a height range and/or a cylinder
+(for the fused model, without a dense cloud). With the two-view engine the depth filter keeps, for every pixel:
+*None* every estimate; *Mild* and *Moderate* what two partner photos agree on (within 2 % and 1 %) and what only one
+sees; *Aggressive* only what two partners agree on within 0.5 %, comparing each photo with eight partners instead of
+four. *Crop dense cloud...* keeps a height range and/or a cylinder
 around the turntable axis: it takes away the mat and the targets before meshing an object.
 
 ### Model
