@@ -60,7 +60,7 @@ Su un pendio arido SAM contorna anche cespugli e ciuffi d'erba. Il filtro del ve
 ### 4. Due strutture in dettaglio
 
 Due aree sono state fotografate di nuovo da vicino e le loro ortofoto ricampionate a 3 mm/px. Le strutture 22-24
-(area 2) hanno dato 2.864 pietre contro 1.043 sull'ortofoto generale a 1,1 cm/px; la struttura 16 (area 8) 1.756
+(area 2) hanno dato 2.864 pietre contro 1.043 sull'ortofoto generale a 1,09 cm/px; la struttura 16 (area 8) 1.756
 contro 726: da circa 2,4 a 2,75 volte. Le pietre piccole dei cumuli compaiono solo col pixel più fine.
 
 ```bash
@@ -89,8 +89,9 @@ metri lungo il muro e in altezza.
 
 ### 1. Le impostazioni
 
-Il prospetto è stato letto a 5 mm/px, con pietre fra 10 cm e 1,2 m, in immagine unica con *Scansione* *Normale*:
-1.095 pietre in circa quattro minuti.
+Il prospetto è stato letto a 5 mm/px, con pietre fra 10 cm e 1,2 m, col metodo a immagine unica e *Scansione*
+*Normale*: su un prospetto più grande di 1024 pixel quel metodo scandisce tasselli di 1024 pixel e unisce le pietre
+tagliate dalle loro cuciture (32 tasselli qui). 1.095 pietre in circa quattro minuti.
 
 Da riga di comando:
 
@@ -123,5 +124,6 @@ state trovate, o ripassa il pietrame a mano.
 * **Il pixel decide**: dimezzare il pixel trova più pietre piccole e chiede circa quattro volte i tasselli.
 * **Piante**: spunta *Togli le piante* sulle ortofoto da drone con cespugli; lascialo spento sui muri con pietre
   verdi o licheni.
-* **Pietre grandi con pixel fini**: alza *Tassello* perché le pietre più grandi non si perdano sulle cuciture.
+* **Pietre grandi con pixel fini**: il tassello cresce da solo fino al doppio della pietra più grande; un tassello
+  più grande è più lento e usa più memoria di uno di 384 pixel.
 * **Memoria**: su un raster grande preferisci *Tasselli*; *Alta* e *Massima* sono per i riquadri piccoli.

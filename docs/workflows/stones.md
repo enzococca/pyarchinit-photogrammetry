@@ -59,7 +59,7 @@ On a dry slope SAM outlines bushes and tufts of grass as well as stones. The gre
 ### 4. Two structures in detail
 
 Two areas were photographed again from close range and their orthophotos resampled to 3 mm/px. Structures 22-24
-(area 2) gave 2,864 stones against 1,043 on the general orthophoto at 1.1 cm/px; structure 16 (area 8) gave
+(area 2) gave 2,864 stones against 1,043 on the general orthophoto at 1.09 cm/px; structure 16 (area 8) gave
 1,756 against 726: about 2.4 to 2.75 times. The small stones of the heaps appear only at the finer pixel.
 
 ```bash
@@ -88,8 +88,9 @@ in metres along and up the wall.
 
 ### 1. The settings
 
-The elevation was read at 5 mm/px, with stones between 10 cm and 1.2 m, in one image at *Normal* thoroughness:
-1,095 stones in about four minutes.
+The elevation was read at 5 mm/px, with stones between 10 cm and 1.2 m, with the one-image method at *Normal*
+thoroughness: on an elevation larger than 1024 pixels that method scans tiles of 1024 pixels and joins the stones
+cut by their seams (32 tiles here). 1,095 stones in about four minutes.
 
 From the command line:
 
@@ -122,5 +123,6 @@ the rubble by hand.
 * **The pixel decides**: halving the pixel finds more small stones and takes about four times the tiles.
 * **Plants**: tick *Remove plants* on drone orthophotos with bushes; leave it off on walls with green stones or
   lichens.
-* **Large stones on fine pixels**: raise *Tile* so that the largest stones are not lost on the seams.
+* **Large stones on fine pixels**: the tile grows by itself to twice the largest stone; a larger tile is slower
+  and uses more memory than one of 384 pixels.
 * **Memory**: on a large raster prefer *Tiles*; *High* and *Maximum* thoroughness are for small boxes.

@@ -437,15 +437,16 @@ elevation).
 | *Remove plants*, *Green threshold* | `--max-green` / `max_green` | outlines whose mean excess green (`2g - r - b` on the normalised colours) is above the threshold are dropped; off by default | greenish stones are dropped | tufts and bushes remain | one more reading of the raster |
 | *Only the stones with their centre in the selected polygon* | `--area` / `area` | keeps the stones whose centre is in the area; the tiles far from it are not read | - | - | less: only the tiles near the area |
 | *Pixel (m/px)* | `--resolution` / `resolution` | the pixel SAM sees; empty: an eighth of the smallest stone, never finer than the raster | the run is too slow; the stones are large | small stones are missing | finer: about four times the tiles for half the pixel |
-| *Tile (pixels)* | `--tile` / `tile` | the side of a tile; empty: 384 (tiles) or 1024 (one image) | the largest stones are cut by the tiles | small stones are missing | larger: fewer tiles, each slower, more memory |
+| *Tile (pixels)* | `--tile` / `tile` | the side of a tile; empty: 384 (tiles, more when the largest stone needs it) or 1024 (one image) | small stones are many and the run is slow | small stones are missing | larger: fewer tiles, each slower, more memory |
 | *Points per side (density)* | `--points-per-side` / `points_per_side` | SAM tries a grid of this many points a side on each tile; empty: 48 (tiles) | small stones between others are missing | the run is too slow | time grows with its square |
 | *Quality threshold (IoU)* | `--iou` / `iou_threshold` | how good SAM must judge a mask; empty: 0.7 (tiles) | doubtful outlines (shadows, joints) | real stones are missing | none |
 | *Stability threshold* | `--stability` / `stability_threshold` | how little a mask may change with its threshold; empty: 0.85 (tiles) | blurred outlines | real stones are missing | none |
 | *Minimum solidity* | `--min-solidity` / `min_solidity` | area over its convex hull: groups of stones and mortar are less compact | groups of stones pass as one | irregular stones are dropped | none |
 
-The tiles overlap by a third of a tile, or by the largest stone when it is wider (never more than half a tile): a
-stone wider than the overlap and lying on a seam can be lost. At fine pixels raise *Tile* rather than lowering
-*Largest stone*.
+The tiles overlap by a third of a tile, or by the largest stone when it is wider. The tile itself grows to twice
+the largest stone (with room for an elongated one) when that is more than 384 pixels - 602 pixels at 5 mm/px for
+stones up to 1.2 m - so that a stone with its centre in a tile's core is whole in that tile and no large stone is
+lost on a seam. A *Tile* given smaller is raised the same way, and the log says so.
 
 #### Starting values
 
@@ -453,10 +454,10 @@ stone wider than the overlap and lying on a seam can be lost. At fine pixels rai
 | --- | --- | --- | --- | --- | --- | --- |
 | Drone orthophoto of collapses, 1-1.5 cm/px | the raster's (empty) | Tiles | 0.08 / 1.0 | 384 | 48 | 0.03 |
 | Close-range detail orthophoto, 3-5 mm/px | 0.003-0.005 | Tiles | 0.08 / 1.0 | 384 | 48 | 0.03 where there are plants |
-| Wall elevation, 5 mm/px | 0.005 | Tiles, or one image at *Normal* | 0.1 / 1.2 | 384 | 48 | off |
+| Wall elevation, 5 mm/px | 0.005 | Tiles | 0.1 / 1.2 | empty (602) | 48 | off |
 | Paving | 0.005 | Automatic | 0.05 / 0.8 | empty | empty | off |
 
-The same structures on detail orthophotos at 3 mm/px gave about 2.4 to 2.75 times the stones of the drone orthophoto at 1.1 cm/px
+The same structures on detail orthophotos at 3 mm/px gave about 2.4 to 2.75 times the stones of the drone orthophoto at 1.09 cm/px
 ([The stones of a site](../workflows/stones.md)). On a huge elevation *High* at 1.25 cm/px filled the memory of the
 Apple GPU: use *Tiles*, or *Normal*.
 
@@ -475,7 +476,7 @@ automatic.
 `ppg stones` takes a project (the orthomosaic, or `--elevation NAME`) or a GeoTIFF outside a project:
 
 ```bash
-# drone orthophoto of collapses, 1.1 cm/px: the areas drawn in a GeoPackage, plants removed
+# drone orthophoto of collapses, 1.09 cm/px: the areas drawn in a GeoPackage, plants removed
 ppg stones orthophoto.tif --out stones.dxf --method tiles --min-size 0.08 --max-size 1.0 \
     --area areas.gpkg --area-layer areas --max-green 0.03
 

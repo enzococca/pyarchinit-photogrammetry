@@ -447,15 +447,17 @@ tolgono con *Seleziona* e ++delete++.
 | *Togli le piante*, *Soglia del verde* | `--max-green` / `max_green` | i contorni con eccesso di verde medio (`2g - r - b` sui colori normalizzati) sopra la soglia vengono tolti; spento in partenza | si perdono pietre verdastre | restano ciuffi e cespugli | una lettura in più del raster |
 | *Solo le pietre col centro nel poligono selezionato* | `--area` / `area` | tiene le pietre col centro nell'area; i tasselli lontani non vengono letti | - | - | meno: solo i tasselli vicini all'area |
 | *Pixel (m/px)* | `--resolution` / `resolution` | il pixel che SAM vede; vuoto: un ottavo della pietra più piccola, mai più fine del raster | il lavoro è troppo lento; le pietre sono grandi | mancano le pietre piccole | più fine: circa quattro volte i tasselli per metà pixel |
-| *Tassello (pixel)* | `--tile` / `tile` | il lato di un tassello; vuoto: 384 (tasselli) o 1024 (immagine unica) | le pietre più grandi vengono tagliate dai tasselli | mancano le pietre piccole | più grande: meno tasselli, ognuno più lento, più memoria |
+| *Tassello (pixel)* | `--tile` / `tile` | il lato di un tassello; vuoto: 384 (tasselli, di più quando la pietra più grande lo chiede) o 1024 (immagine unica) | le pietre piccole sono tante e il lavoro è lento | mancano le pietre piccole | più grande: meno tasselli, ognuno più lento, più memoria |
 | *Punti per lato (densità)* | `--points-per-side` / `points_per_side` | SAM prova una griglia di tanti punti per lato su ogni tassello; vuoto: 48 (tasselli) | mancano pietre piccole fra le altre | il lavoro è troppo lento | il tempo cresce col quadrato |
 | *Soglia di qualità (IoU)* | `--iou` / `iou_threshold` | quanto buona SAM deve giudicare una maschera; vuoto: 0,7 (tasselli) | contorni dubbi (ombre, giunti) | mancano pietre vere | nessuno |
 | *Soglia di stabilità* | `--stability` / `stability_threshold` | quanto poco una maschera può cambiare con la sua soglia; vuoto: 0,85 (tasselli) | contorni sfocati | mancano pietre vere | nessuno |
 | *Compattezza minima* | `--min-solidity` / `min_solidity` | area sul suo inviluppo convesso: gruppi di pietre e malta sono meno compatti | gruppi di pietre passano per una | pietre irregolari vengono tolte | nessuno |
 
-I tasselli si sovrappongono di un terzo di tassello, o della pietra più grande quando è più larga (mai oltre mezzo
-tassello): una pietra più larga della sovrapposizione che sta su una cucitura può andare persa. Con pixel fini alza
-*Tassello* invece di abbassare *Pietra più grande*.
+I tasselli si sovrappongono di un terzo di tassello, o della pietra più grande quando è più larga. Il tassello
+cresce da solo fino al doppio della pietra più grande (con margine per una pietra allungata) quando supera 384
+pixel - 602 pixel a 5 mm/px per pietre fino a 1,2 m - così una pietra col centro nel nucleo di un tassello sta
+intera in quel tassello e nessuna pietra grande si perde su una cucitura. Un *Tassello* dato più piccolo viene
+alzato allo stesso modo, e il log lo dice.
 
 #### Valori di partenza
 
@@ -463,11 +465,11 @@ tassello): una pietra più larga della sovrapposizione che sta su una cucitura p
 | --- | --- | --- | --- | --- | --- | --- |
 | Ortofoto da drone di crolli, 1-1,5 cm/px | quello del raster (vuoto) | Tasselli | 0,08 / 1,0 | 384 | 48 | 0,03 |
 | Ortofoto di dettaglio ravvicinata, 3-5 mm/px | 0,003-0,005 | Tasselli | 0,08 / 1,0 | 384 | 48 | 0,03 dove ci sono piante |
-| Prospetto di un muro, 5 mm/px | 0,005 | Tasselli, o immagine unica a *Normale* | 0,1 / 1,2 | 384 | 48 | spento |
+| Prospetto di un muro, 5 mm/px | 0,005 | Tasselli | 0,1 / 1,2 | vuoto (602) | 48 | spento |
 | Lastricato | 0,005 | Automatico | 0,05 / 0,8 | vuoto | vuoto | spento |
 
 Le stesse strutture su ortofoto di dettaglio a 3 mm/px hanno dato da circa 2,4 a 2,75 volte le pietre dell'ortofoto da drone a
-1,1 cm/px ([Le pietre di un sito](../workflows/stones.md)). Su un prospetto enorme *Alta* a 1,25 cm/px ha riempito la
+1,09 cm/px ([Le pietre di un sito](../workflows/stones.md)). Su un prospetto enorme *Alta* a 1,25 cm/px ha riempito la
 memoria della GPU Apple: usa *Tasselli*, o *Normale*.
 
 #### Dall'interfaccia
@@ -485,7 +487,7 @@ valori usati l'ultima volta; un campo vuoto sotto *Avanzate* è automatico.
 `ppg stones` prende un progetto (l'ortofoto, o `--elevation NOME`) o un GeoTIFF fuori da un progetto:
 
 ```bash
-# ortofoto da drone di crolli, 1,1 cm/px: le aree disegnate in un GeoPackage, piante tolte
+# ortofoto da drone di crolli, 1,09 cm/px: le aree disegnate in un GeoPackage, piante tolte
 ppg stones ortofoto.tif --out pietre.dxf --method tiles --min-size 0.08 --max-size 1.0 \
     --area aree.gpkg --area-layer aree --max-green 0.03
 
