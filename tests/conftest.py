@@ -92,6 +92,9 @@ _SESSION: dict = {"controller": False, "durations_file": "", "seconds": {}}
 def pytest_addoption(parser):
     parser.addoption("--shard", default=os.environ.get("PPG_TEST_SHARD", ""), metavar="I/N",
                      help="run only shard I of N (1-based) of the test files (tests/sharding.py); also PPG_TEST_SHARD")
+    parser.addoption("--part", default="all", choices=("all", "parallel", "serial"),
+                     help="parallel: leave out the tests that hold the clock to a limit; serial: run only those "
+                          "(tests/sharding.py, clock_tests); all (the default): every test")
     parser.addoption("--durations-file", default="", metavar="PATH",
                      help="write the seconds of every test file run to PATH (JSON, as tests/durations.json)")
 
@@ -116,7 +119,7 @@ _GROUP = pytest.StashKey[str]()
 
 
 def pytest_collection_modifyitems(session, config, items):
-    """Keep the files of ``--shard I/N``; in a worker of xdist, put every test in its group (``gui`` for the files
+    """Keep the files of ``--shard I/N`` and the tests of ``--part``; in a worker of xdist, put every test in its group (``gui`` for the files
     with Qt, the file otherwise) and order them for the workers: the ``gui`` group first, as the serial run had it,
     then the other files, longest first."""
     shard = sharding.parse_shard(config.getoption("--shard"))
@@ -125,6 +128,15 @@ def pytest_collection_modifyitems(session, config, items):
         keep, drop = [], []
         for item in items:
             (keep if sharding.shard_of(item.path, n) == index - 1 else drop).append(item)
+        if drop:
+            config.hook.pytest_deselected(items=drop)
+            items[:] = keep
+    part = config.getoption("--part")
+    if part != "all":
+        keep, drop = [], []
+        for item in items:
+            clock = getattr(item, "originalname", item.name) in sharding.clock_tests(item.path)
+            (keep if clock == (part == "serial") else drop).append(item)
         if drop:
             config.hook.pytest_deselected(items=drop)
             items[:] = keep

@@ -11,9 +11,13 @@ pytest-xdist hands to its workers.
   which one worker runs alone and in order, as a serial run would; every other file is a group of its own, run by
   whichever worker is free. A test outside the ``gui`` group that makes a QApplication fails and says so (its file
   must be recognised here: ``uses_qt``).
+* The tests that hold a time on the clock to a limit (``clock_tests``: a test that reads ``time.perf_counter``,
+  ``time.monotonic`` or ``time.time`` and asserts a comparison) do not run beside other tests, whose load would
+  lengthen their time: ``--part parallel`` leaves them out, ``--part serial`` runs only them, afterwards and alone.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 import zlib
@@ -76,6 +80,41 @@ def uses_qt(path) -> bool:
     tests/ that does, or takes a fixture of conftest.py that opens a window."""
     path = Path(path).resolve()
     return _module_uses_qt(path) or bool(_QT_FIXTURES.search(_text(path)))
+
+
+_CLOCKS = {"perf_counter", "perf_counter_ns", "monotonic", "monotonic_ns", "time"}
+
+
+def _reads_the_clock(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    f = node.func
+    if isinstance(f, ast.Attribute):
+        return f.attr in _CLOCKS and isinstance(f.value, ast.Name) and f.value.id == "time"
+    return isinstance(f, ast.Name) and f.id in ("perf_counter", "monotonic")
+
+
+def _asserts_a_limit(node: ast.AST) -> bool:
+    return isinstance(node, ast.Assert) and any(
+        isinstance(c, ast.Compare) and any(isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) for op in c.ops)
+        for c in ast.walk(node.test))
+
+
+@lru_cache(maxsize=None)
+def clock_tests(path) -> frozenset[str]:
+    """The names of the test functions of a file that read the clock and assert a limit: they run alone
+    (``--part serial``), as on main, never beside the workers of xdist."""
+    try:
+        tree = ast.parse(_text(Path(path).resolve()))
+    except SyntaxError:
+        return frozenset()
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            inside = list(ast.walk(node))
+            if any(map(_reads_the_clock, inside)) and any(map(_asserts_a_limit, inside)):
+                out.add(node.name)
+    return frozenset(out)
 
 
 def test_files() -> list[str]:

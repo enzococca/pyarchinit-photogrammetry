@@ -11,7 +11,8 @@ concurrency:
 
 # The suite is cut in SHARDS jobs per system and Python (pytest --shard I/N, tests/sharding.py: whole files, balanced
 # on tests/durations.json), and each job runs its files on every core of the runner with pytest-xdist (-n logical): the tests with
-# Qt in one worker, alone and in order (the group "gui"), every other file in whichever worker is free. The first shard
+# Qt in one worker, alone and in order (the group "gui"), every other file in whichever worker is free. Then the tests
+# that hold the clock to a limit run alone, with no worker beside them (--part serial). The first shard
 # also proves that the shards add up to the suite. Each job leaves the seconds of its files (artifact "durations-*"):
 # .github/scripts/merge_durations.py makes tests/durations.json of them again when the split is no longer even.
 env:
@@ -109,10 +110,16 @@ jobs:
           ) &
           watchdog=$!
           python -m pytest -q --tb=line -rfE --capture=sys -o faulthandler_timeout=1200 \
-            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" \
-            -n logical --dist loadgroup --no-loadscope-reorder --durations-file "$RUNNER_TEMP/durations.json" \
+            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" --part parallel \
+            -n logical --dist loadgroup --no-loadscope-reorder --durations-file "$RUNNER_TEMP/durations/parallel.json" \
             2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
+          # the tests that hold the clock to a limit, alone (5: this shard has none)
+          python -m pytest -q --tb=line -rfE --capture=sys -o faulthandler_timeout=1200 \
+            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" --part serial \
+            --durations-file "$RUNNER_TEMP/durations/serial.json" 2>&1 | tee -a pytest.log
+          serial=${PIPESTATUS[0]}
+          if [ "$serial" -ge 128 ] || { [ "$status" -eq 0 ] && [ "$serial" -ne 5 ]; }; then status=$serial; fi
           kill "$watchdog" 2>/dev/null
           # a crash of the controller (status 128 + signal) or of a worker, which xdist reports and replaces
           if [ "$status" -ge 128 ] || grep -q "crashed while running\|node down:" pytest.log; then
@@ -135,7 +142,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: durations-linux-${{ matrix.python-version }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/durations.json
+          path: ${{ runner.temp }}/durations/
           if-no-files-found: ignore
           retention-days: 30
 
@@ -176,10 +183,16 @@ jobs:
           set +e
           export GLOG_minloglevel=2
           python -m pytest -q --tb=short -rfEs --capture=sys -o faulthandler_timeout=1200 \
-            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" \
-            -n logical --dist loadgroup --no-loadscope-reorder --durations-file "$RUNNER_TEMP/durations.json" \
+            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" --part parallel \
+            -n logical --dist loadgroup --no-loadscope-reorder --durations-file "$RUNNER_TEMP/durations/parallel.json" \
             2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
+          # the tests that hold the clock to a limit, alone (5: this shard has none)
+          python -m pytest -q --tb=short -rfEs --capture=sys -o faulthandler_timeout=1200 \
+            -o faulthandler_exit_on_timeout=true --shard "${{ matrix.shard }}/$SHARDS" --part serial \
+            --durations-file "$RUNNER_TEMP/durations/serial.json" 2>&1 | tee -a pytest.log
+          serial=${PIPESTATUS[0]}
+          if [ "$serial" -ge 128 ] || { [ "$status" -eq 0 ] && [ "$serial" -ne 5 ]; }; then status=$serial; fi
           grep -E "^(FAILED|ERROR) |crashed while running" pytest.log | head -10 | while IFS= read -r line; do
             echo "::error::${line}"
           done
@@ -190,6 +203,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: durations-windows-3.12-${{ matrix.shard }}
-          path: ${{ runner.temp }}/durations.json
+          path: ${{ runner.temp }}/durations/
           if-no-files-found: ignore
           retention-days: 30
