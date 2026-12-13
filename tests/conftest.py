@@ -103,6 +103,15 @@ def pytest_configure(config):
     _SESSION["durations_file"] = "" if _WORKER else config.getoption("--durations-file")
 
 
+def pytest_ignore_collect(collection_path, config):
+    """The test files of the other shards are not even imported: collecting is quicker, and a file skipped whole
+    (``importorskip`` at its top) is counted once, in its own shard."""
+    shard = sharding.parse_shard(config.getoption("--shard"))
+    if shard is None or not collection_path.name.startswith("test_") or collection_path.suffix != ".py":
+        return None
+    return True if sharding.shard_of(collection_path, shard[1]) != shard[0] - 1 else None
+
+
 _GROUP = pytest.StashKey[str]()
 
 
