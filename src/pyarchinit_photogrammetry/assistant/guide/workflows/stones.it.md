@@ -59,9 +59,9 @@ Su un pendio arido SAM contorna anche cespugli e ciuffi d'erba. Il filtro del ve
 
 ### 4. Due strutture in dettaglio
 
-Due strutture sono state fotografate di nuovo da vicino e le loro ortofoto ricampionate a 3 mm/px. Sulle stesse
-strutture il dettaglio ha dato 2.864 e 1.756 pietre dove l'ortofoto generale ne dava 1.043 e 726: le pietre piccole
-dei cumuli compaiono solo col pixel più fine.
+Due aree sono state fotografate di nuovo da vicino e le loro ortofoto ricampionate a 3 mm/px. Le strutture 22-24
+(area 2) hanno dato 2.864 pietre contro 1.043 sull'ortofoto generale a 1,1 cm/px; la struttura 16 (area 8) 1.756
+contro 726: da circa 2,4 a 2,75 volte. Le pietre piccole dei cumuli compaiono solo col pixel più fine.
 
 ```bash
 ppg stones dettaglio.tif --out pietre_dettaglio.geojson --method tiles --resolution 0.003 \
@@ -70,9 +70,9 @@ ppg stones dettaglio.tif --out pietre_dettaglio.geojson --method tiles --resolut
 
 Nella finestra: gli stessi valori, con *Pixel (m/px)* 0,003 sotto *Avanzate*.
 
-![Una struttura a 3 mm/px: l'ortofoto (a sinistra) e le pietre (a destra)](../img/workflows/stones-wadi-yunus-structure.jpg)
+![La struttura 16 a 3 mm/px: l'ortofoto (a sinistra) e le pietre (a destra)](../img/workflows/stones-wadi-yunus-structure.jpg)
 
-![Tre strutture a 3 mm/px](../img/workflows/stones-wadi-yunus-three-structures.jpg)
+![Le strutture 22-24 a 3 mm/px: l'ortofoto (a sinistra) e le pietre (a destra)](../img/workflows/stones-wadi-yunus-three-structures.jpg)
 
 ### 5. Il risultato
 

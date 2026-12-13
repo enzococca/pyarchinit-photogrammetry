@@ -456,7 +456,7 @@ stone wider than the overlap and lying on a seam can be lost. At fine pixels rai
 | Wall elevation, 5 mm/px | 0.005 | Tiles, or one image at *Normal* | 0.1 / 1.2 | 384 | 48 | off |
 | Paving | 0.005 | Automatic | 0.05 / 0.8 | empty | empty | off |
 
-The same structures on detail orthophotos at 3 mm/px gave more than twice the stones of the drone orthophoto at 1.1 cm/px
+The same structures on detail orthophotos at 3 mm/px gave about 2.4 to 2.75 times the stones of the drone orthophoto at 1.1 cm/px
 ([The stones of a site](../workflows/stones.md)). On a huge elevation *High* at 1.25 cm/px filled the memory of the
 Apple GPU: use *Tiles*, or *Normal*.
 

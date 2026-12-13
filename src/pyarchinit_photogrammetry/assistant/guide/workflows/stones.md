@@ -58,9 +58,9 @@ On a dry slope SAM outlines bushes and tufts of grass as well as stones. The gre
 
 ### 4. Two structures in detail
 
-Two structures were photographed again from close range and their orthophotos resampled to 3 mm/px. On the same
-structures the detail gave 2,864 and 1,756 stones where the general orthophoto gave 1,043 and 726: the small stones
-of the heaps appear only at the finer pixel.
+Two areas were photographed again from close range and their orthophotos resampled to 3 mm/px. Structures 22-24
+(area 2) gave 2,864 stones against 1,043 on the general orthophoto at 1.1 cm/px; structure 16 (area 8) gave
+1,756 against 726: about 2.4 to 2.75 times. The small stones of the heaps appear only at the finer pixel.
 
 ```bash
 ppg stones detail.tif --out detail_stones.geojson --method tiles --resolution 0.003 \
@@ -69,9 +69,9 @@ ppg stones detail.tif --out detail_stones.geojson --method tiles --resolution 0.
 
 In the dialog: the same values, with *Pixel (m/px)* 0.003 under *Advanced*.
 
-![One structure at 3 mm/px: the orthophoto (left) and the stones (right)](../img/workflows/stones-wadi-yunus-structure.jpg)
+![Structure 16 at 3 mm/px: the orthophoto (left) and the stones (right)](../img/workflows/stones-wadi-yunus-structure.jpg)
 
-![Three structures at 3 mm/px](../img/workflows/stones-wadi-yunus-three-structures.jpg)
+![Structures 22-24 at 3 mm/px: the orthophoto (left) and the stones (right)](../img/workflows/stones-wadi-yunus-three-structures.jpg)
 
 ### 5. The result
 

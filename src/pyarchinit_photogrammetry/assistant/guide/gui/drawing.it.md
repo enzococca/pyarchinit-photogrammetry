@@ -466,7 +466,7 @@ tassello): una pietra più larga della sovrapposizione che sta su una cucitura p
 | Prospetto di un muro, 5 mm/px | 0,005 | Tasselli, o immagine unica a *Normale* | 0,1 / 1,2 | 384 | 48 | spento |
 | Lastricato | 0,005 | Automatico | 0,05 / 0,8 | vuoto | vuoto | spento |
 
-Le stesse strutture su ortofoto di dettaglio a 3 mm/px hanno dato più del doppio delle pietre dell'ortofoto da drone a
+Le stesse strutture su ortofoto di dettaglio a 3 mm/px hanno dato da circa 2,4 a 2,75 volte le pietre dell'ortofoto da drone a
 1,1 cm/px ([Le pietre di un sito](../workflows/stones.md)). Su un prospetto enorme *Alta* a 1,25 cm/px ha riempito la
 memoria della GPU Apple: usa *Tasselli*, o *Normale*.
 

@@ -302,8 +302,12 @@ progress=None)`. `raster` is a name of the raster calculator (`"orthomosaic"`, a
 shown in the 2D view when it is `None`; a DEM is refused, its reason said); `bounds` is the box `(xmin, ymin, xmax,
 ymax)` in the coordinates of the chunk to search in (`None`: the whole raster); `min_size` and `max_size` are the
 diameters of the smallest and the largest stone, in metres; `thoroughness` is `"normale"`, `"alta"` or `"massima"`.
-The stones are kept as the tool keeps them (layer *Stones* of that raster), drawn on the 2D view, one entry of
-*Edit > Undo*; the function returns a dictionary that says what it did.
+The other keywords are those of `archaeo.stones.find_stones`, under the same names: `method` (`"auto"`,
+`"tiles"`, `"merge"`), `resolution`, `tile`, `points_per_side`, `iou_threshold`, `stability_threshold`,
+`min_solidity` and `max_green` ([Stone-by-stone drawing](gui/drawing.md#stone-by-stone-drawing)); `area` - `"selection"`,
+a shapely polygon or a list of `[x, y]` vertices - keeps the stones whose centre is in it, and only the stones there
+before with their centre in it are found again. The stones are kept as the tool keeps them (layer *Stones* of that
+raster), drawn on the 2D view, one entry of *Edit > Undo*; the function returns a dictionary that says what it did.
 
 ```python
 bounds = polygon.bounds if polygon is not None else None   # only the area selected, if there is one

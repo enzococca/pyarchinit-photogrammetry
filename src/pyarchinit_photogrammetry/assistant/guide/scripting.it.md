@@ -306,7 +306,12 @@ thoroughness="alta", progress=None)`. `raster` è un nome del calcolatore raster
 un indice...: il raster mostrato nella vista 2D quando è `None`; un DEM è rifiutato, e ne viene detto il motivo); `bounds`
 è il riquadro `(xmin, ymin, xmax, ymax)` nelle coordinate del chunk in cui cercare (`None`: tutto il raster);
 `min_size` e `max_size` sono i diametri della pietra più piccola e della più grande, in metri; `thoroughness` è
-`"normale"`, `"alta"` o `"massima"`. Le pietre sono tenute come le tiene lo strumento (layer *Pietre* di quel raster),
+`"normale"`, `"alta"` o `"massima"`. Le altre parole chiave sono quelle di `archaeo.stones.find_stones`,
+con gli stessi nomi: `method` (`"auto"`, `"tiles"`, `"merge"`), `resolution`, `tile`, `points_per_side`,
+`iou_threshold`, `stability_threshold`, `min_solidity` e `max_green`
+([Disegno pietra per pietra](gui/drawing.md#disegno-pietra-per-pietra)); `area` - `"selection"`, un poligono shapely
+o una lista di vertici `[x, y]` - tiene le pietre col centro lì dentro, e vengono ritrovate solo le pietre di prima
+col centro lì dentro. Le pietre sono tenute come le tiene lo strumento (layer *Pietre* di quel raster),
 disegnate nella vista 2D, una voce di *Modifica > Annulla*; la funzione restituisce un dizionario che dice che cosa ha
 fatto.
 
