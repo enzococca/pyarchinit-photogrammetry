@@ -11182,6 +11182,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self.draw_actions["pan"].setChecked(True)
             self.ortho_view.set_mode("pan")
             return
+        if mode != "sam":
+            self._sam_area = None
+        elif self.ortho_view.mode != "sam":  # the view drops its selection: the polygon selected is the stones' area
+            polygon = self.selected_polygon() if self.ortho_view.selection else None
+            self._sam_area = (polygon, self.ortho_view.path) if polygon is not None else None
         self.ortho_view.set_mode(mode)
         self.draw_actions["free" if mode in self.ortho_view.FREE_MODES else mode].setChecked(True)
         self.show_view(self.ortho_view)
@@ -18094,6 +18099,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         from ..archaeo import stones as stones_mod
 
         polygon = self.selected_polygon()
+        remembered = getattr(self, "_sam_area", None)  # selected before the SAM tool was chosen (set_draw_mode)
+        if polygon is None and remembered is not None and remembered[1] == view.path:
+            polygon = remembered[0]
         v = ParamDialog.ask(self, "Pietre (SAM)", self._stones_fields(polygon is not None),
                             intro=tr("SAM cerca ogni oggetto nel riquadro; restano quelli della misura di una pietra e "
                                      "di forma compatta. Le pietre vanno nel layer «Pietre» di questa immagine; le "
@@ -18101,7 +18109,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                      "scrive in DXF, SVG in scala o GeoJSON."))
         if not v:
             return
-        options = self._stones_options(v)
+        try:
+            options = self._stones_options(v)
+        except ValueError as exc:
+            self._warn(str(exc))
+            return
         area = polygon if polygon is not None and v.get("in_area", True) else None
         path, key, frame, chunk = view.path, self._stones_key(), self.drawings_frame, self.chunk
 
@@ -18176,8 +18188,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   tip="Vuoto: un ottavo della pietra più piccola, mai più fine del raster. Più fine: più pietre "
                       "piccole, più tasselli e più tempo."),
             Field("tile", "Tassello (pixel)", opt("tile"), kind="optional_float",
-                  tip="Vuoto: 384 (tasselli) o 1024 (immagine unica). Più grande: meno tasselli, pietre piccole "
-                      "meno viste."),
+                  tip="Vuoto: 384 (tasselli), di più quando la pietra più grande lo chiede, o 1024 (immagine unica). "
+                      "Più grande: meno tasselli, pietre piccole meno viste."),
             Field("points_per_side", "Punti per lato (densità)", opt("points_per_side"), kind="optional_float",
                   tip="Vuoto: 48 (tasselli). La griglia di punti che SAM prova su ogni tassello: più punti, più "
                       "pietre piccole e più tempo (cresce col quadrato)."),
@@ -18191,18 +18203,36 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         return fields
 
     def _stones_options(self, v: dict) -> dict:
-        """The values of *Pietre (SAM)* kept for next time and as keywords of :func:`archaeo.stones.find_stones`."""
-        for name, (key, default) in self._STONES_SETTINGS.items():
+        """The values of *Pietre (SAM)* kept for next time and as keywords of :func:`archaeo.stones.find_stones`;
+        a value out of its range is a :class:`ValueError` with the message for the user (nothing kept)."""
+        from ..archaeo.stones import MIN_TILE
+
+        def number(x):
+            return None if x in (None, "") else float(x)
+
+        def whole(x):
+            return None if x in (None, "") else int(round(float(x)))
+
+        out = {"min_size": v["min_size"], "max_size": v["max_size"], "thoroughness": v.get("thoroughness", "alta"),
+               "method": v.get("method", "auto"), "resolution": number(v.get("resolution")),
+               "tile": whole(v.get("tile")), "points_per_side": whole(v.get("points_per_side")),
+               "iou_threshold": number(v.get("iou")), "stability_threshold": number(v.get("stability")),
+               "min_solidity": float(v.get("min_solidity", 0.75)),
+               "max_green": float(v["max_green"]) if v.get("green") else None}
+        if not out["min_size"] < out["max_size"]:
+            raise ValueError(tr("La pietra più piccola deve essere minore della più grande."))
+        if out["tile"] is not None and out["tile"] < MIN_TILE:
+            raise ValueError(tr("Tassello: almeno {0} pixel.", MIN_TILE))
+        if out["points_per_side"] is not None and out["points_per_side"] < 1:
+            raise ValueError(tr("Punti per lato: almeno 1."))
+        if out["resolution"] is not None and out["resolution"] <= 0:
+            raise ValueError(tr("Pixel: un numero di metri maggiore di 0."))
+        if any(x is not None and not 0.0 <= x <= 1.0 for x in (out["iou_threshold"], out["stability_threshold"])):
+            raise ValueError(tr("Le soglie di qualità e di stabilità vanno da 0 a 1."))
+        for name, (key, _default) in self._STONES_SETTINGS.items():
             if name in v:
                 self.settings.setValue(key, "" if v[name] is None else v[name])
-        number = (lambda x: None if x in (None, "") else float(x))
-        whole = (lambda x: None if x in (None, "") else int(round(float(x))))
-        return {"min_size": v["min_size"], "max_size": v["max_size"], "thoroughness": v.get("thoroughness", "alta"),
-                "method": v.get("method", "auto"), "resolution": number(v.get("resolution")),
-                "tile": whole(v.get("tile")), "points_per_side": whole(v.get("points_per_side")),
-                "iou_threshold": number(v.get("iou")), "stability_threshold": number(v.get("stability")),
-                "min_solidity": float(v.get("min_solidity", 0.75)),
-                "max_green": float(v["max_green"]) if v.get("green") else None}
+        return out
 
     def _draw_stones(self) -> None:
         from ..archaeo.stones import size_of

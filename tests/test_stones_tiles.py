@@ -169,6 +169,30 @@ def test_a_stone_across_the_edge_of_the_area_is_kept_whole(tmp_path, method):
     assert len(stones) == 2
 
 
+def test_large_stones_on_the_seams_are_kept(tmp_path, caplog):
+    """A wall at 5 mm/px with stones up to 1.2 m: the tile grows (when not forced) so that the largest stone with its
+    centre in a core is whole in that tile; a forced tile too small is raised, said in the log."""
+    import logging
+
+    res = 0.005
+    centres = [(130 + 260 * k, 150 + 290 * (k % 2)) for k in range(7)]  # 1.1 m stones every 1.3 m, two rows
+    img = np.full((600, 1950, 3), GROUND, np.uint8)
+    for c, r in centres:
+        cv2.circle(img, (c, r), 110, GREY, -1)
+    path = write_geotiff(tmp_path / "muro.tif", np.moveaxis(img, -1, 0), (0.0, 600 * res), res, None)
+    whole = math.pi * (110 * res) ** 2
+    for tile in (None, 384):
+        seg = DarkSegmenter()
+        with caplog.at_level(logging.WARNING):
+            stones = st.find_stones(path, seg, min_size=0.1, max_size=1.2, resolution=res, method="tiles", tile=tile)
+        assert len(stones) == len(centres), tile
+        assert all(g.area == pytest.approx(whole, rel=0.05) for g in stones)
+        assert min(min(s) for s in seg.shapes) <= 600 and max(max(s) for s in seg.shapes) >= 2 * 1.2 / res
+    assert "tile" in caplog.text.lower()  # the forced 384 was raised, and said
+    assert st.tile_for(None, res, 1.2) >= 2 * math.ceil(1.2 / res) and st.tile_for(None, 0.0109, 1.0) == st.TILE
+    assert st.tile_for(1024, res, 1.2) == 1024
+
+
 def test_area_keeps_only_tiles_near_it(tmp_path):
     path = raster(tmp_path, 1400, 384, [(100, 100, 18, GREY), (1300, 100, 18, GREY)])
     seg = DarkSegmenter()
@@ -200,7 +224,7 @@ def test_sam_options_and_auto(tmp_path):
     seg = DarkSegmenter()
     st.find_stones(small, seg, min_size=0.08, max_size=1.0, resolution=RES, method="tiles", tile=256,
                    points_per_side=20, iou_threshold=0.6, stability_threshold=0.8)
-    assert all(s[0] <= 256 and s[1] <= 256 for s in seg.shapes) and len(seg.shapes) == 4
+    assert all(s[0] <= 256 and s[1] <= 256 for s in seg.shapes) and len(seg.shapes) == 6  # 3 x 2, overlap 125 px
     o = seg.options[0]
     assert (o["points_per_side"], o["pred_iou_thresh"], o["stability_score_thresh"], o["crop_n_layers"]) == \
         (20, 0.6, 0.8, 0)
@@ -289,5 +313,7 @@ def test_cli_options(two_tiles, tmp_path, monkeypatch):
     assert seen["resolution"] is None and seen["points_per_side"] is None
     r = CliRunner().invoke(app, ["stones", str(two_tiles), "--out", str(out)])  # a GeoTIFF outside a project
     assert r.exit_code == 0, r.output + repr(r.exception)
+    r = CliRunner().invoke(app, ["stones", str(two_tiles), "--out", str(out), "--elevation", "Muro"])
+    assert r.exit_code != 0 and "project" in r.output  # an elevation is in a project, not in a GeoTIFF
     r = CliRunner().invoke(app, ["stones", str(doc.path), "--out", str(out), "--method", "nessuno"])
     assert r.exit_code != 0

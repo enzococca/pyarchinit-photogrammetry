@@ -4,8 +4,8 @@ the orthophoto, kept by its size and shape, and written as a draughtsman draws i
 * :func:`find_stones` - SAM's automatic masks over the raster (an orthomosaic, or the orthophoto of an
   elevation in its own metres) at a pixel fine enough for the smallest stone, in one of two ways:
 
-  - ``method="tiles"`` (:func:`stones_by_tiles`): square tiles of ``tile`` pixels (384) overlapping by a
-    third; a mask cut by an inner border of its tile is left to the neighbour, which sees it whole; a mask
+  - ``method="tiles"`` (:func:`stones_by_tiles`): square tiles of ``tile`` pixels (384, or twice the largest
+    stone when that is more: :func:`tile_for`) overlapping by a third (or by the largest stone); a mask cut by an inner border of its tile is left to the neighbour, which sees it whole; a mask
     is kept only by the tile whose core (:func:`tile_cores`: the tile less half the overlap on its inner
     sides) holds its centre; the overlaps are then resolved smallest first (:func:`resolve_overlaps`). SAM
     sees small images with no crops: the memory is that of one tile whatever the size of the area.
@@ -26,6 +26,7 @@ the orthophoto, kept by its size and shape, and written as a draughtsman draws i
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -34,6 +35,8 @@ import numpy as np
 
 from ..core.progress import Progress, as_progress
 
+log = logging.getLogger(__name__)
+
 LAYER = "PIETRE"
 METHODS = ("auto", "tiles", "merge")
 TILE = 384  # pixels of a tile of the tiled scan
@@ -41,6 +44,7 @@ ONE_IMAGE = 1024  # the merge scan: an area up to this many pixels a side is one
 MIN_TILE = 64
 # SAM's automatic mode on a tile of the tiled scan: a dense grid of prompts, no crops (the tile is the crop)
 TILE_SAM = {"points_per_side": 48, "crop_n_layers": 0, "pred_iou_thresh": 0.7, "stability_score_thresh": 0.85}
+ELONGATION = 1.25  # the length of an elongated stone over its equivalent diameter, for the overlap
 _EPS = 1e-6  # metres: a side of a tile on the border of the area searched
 
 
@@ -92,10 +96,32 @@ def _window(raster, bounds, area, resolution, min_size: float, max_size: float):
     return res, tuple(box_)
 
 
+def _stone_px(res: float, max_size: float) -> int:
+    """The pixels across the largest stone, with room for an elongated one (its length up to 1.25 times its
+    equivalent diameter)."""
+    return math.ceil(ELONGATION * max_size / res)
+
+
 def _overlap(tile: int, res: float, max_size: float) -> int:
     """Pixels shared by two tiles: a third of the tile, more when the largest stone is wider (a stone whose
-    centre is in a core is then whole in that tile), never more than half the tile."""
-    return int(min(tile // 2, max(tile // 3, math.ceil(max_size / res))))
+    centre is in a core is then whole in that tile), never more than half the tile (:func:`tile_for` makes the
+    tile large enough for that)."""
+    return int(min(tile // 2, max(tile // 3, _stone_px(res, max_size))))
+
+
+def tile_for(tile: int | None, res: float, max_size: float) -> int:
+    """The side of a tile (pixels) for stones up to ``max_size`` metres at ``res`` m/px: ``tile`` (None:
+    :data:`TILE`), raised to twice the largest stone when it is smaller - the overlap is then wide enough that a
+    stone with its centre in a core is whole in that tile, and no large stone is lost on a seam. A ``tile`` given
+    and raised is said in the log."""
+    need = 2 * _stone_px(res, max_size) + 2
+    if tile is None:
+        return max(TILE, need)
+    if int(tile) < need:
+        log.warning("tile of %d pixels too small for stones of %.2f m at %.4f m/px: %d pixels used", int(tile),
+                    max_size, res, need)
+        return need
+    return int(tile)
 
 
 def tile_cores(tiles, bounds, margin: float) -> list:
@@ -136,8 +162,8 @@ def _sam_options(base: dict, min_area_px: float, points_per_side, iou_threshold,
 
 
 def stones_by_tiles(raster: str | os.PathLike, segmenter, bounds=None, resolution: float | None = None,
-                    tile: int = TILE, min_size: float = 0.05, max_size: float = 1.0, sam_options: dict | None = None,
-                    area=None, progress: Progress | None = None) -> list:
+                    tile: int | None = None, min_size: float = 0.05, max_size: float = 1.0,
+                    sam_options: dict | None = None, area=None, progress: Progress | None = None) -> list:
     """The candidate outlines of the tiled scan (module docstring): for each tile of ``tile`` pixels at
     ``resolution`` (m/px; default as :func:`find_stones`) over ``bounds``, SAM's masks not cut by an inner border
     of the tile and whose centre is in the tile's core (and in ``area``, a polygon, when given), as shapely
@@ -149,11 +175,11 @@ def stones_by_tiles(raster: str | os.PathLike, segmenter, bounds=None, resolutio
     from .stratigraphy import mask_to_polygons
 
     progress = as_progress(progress)
-    tile = int(tile)
-    if tile < MIN_TILE:
+    if tile is not None and int(tile) < MIN_TILE:
         raise ValueError(f"tile: at least {MIN_TILE} pixels")
     area = _polygonal(area) if area is not None else None
     res, b = _window(raster, bounds, area, resolution, min_size, max_size)
+    tile = tile_for(tile, res, max_size)
     min_area_m2 = math.pi * (min_size / 2.0) ** 2 * 0.5
     options = {**TILE_SAM, "min_area": max(4, int(min_area_m2 / res ** 2)), **(sam_options or {})}
     overlap = _overlap(tile, res, max_size)
@@ -281,7 +307,7 @@ def find_stones(raster: str | os.PathLike, segmenter, bounds=None, min_size: flo
     min_area_m2 = math.pi * (min_size / 2) ** 2 * 0.5
     if method == "tiles":
         options = _sam_options(TILE_SAM, min_area_px, points_per_side, iou_threshold, stability_threshold)
-        found = stones_by_tiles(raster, segmenter, bounds=box_, resolution=res, tile=int(tile or TILE),
+        found = stones_by_tiles(raster, segmenter, bounds=box_, resolution=res, tile=tile,
                                 min_size=min_size, max_size=max_size, sam_options=options, area=area,
                                 progress=progress.sub(0, 0.9))
         progress(0.92, f"sovrapposizioni: {len(found)} contorni")

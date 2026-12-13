@@ -1419,7 +1419,8 @@ def stones(project: Path, out: Path = typer.Option(..., help="drawing: .dxf, .sv
            method: str = typer.Option("auto", help="auto (one image up to 1024 px, else tiles), tiles, merge"),
            resolution: Optional[float] = typer.Option(None, help="pixel searched (m/px; default min-size/8, "
                                                                  "never finer than the raster)"),
-           tile: Optional[int] = typer.Option(None, help="pixels of a tile (default 384 tiles, 1024 merge)"),
+           tile: Optional[int] = typer.Option(None, help="pixels of a tile (default 384 tiles, raised to twice "
+                                                         "the largest stone when needed; 1024 merge)"),
            points_per_side: Optional[int] = typer.Option(None, help="SAM's grid of prompts on each tile "
                                                                     "(default 48 tiles)"),
            iou: Optional[float] = typer.Option(None, help="SAM's predicted quality of a mask, 0-1 (default 0.7 "
@@ -1448,6 +1449,8 @@ def stones(project: Path, out: Path = typer.Option(..., help="drawing: .dxf, .sv
     except (OSError, ValueError) as e:
         raise typer.BadParameter(f"--area: {e}") from e
     if project.suffix.lower() in (".tif", ".tiff"):
+        if elevation or chunk:
+            raise typer.BadParameter("--elevation and --chunk need a project, not a GeoTIFF")
         raster = project
     elif elevation:
         doc, ch = _open(project, chunk)

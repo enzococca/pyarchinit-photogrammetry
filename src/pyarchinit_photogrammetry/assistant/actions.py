@@ -1086,8 +1086,10 @@ ACTIONS: dict[str, tuple] = {
                                    "memory of one tile), merge (one image)", ["auto", "tiles", "merge"], "auto"),
                    "resolution": _prop("number", "Pixel cercato (m/px); vuoto: un ottavo della pietra più piccola",
                                        "Pixel searched (m/px); empty: an eighth of the smallest stone"),
-                   "tile": _prop("integer", "Lato di un tassello (pixel); vuoto: 384 o 1024",
-                                 "Side of a tile (pixels); empty: 384 or 1024"),
+                   "tile": _prop("integer", "Lato di un tassello (pixel); vuoto: 384 (di più se la pietra più "
+                                 "grande lo chiede) o 1024",
+                                 "Side of a tile (pixels); empty: 384 (more when the largest stone needs it) or "
+                                 "1024"),
                    "points_per_side": _prop("integer", "Punti per lato che SAM prova su ogni tassello; vuoto: 48",
                                             "Points per side SAM tries on each tile; empty: 48"),
                    "iou_threshold": _prop("number", "Soglia di qualità delle maschere (0-1); vuoto: 0,7",
