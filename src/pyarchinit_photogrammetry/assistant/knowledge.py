@@ -28,6 +28,9 @@ LANGUAGES = ("it", "en")
 # folders of docs/ that are not guide: the plans of the development, and the notes of a release (written in Italian,
 # without the suffix of a translation, and no answer to a "how do I")
 SKIPPED_FOLDERS = ("superpowers", "releases")
+# pages of docs/ about the web site and not the program: the privacy notice of the documentation site (its contact
+# address would only be blanked by the filter of the assistant)
+SKIPPED_PAGES = ("privacy.md", "privacy.it.md")
 
 # words that open a question or join a sentence and say nothing about its subject
 STOPWORDS = {
@@ -216,7 +219,7 @@ class Index:
         found = []
         for path in folder.rglob("*.md"):
             parts = path.relative_to(folder).parts
-            if any(part in SKIPPED_FOLDERS or part.startswith(".") for part in parts[:-1]):
+            if any(part in SKIPPED_FOLDERS or part.startswith(".") for part in parts[:-1]) or path.name in SKIPPED_PAGES:
                 continue
             if path.name.endswith(".it.md") == (lang == "it"):
                 found.append(path)
@@ -255,8 +258,9 @@ def guide_folder() -> Path:
 
 def _guide_files(folder: Path) -> list[Path]:
     return sorted(p for p in Path(folder).rglob("*.md")
-                  if not any(part in SKIPPED_FOLDERS or part.startswith(".")
-                             for part in p.relative_to(folder).parts[:-1]))
+                  if p.name not in SKIPPED_PAGES
+                  and not any(part in SKIPPED_FOLDERS or part.startswith(".")
+                              for part in p.relative_to(folder).parts[:-1]))
 
 
 def sync_guide(src: Path = REPO / "docs", dst: Path = PACKAGE / "guide") -> int:
@@ -274,7 +278,7 @@ def sync_guide(src: Path = REPO / "docs", dst: Path = PACKAGE / "guide") -> int:
     wanted = {p.relative_to(src) for p in files}
     dst.mkdir(parents=True, exist_ok=True)
     if dst.exists():
-        for old in _guide_files(dst):
+        for old in _guide_files(dst) + [dst / name for name in SKIPPED_PAGES if (dst / name).is_file()]:
             if old.relative_to(dst) not in wanted:
                 old.unlink()
         for folder in sorted((d for d in dst.rglob("*") if d.is_dir()), reverse=True):

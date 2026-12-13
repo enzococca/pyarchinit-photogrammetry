@@ -1,9 +1,38 @@
-{#- The counting script of GoatCounter on every page, when extra.goatcounter in mkdocs.yml names the site
-    code: visits without cookies, for the page "Downloads and visits" (docs/stats.md). -#}
+{#- The counting script of GoatCounter, when extra.goatcounter in mkdocs.yml names the site code: visits without
+    cookies, for the page "Downloads and visits" (docs/stats.md). It is loaded only after the reader accepts the
+    visit statistics in the consent banner (extra.consent, the choice kept by the theme in the reader's browser);
+    the banner reloads the page after a choice, so reading the choice when the page opens is enough. -#}
 {% extends "base.html" %}
 {% block analytics %}
   {{ super() }}
   {% if config.extra.goatcounter %}
-    <script data-goatcounter="https://{{ config.extra.goatcounter }}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+    <script>
+      (function () {
+        var consent = typeof __md_get === "function" ? __md_get("__consent") : null;
+        if (!consent || !consent.analytics) return;
+        var s = document.createElement("script");
+        s.async = true;
+        s.src = "https://gc.zgo.at/count.js";
+        s.setAttribute("data-goatcounter", "https://{{ config.extra.goatcounter }}.goatcounter.com/count");
+        document.head.appendChild(s);
+      })();
+    </script>
+  {% endif %}
+{% endblock %}
+{#- "Accept" in the banner accepts every service: the theme saves only the boxes that are ticked, and they are
+    unticked and hidden until "Manage" opens them, so without this "Accept" saved the same as "Reject". With the
+    options open, the boxes the reader ticked are the choice. -#}
+{% block scripts %}
+  {{ super() }}
+  {% if config.extra.consent %}
+    <script>
+      document.addEventListener("click", function (e) {
+        var button = e.target.closest && e.target.closest(".md-consent__controls button");
+        if (!button || button.type === "reset") return;
+        var manage = document.getElementById("__settings");
+        if (manage && manage.checked) return;
+        for (var input of document.forms.consent.elements) if (input.name) input.checked = true;
+      }, true);
+    </script>
   {% endif %}
 {% endblock %}

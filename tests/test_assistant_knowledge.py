@@ -149,6 +149,20 @@ def test_sync_copies_pages_and_removes_what_is_gone(tmp_path):
     assert K.sync_guide(src, dst) == 2  # again: nothing changes
 
 
+def test_sync_leaves_out_the_pages_of_the_web_site(tmp_path):
+    """The privacy notice of the documentation site is about the web pages, not the program: not copied, and a
+    copy made before is removed; the assistant does not list it either."""
+    src, dst = tmp_path / "docs", tmp_path / "guide"
+    src.mkdir()
+    dst.mkdir()
+    for name in ("index.md", "privacy.md", "privacy.it.md", "a.it.md"):
+        (src / name).write_text("# x\n")
+    (dst / "privacy.it.md").write_text("# old copy\n")
+    assert K.sync_guide(src, dst) == 2
+    assert sorted(p.name for p in dst.iterdir()) == ["a.it.md", "index.md"]
+    assert [p.name for p in K.Index.pages(src, "it")] == ["a.it.md"]
+
+
 def test_sync_refuses_a_source_that_is_not_the_guide_and_keeps_the_copy(tmp_path, monkeypatch, capsys):
     # an installed program has no docs/: the sync must not empty the packaged guide
     src, dst = tmp_path / "lib" / "docs", tmp_path / "guide"
