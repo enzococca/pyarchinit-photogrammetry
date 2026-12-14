@@ -287,3 +287,12 @@ def test_command_line(tmp_path):
     assert r.exit_code == 0 and (tmp_path / "b.csv").read_text().splitlines()[1].startswith("160,161,")
     r = CliRunner().invoke(app, ["detect-markers", str(tmp_path / "x.ppg"), "--target-type", "circular_13bit"])
     assert r.exit_code != 0 and "circular_12bit" in r.output
+
+
+def test_turntable_scene_of_the_demo_with_both_kinds_of_target():
+    """The pottery demo's mat: ArUco by default (codes from 0), circular targets on request (numbers from 1)."""
+    from pyarchinit_photogrammetry.testing import synthetic as S
+
+    for target_type, codes in (("aruco_4x4_50", list(range(6))), ("circular_12bit", list(range(1, 7)))):
+        scene = S.make_turntable_scene(n_targets=6, marker_mm=30, texel=0.0004, target_type=target_type)
+        assert sorted(scene.targets) == codes, target_type

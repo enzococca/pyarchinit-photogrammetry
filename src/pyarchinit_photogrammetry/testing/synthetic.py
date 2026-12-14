@@ -569,9 +569,10 @@ def _pottery_texture(rng: np.random.Generator, h: int = 768, w: int = 1536) -> n
 
 
 def make_turntable_scene(n_targets: int = 12, diameter_mm: float = 180.0, marker_mm: float = 22.0,
-                         mat_size: float = 0.32, texel: float = 0.0004, vessel=None, seed: int = 11) -> MeshScene:
-    """A bowl (``make_vessel``) standing on a turntable mat with a ring of ArUco targets,
-    the same layout as ``ppg markers turntable`` (``turntable_layout``)."""
+                         mat_size: float = 0.32, texel: float = 0.0004, vessel=None, seed: int = 11,
+                         target_type: str = "aruco_4x4_50") -> MeshScene:
+    """A bowl (``make_vessel``) standing on a turntable mat with a ring of coded targets of ``target_type``,
+    the same layout as ``ppg markers turntable`` (``turntable_layout``, codes from the first of the type)."""
     from ..markers.targets import turntable_layout
 
     rng = np.random.default_rng(seed)
@@ -582,7 +583,7 @@ def make_turntable_scene(n_targets: int = 12, diameter_mm: float = 180.0, marker
     speck = rng.random((n, n)) < 0.006  # printed speckles between the targets
     tex[speck] = 25
     tex = tex.astype(np.uint8)
-    layout = turntable_layout(n_targets, diameter_mm)
+    layout = turntable_layout(n_targets, diameter_mm, code_start(target_type))
     tpx = int(round(marker_mm / 1000.0 / texel))
     for code, (tx, ty, _) in layout.items():
         pat = target_image(target_type, code, tpx)
