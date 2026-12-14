@@ -697,7 +697,9 @@ oltre l'anello), e un numero visto in una sola foto non diventa un marker (`min_
 un target vero si vede in più foto; i marker già presenti nel chunk restano). Su 105 foto da drone di un rilievo
 sassoso senza target circolari (8192 x 6144 px) il rilevamento ha dato 1 falso target con la famiglia a 12 bit,
 nessuno con 14 e 16 bit e 2 con 20 bit, e nessuno è arrivato ai marker. Questi controlli costano qualche target
-vero (94 % prima, 90 % ora): un target mancante in una foto non fa danni, uno falso sposta un punto di appoggio.
+vero (94 % prima, 90 % ora): un target mancante in una foto non fa danni, uno falso sposta un punto di appoggio. Lasciate circa mezzo raggio
+del disco di carta bianca oltre l'anello (ritagliate i fogli un po' fuori), soprattutto su terreno scuro;
+un'ombra netta sopra un target può nasconderlo in quella foto. Un numero visto in una sola foto è indicato nel log.
 Una foto da 48 megapixel richiede circa 1,7 secondi con 12-16 bit e circa 7 secondi con 20 bit (26013 codici).
 
 **Un marker misurato in una sola foto** sta dove il suo raggio incontra la superficie (la nuvola densa,

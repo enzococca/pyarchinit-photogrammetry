@@ -306,8 +306,10 @@ def detect_in_chunk(chunk, target_type: str = "aruco_4x4_50", cameras=None, prog
         progress((i + 1) / len(cams), f"Detected targets in {cam.label}")
     weak = {k for k, m in touched.items() if k not in existing and len(m.projections) < min_photos}
     if weak:
+        labels = ", ".join(sorted(touched[k].label for k in weak))
         chunk.markers[:] = [m for m in chunk.markers if m.key not in weak]
         touched = {k: m for k, m in touched.items() if k not in weak}
+        progress(1.0, f"Seen in fewer than {min_photos} photos, not kept: {labels}")
     if chunk.aligned_cameras:
         chunk.triangulate_markers()
     return list(touched.values())

@@ -303,7 +303,8 @@ def _read_ring(grey, c, E, bits, dark, light):
 # what a ring must show to be read (see detect): the correlation of its inner and outer circle, how far its black is
 # from the black of the dot and how its contrast compares with the dot's (in units of the contrast of the dot); and
 # that it is printed on paper: its white is even ("spread", the deviation of the white sectors) and the paper goes on
-# outside the ring ("outside", the share of light at 4 dot radii; a page cut at the ring still keeps about 0.7).
+# outside the ring ("outside", the share of light at 4 dot radii). On light ground a page cut at the ring still
+# passes; on dark ground about half a dot radius of paper must show beyond the ring.
 # Rings of stones on gravel read as targets with a high correlation but fail these two.
 _LIMITS = {"radial": 0.5, "black": 0.95, "depth": 0.1, "spread": 0.08, "outside": 0.6}
 

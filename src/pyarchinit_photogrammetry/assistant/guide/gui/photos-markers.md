@@ -686,7 +686,9 @@ seen in one photo only does not become a marker (`min_photos=2` for circular tar
 several photos; markers already in the chunk are kept). On 105 drone photos of a stony survey without circular
 targets (8192 x 6144 px) the detection gave 1 false target with the 12-bit family, none with 14 and 16 bit and 2
 with 20 bit, and none of them reached the markers. These checks cost a few real targets (94 % before, 90 % now):
-a missing target in one photo is harmless, a false one moves a control point. A 48-megapixel photo takes about
+a missing target in one photo is harmless, a false one moves a control point. Leave about half a dot radius of
+white paper beyond the ring (cut the sheets a little outside it), above all on dark ground; a hard shadow across
+a target can hide it in that photo. A number seen in one photo only is named in the log. A 48-megapixel photo takes about
 1.7 seconds with 12-16 bit and about 7 seconds with 20 bit (26013 codes).
 
 **A marker measured in one photo only** lies where its ray meets the surface (the dense cloud, else the tie

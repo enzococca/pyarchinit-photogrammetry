@@ -328,7 +328,10 @@ def test_a_circular_target_seen_in_one_photo_only_is_left_out(tmp_path):
     doc = Document()
     ch = doc.add_chunk()
     ch.add_photos(paths)
-    assert sorted(m.code for m in ch.detect_markers("circular_12bit")) == [1, 7]
+    said = []
+    assert sorted(m.code for m in ch.detect_markers("circular_12bit", progress=lambda f, msg="": said.append(msg))) \
+        == [1, 7]
+    assert any("target 33" in s for s in said)  # the user is told which number was left out
     assert sorted(m.code for m in ch.markers) == [1, 7]
     assert sorted(m.code for m in ch.detect_markers("circular_12bit", min_photos=1)) == [1, 7, 33]
     assert len(ch.detect_markers("circular_12bit")) == 3  # target 33 is a marker now: it stays
