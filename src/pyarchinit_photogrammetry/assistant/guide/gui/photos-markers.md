@@ -644,6 +644,43 @@ camera.
 The markers are the targets and the points measured in the photos; *Workflow > Detect coded markers...* finds
 the printed coded targets by itself.
 
+### Coded targets
+
+*Workflow > Detect coded markers...* finds two kinds of printed targets; each becomes a marker `target <code>`
+with its centre in every photo that shows it:
+
+* **ArUco and AprilTag squares** (`aruco_4x4_50` and the other dictionaries): the marker point is the centre of the
+  square; codes start from 0.
+* **Circular coded targets of 12, 14, 16 and 20 bit** (`circular_12bit`, `circular_14bit`, `circular_16bit`,
+  `circular_20bit`): a black dot with a ring of black and white sectors, **the same targets with the same numbers
+  as Metashape's** (161, 561, 2001 and 26013 targets, numbered from 1). Targets printed with Metashape are found
+  with their numbers, and a project can mix photos measured in Metashape with ones measured here: `target 7` is
+  the same target in both. The marker point is the centre of the dot.
+
+Circular targets are read in any rotation, under perspective and blur, down to about 25 pixels across (a dot of
+3.5 pixels in radius); the ring is matched against every target of the family, so a number is given only when one
+target clearly fits.
+
+**Printing them**: *Tools > Target > Print target sheets...* writes sheets of any type as **PDF or SVG (vector)** or
+PNG: choose the type, the codes (`1-12`, `1,5,7`; empty = the first twelve), the size (the side of the square, or
+the outer diameter of the ring of a circular target), A4 or A3, and *One target per page* for large targets (the
+largest that fits the page, the number printed under it). *Printable scale bar...* and *Turntable mat...* take
+the same types; for circular targets the bars use the last numbers of the family (160-161 for 12 bit) and the mats
+start from 1. The same from the command line:
+
+```bash
+ppg markers sheet targets.pdf --target-type circular_12bit --codes 1-20 --size-mm 60
+ppg markers sheet big.pdf --target-type circular_12bit --codes 1,2,3 --single
+ppg markers scalebar bar.pdf --target-type circular_12bit --distance-mm 200
+ppg detect-markers scavo.ppg --target-type circular_12bit
+```
+
+**Measured on a real survey**: on 242 drone photos (4032 x 2268 px) of an excavation with 12-bit targets printed by
+Metashape, about 32 pixels across, ppg found 151 of the 160 target images Metashape's own detection found (94 %),
+with the same numbers; the centres differ from Metashape's by 0.15 px (median, 0.32 px at the 95th percentile).
+It also found 14 target images Metashape missed, and gave one false target on the ground in the 242 photos. A
+photo takes about 0.2 seconds.
+
 **A marker measured in one photo only** lies where its ray meets the surface (the dense cloud, else the tie
 points: a local plane fitted around the ray, about 20 pixels wide). So it has coordinates at once, shows on the
 model and on the orthophoto and can end a scale bar; measured in a second photo it is triangulated. On the
