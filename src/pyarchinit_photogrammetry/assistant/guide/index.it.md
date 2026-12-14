@@ -59,7 +59,7 @@ per macOS e Windows e i wheel del nucleo nativo GPL-3.0-or-later ([licenza](#lic
   COLMAP/OpenMVS), nuvola densa con confidenza, modello (Poisson, campo di altezze o fusione delle
   mappe di profondità), texture, DEM e ortofoto (ortofoto vera, senza cuciture, con patch, a piena
   risoluzione anche su tell grandi).
-* **Georeferenziazione**: target ArUco/AprilTag trovati da soli, punti di controllo e di verifica,
+* **Georeferenziazione**: target ArUco/AprilTag e cerchi codificati di Metashape (stessi numeri) trovati da soli, punti di controllo e di verifica,
   barre di scala, ottimizzazione delle camere sui punti di controllo, rapporto con gli errori.
 * **Archeologia**: sezioni e piante in scala (SVG/DXF), curve di livello, volumi di scavo e riporto,
   visualizzazioni del rilievo (sky-view factor, openness, multi-hillshade), un [TIN con linee di

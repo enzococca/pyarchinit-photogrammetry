@@ -654,6 +654,54 @@ o nella texture. *Strumenti > Maschere delle foto*:
 I marker sono i target e i punti misurati nelle foto; *Flusso di lavoro > Rileva marker codificati...* trova da
 solo i target codificati stampati.
 
+### Target codificati
+
+*Flusso di lavoro > Rileva marker codificati...* trova due tipi di target stampati; ognuno diventa un marker
+`target <codice>` con il suo centro in ogni foto che lo vede:
+
+* **Quadrati ArUco e AprilTag** (`aruco_4x4_50` e gli altri dizionari): il punto del marker è il centro del
+  quadrato; i codici partono da 0.
+* **Cerchi codificati a 12, 14, 16 e 20 bit** (`circular_12bit`, `circular_14bit`, `circular_16bit`,
+  `circular_20bit`): un punto nero con un anello di settori neri e bianchi, **gli stessi target con gli stessi
+  numeri di Metashape** (161, 561, 2001 e 26013 target, numerati da 1). I target stampati con Metashape vengono
+  trovati con i loro numeri, e un progetto può mescolare foto misurate in Metashape e foto misurate qui:
+  `target 7` è lo stesso target in entrambi. Il punto del marker è il centro del punto nero.
+
+I cerchi si leggono in qualsiasi rotazione, in prospettiva e sfocati, fino a circa 25 pixel di diametro (un
+punto di 3,5 pixel di raggio); l'anello viene confrontato con tutti i target della famiglia, quindi un numero
+viene dato solo quando un target corrisponde chiaramente.
+
+**Stamparli**: *Strumenti > Target > Stampa fogli di target...* scrive fogli di qualsiasi tipo in **PDF o SVG
+(vettoriali)** o PNG: scegli il tipo, i codici (`1-12`, `1,5,7`; vuoto = i primi dodici), la dimensione (il lato
+del quadrato, o il diametro esterno dell'anello di un cerchio codificato), A4 o A3, e *Un target per pagina* per
+target grandi (il più grande che sta nella pagina, con il numero stampato sotto). *Barra di scala stampabile...*
+e *Tappetino turntable...* accettano gli stessi tipi; con i cerchi codificati le barre usano gli ultimi numeri
+della famiglia (160-161 per 12 bit) e i tappetini partono da 1. Lo stesso dalla riga di comando:
+
+```bash
+ppg markers sheet targets.pdf --target-type circular_12bit --codes 1-20 --size-mm 60
+ppg markers sheet big.pdf --target-type circular_12bit --codes 1,2,3 --single
+ppg markers scalebar bar.pdf --target-type circular_12bit --distance-mm 200
+ppg detect-markers scavo.ppg --target-type circular_12bit
+```
+
+**Misurato su un rilievo vero**: su 242 foto da drone (4032 x 2268 px) di uno scavo con target a 12 bit stampati
+da Metashape, larghi circa 32 pixel, ppg ha trovato 144 delle 160 immagini di target trovate dal rilevamento di
+Metashape (90 %), con gli stessi numeri; i centri differiscono da quelli di Metashape di 0,15 px (mediana; 0,32 px
+al 95° percentile). Ha trovato anche 14 immagini di target che Metashape non aveva trovato, e nessun falso target.
+Una foto richiede circa 0,2 secondi.
+
+**Niente falsi target sul terreno sassoso**: un anello di ciottoli attorno a una pietra scura può sembrare un
+target piccolo. Un target circolare è accettato solo se sembra stampato su carta (anello bianco uniforme, carta
+oltre l'anello), e un numero visto in una sola foto non diventa un marker (`min_photos=2` per i target circolari:
+un target vero si vede in più foto; i marker già presenti nel chunk restano). Su 105 foto da drone di un rilievo
+sassoso senza target circolari (8192 x 6144 px) il rilevamento ha dato 1 falso target con la famiglia a 12 bit,
+nessuno con 14 e 16 bit e 2 con 20 bit, e nessuno è arrivato ai marker. Questi controlli costano qualche target
+vero (94 % prima, 90 % ora): un target mancante in una foto non fa danni, uno falso sposta un punto di appoggio. Lasciate circa mezzo raggio
+del disco di carta bianca oltre l'anello (ritagliate i fogli un po' fuori), soprattutto su terreno scuro;
+un'ombra netta sopra un target può nasconderlo in quella foto. Un numero visto in una sola foto è indicato nel log.
+Una foto da 48 megapixel richiede circa 1,7 secondi con 12-16 bit e circa 7 secondi con 20 bit (26013 codici).
+
 **Un marker misurato in una sola foto** sta dove il suo raggio incontra la superficie (la nuvola densa,
 altrimenti i punti di legame: un piano locale adattato attorno al raggio, largo circa 20 pixel). Così ha subito
 delle coordinate, si vede sul modello e sull'ortofoto e può chiudere una barra di scala; misurato in una seconda

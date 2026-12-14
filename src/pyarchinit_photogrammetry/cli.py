@@ -132,8 +132,17 @@ def develop_raw(project: Path, chunk: Optional[str] = None,
 
 
 @app.command("detect-markers")
-def detect_markers(project: Path, target_type: str = "aruco_4x4_50", chunk: Optional[str] = None):
+def detect_markers(project: Path, target_type: str = typer.Option(
+        "aruco_4x4_50", help="aruco_4x4_50, aruco_4x4_100, aruco_4x4_250, aruco_5x5_100, aruco_5x5_250, aruco_6x6_250, "
+        "aruco_7x7_250, apriltag_16h5, apriltag_25h9, apriltag_36h11, or the circular coded targets numbered as "
+        "Metashape numbers them: circular_12bit, circular_14bit, circular_16bit, circular_20bit"),
+        chunk: Optional[str] = None):
     """Detect coded targets in the photos."""
+    from .markers.targets import target_type_names
+
+    if target_type not in target_type_names():
+        raise typer.BadParameter(f"unknown target type {target_type!r}; choose one of {', '.join(target_type_names())}",
+                                 param_hint="--target-type")
     doc, ch = _open(project, chunk)
     found = ch.detect_markers(target_type, progress=print_progress)
     doc.save()
@@ -3141,14 +3150,19 @@ def update(download: bool = typer.Option(False, help="download the installer of 
 
 # ------------------------------------------------------------------ markers
 @markers_app.command("sheet")
-def markers_sheet(out: Path, target_type: str = "aruco_4x4_50", codes: str = "0-11", size_mm: float = 40.0,
-                  page: str = "A4"):
-    """Printable sheet of coded targets (PDF or PNG)."""
-    from .markers.targets import generate_sheet
+def markers_sheet(out: Path, target_type: str = "aruco_4x4_50",
+                  codes: str = typer.Option("", help="e.g. 0-11 or 1,5,7; empty: the first 12 (circular targets "
+                                            "start from 1, as Metashape numbers them)"),
+                  size_mm: Optional[float] = typer.Option(None, help="side of the square, or outer diameter of the "
+                                                         "ring of a circular target; default 40 mm, or as large as "
+                                                         "the page allows with --single"),
+                  page: str = "A4", single: bool = typer.Option(False, help="one target per page")):
+    """Printable sheet of coded targets (PDF or SVG: vector; PNG)."""
+    from .markers.targets import generate_sheet, parse_codes
 
-    a, _, b = codes.partition("-")
-    code_list = list(range(int(a), int(b or a) + 1))
-    for p in generate_sheet(out, target_type, code_list, marker_size_mm=size_mm, page=page):
+    size = size_mm if size_mm is not None or single else 40.0
+    for p in generate_sheet(out, target_type, parse_codes(codes) or None, marker_size_mm=size, page=page,
+                            single=single):
         typer.echo(str(p))
 
 

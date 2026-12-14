@@ -58,7 +58,7 @@ applications and the native core wheels GPL-3.0-or-later ([licence](#licence)).
 * **Reconstruction**: alignment (COLMAP), depth maps (CPU, PatchMatch in Rust, or COLMAP/OpenMVS),
   dense cloud with confidence, mesh (Poisson, height field or depth map fusion), texture, DEM and
   orthophoto (true orthophoto, seamless blending, patches, at full resolution even on large tells).
-* **Georeferencing**: ArUco/AprilTag targets found automatically, ground control and check points,
+* **Georeferencing**: ArUco/AprilTag targets and Metashape's circular coded targets (same numbers) found automatically, ground control and check points,
   scale bars, camera optimisation on the control, report with the errors.
 * **Archaeology**: sections and plans to scale (SVG/DXF), contour lines, cut and fill volumes,
   relief visualisations (sky-view factor, openness, multi-hillshade), a [TIN with break lines](tin.md),

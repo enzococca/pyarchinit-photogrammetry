@@ -96,7 +96,7 @@ where = ["src"]
 # web: the page of a survey published as a site (io/site.py), with OpenLayers, three.js and 3DTilesRendererJS in
 # web/app/vendor (the last two in folders of their own)
 pyarchinit_photogrammetry = ["gui/resources/*", "gui/translations/*.json", "pyarchinit/*.sql",
-                             "assistant/guide/*.md", "assistant/guide/**/*.md", "assistant/evaluation/*.json",
+                             "assistant/guide/*.md", "assistant/guide/**/*.md", "assistant/evaluation/*.json", "markers/*.json.gz",
                              "web/*", "web/app/*", "web/app/vendor/*", "web/app/vendor/**/*"]
 
 [tool.pytest.ini_options]

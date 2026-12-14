@@ -658,12 +658,13 @@ class Chunk:
 
     # ---------------------------------------------------------------- markers
     def detect_markers(self, target_type: str = "aruco_4x4_50", cameras: Iterable[Camera] | None = None,
-                       progress: ProgressCallback | None = None) -> list[Marker]:
-        """Detect coded targets in the photos and create/update markers."""
+                       progress: ProgressCallback | None = None, min_photos: int | None = None) -> list[Marker]:
+        """Detect coded targets in the photos and create/update markers (``min_photos``: see
+        :func:`..markers.targets.detect_in_chunk`; circular targets seen in one photo only are left out)."""
         from ..markers import targets
 
         return targets.detect_in_chunk(self, target_type=target_type, cameras=cameras,
-                                       progress=as_progress(progress))
+                                       progress=as_progress(progress), min_photos=min_photos)
 
     def add_marker(self, label: str, position: np.ndarray | None = None, reference: Iterable[float] | None = None) -> Marker:
         m = Marker(key=self._next_key(self.markers), label=label,

@@ -4199,7 +4199,16 @@
   "come è": "as it is",
   "Risoluzione dell'ortofoto": "Orthophoto resolution",
   "Un'ortofoto più grossolana per il sito (pixel della sua media): un rilievo grande sta nei 315 MB che wrangler manda su R2 in una volta": "A coarser orthophoto for the site (pixels averaged): a large survey fits the 315 MB wrangler sends to R2 in one go",
-  "Automatica (dall'area del modello e dalla risoluzione delle foto)": "Automatic (from the area of the model and the resolution of the photos)"
+  "Automatica (dall'area del modello e dalla risoluzione delle foto)": "Automatic (from the area of the model and the resolution of the photos)",
+  "Cerchi codificati 12 bit (compatibili Metashape)": "Circular coded targets 12 bit (Metashape compatible)",
+  "Cerchi codificati 14 bit (compatibili Metashape)": "Circular coded targets 14 bit (Metashape compatible)",
+  "Cerchi codificati 16 bit (compatibili Metashape)": "Circular coded targets 16 bit (Metashape compatible)",
+  "Cerchi codificati 20 bit (compatibili Metashape)": "Circular coded targets 20 bit (Metashape compatible)",
+  "File (PDF, SVG o PNG)": "File (PDF, SVG or PNG)",
+  "Dimensione del target (mm)": "Size of the target (mm)",
+  "Lato del quadrato ArUco/AprilTag o diametro esterno dell'anello dei cerchi codificati": "Side of the ArUco/AprilTag square or outer diameter of the ring of the circular coded targets",
+  "Un target per pagina, il più grande possibile": "One target per page, as large as possible",
+  "Per esempio 0-11 oppure 1,5,7; vuoto = i primi 12 (i cerchi codificati partono da 1, come in Metashape)": "For example 0-11 or 1,5,7; empty = the first 12 (circular coded targets start from 1, as in Metashape)"
  },
  "formats": {
   "{0:.1f} mm": "{0:.1f} mm",
@@ -4450,7 +4459,7 @@
   "Doppio clic per vederla ({0} sotto il cursore)": "Double click to see it ({0} under the cursor)",
   "Doppio clic per vederle; i poligoni sono in {0}": "Double click to see them; the polygons are in {0}",
   "Download di uv ({0})": "Downloading uv ({0})",
-  "Due target codificati a distanza nota (codici {0}-{1} e seguenti a scendere): stampa al 100%, controlla il righello di 10 cm e incolla il foglio su un supporto rigido. Insieme al file viene scritto il CSV delle barre: dopo aver rilevato i target, importalo con Importa barre.": "Two coded targets at a known distance (codes {0}-{1} and the following ones going down): print at 100%, check the 10 cm ruler and glue the sheet on a rigid support. Together with the file the CSV of the bars is written: after detecting the targets, import it with Import bars.",
+  "Due target codificati a distanza nota (gli ultimi codici del tipo, per ArUco 4x4 {0}-{1}, e seguenti a scendere): stampa al 100%, controlla il righello di 10 cm e incolla il foglio su un supporto rigido. Insieme al file viene scritto il CSV delle barre: dopo aver rilevato i target, importalo con Importa barre.": "Two coded targets at a known distance (the last codes of the type, {0}-{1} for ArUco 4x4, and the following ones going down): print at 100%, check the 10 cm ruler and glue the sheet on a rigid support. Together with the file the CSV of the bars is written: after detecting the targets, import it with Import bars.",
   "fermata: {0}": "stopped: {0}",
   "Il portachiavi ha rifiutato la chiave: {0}": "The keychain refused the key: {0}",
   "Modello cambiato: nuova conversazione con {0}": "Model changed: new conversation with {0}",
