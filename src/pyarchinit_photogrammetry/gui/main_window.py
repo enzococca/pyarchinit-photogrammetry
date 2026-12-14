@@ -61,7 +61,13 @@ DOCS_URL = "https://github.com/enzococca/pyarchinit-photogrammetry"
 DONATE_URL = "https://paypal.me/enzococca"  # donations to the project (README, site and *Aiuto* say the same)
 TARGET_TYPES = [("aruco_4x4_50", "ArUco 4x4 (50 codici)"), ("aruco_4x4_250", "ArUco 4x4 (250 codici)"),
                 ("aruco_5x5_100", "ArUco 5x5 (100 codici)"), ("aruco_6x6_250", "ArUco 6x6 (250 codici)"),
-                ("apriltag_36h11", "AprilTag 36h11")]
+                ("apriltag_36h11", "AprilTag 36h11"),
+                # circular coded targets numbered as Metashape numbers them (markers.circular)
+                ("circular_12bit", "Cerchi codificati 12 bit (compatibili Metashape)"),
+                ("circular_14bit", "Cerchi codificati 14 bit (compatibili Metashape)"),
+                ("circular_16bit", "Cerchi codificati 16 bit (compatibili Metashape)"),
+                ("circular_20bit", "Cerchi codificati 20 bit (compatibili Metashape)")]
+SHEET_FILTER = "PDF (*.pdf);;SVG (*.svg);;PNG (*.png)"  # sheets of targets: PDF and SVG are vector
 QUOTE_LAYER = "Quote"  # spot heights (pyarchinit_quote)
 PROBE_LAYER = "Punti di misura"  # points with the values of the products: elevation, temperature, bands, indices
 CROP_LAYER = "Ritaglio"  # the polygon drawn with the crop tool
@@ -7760,17 +7766,18 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
         a, b = scale_bar_codes()[0]
         v = ParamDialog.ask(self, "Barra di scala stampabile", [
-            Field("path", "File (PDF o PNG)", str(Path(self._last_dir()) / "barra_di_scala.pdf"), kind="file_save",
-                  filter="PDF (*.pdf);;PNG (*.png)"),
+            Field("path", "File (PDF, SVG o PNG)", str(Path(self._last_dir()) / "barra_di_scala.pdf"), kind="file_save",
+                  filter=SHEET_FILTER),
             Field("target_type", "Tipo", "aruco_4x4_50", choices=TARGET_TYPES),
             Field("distance", "Distanza tra i centri (mm)", 200.0, minimum=50, maximum=380, decimals=1),
-            Field("size", "Lato del target (mm)", 40.0, minimum=10, maximum=100, decimals=1),
+            Field("size", "Dimensione del target (mm)", 40.0, minimum=10, maximum=100, decimals=1,
+                  tip="Lato del quadrato ArUco/AprilTag o diametro esterno dell'anello dei cerchi codificati"),
             Field("page", "Formato", "A4", choices=[("A4", "A4 orizzontale"), ("A3", "A3 orizzontale")]),
             Field("count", "Numero di barre (una per pagina)", 1, minimum=1, maximum=10)],
-            intro=tr("Due target codificati a distanza nota (codici {0}-{1} e seguenti a scendere): stampa al 100%, "
-                     "controlla il righello di 10 cm e incolla il foglio su un supporto rigido. Insieme al file "
-                     "viene scritto il CSV delle barre: dopo aver rilevato i target, importalo con Importa barre.",
-                     a, b))
+            intro=tr("Due target codificati a distanza nota (gli ultimi codici del tipo, per ArUco 4x4 {0}-{1}, e "
+                     "seguenti a scendere): stampa al 100%, controlla il righello di 10 cm e incolla il foglio su un "
+                     "supporto rigido. Insieme al file viene scritto il CSV delle barre: dopo aver rilevato i target, "
+                     "importalo con Importa barre.", a, b))
         if not v:
             return
         try:
@@ -15656,26 +15663,23 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     # ---------------------------------------------------------------- tools
     def print_targets(self) -> None:
         v = ParamDialog.ask(self, "Fogli di target", [
-            Field("path", "File (PDF o PNG)", str(Path(self._last_dir()) / "target.pdf"), kind="file_save",
-                  filter="PDF (*.pdf);;PNG (*.png)"),
+            Field("path", "File (PDF, SVG o PNG)", str(Path(self._last_dir()) / "target.pdf"), kind="file_save",
+                  filter=SHEET_FILTER),
             Field("target_type", "Tipo", "aruco_4x4_50", choices=TARGET_TYPES),
-            Field("codes", "Codici", "0-11", tip="Per esempio 0-11 oppure 1,5,7"),
-            Field("size", "Lato del target (mm)", 40.0, minimum=5, maximum=500, decimals=1),
+            Field("codes", "Codici", "", tip="Per esempio 0-11 oppure 1,5,7; vuoto = i primi 12 (i cerchi codificati "
+                  "partono da 1, come in Metashape)"),
+            Field("size", "Dimensione del target (mm)", 40.0, minimum=5, maximum=500, decimals=1,
+                  tip="Lato del quadrato ArUco/AprilTag o diametro esterno dell'anello dei cerchi codificati"),
+            Field("single", "Un target per pagina, il più grande possibile", False),
             Field("page", "Formato", "A4", choices=[("A4", "A4"), ("A3", "A3")])])
         if not v:
             return
-        from ..markers.targets import generate_sheet
+        from ..markers.targets import generate_sheet, parse_codes
 
-        codes = []
-        for part in v["codes"].split(","):
-            part = part.strip()
-            if "-" in part:
-                a, b = part.split("-")
-                codes += list(range(int(a), int(b) + 1))
-            elif part:
-                codes.append(int(part))
         try:
-            files = generate_sheet(v["path"], v["target_type"], codes, v["size"], v["page"])
+            codes = parse_codes(v["codes"]) or None
+            files = generate_sheet(v["path"], v["target_type"], codes, None if v["single"] else v["size"], v["page"],
+                                   single=bool(v["single"]))
         except Exception as exc:
             self._exc("Generazione dei target non riuscita", exc)
             return
@@ -15684,10 +15688,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def print_turntable(self) -> None:
         v = ParamDialog.ask(self, "Tappetino turntable", [
             Field("path", "File", str(Path(self._last_dir()) / "tappetino.pdf"), kind="file_save",
-                  filter="PDF (*.pdf);;PNG (*.png)"),
+                  filter=SHEET_FILTER),
+            Field("target_type", "Tipo", "aruco_4x4_50", choices=TARGET_TYPES),
             Field("n", "Numero di target", 12, minimum=4, maximum=48),
             Field("diameter", "Diametro dell'anello (mm)", 180.0, minimum=50, maximum=1000, decimals=1),
-            Field("size", "Lato del target (mm)", 22.0, minimum=5, maximum=100, decimals=1)],
+            Field("size", "Dimensione del target (mm)", 22.0, minimum=5, maximum=100, decimals=1,
+                  tip="Lato del quadrato ArUco/AprilTag o diametro esterno dell'anello dei cerchi codificati")],
             intro="Genera anche il CSV delle coordinate dei target (sistema locale in metri) da importare "
                   "come riferimenti.")
         if not v:
@@ -15695,8 +15701,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         from ..markers.targets import generate_turntable_mat
 
         try:
-            files, layout = generate_turntable_mat(v["path"], n_targets=v["n"], diameter_mm=v["diameter"],
-                                                   marker_size_mm=v["size"])
+            files, layout = generate_turntable_mat(v["path"], v.get("target_type", "aruco_4x4_50"), n_targets=v["n"],
+                                                   diameter_mm=v["diameter"], marker_size_mm=v["size"])
             csv = Path(v["path"]).with_suffix(".csv")
             csv.write_text("".join(f"{k},{x:.5f},{y:.5f},{z:.5f}\n" for k, (x, y, z) in layout.items()))
         except Exception as exc:

@@ -30,7 +30,11 @@ GROUPS = [("Allineamento", ["detect_markers", "import_reference", "align_photos"
                             "generate_report"])]
 TARGETS = [("aruco_4x4_50", "ArUco 4x4 (50 codici)"), ("aruco_4x4_250", "ArUco 4x4 (250 codici)"),
            ("aruco_5x5_100", "ArUco 5x5 (100 codici)"), ("aruco_6x6_250", "ArUco 6x6 (250 codici)"),
-           ("apriltag_36h11", "AprilTag 36h11")]
+           ("apriltag_36h11", "AprilTag 36h11"),
+           ("circular_12bit", "Cerchi codificati 12 bit (compatibili Metashape)"),
+           ("circular_14bit", "Cerchi codificati 14 bit (compatibili Metashape)"),
+           ("circular_16bit", "Cerchi codificati 16 bit (compatibili Metashape)"),
+           ("circular_20bit", "Cerchi codificati 20 bit (compatibili Metashape)")]
 PATH_TIP = "{project} = cartella del progetto, {name} = nome del progetto, {chunk} = nome del chunk"
 
 

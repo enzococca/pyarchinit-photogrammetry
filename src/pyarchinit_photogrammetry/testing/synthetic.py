@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 
 from ..core.geometry import look_at
-from ..markers.targets import target_image
+from ..markers.targets import code_start, target_image
 
 
 @dataclass
@@ -73,7 +73,9 @@ def _noise_texture(h: int, w: int, rng: np.random.Generator) -> np.ndarray:
 
 
 def make_scene(size=(4.0, 3.0), texel=0.002, crs="EPSG:3004", origin=(2480000.0, 4500000.0, 100.0),
-               target_size=0.12, seed=7) -> Scene:
+               target_size=0.12, seed=7, target_type: str = "aruco_4x4_50") -> Scene:
+    """The trench with eight coded targets of ``target_type`` (codes from the first of the type; ``target_size``:
+    the side of the square, or the outer diameter of the ring of a circular target)."""
     rng = np.random.default_rng(seed)
     w, h = int(size[0] / texel), int(size[1] / texel)
     tex = _noise_texture(h, w, rng)
@@ -89,19 +91,21 @@ def make_scene(size=(4.0, 3.0), texel=0.002, crs="EPSG:3004", origin=(2480000.0,
     targets = {}
     positions = [(0.4, 0.4), (3.6, 0.4), (3.6, 2.6), (0.4, 2.6), (2.0, 0.45), (2.0, 2.55), (0.45, 1.5), (3.55, 1.5)]
     tpx = int(round(target_size / texel))
-    for code, (tx, ty) in enumerate(positions):
-        cx, cy, zc = _stamp_target(tex, z, texel, size[1], code, tx, ty, tpx)
+    start = code_start(target_type)
+    for i, (tx, ty) in enumerate(positions):
+        code = start + i
+        cx, cy, zc = _stamp_target(tex, z, texel, size[1], code, tx, ty, tpx, target_type)
         targets[code] = (origin[0] + cx, origin[1] + cy, origin[2] + zc)
     return Scene(origin=origin, crs=crs, size=size, texel=texel, texture=tex, heights=z.astype(np.float32),
                  targets=targets)
 
 
 def _stamp_target(tex: np.ndarray, z: np.ndarray, texel: float, size_y: float, code: int, x_local: float,
-                  y_local: float, tpx: int) -> tuple[float, float, float]:
-    """Paint ArUco target ``code`` (``tpx`` texels across, a white quiet zone of a quarter of it around) on the
+                  y_local: float, tpx: int, target_type: str = "aruco_4x4_50") -> tuple[float, float, float]:
+    """Paint target ``code`` of ``target_type`` (``tpx`` texels across, a white quiet zone of a quarter of it around) on the
     texture ``tex`` at a local point and flatten the heights ``z`` under its plate. Returns the local (x, y, z) of the
     centre of the plate, which is where the target is."""
-    pat = target_image("aruco_4x4_50", code, tpx)
+    pat = target_image(target_type, code, tpx)
     quiet = int(tpx * 0.25)
     tile = np.full((tpx + 2 * quiet, tpx + 2 * quiet), 255, np.uint8)
     tile[quiet:quiet + tpx, quiet:quiet + tpx] = pat
@@ -581,7 +585,7 @@ def make_turntable_scene(n_targets: int = 12, diameter_mm: float = 180.0, marker
     layout = turntable_layout(n_targets, diameter_mm)
     tpx = int(round(marker_mm / 1000.0 / texel))
     for code, (tx, ty, _) in layout.items():
-        pat = target_image("aruco_4x4_50", code, tpx)
+        pat = target_image(target_type, code, tpx)
         quiet = int(tpx * 0.3)
         tile = np.full((tpx + 2 * quiet, tpx + 2 * quiet), 255, np.uint8)
         tile[quiet:quiet + tpx, quiet:quiet + tpx] = pat

@@ -1,9 +1,14 @@
 """Coded targets: printable sheets and automatic detection.
 
-Targets are ArUco / AprilTag squares (OpenCV). The *marker point* is the
-centre of the square, computed in the photo as the intersection of the
-diagonals of the four detected corners (the projective image of the centre).
-On the printed sheet small ticks around each target point to that centre.
+Two kinds of targets:
+
+* ArUco / AprilTag squares (OpenCV). The *marker point* is the centre of the square, computed in the photo as the
+  intersection of the diagonals of the four detected corners (the projective image of the centre). On the printed
+  sheet small ticks around each target point to that centre.
+* circular coded targets of 12, 14, 16 and 20 bit (:mod:`.circular`) with the numbering of Metashape: the marker
+  point is the centre of the dot; their numbers start from 1.
+
+Sheets, scale bars and turntable mats are written as PNG (raster), PDF or SVG (vector) by :mod:`.sheets`.
 """
 from __future__ import annotations
 
@@ -13,10 +18,11 @@ from typing import Iterable
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 
 from ..core.marker import Marker, Projection
 from ..core.progress import Progress, as_progress
+from . import circular
+from .sheets import Page, save
 
 TARGET_TYPES = {
     "aruco_4x4_50": cv2.aruco.DICT_4X4_50,
@@ -34,94 +40,136 @@ TARGET_TYPES = {
 PAGE_SIZES_MM = {"A4": (210, 297), "A3": (297, 420), "A2": (420, 594), "Letter": (216, 279)}
 
 
+def target_type_names() -> list[str]:
+    """Every target type: the ArUco / AprilTag dictionaries and the circular coded targets."""
+    return list(TARGET_TYPES) + list(circular.FAMILIES)
+
+
 def _dictionary(target_type: str):
     try:
         return cv2.aruco.getPredefinedDictionary(TARGET_TYPES[target_type])
     except KeyError:
-        raise ValueError(f"unknown target type {target_type!r}; choose one of {sorted(TARGET_TYPES)}") from None
+        raise ValueError(f"unknown target type {target_type!r}; choose one of {target_type_names()}") from None
 
 
 def dictionary_size(target_type: str) -> int:
+    """How many targets the type has: ArUco / AprilTag codes go from 0 to size - 1, circular targets from 1 to
+    size."""
+    if circular.is_circular(target_type):
+        return circular.count(target_type)
     return int(_dictionary(target_type).bytesList.shape[0])
 
 
+def code_start(target_type: str) -> int:
+    """The first code of a type: 1 for the circular targets (as Metashape numbers them), 0 for the others."""
+    return 1 if circular.is_circular(target_type) else 0
+
+
+def check_codes(target_type: str, codes: Iterable[int]) -> list[int]:
+    """The codes as a list; ValueError when one does not exist in the type."""
+    codes = [int(c) for c in codes]
+    lo, n = code_start(target_type), dictionary_size(target_type)
+    bad = [c for c in codes if not lo <= c < lo + n]
+    if bad:
+        raise ValueError(f"codes {bad[:5]} out of range for {target_type}: {lo} to {lo + n - 1}")
+    return codes
+
+
+def parse_codes(text: str) -> list[int]:
+    """Codes written as ranges and lists: "0-11", "1,5,7", "1-3, 9"; an empty text gives an empty list."""
+    codes: list[int] = []
+    for part in str(text or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        a, sep, b = part.partition("-")
+        codes += list(range(int(a), int(b) + 1)) if sep else [int(a)]
+    return codes
+
+
 def target_image(target_type: str, code: int, size_px: int = 600) -> np.ndarray:
-    """The black-and-white pattern of one target (no quiet zone), uint8."""
-    if not 0 <= code < dictionary_size(target_type):
-        raise ValueError(f"code {code} out of range for {target_type}")
+    """The black-and-white pattern of one target (no quiet zone), uint8; ``size_px``: the side of the square, or
+    the outer diameter of the ring of a circular target."""
+    check_codes(target_type, [code])
+    if circular.is_circular(target_type):
+        return circular.target_image(target_type, code, size_px)
     return cv2.aruco.generateImageMarker(_dictionary(target_type), int(code), int(size_px), borderBits=1)
 
 
-def _font(size_px: int):
-    for name in ("DejaVuSans.ttf", "Arial.ttf", "Helvetica.ttc"):
-        try:
-            return ImageFont.truetype(name, size_px)
-        except OSError:
-            continue
-    return ImageFont.load_default()
-
-
-def _draw_target(canvas: Image.Image, target_type: str, code: int, cx: float, cy: float, size_px: int,
-                 label: str | None) -> None:
-    pattern = Image.fromarray(target_image(target_type, code, size_px))
-    canvas.paste(pattern, (int(round(cx - size_px / 2)), int(round(cy - size_px / 2))))
-    d = ImageDraw.Draw(canvas)
-    half, gap, tick = size_px / 2, size_px * 0.06, size_px * 0.12
-    lw = max(1, size_px // 150)
-    for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):  # ticks pointing to the centre
-        x0, y0 = cx + sx * (half + gap), cy + sy * (half + gap)
-        d.line([(x0, y0), (x0 + sx * tick, y0 + sy * tick)], fill=0, width=lw)
+def _place_target(page: Page, target_type: str, code: int, cx: float, cy: float, size: float,
+                  label: str | None) -> None:
+    """A target and its label on a page (millimetres); ArUco / AprilTag squares get ticks pointing to the centre,
+    circular targets have their dot."""
+    page.target(target_type, code, cx, cy, size)
+    half = size / 2
+    if circular.is_circular(target_type):
+        below = half + size * 0.05
+    else:
+        gap, tick = size * 0.06, size * 0.12
+        for sx, sy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            x0, y0 = cx + sx * (half + gap), cy + sy * (half + gap)
+            page.line(x0, y0, x0 + sx * tick, y0 + sy * tick, max(0.1, size / 150))
+        below = half + gap + tick + size * 0.05
     if label:
-        f = _font(max(10, size_px // 9))
-        d.text((cx, cy + half + gap + tick + size_px * 0.05), label, fill=0, font=f, anchor="mt")
+        page.text(cx, cy + below, label, max(2.2, min(size / 9, 8.0)), anchor="mt")
 
 
-def _draw_scale_bar(canvas: Image.Image, x: float, y: float, px_per_mm: float, length_mm: int = 100) -> None:
-    d = ImageDraw.Draw(canvas)
-    lw = max(1, int(px_per_mm * 0.3))
-    d.line([(x, y), (x + length_mm * px_per_mm, y)], fill=0, width=lw)
-    for mm in range(0, length_mm + 1):
-        h = 3 if mm % 10 == 0 else (2 if mm % 5 == 0 else 1)
-        xx = x + mm * px_per_mm
-        d.line([(xx, y), (xx, y - h * px_per_mm)], fill=0, width=max(1, lw // 2))
-    d.text((x, y + 2 * px_per_mm), f"{length_mm} mm - verify print scale", fill=0, font=_font(int(3 * px_per_mm)))
+def _label(target_type: str, code: int, size: float) -> str:
+    if circular.is_circular(target_type):
+        return f"target {code}  {circular.bits_of(target_type)} bit  {size:g} mm"
+    return f"{code}  {target_type}  {size:g} mm"
 
 
 def generate_sheet(path: str | Path, target_type: str = "aruco_4x4_50", codes: Iterable[int] | None = None,
-                   marker_size_mm: float = 40.0, page: str = "A4", dpi: int = 300, margin_mm: float = 12.0,
-                   labels: bool = True) -> list[Path]:
-    """Write printable sheets (PNG or PDF by extension) with the given target codes.
+                   marker_size_mm: float | None = 40.0, page: str = "A4", dpi: int = 300, margin_mm: float = 12.0,
+                   labels: bool = True, single: bool = False) -> list[Path]:
+    """Write printable sheets (PNG, PDF or SVG by extension) with the given target codes.
 
-    Returns the written files (one per page for PNG, one multi-page PDF).
-    The physical size of the black square is ``marker_size_mm`` when printed at 100%.
+    Returns the written files (one per page for PNG and SVG, one multi-page PDF; PDF and SVG are vector).
+    ``marker_size_mm``: the side of the black square, or the outer diameter of the ring of a circular target, when
+    printed at 100%. ``single``: one target per page, as large as the page allows when ``marker_size_mm`` is None.
+    Codes default to the first twelve of the type.
     """
-    path = Path(path)
-    codes = list(range(min(12, dictionary_size(target_type)))) if codes is None else list(codes)
+    lo = code_start(target_type)
+    codes = (list(range(lo, lo + min(12, dictionary_size(target_type)))) if codes is None
+             else check_codes(target_type, codes))
     pw_mm, ph_mm = PAGE_SIZES_MM[page]
-    ppm = dpi / 25.4
-    cell_mm = marker_size_mm * 1.9
+    room = 1.35 if circular.is_circular(target_type) else 1.9  # a target with its ticks and label
+    pages = []
+    if single:
+        fit = min(pw_mm - 2 * margin_mm, (ph_mm - 2 * margin_mm - 30) / 1.15)
+        size = fit if marker_size_mm is None else float(marker_size_mm)
+        if size > fit + 1e-9:
+            raise ValueError(f"a target of {size:g} mm does not fit on {page}: at most {fit:.0f} mm")
+        for code in codes:
+            pg = Page(pw_mm, ph_mm)
+            _place_target(pg, target_type, code, pw_mm / 2, margin_mm + 5 + size / 2, size,
+                          _label(target_type, code, size) if labels else None)
+            pg.ruler(margin_mm, ph_mm - margin_mm)
+            pages.append(pg)
+        return save(pages, path, dpi)
+    size = 40.0 if marker_size_mm is None else float(marker_size_mm)
+    cell_mm = size * room
     cols = max(1, int((pw_mm - 2 * margin_mm) // cell_mm))
     rows = max(1, int((ph_mm - 2 * margin_mm - 20) // cell_mm))
     per_page = cols * rows
-    pages = []
     for start in range(0, len(codes), per_page):
-        canvas = Image.new("L", (int(pw_mm * ppm), int(ph_mm * ppm)), 255)
+        pg = Page(pw_mm, ph_mm)
         for i, code in enumerate(codes[start:start + per_page]):
             r, c = divmod(i, cols)
-            cx = (margin_mm + (c + 0.5) * cell_mm) * ppm
-            cy = (margin_mm + (r + 0.45) * cell_mm) * ppm
-            _draw_target(canvas, target_type, code, cx, cy, int(round(marker_size_mm * ppm)),
-                         f"{code}  {target_type}  {marker_size_mm:g} mm" if labels else None)
-        _draw_scale_bar(canvas, margin_mm * ppm, (ph_mm - margin_mm) * ppm, ppm)
-        pages.append(canvas)
-    return _save_pages(pages, path, dpi)
+            cx = margin_mm + (c + 0.5) * cell_mm
+            cy = margin_mm + (r + 0.45) * cell_mm
+            _place_target(pg, target_type, code, cx, cy, size, _label(target_type, code, size) if labels else None)
+        pg.ruler(margin_mm, ph_mm - margin_mm)
+        pages.append(pg)
+    return save(pages, path, dpi)
 
 
 def scale_bar_codes(target_type: str = "aruco_4x4_50", count: int = 1) -> list[tuple[int, int]]:
-    """The code pairs of printed scale bars: the last codes of the dictionary (target sheets and
-    turntable mats start from 0)."""
-    n = dictionary_size(target_type)
-    return [(n - 2 - 2 * i, n - 1 - 2 * i) for i in range(count)]
+    """The code pairs of printed scale bars: the last codes of the type (target sheets and turntable mats start
+    from the first)."""
+    last = code_start(target_type) + dictionary_size(target_type) - 1
+    return [(last - 1 - 2 * i, last - 2 * i) for i in range(count)]
 
 
 def generate_scale_bar(path: str | Path, target_type: str = "aruco_4x4_50", codes=None, distance_mm: float = 200.0,
@@ -134,48 +182,34 @@ def generate_scale_bar(path: str | Path, target_type: str = "aruco_4x4_50", code
     :func:`scale_bar_codes`. Returns ``(pages, csv)``."""
     path = Path(path)
     pairs = [tuple(int(c) for c in pair) for pair in codes] if codes else scale_bar_codes(target_type, count)
+    check_codes(target_type, [c for pair in pairs for c in pair])
     ph_mm, pw_mm = PAGE_SIZES_MM[page]  # landscape
     margin = 12.0
-    if distance_mm + 1.4 * marker_size_mm > pw_mm - 2 * margin:
+    room = 1.0 if circular.is_circular(target_type) else 1.4
+    if distance_mm + room * marker_size_mm > pw_mm - 2 * margin:
         raise ValueError(f"{distance_mm:g} mm between targets of {marker_size_mm:g} mm do not fit on {page}: "
-                         f"at most {pw_mm - 2 * margin - 1.4 * marker_size_mm:g} mm")
-    ppm = dpi / 25.4
+                         f"at most {pw_mm - 2 * margin - room * marker_size_mm:g} mm")
     pages = []
     for a, b in pairs:
-        canvas = Image.new("L", (int(pw_mm * ppm), int(ph_mm * ppm)), 255)
-        cy = ph_mm / 2 * ppm
-        size = int(round(marker_size_mm * ppm))
+        pg = Page(pw_mm, ph_mm)
+        cy = ph_mm / 2
         for code, x_mm in ((a, pw_mm / 2 - distance_mm / 2), (b, pw_mm / 2 + distance_mm / 2)):
-            _draw_target(canvas, target_type, code, x_mm * ppm, cy, size, f"{code}")
-        d = ImageDraw.Draw(canvas)
-        d.text((pw_mm / 2 * ppm, margin * ppm), f"Barra di scala {a}-{b}: {distance_mm:g} mm tra i centri "
-               f"({target_type}, target di {marker_size_mm:g} mm)", fill=0, font=_font(int(4.5 * ppm)), anchor="mt")
-        d.text((pw_mm / 2 * ppm, (margin + 7) * ppm), "Stampa al 100% e incolla su un supporto rigido; se il "
-               "righello non misura 10 cm, correggi la distanza della barra", fill=0, font=_font(int(3.2 * ppm)),
-               anchor="mt")
-        _draw_scale_bar(canvas, margin * ppm, (ph_mm - margin) * ppm, ppm)
-        pages.append(canvas)
-    files = _save_pages(pages, path, dpi)
+            _place_target(pg, target_type, code, x_mm, cy, marker_size_mm, f"{code}")
+        pg.text(pw_mm / 2, margin, f"Barra di scala {a}-{b}: {distance_mm:g} mm tra i centri "
+                f"({target_type}, target di {marker_size_mm:g} mm)", 4.5, anchor="mt")
+        pg.text(pw_mm / 2, margin + 7, "Stampa al 100% e incolla su un supporto rigido; se il righello non misura "
+                "10 cm, correggi la distanza della barra", 3.2, anchor="mt")
+        pg.ruler(margin, ph_mm - margin)
+        pages.append(pg)
+    files = save(pages, path, dpi)
     csv = path.with_suffix(".csv")
     csv.write_text("marker_a,marker_b,distance\n" + "".join(f"{a},{b},{distance_mm / 1000:.5f}\n" for a, b in pairs),
                    encoding="utf-8")
     return files, csv
 
 
-def _save_pages(pages: list[Image.Image], path: Path, dpi: int) -> list[Path]:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.suffix.lower() == ".pdf":
-        pages[0].save(path, save_all=True, append_images=pages[1:], resolution=dpi)
-        return [path]
-    out = []
-    for i, p in enumerate(pages):
-        f = path if len(pages) == 1 else path.with_name(f"{path.stem}_{i + 1}{path.suffix}")
-        p.save(f, dpi=(dpi, dpi))
-        out.append(f)
-    return out
-
-
-def turntable_layout(n_targets: int = 12, diameter_mm: float = 180.0, first_code: int = 0) -> dict[int, tuple[float, float, float]]:
+def turntable_layout(n_targets: int = 12, diameter_mm: float = 180.0,
+                     first_code: int = 0) -> dict[int, tuple[float, float, float]]:
     """Code -> (x, y, z) in metres of the targets of a turntable mat (z = 0, origin = rotation axis)."""
     r = diameter_mm / 2000.0
     return {first_code + i: (r * math.cos(2 * math.pi * i / n_targets), r * math.sin(2 * math.pi * i / n_targets), 0.0)
@@ -184,35 +218,38 @@ def turntable_layout(n_targets: int = 12, diameter_mm: float = 180.0, first_code
 
 def generate_turntable_mat(path: str | Path, target_type: str = "aruco_4x4_50", n_targets: int = 12,
                            diameter_mm: float = 180.0, marker_size_mm: float = 22.0, page: str = "A3",
-                           dpi: int = 300, first_code: int = 0) -> tuple[list[Path], dict[int, tuple[float, float, float]]]:
+                           dpi: int = 300, first_code: int | None = None,
+                           ) -> tuple[list[Path], dict[int, tuple[float, float, float]]]:
     """A ring of coded targets to glue on a turntable. The object stands in the
     middle; the known target layout gives scale, a vertical axis and the rotation
     centre, so the scan comes out levelled and in millimetres.
 
     Returns the written files and the target coordinates (metres) to use as reference.
+    ``first_code``: the code of the first target (default the first of the type).
     """
+    start = code_start(target_type) if first_code is None else int(first_code)
+    check_codes(target_type, range(start, start + n_targets))
     pw_mm, ph_mm = PAGE_SIZES_MM[page]
-    ppm = dpi / 25.4
-    canvas = Image.new("L", (int(pw_mm * ppm), int(ph_mm * ppm)), 255)
+    pg = Page(pw_mm, ph_mm)
     cx_mm, cy_mm = pw_mm / 2, ph_mm / 2 - 10
-    layout = turntable_layout(n_targets, diameter_mm, first_code)
+    layout = turntable_layout(n_targets, diameter_mm, start)
     for code, (x, y, _) in layout.items():
-        # image y axis points down: flip so the mat matches the right-handed layout seen from above
-        _draw_target(canvas, target_type, code, (cx_mm + x * 1000) * ppm, (cy_mm - y * 1000) * ppm,
-                     int(round(marker_size_mm * ppm)), str(code))
-    d = ImageDraw.Draw(canvas)
-    c = (cx_mm * ppm, cy_mm * ppm)
-    d.line([(c[0] - 6 * ppm, c[1]), (c[0] + 6 * ppm, c[1])], fill=0, width=2)
-    d.line([(c[0], c[1] - 6 * ppm), (c[0], c[1] + 6 * ppm)], fill=0, width=2)
-    d.text((10 * ppm, 10 * ppm), f"Turntable mat {target_type} - ring {diameter_mm:g} mm - targets {marker_size_mm:g} mm",
-           fill=0, font=_font(int(4 * ppm)))
-    _draw_scale_bar(canvas, 12 * ppm, (ph_mm - 12) * ppm, ppm)
-    return _save_pages([canvas], Path(path), dpi), layout
+        # page y axis points down: flip so the mat matches the right-handed layout seen from above
+        _place_target(pg, target_type, code, cx_mm + x * 1000, cy_mm - y * 1000, marker_size_mm, str(code))
+    pg.line(cx_mm - 6, cy_mm, cx_mm + 6, cy_mm, 0.3)
+    pg.line(cx_mm, cy_mm - 6, cx_mm, cy_mm + 6, 0.3)
+    pg.text(10, 10, f"Turntable mat {target_type} - ring {diameter_mm:g} mm - targets {marker_size_mm:g} mm", 4)
+    pg.ruler(12, ph_mm - 12)
+    return save([pg], Path(path), dpi), layout
 
 
 def detect(image: np.ndarray, target_type: str = "aruco_4x4_50") -> list[dict]:
     """Detect targets in an image (BGR or grey). Returns dicts with
-    ``code``, ``center`` (x, y) and ``corners`` (4x2), sub-pixel refined."""
+    ``code``, ``center`` (x, y) and ``corners`` (4x2), sub-pixel refined; for circular targets ``code`` is the
+    number of the target and there are no corners (see :func:`.circular.detect`). OpenCV pixel convention (the
+    centre of the first pixel at 0, 0)."""
+    if circular.is_circular(target_type):
+        return circular.detect(image, target_type)
     grey = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     params = cv2.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
