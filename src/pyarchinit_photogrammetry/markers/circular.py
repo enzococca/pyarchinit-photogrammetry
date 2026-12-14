@@ -291,6 +291,12 @@ def _read_ring(grey, c, E, bits, dark, light):
     span = max(light - dark, 1e-9)
     q["white"] = float((light - np.median(v[~black])) / span)
     q["black"] = float((np.median(v[black]) - dark) / span)
+    # paper: the white of the ring is even, and outside the ring (4 dot radii) it is light again
+    edge = np.abs(((np.arange(len(v)) - shift) % _PER) - (_PER - 1) / 2) < (_PER / 2 - 1.5)  # away from sector edges
+    q["spread"] = float(np.std(rings[:, ~black & edge]) / span) if (~black & edge).any() else 1.0
+    n = len(v)
+    ox, oy = _ring_points(c, E, np.array([3.95, 4.2]), np.arange(n) * (2 * math.pi / n))
+    q["outside"] = float(np.mean(_sample(grey, ox, oy) > 0.5 * (dark + light)))
     return int(i) + 1, q
 
 
@@ -375,9 +381,15 @@ def detect(image: np.ndarray, target_type: str = "circular_12bit", min_radius: f
                       "axes": (float(sv[0]), float(sv[1])), "corr": q["corr"], "margin": margin, "quality": q})
     if _debug:
         return found
-    # one detection per place and per number: pyramid levels and split blobs find a dot twice, and a black sector of
-    # a ring can pass for the dot of another target - nothing is kept on the ring of a better one
-    found.sort(key=lambda d: -d["margin"])
+    return _dedup(found)
+
+
+def _dedup(found: list[dict]) -> list[dict]:
+    """One detection per place and per number. Pyramid levels and split blobs find a dot twice, and a black sector
+    of a ring can pass for the dot of another target: nothing is kept on the ring of a better one. The better
+    supported come first - a clear ring (correlation, margin) on a larger dot - so a small doubtful detection with
+    the same number does not evict a real one."""
+    found.sort(key=lambda d: -(d["corr"] * d["margin"] * d["radius"]))
     kept: list[dict] = []
     for d in found:
         if any(np.hypot(*(d["center"] - k["center"])) < RING_OUTER * k["radius"] + d["radius"] or d["code"] == k["code"]

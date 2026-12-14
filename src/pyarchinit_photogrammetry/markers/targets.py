@@ -272,8 +272,18 @@ def _diagonal_intersection(q: np.ndarray) -> np.ndarray:
     return p1 + t * (p3 - p1)
 
 
-def detect_in_chunk(chunk, target_type: str = "aruco_4x4_50", cameras=None, progress: Progress | None = None) -> list[Marker]:
+def detect_in_chunk(chunk, target_type: str = "aruco_4x4_50", cameras=None, progress: Progress | None = None,
+                    min_photos: int | None = None) -> list[Marker]:
+    """Detect the targets in the enabled photos and put them in the markers of the chunk (``target <code>``; the
+    projections in COLMAP's pixel convention; a projection pinned by hand is kept).
+
+    ``min_photos``: a target found in fewer photos is not added as a new marker (an existing marker keeps what was
+    found). Default 2 for the circular targets - a real target on the ground is seen from several photos, while a
+    ring of stones that happens to read as a target is not - and 1 for ArUco / AprilTag."""
     progress = as_progress(progress)
+    if min_photos is None:
+        min_photos = 2 if circular.is_circular(target_type) else 1
+    existing = {m.key for m in chunk.markers}
     cams = [c for c in (cameras or chunk.cameras) if c.enabled]
     by_code = {m.code: m for m in chunk.markers if m.code is not None and m.target_type == target_type}
     touched: dict[int, Marker] = {}
@@ -294,6 +304,10 @@ def detect_in_chunk(chunk, target_type: str = "aruco_4x4_50", cameras=None, prog
                 m.projections[cam.key] = Projection(float(det["center"][0]) + 0.5, float(det["center"][1]) + 0.5, False)
             touched[m.key] = m
         progress((i + 1) / len(cams), f"Detected targets in {cam.label}")
+    weak = {k for k, m in touched.items() if k not in existing and len(m.projections) < min_photos}
+    if weak:
+        chunk.markers[:] = [m for m in chunk.markers if m.key not in weak]
+        touched = {k: m for k, m in touched.items() if k not in weak}
     if chunk.aligned_cameras:
         chunk.triangulate_markers()
     return list(touched.values())

@@ -296,3 +296,39 @@ def test_turntable_scene_of_the_demo_with_both_kinds_of_target():
     for target_type, codes in (("aruco_4x4_50", list(range(6))), ("circular_12bit", list(range(1, 7)))):
         scene = S.make_turntable_scene(n_targets=6, marker_mm=30, texel=0.0004, target_type=target_type)
         assert sorted(scene.targets) == codes, target_type
+
+
+def test_one_number_twice_keeps_the_better_supported():
+    """A large clear target 7 and a small blurred one with the same number: the large one is kept, whatever the
+    margins of the two."""
+    rng = np.random.default_rng(8)
+    img, truth = _scene("circular_12bit", [7, 7], 30, rng, shape=(400, 900))
+    big = C.target_image("circular_12bit", 7, 150, margin=0.9)
+    img[400 // 2 - big.shape[0] // 2:400 // 2 - big.shape[0] // 2 + big.shape[0], 600:600 + big.shape[1]] = big
+    raw = C.detect(img, "circular_12bit", _debug=True)
+    raw = [d for d in raw if d["code"] == 7]
+    small = min(raw, key=lambda d: d["radius"])
+    small["margin"] = 0.9  # a small one that reads better than the large one
+    kept = C._dedup(raw)
+    assert len(kept) == 1 and kept[0]["radius"] > 10
+
+
+def test_a_circular_target_seen_in_one_photo_only_is_left_out(tmp_path):
+    """A real target on the ground is seen from several photos; a ring of stones that reads as a target is usually
+    in one. By default a circular target found in a single photo does not become a marker; ``min_photos=1`` keeps
+    it, and a marker that already exists keeps what is found."""
+    from pyarchinit_photogrammetry.core.document import Document
+
+    rng = np.random.default_rng(6)
+    paths = []
+    for i, numbers in enumerate(([1, 7, 33], [1, 7])):
+        img, _ = _scene("circular_12bit", numbers, 60, rng, blur=0.5)
+        paths.append(tmp_path / f"p{i}.png")
+        cv2.imwrite(str(paths[-1]), img)
+    doc = Document()
+    ch = doc.add_chunk()
+    ch.add_photos(paths)
+    assert sorted(m.code for m in ch.detect_markers("circular_12bit")) == [1, 7]
+    assert sorted(m.code for m in ch.markers) == [1, 7]
+    assert sorted(m.code for m in ch.detect_markers("circular_12bit", min_photos=1)) == [1, 7, 33]
+    assert len(ch.detect_markers("circular_12bit")) == 3  # target 33 is a marker now: it stays
