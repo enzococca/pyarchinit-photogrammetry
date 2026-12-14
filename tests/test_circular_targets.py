@@ -180,8 +180,8 @@ def test_svg_and_pdf_sheets_are_vector(tmp_path):
 def test_pdf_round_trip(tmp_path):
     for family, numbers in (("circular_12bit", [1, 7, 161]), ("aruco_4x4_50", [0, 3])):
         pdf = targets.generate_sheet(tmp_path / f"{family}.pdf", family, numbers, marker_size_mm=40)[0]
-        subprocess.run(["pdftoppm", "-r", "100", "-gray", "-png", "-singlefile", str(pdf), str(tmp_path / family)],
-                       check=True)
+        subprocess.run([shutil.which("pdftoppm"), "-r", "100", "-gray", "-png", "-singlefile", str(pdf),
+                        str(tmp_path / family)], check=True, close_fds=False)
         img = cv2.imread(str(tmp_path / f"{family}.png"), cv2.IMREAD_GRAYSCALE)
         assert sorted(d["code"] for d in targets.detect(img, family)) == numbers
 
