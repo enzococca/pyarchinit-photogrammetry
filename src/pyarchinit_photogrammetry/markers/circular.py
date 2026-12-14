@@ -296,7 +296,7 @@ def _read_ring(grey, c, E, bits, dark, light):
 
 # what a ring must show to be read (see detect): the correlation of its inner and outer circle, how far its black is
 # from the black of the dot and how its contrast compares with the dot's (in units of the contrast of the dot)
-_LIMITS = {"radial": 0.7, "black": 0.75, "depth": 0.35}
+_LIMITS = {"radial": 0.5, "black": 0.95, "depth": 0.1}
 
 _SCREEN = np.linspace(0, 2 * math.pi, 16, endpoint=False)
 
@@ -325,8 +325,8 @@ def _prescreen(grey: np.ndarray, cands: list, min_radius: float) -> list:
     return [cands[i] for i in np.flatnonzero(ok)]
 
 
-def detect(image: np.ndarray, target_type: str = "circular_12bit", min_radius: float = 3.0,
-           max_radius: float | None = None, min_corr: float = 0.85, min_margin: float | None = None,
+def detect(image: np.ndarray, target_type: str = "circular_12bit", min_radius: float = 3.5,
+           max_radius: float | None = None, min_corr: float = 0.82, min_margin: float | None = None,
            _debug: bool = False) -> list[dict]:
     """Circular coded targets in a photo (BGR or grey). Returns dicts with ``code`` (the number of the target),
     ``center`` (x, y; OpenCV pixel convention: the centre of the first pixel is 0, 0), ``radius`` (of the dot in
@@ -334,10 +334,10 @@ def detect(image: np.ndarray, target_type: str = "circular_12bit", min_radius: f
     target's code, 0 to 1) and ``margin`` (how much better it is than any other target of the family).
 
     ``min_radius`` / ``max_radius``: the radius of the centre dot in pixels (the whole target is 7 radii across;
-    default 3 px, up to a sixth of the photo). ``min_corr`` and ``min_margin`` (default ``1.9 / bits``) decide when
+    default 3.5 px, up to a sixth of the photo). ``min_corr`` and ``min_margin`` (default ``1.7 / bits``) decide when
     a ring reads as a target."""
     bits = bits_of(target_type)
-    min_margin = 1.9 / bits if min_margin is None else min_margin
+    min_margin = 1.7 / bits if min_margin is None else min_margin
     grey = _grey(image)
     h, w = grey.shape[:2]
     max_radius = max_radius or min(h, w) / 6.0
@@ -368,18 +368,20 @@ def detect(image: np.ndarray, target_type: str = "circular_12bit", min_radius: f
         # the ring reads as one target and no other, its sectors are radial, its white is the white of the gap
         # and its black nearly the black of the dot
         good = (number is not None and q["corr"] >= min_corr and margin >= min_margin and q["radial"] >= _LIMITS["radial"]
-                and -0.2 <= q["white"] <= 0.25 and q["black"] <= _LIMITS["black"] and _LIMITS["depth"] <= q["depth"] <= 1.8)
+                and -0.2 <= q["white"] <= 0.25 and q["black"] <= _LIMITS["black"] and _LIMITS["depth"] <= q["depth"] <= 1.4)
         if not (good or _debug):
             continue
         found.append({"code": number, "center": np.array([float(c[0]), float(c[1])]), "radius": rad,
                       "axes": (float(sv[0]), float(sv[1])), "corr": q["corr"], "margin": margin, "quality": q})
     if _debug:
         return found
-    # one detection per place (pyramid levels and split blobs find a dot twice) and per number
+    # one detection per place and per number: pyramid levels and split blobs find a dot twice, and a black sector of
+    # a ring can pass for the dot of another target - nothing is kept on the ring of a better one
     found.sort(key=lambda d: -d["margin"])
     kept: list[dict] = []
     for d in found:
-        if any(np.hypot(*(d["center"] - k["center"])) < 2 * k["radius"] or d["code"] == k["code"] for k in kept):
+        if any(np.hypot(*(d["center"] - k["center"])) < RING_OUTER * k["radius"] + d["radius"] or d["code"] == k["code"]
+               for k in kept):
             continue
         kept.append(d)
     return kept
