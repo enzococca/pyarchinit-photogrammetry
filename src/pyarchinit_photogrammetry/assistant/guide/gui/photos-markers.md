@@ -676,10 +676,18 @@ ppg detect-markers scavo.ppg --target-type circular_12bit
 ```
 
 **Measured on a real survey**: on 242 drone photos (4032 x 2268 px) of an excavation with 12-bit targets printed by
-Metashape, about 32 pixels across, ppg found 151 of the 160 target images Metashape's own detection found (94 %),
+Metashape, about 32 pixels across, ppg found 144 of the 160 target images Metashape's own detection found (90 %),
 with the same numbers; the centres differ from Metashape's by 0.15 px (median, 0.32 px at the 95th percentile).
-It also found 14 target images Metashape missed, and gave one false target on the ground in the 242 photos. A
-photo takes about 0.2 seconds.
+It also found 14 target images Metashape missed, and no false target. A photo takes about 0.2 seconds.
+
+**No false targets on stony ground**: a ring of pebbles around a dark stone can look like a small target. A
+circular target is accepted only if it looks printed on paper (an even white ring, paper beyond it), and a number
+seen in one photo only does not become a marker (`min_photos=2` for circular targets: a real target is seen in
+several photos; markers already in the chunk are kept). On 105 drone photos of a stony survey without circular
+targets (8192 x 6144 px) the detection gave 1 false target with the 12-bit family, none with 14 and 16 bit and 2
+with 20 bit, and none of them reached the markers. These checks cost a few real targets (94 % before, 90 % now):
+a missing target in one photo is harmless, a false one moves a control point. A 48-megapixel photo takes about
+1.7 seconds with 12-16 bit and about 7 seconds with 20 bit (26013 codes).
 
 **A marker measured in one photo only** lies where its ray meets the surface (the dense cloud, else the tie
 points: a local plane fitted around the ray, about 20 pixels wide). So it has coordinates at once, shows on the
