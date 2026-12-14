@@ -332,3 +332,14 @@ def test_a_circular_target_seen_in_one_photo_only_is_left_out(tmp_path):
     assert sorted(m.code for m in ch.markers) == [1, 7]
     assert sorted(m.code for m in ch.detect_markers("circular_12bit", min_photos=1)) == [1, 7, 33]
     assert len(ch.detect_markers("circular_12bit")) == 3  # target 33 is a marker now: it stays
+
+
+def test_rings_of_stones_are_not_targets():
+    """Two crops of gravel from a drone survey where pebbles around a dark stone read as a 12-bit ring with a high
+    correlation (numbers 13 and 1): their uneven white and the ground outside the ring reject them."""
+    for name in ("stones_0.png", "stones_1.png"):
+        img = cv2.imread(str(DATA / name))
+        assert C.detect(img, "circular_12bit") == [], name
+        raw = [d for d in C.detect(img, "circular_12bit", _debug=True) if d["code"] in (1, 13)]
+        assert raw and all(d["quality"]["spread"] > C._LIMITS["spread"] or d["quality"]["outside"] < C._LIMITS["outside"]
+                           for d in raw)

@@ -301,8 +301,11 @@ def _read_ring(grey, c, E, bits, dark, light):
 
 
 # what a ring must show to be read (see detect): the correlation of its inner and outer circle, how far its black is
-# from the black of the dot and how its contrast compares with the dot's (in units of the contrast of the dot)
-_LIMITS = {"radial": 0.5, "black": 0.95, "depth": 0.1}
+# from the black of the dot and how its contrast compares with the dot's (in units of the contrast of the dot); and
+# that it is printed on paper: its white is even ("spread", the deviation of the white sectors) and the paper goes on
+# outside the ring ("outside", the share of light at 4 dot radii; a page cut at the ring still keeps about 0.7).
+# Rings of stones on gravel read as targets with a high correlation but fail these two.
+_LIMITS = {"radial": 0.5, "black": 0.95, "depth": 0.1, "spread": 0.08, "outside": 0.6}
 
 _SCREEN = np.linspace(0, 2 * math.pi, 16, endpoint=False)
 
@@ -374,7 +377,8 @@ def detect(image: np.ndarray, target_type: str = "circular_12bit", min_radius: f
         # the ring reads as one target and no other, its sectors are radial, its white is the white of the gap
         # and its black nearly the black of the dot
         good = (number is not None and q["corr"] >= min_corr and margin >= min_margin and q["radial"] >= _LIMITS["radial"]
-                and -0.2 <= q["white"] <= 0.25 and q["black"] <= _LIMITS["black"] and _LIMITS["depth"] <= q["depth"] <= 1.4)
+                and -0.2 <= q["white"] <= 0.25 and q["black"] <= _LIMITS["black"] and _LIMITS["depth"] <= q["depth"] <= 1.4
+                and q["spread"] <= _LIMITS["spread"] and q["outside"] >= _LIMITS["outside"])
         if not (good or _debug):
             continue
         found.append({"code": number, "center": np.array([float(c[0]), float(c[1])]), "radius": rad,
