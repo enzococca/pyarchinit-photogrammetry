@@ -1901,14 +1901,16 @@ def reference(project: Path, csv_file: Path, crs: Optional[str] = None, columns:
                        "they only measure it); kept in the project (default: the choice of the chunk, off)")):
     """Import marker coordinates (GCP) and georeference the chunk."""
     doc, ch = _open(project, chunk)
-    n = ch.import_reference(csv_file, crs=crs, columns=columns, delimiter=delimiter, skip_rows=skip_rows)
+    imported: list = []
+    n = ch.import_reference(csv_file, crs=crs, columns=columns, delimiter=delimiter, skip_rows=skip_rows,
+                            imported=imported)
     report = ch.update_transform(gps_height_by_flight=gps_height_by_flight)
     doc.save()
     typer.echo(f"{n} reference points, method {report['method']}, CRS {report['crs']}, "
                f"control RMSE {report['control_rmse']}, check RMSE {report['check_rmse']}")
     from .markers.gcp import unseen_references
 
-    unseen = unseen_references(ch)
+    unseen = unseen_references(ch, imported)
     if unseen:
         typer.echo(f"On no photo (no target of that name found; place them by hand): {', '.join(unseen)}")
     _say_flights(ch)

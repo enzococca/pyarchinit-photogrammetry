@@ -274,7 +274,9 @@ def _parse_rows(path: Path, delimiter: str | None, skip_rows: int):
         try:
             delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t ").delimiter
         except csv.Error:  # rows of another shape (a line with the CRS on top): the sign most lines carry
-            delimiter = next((d for d in ",;\t" if 2 * sum(d in ln for ln in lines) > len(lines)), " ")
+            counts = {d: sum(d in ln for ln in lines) for d in ";\t,"}  # ";" first: decimal commas
+            best = max(counts, key=counts.get)
+            delimiter = best if 2 * counts[best] > len(lines) else " "
     if delimiter == " ":
         return [ln.split() for ln in lines]
     return [list(r) for r in csv.reader(lines, delimiter=delimiter)]
@@ -284,19 +286,23 @@ def _header_crs(path: Path, skip_rows: int) -> str | None:
     """The CRS written on a line of its own above the points (``EPSG:32632``, or a PROJ string as
     ``+proj=utm +zone=32 +datum=WGS84``), as an ``EPSG:`` code; ``None`` without one."""
     for line in path.read_text(encoding="utf-8-sig").splitlines()[skip_rows:]:
+        comment = line.lstrip().startswith("#")
         text = line.strip().lstrip("#").strip()
-        if re.fullmatch(r"(?i)epsg:\d+", text):
-            return text.upper()
+        code = re.match(r"(?i)epsg:(\d+)\b", text)
+        if code:
+            return f"EPSG:{code.group(1)}"
         if text.startswith("+proj="):
             from pyproj import CRS
             from pyproj.exceptions import CRSError
 
             try:
-                code = CRS.from_user_input(text).to_epsg(min_confidence=70)
+                epsg = CRS.from_user_input(text).to_epsg(min_confidence=70)
             except CRSError:
-                return None
-            return f"EPSG:{code}" if code else None
-        if text and not text.startswith("#") and any(ch.isdigit() for ch in text.split()[-1:][0]):
+                epsg = None
+            if not epsg:
+                log.warning("The CRS line of %s has no EPSG code: %s", path.name, text)
+            return f"EPSG:{epsg}" if epsg else None
+        if text and not comment and any(ch.isdigit() for ch in text.split()[-1]):
             return None  # the points begin: no CRS above them
     return None
 
@@ -312,10 +318,12 @@ def projected_crs_for(crs: str | None, sample_lonlat: np.ndarray | None = None) 
 
 
 def import_reference(chunk, path, crs: str | None = None, delimiter: str | None = None, columns: str = "nxyz",
-                     skip_rows: int = 0, create_markers: bool = True) -> int:
-    """Read marker coordinates. ``crs`` is the CRS of the file; geographic coordinates
-    (e.g. EPSG:4326, columns x = longitude, y = latitude) are converted to the chunk CRS,
-    which becomes the local UTM zone when the chunk has no metric CRS yet."""
+                     skip_rows: int = 0, create_markers: bool = True, imported: list | None = None) -> int:
+    """Read marker coordinates. ``crs`` is the CRS of the file (without it, a CRS line above the points, else the
+    chunk's); geographic coordinates (e.g. EPSG:4326, columns x = longitude, y = latitude) are converted to the
+    chunk CRS, which becomes the local UTM zone when the chunk has no metric CRS yet. A name finds the marker of
+    the same name, else a target found in the photos whose name differs only in case, spaces, ``_`` and ``-``
+    (``target1`` is ``target 1``). The labels of the markers given coordinates are appended to ``imported``."""
     path = Path(path)
     rows = _parse_rows(path, delimiter, skip_rows)
     src_crs = crs or _header_crs(path, skip_rows) or chunk.crs
@@ -335,13 +343,16 @@ def import_reference(chunk, path, crs: str | None = None, delimiter: str | None 
         if not crs_mod.is_local(src_crs):
             chunk.crs = projected_crs_for(src_crs, parsed[0][1]) if crs_mod.is_geographic(src_crs) else src_crs
     count = 0
+    names = {vals["n"].strip() for vals, _ in parsed}
+    # a loose name goes only to a target seen in the photos that no name of the file claims as it is, once
+    loose_pool = [m for m in chunk.markers if m.projections and m.label not in names]
     frame = None if crs_mod.is_local(src_crs) else frames.frame_of(src_crs)
     frame = frame if frame in frames.EUROPEAN else None  # recorded: the European frames (heights.mixed_frames)
     for vals, xyz in parsed:
         if not crs_mod.is_local(src_crs) and src_crs != chunk.crs:  # markers carry no frame and epoch
             xyz = crs_mod.transform_points(xyz[None], src_crs, chunk.crs, legacy=frames.Legacy(MARKERS_READ, chunk))[0]
         label = vals["n"].strip()
-        marker = _find_marker(chunk, label)
+        marker = _find_marker(chunk, label, loose_pool)
         if marker is None:
             if not create_markers:
                 continue
@@ -359,13 +370,17 @@ def import_reference(chunk, path, crs: str | None = None, delimiter: str | None 
         else:
             chunk.meta.pop("marker_frames", None)
         count += 1
+        if imported is not None:
+            imported.append(marker.label)
     return count
 
 
-def unseen_references(chunk) -> list[str]:
-    """The markers with coordinates that no photo shows: a name of the file that matched no target found in the
-    photos, or a point still to be placed by hand."""
-    return [m.label for m in chunk.markers if m.reference.location is not None and not m.projections]
+def unseen_references(chunk, labels=None) -> list[str]:
+    """The markers with coordinates that no photo shows (of ``labels`` only, when given: the points of one file):
+    a name of the file that matched no target found in the photos, or a point still to be placed by hand."""
+    wanted = None if labels is None else set(labels)
+    return [m.label for m in chunk.markers if m.reference.location is not None and not m.projections
+            and (wanted is None or m.label in wanted)]
 
 
 def _loose(label: str) -> str:
@@ -373,13 +388,17 @@ def _loose(label: str) -> str:
     return re.sub(r"[\s_\-]+", "", label).casefold()
 
 
-def _find_marker(chunk, label: str) -> Marker | None:
+def _find_marker(chunk, label: str, loose_pool: list | None = None) -> Marker | None:
+    """The marker of that label; else, among ``loose_pool``, the one marker whose label differs only in case,
+    spaces, ``_`` and ``-`` (taken out of the pool); else the marker of that target code."""
     for m in chunk.markers:
         if m.label == label:
             return m
-    loose = [m for m in chunk.markers if _loose(m.label) == _loose(label)]
-    if len(loose) == 1:  # a survey file writes "target1" for the target detected as "target 1"
-        return loose[0]
+    if loose_pool is not None:
+        loose = [m for m in loose_pool if _loose(m.label) == _loose(label)]
+        if len(loose) == 1:  # a survey file writes "target1" for the target detected as "target 1"
+            loose_pool.remove(loose[0])
+            return loose[0]
     try:
         code = int(label)
     except ValueError:

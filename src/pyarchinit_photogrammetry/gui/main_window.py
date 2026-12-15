@@ -7637,26 +7637,38 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def import_reference(self) -> None:
         if not self._need_chunk():
             return
+        proposed = self.chunk.crs if self.chunk.crs != "LOCAL" else "EPSG:3004"
         v = ParamDialog.ask(self, "Importa riferimenti", [
             Field("path", "File CSV/TXT", "", kind="file_open", filter="Testo (*.csv *.txt);;Tutti (*)"),
-            Field("crs", "Sistema di riferimento (EPSG)", self.chunk.crs if self.chunk.crs != "LOCAL" else "EPSG:3004",
-                  tip="Per esempio EPSG:3004, EPSG:6708, EPSG:32633, EPSG:4326 (geografiche -> UTM) o LOCAL"),
+            Field("crs", "Sistema di riferimento (EPSG)", proposed,
+                  tip="Per esempio EPSG:3004, EPSG:6708, EPSG:32633, EPSG:4326 (geografiche -> UTM) o LOCAL. Una "
+                      "riga del file con il sistema sopra i punti (EPSG:32632, +proj=utm ...) vale se questo "
+                      "campo resta com'è"),
             Field("columns", "Colonne", "nxyz", tip="n=etichetta, x/y/z coordinate, a=accuratezza, -=salta"),
             Field("skip_rows", "Righe da saltare", 0, maximum=100)],
             intro="Una riga per marker: etichetta (o codice del target), X, Y, Z.")
         if not v or not v["path"]:
             return
+        from ..markers import gcp
+
+        crs = v["crs"] or None
         try:
-            n = self.chunk.import_reference(v["path"], crs=v["crs"] or None, columns=v["columns"],
-                                            skip_rows=v["skip_rows"])
+            in_file = gcp._header_crs(Path(v["path"]), v["skip_rows"])
+        except (OSError, UnicodeDecodeError):
+            in_file = None  # the import says what is wrong with the file
+        if in_file and crs == proposed and in_file != crs:  # the field left as proposed: the file knows better
+            self.log_pane.info(tr("Sistema di riferimento letto dal file: {0}", in_file))
+            crs = in_file
+        imported: list = []
+        try:
+            n = self.chunk.import_reference(v["path"], crs=crs, columns=v["columns"],
+                                            skip_rows=v["skip_rows"], imported=imported)
         except Exception as exc:
             self._exc("Importazione dei riferimenti non riuscita", exc)
             return
         self.statusBar().showMessage(tr("{0} riferimenti importati", n), 8000)
         self.log_pane.info(tr("{0} riferimenti importati da {1}", n, v['path']))
-        from ..markers.gcp import unseen_references
-
-        unseen = unseen_references(self.chunk)
+        unseen = gcp.unseen_references(self.chunk, imported)
         if unseen:
             self.log_pane.warning(tr("Su nessuna foto (nessun target con quel nome: mettili a mano): {0}",
                                      ", ".join(unseen)))

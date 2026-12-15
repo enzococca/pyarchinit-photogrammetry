@@ -59,3 +59,30 @@ def test_dialogs_list_the_circular_targets(window, tmp_path, monkeypatch):
     # the sheet asked for was written: one SVG page per target, the number under it
     pages = sorted(tmp_path.glob("t_*.svg"))
     assert len(pages) == 2 and "target 7" in pages[1].read_text()
+
+
+def test_the_window_imports_a_survey_file_with_its_crs_line(window, tmp_path, monkeypatch):
+    """The field of the system left as proposed: the line of the file gives the system, and the names written
+    without spaces go to the targets found in the photos."""
+    from pyarchinit_photogrammetry.core.marker import Projection
+    from pyarchinit_photogrammetry.gui import main_window as mw
+
+    w, _app = window
+    ch = w.chunk
+    for i in (1, 2):
+        m = ch.add_marker(f"target {i}")
+        m.code, m.projections[0] = i, Projection(10.0, 10.0, False)
+    gcp = tmp_path / "gcp.txt"
+    gcp.write_text("+proj=utm +zone=32 +datum=WGS84 +units=m +no_defs\r\n"
+                   "target1 560258.283 4923791.903 674.690\r\ntarget2 560254.234 4923793.668 674.508\r\n")
+
+    def ask(_parent, title, fields, intro=""):
+        values = {f.name: f.default for f in fields}
+        values["path"] = str(gcp)
+        return values
+
+    monkeypatch.setattr(mw.ParamDialog, "ask", staticmethod(ask))
+    w.import_reference()
+    assert ch.crs == "EPSG:32632"
+    assert [m.label for m in ch.markers] == ["target 1", "target 2"]
+    assert ch.markers[0].reference.location == [560258.283, 4923791.903, 674.690]
