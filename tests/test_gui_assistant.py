@@ -58,6 +58,7 @@ def _memory_keyring(monkeypatch):
     monkeypatch.setattr(keys, "keyring_available", lambda: True)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("PCSS_API_KEY", raising=False)
     return store
 
 
@@ -258,6 +259,32 @@ def test_key_saved_in_the_keychain_and_forgotten(window, _memory_keyring):
     dialog.b_forget_claude.click()
     assert keys.get_key("claude") is None
     dialog.reject()
+
+
+def test_pcss_chosen_with_its_key_and_model(window, _memory_keyring):
+    """The AI service of PCSS: its key in the keychain, its model kept, the provider made at its address."""
+    from pyarchinit_photogrammetry.assistant import providers
+    from pyarchinit_photogrammetry.gui import app_settings
+    from pyarchinit_photogrammetry.gui.assistant_settings import (AssistantSettingsDialog, SETTINGS,
+                                                                  provider_from_settings)
+
+    w, app = window
+    s = app_settings()
+    why: list = []
+    dialog = AssistantSettingsDialog(w, s)
+    assert dialog.model_pcss.currentText() == providers.PCSS_DEFAULT
+    dialog.r_pcss.setChecked(True)
+    dialog.model_pcss.setCurrentText("DeepSeek-V4-Flash")
+    dialog.key_pcss.setText("pcss-prova")
+    dialog.accept()
+    assert keys.get_key("pcss") == "pcss-prova" and dialog.key_pcss.text() == ""
+    assert s.value(SETTINGS["kind"]) == "pcss" and s.value(SETTINGS["model_pcss"]) == "DeepSeek-V4-Flash"
+    assert "pcss-prova" not in repr([s.value(k) for k in s.allKeys()])  # the key never in the settings
+    provider = provider_from_settings(s, why)
+    assert provider.kind == "pcss" and provider.base_url == providers.PCSS_URL
+    assert provider.model == "DeepSeek-V4-Flash" and provider.label == "PCSS · DeepSeek-V4-Flash"
+    keys.forget_key("pcss")
+    assert provider_from_settings(s, why) is None and "PCSS_API_KEY" in why[-1]
 
 
 class _Models(http.server.BaseHTTPRequestHandler):

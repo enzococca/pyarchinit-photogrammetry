@@ -169,6 +169,7 @@ def _memory_keyring(monkeypatch):
     monkeypatch.setattr(keys, "keyring_available", lambda: True)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("PCSS_API_KEY", raising=False)
     return store
 
 
@@ -625,3 +626,37 @@ def test_claude_details_of_the_request_and_the_stop(claude_fake):
     assert [m["role"] for m in body["messages"]] == ["user", "assistant", "user"]  # the empty question is not sent
     assert body["messages"][2]["content"] == [{"type": "tool_result", "tool_use_id": "toolu_1", "is_error": True,
                                                "content": json.dumps({"errore": "chunk sconosciuto"})}]
+
+
+def test_make_provider_pcss(monkeypatch, _memory_keyring):
+    """The PCSS AI service (open models of the Poznan supercomputing centre): OpenAI's API at its own address."""
+    with pytest.raises(ProviderError, match="PCSS"):
+        providers.make_provider("pcss", "GLM-5.3")  # no key anywhere
+    keys.set_key("pcss", "k-ring")
+    assert keys.get_key("pcss") == "k-ring"
+    remote = providers.make_provider("pcss", "GLM-5.3")
+    assert remote.kind == "pcss" and remote.base_url == providers.PCSS_URL and remote.api_key == "k-ring"
+    assert remote.label == "PCSS · GLM-5.3"
+    monkeypatch.setenv("PCSS_API_KEY", "k-env")
+    assert providers.make_provider("pcss", "GLM-5.3").api_key == "k-env"  # the environment wins
+
+
+def test_pcss_lists_only_the_models_that_chat(openai_fake, monkeypatch):
+    def get(h):
+        openai_fake.json_answer(h, {"object": "list", "data": [{"id": i} for i in (
+            "GLM-5.3", "Qwen3-Embedding-0.6B", "Z-Image-Turbo", "bge-reranker-v2-m3", "whisper-large-v3-turbo:0.8b",
+            "Nanonets-OCR-s", "DeepSeek-V4-Flash")]})
+
+    monkeypatch.setattr(openai_fake, "get", get)
+    provider = providers.make_provider("pcss", "GLM-5.3", openai_fake.url, api_key="k")
+    assert provider.list_models() == ["GLM-5.3", "DeepSeek-V4-Flash"]
+
+
+def test_pcss_reads_a_tool_call_written_in_the_text(openai_fake):
+    """Open models may write a call as JSON in their text, as local ones do: it is read and made."""
+    openai_fake.script = [({"content": '```json\n{"name": "dem_statistics", "arguments": {"chunk": "S1"}}\n```'},
+                           "stop")]
+    provider = providers.make_provider("pcss", "GLM-5.3", openai_fake.url, api_key="k")
+    reply = provider.complete([Message("user", "Statistiche?")], [TOOL])
+    assert reply.stop == "tool_calls" and reply.tool_calls[0].name == "dem_statistics"
+    assert reply.tool_calls[0].arguments == {"chunk": "S1"}

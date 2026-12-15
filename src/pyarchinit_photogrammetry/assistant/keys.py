@@ -9,7 +9,7 @@ from .providers import ProviderError
 log = logging.getLogger(__name__)
 
 SERVICE = "pyarchinit-photogrammetry"
-ENV = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
+ENV = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "pcss": "PCSS_API_KEY"}
 
 
 class KeyringUnavailable(ProviderError):
@@ -71,7 +71,7 @@ def _keyring_delete(service: str, user: str) -> None:
 
 
 def get_key(kind: str) -> str | None:
-    """The key of ``kind`` ("claude" or "openai"): the environment first, then the keyring; None without both."""
+    """The key of ``kind`` ("claude", "openai" or "pcss"): the environment first, then the keyring; None without both."""
     name = ENV.get(kind)
     if name and os.environ.get(name, "").strip():
         return os.environ[name].strip()

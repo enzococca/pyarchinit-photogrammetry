@@ -70,13 +70,14 @@ runs is refused and the model is told.
 The actions also need room in the model's context: at least 8 000 characters free beyond the instructions and the
 project's block. With a smaller context (a local model with a short window) they are off, and the answer says so.
 
-## The three kinds of model
+## The kinds of model
 
 | Kind | Where it runs | What it needs |
 | --- | --- | --- |
 | **Local** | on this computer: LM Studio, llama.cpp, Ollama, Unsloth (any server with the OpenAI chat-completions API) | the server started with a model loaded; the program looks for it on the usual ports, or uses the address you give |
 | **Claude** | at Anthropic | a key; models `claude-opus-5-5` (default) or `claude-opus-5` |
 | **OpenAI** | at OpenAI | a key; the models are those of your account |
+| **PCSS** | at the AI service of PCSS, the Poznan Supercomputing and Networking Center: open models (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) on its cluster, behind OpenAI's API at `https://llm.hpc.psnc.pl/v1` | a key of the service (made when it is activated in the PCSS portal, under *Service Parameters*); `GLM-5.3` by default, *Refresh the models* lists those that chat. The tokens count against the quota of the account |
 
 A local server is only ever an address of this computer (`127.0.0.1`, `::1`, `localhost`): any other address
 is refused. The program never downloads models: you load them in the server.
@@ -85,12 +86,12 @@ program reads such a call from the text and runs it like a real one, and *What i
 text".
 
 The combo at the top of the pane chooses the kind (its last entry opens the settings); the dot beside it is
-**green "local"** when nothing leaves the computer and **orange "external"** when the questions go to Claude
-or OpenAI.
+**green "local"** when nothing leaves the computer and **orange "external"** when the questions go to Claude,
+OpenAI or PCSS.
 
 ## What leaves the computer
 
-With a local model nothing leaves. With Claude or OpenAI the text goes through a privacy filter first:
+With a local model nothing leaves. With Claude, OpenAI or PCSS the text goes through a privacy filter first:
 
 * the names of the site, of the places and of the people of the project are replaced by placeholders
   ("Sito A", "Persona 1") and put back in the answer. The people are those the records name in the attributes
@@ -144,12 +145,14 @@ A script of the editor only runs when you click *Run*; what the assistant runs b
   models* reads the list from the server);
 * **Claude**: the model, and the key;
 * **OpenAI**: the model (*Refresh the models* reads those of your account), and the key;
+* **PCSS**: the model (*Refresh the models* reads those of the service, without the ones for embeddings, speech,
+  images and OCR), and the key;
 * **Test the connection** asks the server or the service for its models;
 * the **last evaluation** of each kind: under 2 the kind is "limited for scripts" - its answers are fine to
   read, its scripts need a careful look.
 
 The keys are kept only in the keychain of the system (*Save in the keychain*, *Forget*) or read from the
-environment variables `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`: never in the settings, the project or the
+environment variables `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `PCSS_API_KEY`: never in the settings, the project or the
 logs.
 
 ## The evaluation

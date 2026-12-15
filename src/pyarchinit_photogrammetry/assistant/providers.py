@@ -31,6 +31,12 @@ log = logging.getLogger(__name__)
 DEFAULT_CLAUDE = "claude-opus-5-5"
 CLAUDE_CHOICES = ("claude-opus-5-5", "claude-opus-5")
 OPENAI_URL = "https://api.openai.com/v1"
+# the AI service of PCSS (Poznan Supercomputing and Networking Center): open models behind OpenAI's API
+PCSS_URL = "https://llm.hpc.psnc.pl/v1"
+PCSS_DEFAULT = "GLM-5.3"
+# models of a service that do not chat: embeddings, rerankers, speech, images, OCR
+_NOT_CHAT = re.compile(r"(?i)embed|rerank|whisper|image|ocr")
+REMOTE_NAMES = {"openai": "OpenAI", "pcss": "PCSS"}
 LOCAL_SERVERS = {"lmstudio": "http://127.0.0.1:1234/v1", "llama.cpp": "http://127.0.0.1:8080/v1",
                  "ollama": "http://127.0.0.1:11434/v1", "unsloth": "http://127.0.0.1:8000/v1"}
 MAX_TOKENS = 8192  # of one Claude answer, and of one answer of a local model (one that repeats itself never ends)
@@ -113,7 +119,7 @@ def context_overflow(detail: str, where: str) -> ContextOverflow | None:
 
 @runtime_checkable
 class Provider(Protocol):
-    kind: str   # "local" | "claude" | "openai"
+    kind: str   # "local" | "claude" | "openai" | "pcss"
     model: str
     label: str  # shown in the pane
 
@@ -259,7 +265,8 @@ class _Partial:
 
 
 class OpenAICompatible:
-    """The chat-completions API of OpenAI: a local server (loopback only, key optional) or OpenAI (with a key)."""
+    """The chat-completions API of OpenAI: a local server (loopback only, key optional), OpenAI or the AI service of
+    PCSS (with a key). Open models (local and PCSS) may write their tool calls in the text: they are read there."""
 
     def __init__(self, base_url: str, model: str, api_key: str | None = None, timeout: float = 120.0,
                  kind: str | None = None):
@@ -279,7 +286,7 @@ class OpenAICompatible:
     def label(self) -> str:
         if self.kind == "local":
             return f"Locale · {_server_name(self.base_url)} · {self.model}"
-        return f"OpenAI · {self.model}"
+        return f"{REMOTE_NAMES.get(self.kind, 'OpenAI')} · {self.model}"
 
     # HTTP
     def _opener(self, sockets: _Sockets):
@@ -346,7 +353,7 @@ class OpenAICompatible:
         models do) gets them read from the text: the reply then has those calls, ``from_text`` set, and its text
         without the JSON (:func:`text_tool_calls`)."""
         reply = self._complete(messages, tools, on_text, cancel)
-        if self.kind == "local" and tools and not reply.tool_calls and reply.stop == "end" and not _cancelled(cancel):
+        if self.kind in ("local", "pcss") and tools and not reply.tool_calls and reply.stop == "end" and not _cancelled(cancel):
             self._text_replies += 1  # ids unique over the conversation: text_<reply>_<i>
             calls, rest = text_tool_calls(reply.text, prefix=f"text_{self._text_replies}")
             if calls:
@@ -495,7 +502,10 @@ class OpenAICompatible:
             response.close()
         if not isinstance(data, dict):
             raise ProviderError(f"{_address(self.base_url)}: elenco dei modelli illeggibile")
-        return [m["id"] for m in data.get("data") or [] if isinstance(m, dict) and m.get("id")]
+        models = [m["id"] for m in data.get("data") or [] if isinstance(m, dict) and m.get("id")]
+        if self.kind == "pcss":  # the service lists its embeddings, speech and image models too
+            models = [m for m in models if not _NOT_CHAT.search(m)]
+        return models
 
     def check(self) -> str:
         return f"ok: {len(self.list_models())} modelli"
@@ -827,7 +837,7 @@ def probe_local(timeout: float = 0.5) -> list[tuple[str, str, list[str]]]:
 
 
 def make_provider(kind: str, model: str = "", base_url: str = "", api_key: str | None = None) -> Provider:
-    """A provider of ``kind`` ("local", "claude" or "openai"); keys from the environment or the keyring.
+    """A provider of ``kind`` ("local", "claude", "openai" or "pcss"); keys from the environment or the keyring.
     A "local" provider is on this computer, with or without a key."""
     if kind == "local":
         if not base_url:
@@ -845,6 +855,14 @@ def make_provider(kind: str, model: str = "", base_url: str = "", api_key: str |
         if not api_key:
             raise ProviderError("manca la chiave di OpenAI (OPENAI_API_KEY o il portachiavi)")
         return OpenAICompatible(base_url or OPENAI_URL, model, api_key=api_key, kind="openai")
+    if kind == "pcss":
+        if api_key is None:
+            from .keys import get_key
+
+            api_key = get_key("pcss")
+        if not api_key:
+            raise ProviderError("manca la chiave del servizio AI di PCSS (PCSS_API_KEY o il portachiavi)")
+        return OpenAICompatible(base_url or PCSS_URL, model or PCSS_DEFAULT, api_key=api_key, kind="pcss")
     if kind == "claude":
         return Claude(model or DEFAULT_CLAUDE, api_key=api_key, base_url=base_url or None)
     raise ProviderError(f"fornitore sconosciuto: {kind}")

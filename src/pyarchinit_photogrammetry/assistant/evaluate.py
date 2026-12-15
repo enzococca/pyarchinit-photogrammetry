@@ -554,7 +554,7 @@ def write_results(result: dict, out: Path) -> None:
 def record_score(settings, kind: str, result: dict) -> float:
     """Keeps ``score_scripts`` of ``result`` as the last evaluation of ``kind`` (the settings of the assistant show
     it); returns it. Raises ValueError for the reference answers or a result without scripts."""
-    if kind == REFERENCE or kind not in ("local", "claude", "openai"):
+    if kind == REFERENCE or kind not in ("local", "claude", "openai", "pcss"):
         raise ValueError(f"only a model is recorded, not {kind!r}")
     score = result.get("score_scripts")
     if score is None:
