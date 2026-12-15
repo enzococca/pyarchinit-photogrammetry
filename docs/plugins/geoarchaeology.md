@@ -723,10 +723,16 @@ needs the internet once and takes a few minutes; `uv` is fetched if missing. The
 model runs in a separate process, and a failure or a cancel leaves the present model as it was. If LoopStructural is already installed
 in the Python of the program, the plugin uses that; `PPG_GEOARCH_LOOP_ENV` puts the environment elsewhere.
 
-Since version 0.4.0 the installation adds the **native solver** of loop-interpolation (`loop-interpolation-core`) when it can: wheels
-only, for macOS, Linux (x86-64 and aarch64) and Windows x64; there is none for Windows ARM64. If it cannot be installed the environment is
-ready all the same, with the Python solver. For an environment installed before, *Install the native solver...* in the *Implicit* tab (or
-`ppg plugin geoarchaeology implicit-install --native`) adds it. The line at the top of the tab says which solver is there.
+Since version 0.4.0 there is also a **native solver** of loop-interpolation (`loop-interpolation-core`). It is never installed on its
+own: *Install the native solver...* in the *Implicit* tab (or `ppg plugin geoarchaeology implicit-install --native`) adds it to the
+environment of the plugin, from wheels only, for macOS, Linux (x86-64 and aarch64) and Windows x64. The button is not shown on Windows
+ARM64, which has no wheel, nor when LoopStructural is in the Python of the program, which the plugin does not change. If it fails, the
+environment stays as it was. The line at the top of the tab says which solver is there.
+
+Version 0.4.0 needs LoopStructural 1.12. An environment installed by an earlier version of the plugin (LoopStructural 1.10) is not used:
+the tab says *to install again*, and *Install LoopStructural* (or building a model, which offers it) updates the environment in place, in
+one click. Until then a model is built as before 0.4.0, without the verification of the data, the relations, the unconformities, the
+faults and the native solver, and a warning says so.
 
 ### The steps { #implicit-steps }
 
@@ -945,7 +951,9 @@ against the boreholes and warns, without changing anything, where they disagree:
 New in version 0.4.0. After every build the *Implicit* tab lists every contact and orientation of the data with its **misfit**, beside the
 leave-one-out of its unit:
 
-* a contact: the vertical distance in metres between the model surface and the contact, positive when the surface passes above it;
+* a contact: the vertical distance in metres between the model surface and the contact, positive when the surface passes above it; in a
+  faulted series the contacts of the moved block too;
+* a point of the base of an erosion: a row of its own, *erosional base*, with its own misfit beside that of the unit's contacts;
 * an orientation: the angle in degrees between the measure and the model there;
 * the rows LoopStructural **dropped** (`verification_report`: a row with no value, a row outside the box) and the orientations the
   plugin left out because they turned the field over, each with the reason.
@@ -962,7 +970,7 @@ New in version 0.4.0. Each field is a sparse system of equations:
 
 * **Python solver**: the conjugate gradient of loop-interpolation, LoopStructural's default.
 * **Native solver**: the native core of loop-interpolation 0.3 (`loop-interpolation-core`), low memory and several times faster. With
-  *Automatic*, the default, it is used when it is installed. A native solve that fails or does not converge is done again with the Python
+  *Automatic*, the default, it is used when you installed it; otherwise the Python solver, as before. A native solve that fails or does not converge is done again with the Python
   solver, and the report says so; *Native* asked for where it is not installed runs the Python solver and says why.
 
 *Benchmark the solvers* (or `implicit-benchmark`) solves the same synthetic field of 100,000 elements with each solver, in a process of its
@@ -1001,7 +1009,10 @@ and the leave-one-out stays the same.
 | *the orientation ... contradicts the contact* | it would have turned the model over; left out | check its direction |
 | *marked as an unconformity, but no borehole goes from ... into an older unit* | its base cannot be rebuilt; the mark is ignored | a borehole deep enough under it |
 | *Fault ...: it displaces no unit of the model* | sealed by the oldest unit, or without throw | the seal, the throw |
+| *Fault ...: the unit that seals it (...) is no longer in the column* | the fault is taken as not sealed | mark the seal again |
 | *Fault ...* (the others) | see [Faults](#implicit-faults) | |
+| *LoopStructural ... is from an older version of the plugin* | the model as before 0.4.0, without the checks | *Install LoopStructural* |
+| *the layers for QGIS (GeoPackage) were not written* | the model is ready; the layers are written on the next export | free disk space, close the GeoPackage elsewhere |
 
 ### Limits { #implicit-limits }
 
@@ -1071,7 +1082,7 @@ ppg plugin geoarchaeology remove scavo.ppg surfaces
 | `implicit-benchmark` | the two solvers on a synthetic field; `--elements` (100000) |
 | `implicit-data PROJECT` | `--contacts` and `--orientations`, CSV files |
 | `implicit-status [PROJECT]` | where LoopStructural runs; with a project, the last implicit model |
-| `implicit-install` | LoopStructural in an environment of the plugin, with the native solver when it can; `--force` also when this Python has it, or again; `--native` only the native solver, into the environment there is |
+| `implicit-install` | LoopStructural in an environment of the plugin (again, to update one of an earlier version); `--force` also when this Python has it, or again; `--native` only the native solver, into the environment there is |
 | `export PROJECT OUT` | a GeoPackage with the GeoTIFFs and the volumes beside it; with `--id` (an id shown by `list`, such as `top_4_US_5` or `thickness_US_2`) one surface as GeoTIFF |
 | `remove PROJECT [WHAT]` | `all` (the default) or `boreholes`: everything of the plugin in the chunk; `surfaces`, `sections`, `model`, `implicit`; the code of a borehole or the name of a section |
 

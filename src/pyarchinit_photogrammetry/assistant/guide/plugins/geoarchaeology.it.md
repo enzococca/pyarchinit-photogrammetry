@@ -729,10 +729,16 @@ una volta e ci vogliono pochi minuti; `uv` viene scaricato se manca. Il programm
 processo separato, e un errore o un annullamento lasciano il modello attuale com'è. Se LoopStructural è già installato nel Python del
 programma, il plugin usa quello; `PPG_GEOARCH_LOOP_ENV` mette l'ambiente altrove.
 
-Dalla versione 0.4.0 l'installazione aggiunge il **solutore nativo** di loop-interpolation (`loop-interpolation-core`) quando può: solo
-da wheel, per macOS, Linux (x86-64 e aarch64) e Windows x64; per Windows ARM64 non c'è. Se non si può installare l'ambiente è pronto lo
-stesso, con il solutore Python. Per un ambiente installato prima, *Installa il solutore nativo...* nella scheda *Implicito* (o
-`ppg plugin geoarchaeology implicit-install --native`) lo aggiunge. La riga in cima alla scheda dice quale solutore c'è.
+Dalla versione 0.4.0 c'è anche un **solutore nativo** di loop-interpolation (`loop-interpolation-core`). Non si installa mai da solo:
+*Installa il solutore nativo...* nella scheda *Implicito* (o `ppg plugin geoarchaeology implicit-install --native`) lo aggiunge
+all'ambiente del plugin, solo da wheel, per macOS, Linux (x86-64 e aarch64) e Windows x64. Il pulsante non compare su Windows ARM64, che
+non ha la wheel, né quando LoopStructural è nel Python del programma, che il plugin non modifica. Se fallisce, l'ambiente resta com'era.
+La riga in cima alla scheda dice quale solutore c'è.
+
+La versione 0.4.0 vuole LoopStructural 1.12. Un ambiente installato da una versione precedente del plugin (LoopStructural 1.10) non si
+usa: la scheda dice *da installare di nuovo*, e *Installa LoopStructural* (o la costruzione di un modello, che lo propone) aggiorna
+l'ambiente sul posto, con un clic. Fino ad allora il modello si costruisce come prima della 0.4.0, senza verifica dei dati, rapporti,
+discordanze, faglie e solutore nativo, e un avviso lo dice.
 
 ### I passi { #implicit-steps }
 
@@ -953,7 +959,9 @@ la colonna e con i sondaggi e avvisa, senza cambiare nulla, dove non vanno d'acc
 Novità della versione 0.4.0. Dopo ogni costruzione la scheda *Implicito* elenca ogni contatto e ogni giacitura dei dati con il suo
 **scarto**, accanto al leave-one-out della sua unità:
 
-* un contatto: la distanza verticale in metri fra la superficie del modello e il contatto, positiva quando la superficie passa sopra;
+* un contatto: la distanza verticale in metri fra la superficie del modello e il contatto, positiva quando la superficie passa sopra; in
+  una serie fagliata anche i contatti del blocco spostato;
+* un punto della base di un'erosione: una riga a sé, *base erosiva*, con il suo scarto accanto a quello dei contatti dell'unità;
 * una giacitura: l'angolo in gradi fra la misura e il modello in quel punto;
 * le righe che LoopStructural ha **scartato** (`verification_report`: una riga senza valore, una riga fuori dal riquadro) e le giaciture
   che il plugin ha lasciato fuori perché rovesciavano il campo, ognuna con il motivo.
@@ -970,7 +978,7 @@ Novità della versione 0.4.0. Ogni campo è un sistema di equazioni sparso:
 
 * **Solutore Python**: il gradiente coniugato di loop-interpolation, quello predefinito di LoopStructural.
 * **Solutore nativo**: il nucleo nativo di loop-interpolation 0.3 (`loop-interpolation-core`), poca memoria e diverse volte più veloce.
-  Con *Automatico*, l'impostazione predefinita, viene usato quando è installato. Un calcolo nativo che fallisce o non converge viene
+  Con *Automatico*, l'impostazione predefinita, viene usato se lo hai installato; altrimenti il solutore Python, come prima. Un calcolo nativo che fallisce o non converge viene
   rifatto con il solutore Python, e il resoconto lo dice; *Nativo* chiesto dove non è installato usa il solutore Python e dice perché.
 
 *Prova i solutori* (o `implicit-benchmark`) risolve lo stesso campo sintetico di 100.000 elementi con ciascun solutore, ognuno in un
@@ -1009,7 +1017,10 @@ un voxel e il leave-one-out resta lo stesso.
 | *la giacitura ... contraddice il contatto* | avrebbe rovesciato il modello; lasciata fuori | controlla la direzione |
 | *segnata come discordanza, ma nessun sondaggio passa da ... a un'unità più antica* | la sua base non si può ricostruire; il segno è ignorato | un sondaggio abbastanza profondo sotto di essa |
 | *Faglia ...: non sposta nessuna unità del modello* | sigillata dalla più antica, o senza rigetto | il sigillo, il rigetto |
+| *Faglia ...: l'unità che la sigilla (...) non è più nella colonna* | la faglia è presa come non sigillata | segna di nuovo il sigillo |
 | *Faglia ...* (gli altri) | vedi [Faglie](#implicit-faults) | |
+| *LoopStructural ... è di una versione precedente del plugin* | il modello come prima della 0.4.0, senza le verifiche | *Installa LoopStructural* |
+| *i layer per QGIS (GeoPackage) non sono stati scritti* | il modello è pronto; i layer si scrivono alla prossima esportazione | libera spazio su disco, chiudi altrove il GeoPackage |
 
 ### Limiti { #implicit-limits }
 
@@ -1079,7 +1090,7 @@ ppg plugin geoarchaeology remove scavo.ppg surfaces
 | `implicit-benchmark` | i due solutori su un campo sintetico; `--elements` (100000) |
 | `implicit-data PROGETTO` | `--contacts` e `--orientations`, file CSV |
 | `implicit-status [PROGETTO]` | dove gira LoopStructural; con un progetto, l'ultimo modello implicito |
-| `implicit-install` | LoopStructural in un ambiente del plugin, con il solutore nativo quando si può; `--force` anche se questo Python ce l'ha, o di nuovo; `--native` solo il solutore nativo, nell'ambiente che c'è |
+| `implicit-install` | LoopStructural in un ambiente del plugin (di nuovo, per aggiornarne uno di una versione precedente); `--force` anche se questo Python ce l'ha, o di nuovo; `--native` solo il solutore nativo, nell'ambiente che c'è |
 | `export PROGETTO OUT` | un GeoPackage con accanto i GeoTIFF e i volumi; con `--id` (un id mostrato da `list`, come `top_4_US_5` o `thickness_US_2`) una superficie in GeoTIFF |
 | `remove PROGETTO [COSA]` | `all` (predefinito) o `boreholes`: tutto quello del plugin nel chunk; `surfaces`, `sections`, `model`, `implicit`; il codice di un sondaggio o il nome di una sezione |
 
