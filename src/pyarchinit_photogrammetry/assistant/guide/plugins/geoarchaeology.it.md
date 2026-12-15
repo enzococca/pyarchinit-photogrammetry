@@ -6,8 +6,8 @@ fotogrammetrico: la colonna di ogni sondaggio, la superficie dove comincia ogni 
 volume di ogni unità, sezioni lungo qualsiasi linea e un modello 3D con un solido per unità. Tutto sta sul
 DEM e sull'ortofoto del progetto, nel suo sistema di riferimento.
 
-Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
-successiva. Il README e il codice sono nel
+Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
+successiva; il modello implicito gira su LoopStructural 1.12. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/geoarchaeology).
 
 <figure markdown="span">
@@ -688,7 +688,9 @@ Le superfici dei passi precedenti sono una quota per punto, z(x, y), fra i sonda
 una fossa che taglia gli strati e poi viene riempita, un fossato con un fianco sottosquadro, un contatto visto in tre sondaggi che
 dovrebbe prendere la forma degli strati intorno, una giacitura misurata su una sezione. Il modello implicito descrive il terreno come
 campi scalari in 3D con [LoopStructural](https://github.com/Loop3D/LoopStructural), e queste cose ci stanno. Si costruisce su
-richiesta, accanto al kriging, che resta il metodo predefinito. È una novità della versione 0.2.0.
+richiesta, accanto al kriging, che resta il metodo predefinito. È una novità della versione 0.2.0; la versione 0.4.0 aggiunge
+le [discordanze](#implicit-unconformities), le [faglie](#implicit-faults), la [verifica di ogni riga dei
+dati](#implicit-verification) e la [scelta del solutore](#implicit-solver).
 
 !!! warning "Un'interpretazione dei dati, non una misura"
     Lontano dai sondaggi il modello dice quello che i dati fanno supporre. Il pannello e le figure lo dicono, e un numero
@@ -727,6 +729,11 @@ una volta e ci vogliono pochi minuti; `uv` viene scaricato se manca. Il programm
 processo separato, e un errore o un annullamento lasciano il modello attuale com'è. Se LoopStructural è già installato nel Python del
 programma, il plugin usa quello; `PPG_GEOARCH_LOOP_ENV` mette l'ambiente altrove.
 
+Dalla versione 0.4.0 l'installazione aggiunge il **solutore nativo** di loop-interpolation (`loop-interpolation-core`) quando può: solo
+da wheel, per macOS, Linux (x86-64 e aarch64) e Windows x64; per Windows ARM64 non c'è. Se non si può installare l'ambiente è pronto lo
+stesso, con il solutore Python. Per un ambiente installato prima, *Installa il solutore nativo...* nella scheda *Implicito* (o
+`ppg plugin geoarchaeology implicit-install --native`) lo aggiunge. La riga in cima alla scheda dice quale solutore c'è.
+
 ### I passi { #implicit-steps }
 
 1. Importa i sondaggi e costruisci le superfici come sempre: il modello ne prende la griglia e le serie.
@@ -734,7 +741,7 @@ programma, il plugin usa quello; `PPG_GEOARCH_LOOP_ENV` mette l'ambiente altrove
    qualsiasi altra cosa.
 3. Nella scheda *Implicito*, *Segna un riempimento...*: il riempimento, come nei log; il taglio, il suo numero di US o un nome; la forma del
    fondo. Ripeti per ogni riempimento del taglio.
-4. *Contatti e giaciture da file...*, se li hai.
+4. *Contatti e giaciture da file...*, se li hai; *Segna una discordanza...* e *Disegna una faglia...* se il sito ne ha.
 5. *Costruisci...*: 2 minuti sulla dimostrazione, con 12 gruppi per il leave-one-out. Metti i gruppi a 0 per le prove.
 6. Il modello diventa il modello del chunk, con le superfici elencate come *Tetto di US n (implicito)* nella scheda *Superfici*. Un
    *Modello 3D...* dal kriging fatto dopo lo sostituisce; le superfici implicite restano. Le sezioni usano le superfici implicite quando il
@@ -752,6 +759,12 @@ programma, il plugin usa quello; `PPG_GEOARCH_LOOP_ENV` mette l'ambiente altrove
 | *Gruppi di sondaggi per la verifica leave-one-out* | al massimo 12; 0 per nessuna |
 | *Per unità* | `US 2=profondità, US 5=quota`; vuoto: come le superfici |
 | *Nella vista 3D, unità separate in verticale di* | come nel modello 3D |
+| *Solutore* | automatico (il nativo se installato, altrimenti quello Python), Python o nativo: vedi [Solutori e precisione](#implicit-solver) |
+| *Elementi di ogni campo* | vuoto: 20.000, come LoopStructural; di più danno superfici più fini e un calcolo più lungo |
+| *Precisione* | vuota: il solutore si ferma sul suo residuo; in metri, si ferma quando le superfici sono note entro quella (solo col solutore Python) |
+
+La riga *Passi* in cima alla scheda segue il lavoro: LoopStructural (da installare, pronto con il solutore nativo o con quello Python), i
+segni, il modello (da costruire, costruito, da ricostruire perché i dati sono cambiati) e la verifica (quante righe, quante scartate).
 
 ### Le serie { #implicit-series }
 
@@ -887,6 +900,90 @@ riempimento, o su un taglio senza pareti, non serve e viene lasciata fuori.
 Un contatto non viene rispettato esattamente: il campo è liscio, e su contatti e quote si appoggia. In una prova due punti 0,8 m sotto un contatto visto da 16 sondaggi
 lo hanno spostato solo di una frazione. Per cambiare la forma di un contatto servono più punti, o una giacitura.
 
+### Discordanze { #implicit-unconformities }
+
+Novità della versione 0.4.0. Di base gli strati di una serie sono un solo campo: i loro contatti sono quasi paralleli, e un'unità più
+recente prende solo ciò che resta sopra le più antiche. Due casi rompono questa regola, e *Segna una discordanza...* (o `implicit-mark
+--unconformity UNITÀ=TIPO`) dice di quale unità la base lo è:
+
+* **Erosiva** (`erode`): l'unità riempie ciò che ha eroso - un canale, un colluvio su un pendio eroso, uno spianamento. La sua base è una
+  superficie a sé, calcolata sul tetto della prima unità più antica che ogni sondaggio incontra sotto l'unità segnata, e ogni unità più
+  antica finisce lì. In LoopStructural è una discordanza (`add_unconformity`) sul campo dell'unità.
+* **In onlap** (`onlap`): l'unità poggia sull'unità più antica sotto di essa, il cui tetto resta intero (`add_onlap_unconformity`).
+
+Le serie si dividono alla base segnata: le unità sopra e quelle sotto sono campi separati, così i loro contatti non devono essere
+paralleli. Senza segni il modello è esattamente quello di prima. Su un canale sintetico profondo 4 m e largo 20 m, con 121 sondaggi, la
+base segnata come erosiva resta in media entro 0,4 m da quella vera dentro il canale, contro più di 1,5 m senza segno, e il volume
+dell'unità che lo riempie entro il 3 %. La base ha bisogno di sondaggi che passino dall'unità segnata a una più antica: senza, il segno
+viene ignorato con un avviso.
+
+### Faglie { #implicit-faults }
+
+Novità della versione 0.4.0. *Disegna una faglia...* chiede la traccia sull'ortofoto o sul DEM, come per una sezione (clic per i
+vertici, doppio clic o Invio per finire), poi:
+
+| Campo | Che cos'è |
+|---|---|
+| *Nome* | `F1`, `F2`...; una faglia con lo stesso nome viene sostituita |
+| *Inclinazione* | gradi dall'orizzontale, da più di 0 fino a 90 |
+| *Immerge verso il lato della linea* | destra o sinistra della linea come è stata disegnata, dal primo vertice all'ultimo |
+| *Rigetto* | metri, positivo per una faglia diretta (il lato verso cui immerge, il tetto, scende); vuoto: stimato dai sondaggi dei due lati |
+| *Sigillata da* | la più antica unità che la faglia non sposta: quell'unità e quelle sopra sono una serie a sé |
+
+La faglia è un piano per la sua traccia con l'inclinazione data, e il tetto scende in blocco del rigetto, ovunque (un sito è piccolo
+rispetto a una faglia). Il rigetto stimato è la mediana degli sfalsamenti dei contatti attraverso la traccia, ogni lato interpolato con
+un piano. Su una faglia diretta sintetica inclinata di 60° con 2 m di rigetto la stima è stata entro 0,25 m e i tetti sono rimasti entro
+0,3 m dal vero (rmse) lontano dalla faglia. Tagli e riempimenti **non** vengono spostati; ogni contatto conta dal lato del piano della
+faglia in cui si trova, così un sondaggio che attraversa il piano ha contatti dai due lati.
+
+Dopo la costruzione il resoconto dice **che cosa taglia che cosa**, come lo vede LoopStructural (`get_feature_relations`): le unità che
+ogni faglia sposta, l'unità che la sigilla, le discordanze che la troncano, che cosa tronca ogni discordanza. Il plugin lo confronta con
+la colonna e con i sondaggi e avvisa, senza cambiare nulla, dove non vanno d'accordo:
+
+| Il testo dice | Che cosa controllare |
+|---|---|
+| *sposta ..., più recente di ... che la sigilla* | la colonna, o l'unità data come sigillo |
+| *... è sfalsata di ... m nei sondaggi, ma la faglia è sigillata da ...* | la faglia arriva più in alto del sigillo, o la sigilla un'altra unità |
+| *... è sfalsata di ... m nei sondaggi, il rigetto del modello è ... m* | il lato verso cui immerge, il segno o l'entità del rigetto |
+| *finisce sotto la discordanza alla base di ..., che però è spostata* | una faglia troncata da un'erosione non sposta ciò che sta sopra |
+| *i contatti dei due lati non dicono il rigetto* | indica il rigetto a mano |
+
+### La verifica dei dati: gli scarti { #implicit-verification }
+
+Novità della versione 0.4.0. Dopo ogni costruzione la scheda *Implicito* elenca ogni contatto e ogni giacitura dei dati con il suo
+**scarto**, accanto al leave-one-out della sua unità:
+
+* un contatto: la distanza verticale in metri fra la superficie del modello e il contatto, positiva quando la superficie passa sopra;
+* una giacitura: l'angolo in gradi fra la misura e il modello in quel punto;
+* le righe che LoopStructural ha **scartato** (`verification_report`: una riga senza valore, una riga fuori dal riquadro) e le giaciture
+  che il plugin ha lasciato fuori perché rovesciavano il campo, ognuna con il motivo.
+
+Lo scarto dice quanto il modello rispetta i dati che ha ricevuto; il leave-one-out quanto bene prevede un sondaggio che non ha ricevuto.
+Uno scarto grande con un buon leave-one-out indica una riga contro le vicine: controlla quel log. *Esporta CSV...* (o
+`implicit-verification PROGETTO FILE.csv`) scrive la tabella; è anche in `implicit/verification.csv`, nel resoconto, e nel GeoPackage e
+nel progetto QGIS come layer `scarti_modello` (punti con unità, sondaggio, scarto, angolo, stato); le faglie ci vanno come layer
+`faglie`.
+
+### Solutori e precisione { #implicit-solver }
+
+Novità della versione 0.4.0. Ogni campo è un sistema di equazioni sparso:
+
+* **Solutore Python**: il gradiente coniugato di loop-interpolation, quello predefinito di LoopStructural.
+* **Solutore nativo**: il nucleo nativo di loop-interpolation 0.3 (`loop-interpolation-core`), poca memoria e diverse volte più veloce.
+  Con *Automatico*, l'impostazione predefinita, viene usato quando è installato. Un calcolo nativo che fallisce o non converge viene
+  rifatto con il solutore Python, e il resoconto lo dice; *Nativo* chiesto dove non è installato usa il solutore Python e dice perché.
+
+*Prova i solutori* (o `implicit-benchmark`) risolve lo stesso campo sintetico di 100.000 elementi con ciascun solutore, ognuno in un
+processo separato, e il resoconto mostra il tempo e la memoria di picco. Su un Mac Apple Silicon: Python 13,9 s e 808 MB, nativo 3,8 s e
+190 MB, lo stesso campo. Su Windows la memoria di picco non viene misurata.
+
+**Precisione** (`position_tolerance` di LoopStructural 1.12): vuota di base, il solutore si ferma sul suo residuo. Con una lunghezza, per
+esempio 0,01 m, il solutore si ferma quando la sua stima dice che le superfici sono entro quella da quelle a convergenza. Vale solo per il
+solutore Python, quindi una precisione chiede quello. Limita l'errore del solutore, non quello del modello: l'errore fra i sondaggi
+dipende dai dati e dagli *Elementi*, mai dalla precisione. Non serve ad andare più veloci: su un campo di 200.000 elementi 0,01 m ha
+messo più tempo dell'arresto predefinito, 1 m un po' meno. Sul caso sintetico a strati dei test, 0,01 m cambia i tetti meno di 0,01 m più
+un voxel e il leave-one-out resta lo stesso.
+
 ### Gli avvisi, e che cosa fare { #implicit-warnings }
 
 | Il testo dice | Vuol dire | Che cosa fare |
@@ -910,6 +1007,9 @@ lo hanno spostato solo di una frazione. Per cambiare la forma di un contatto ser
 | *i sondaggi non fanno un piano* | di traverso alla fila il contatto è in piano | un sondaggio fuori fila, o una giacitura |
 | *sondaggi hanno due unità nell'ordine opposto alla colonna* | l'ordine o i log sono sbagliati | *Ordine delle unità...*, i log |
 | *la giacitura ... contraddice il contatto* | avrebbe rovesciato il modello; lasciata fuori | controlla la direzione |
+| *segnata come discordanza, ma nessun sondaggio passa da ... a un'unità più antica* | la sua base non si può ricostruire; il segno è ignorato | un sondaggio abbastanza profondo sotto di essa |
+| *Faglia ...: non sposta nessuna unità del modello* | sigillata dalla più antica, o senza rigetto | il sigillo, il rigetto |
+| *Faglia ...* (gli altri) | vedi [Faglie](#implicit-faults) | |
 
 ### Limiti { #implicit-limits }
 
@@ -922,7 +1022,9 @@ lo hanno spostato solo di una frazione. Per cambiare la forma di un contatto ser
 * **La forma del fondo è ipotizzata.** Un fondo piatto viene arrotondato nel primo quarto della mezza larghezza: una parete davvero verticale sta fuori dall'intervallo, il 16 % sopra il
   fondo piatto in una fossa di raggio 8. Un sondaggio al centro di una fossa così, con la conca scelta, dà il 40 % meno del vero: nulla dice che la parete è ripida.
 * **La griglia**: al massimo 120.000 celle e 200 livelli di base. Una fossa deve essere larga almeno diverse celle; qui 9 celle, voxel da 0,13 m.
-* **Non fatto**: faglie, pieghe, intrusioni, modifica a mano del modello, insiemi di modelli.
+* **Le faglie** sono piani con un solo rigetto su tutto il sito; tagli e riempimenti non vengono spostati; faglie piegate e rigetti che si
+  esauriscono non sono modellati.
+* **Non fatto**: pieghe, intrusioni, modifica a mano del modello, insiemi di modelli.
 
 ## Dalla riga di comando { #cli }
 
@@ -948,6 +1050,12 @@ ppg cut-model scavo.ppg --chunk "Unità da tagliare" --vertical 455,800,760,800 
 ppg plugin geoarchaeology implicit-install
 ppg plugin geoarchaeology implicit-data scavo.ppg --contacts contatti.csv --orientations giaciture.csv
 ppg plugin geoarchaeology implicit scavo.ppg --fill "US 7=US 9" --fill "US 8=US 9" --cut "US 9=bowl"
+ppg plugin geoarchaeology implicit-install --native
+ppg plugin geoarchaeology implicit-mark scavo.ppg --unconformity "US 3=erode"
+ppg plugin geoarchaeology implicit-fault scavo.ppg F1 --trace "x1,y1;x2,y2" --dip 60 --side destra --sealed-by "US 2"
+ppg plugin geoarchaeology implicit scavo.ppg --solver auto --elements 40000 --precision 0.01
+ppg plugin geoarchaeology implicit-verification scavo.ppg scarti.csv
+ppg plugin geoarchaeology implicit-benchmark
 ppg plugin geoarchaeology export scavo.ppg geoarcheologia.gpkg
 ppg plugin geoarchaeology export scavo.ppg naturale.tif --id top_4_US_5
 ppg plugin geoarchaeology remove scavo.ppg surfaces
@@ -964,10 +1072,14 @@ ppg plugin geoarchaeology remove scavo.ppg surfaces
 | `logs PROGETTO [CODICI...]` | i sondaggi (tutti se non se ne dà nessuno); `--out` un file `.svg`, `.png` o `.pdf`, altrimenti `logs/<sondaggio>` per un sondaggio e `logs/colonne_<sondaggi>` per un pannello; `--vertical` auto, elevation, depth; `--scale` |
 | `model PROGETTO` | `--cell` m; `--no-clip`; `--floor` quota; `--no-last` lascia fuori l'ultima unità; `--offset X,Y,Z` sottratto alle coordinate dell'OBJ (scritto nella sua intestazione e in `unita.obj.offset.txt`); `--explode` m, le unità separate in verticale in `unita_vista.ply`, il file della vista 3D |
 | `model-chunk PROGETTO` | le unità del modello come modello di un nuovo chunk del progetto, nel sistema di riferimento del chunk (rimesso lo spostamento dell'OBJ); `--label` l'etichetta del nuovo chunk (predefinita *Unità geoarcheologiche - <chunk>*, nella lingua dell'interfaccia, numerata se già presa); il chunk attivo resta lo stesso. `ppg cut-model PROGETTO --chunk ETICHETTA ...` lo taglia, ogni unità chiusa sul taglio nel suo colore |
-| `implicit PROGETTO` | il modello implicito; `--cut UNITÀ=FORMA` (flat, bowl, v), `--fill RIEMPIMENTO=TAGLIO`, entrambi ripetibili; `--cell` m; `--folds` (12 al massimo; 0 nessuno); `--series "US 2=depth,US 5=elevation"`; `--floor` quota; `--explode` m |
+| `implicit PROGETTO` | il modello implicito; `--cut UNITÀ=FORMA` (flat, bowl, v), `--fill RIEMPIMENTO=TAGLIO`, entrambi ripetibili; `--cell` m; `--folds` (12 al massimo; 0 nessuno); `--series "US 2=depth,US 5=elevation"`; `--floor` quota; `--explode` m; `--solver` auto, python, native; `--elements` (20000); `--precision` m |
+| `implicit-mark PROGETTO` | `--unconformity UNITÀ=TIPO` (erode, onlap), ripetibile; `--remove NOME`, qualsiasi segno (taglio, riempimento, discordanza, faglia) |
+| `implicit-fault PROGETTO NOME` | `--trace "x1,y1;x2,y2"` nel sistema di riferimento del chunk; `--dip` gradi; `--side` destra o sinistra (right, left), oppure `--dip-direction` gradi da nord in senso orario; `--throw` m (stimato se non dato); `--sealed-by` un'unità |
+| `implicit-verification PROGETTO FILE` | gli scarti dell'ultimo modello implicito in CSV |
+| `implicit-benchmark` | i due solutori su un campo sintetico; `--elements` (100000) |
 | `implicit-data PROGETTO` | `--contacts` e `--orientations`, file CSV |
 | `implicit-status [PROGETTO]` | dove gira LoopStructural; con un progetto, l'ultimo modello implicito |
-| `implicit-install` | LoopStructural in un ambiente del plugin; `--force` anche se questo Python ce l'ha, o di nuovo |
+| `implicit-install` | LoopStructural in un ambiente del plugin, con il solutore nativo quando si può; `--force` anche se questo Python ce l'ha, o di nuovo; `--native` solo il solutore nativo, nell'ambiente che c'è |
 | `export PROGETTO OUT` | un GeoPackage con accanto i GeoTIFF e i volumi; con `--id` (un id mostrato da `list`, come `top_4_US_5` o `thickness_US_2`) una superficie in GeoTIFF |
 | `remove PROGETTO [COSA]` | `all` (predefinito) o `boreholes`: tutto quello del plugin nel chunk; `surfaces`, `sections`, `model`, `implicit`; il codice di un sondaggio o il nome di una sezione |
 
