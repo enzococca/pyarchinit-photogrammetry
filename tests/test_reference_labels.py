@@ -97,6 +97,8 @@ def test_semicolons_and_decimal_commas_after_a_crs_line(tmp_path):
     gcp.write_text("EPSG:32632\nP1;560258,28;4923791,90;674,69\nP2;560254,23;4923793,67;674,51\n")
     rows = __import__("pyarchinit_photogrammetry.markers.gcp", fromlist=["x"])._parse_rows(gcp, None, 0)
     assert rows[1] == ["P1", "560258,28", "4923791,90", "674,69"]
+    assert ch.import_reference(gcp) == 2
+    assert ch.markers[0].reference.location == [560258.28, 4923791.90, 674.69]
 
 
 def test_the_crs_line_is_found_below_a_comment_and_with_a_name_after_it(tmp_path):

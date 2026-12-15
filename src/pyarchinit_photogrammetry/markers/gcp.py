@@ -333,7 +333,9 @@ def import_reference(chunk, path, crs: str | None = None, delimiter: str | None 
         if not {"n", "x", "y"} <= set(vals):
             continue
         try:
-            xyz = np.array([float(vals["x"]), float(vals["y"]), float(vals.get("z", 0.0) or 0.0)])
+            # a cell never holds the delimiter: a comma in it is a decimal comma (columns split by ";", tabs, spaces)
+            xyz = np.array([float(str(vals[k]).replace(",", ".")) for k in ("x", "y")]
+                           + [float(str(vals.get("z") or 0.0).replace(",", "."))])
         except ValueError:
             continue  # header row
         parsed.append((vals, xyz))
