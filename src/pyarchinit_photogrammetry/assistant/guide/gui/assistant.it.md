@@ -183,11 +183,16 @@ ppg assistant eval CARTELLA/scavo.ppg --kind local --base-url http://127.0.0.1:8
 | --- | --- | --- | --- |
 | Qwen2.5-Coder-7B-Instruct Q4_K_M | locale, llama.cpp (`llama-server --jinja`), Apple M4 Pro | 3/8 in italiano, 2/8 in inglese | 3/6 in italiano, 3/6 in inglese |
 | Qwen2.5-7B-Instruct Q4_K_M | locale, lo stesso | 2/8 in italiano, 0/8 in inglese | 1/6 in italiano, 0/6 in inglese |
+| GLM-5.3 | PCSS | 8/8 in italiano | 1/6 in italiano |
 
 Le risposte di riferimento del set (`--kind reference`) superano 8/8 e 6/6: ogni controllo è raggiungibile.
 Qwen2.5-Coder scrive come testo le chiamate agli strumenti del progetto (il programma le legge, vedi sopra) e fa gli
 script più semplici - la regione, la mappa delle normali, il chunk di un'area - ma inventa funzioni per la
 classificazione e l'esportazione. Qwen2.5-7B-Instruct fa chiamate vere ma le ripete finché il contesto è pieno, ed è più
 lento: fra i due, Qwen2.5-Coder-7B è quello da caricare. Sono entrambi modelli piccoli: le loro risposte sul progetto
-vanno lette con attenzione. Claude e OpenAI non sono ancora stati valutati (nessuna chiave sul computer della
-valutazione).
+vanno lette con attenzione. GLM-5.3 su PCSS risponde bene a tutte le domande e fa 6 delle 8 richieste di azione (ha
+disegnato le pietre senza il limite dei 10 cm, e le ha disegnate subito quando doveva chiedere quale ortofoto), ma
+ragiona a lungo prima di uno script: quattro dei suoi sei script si sono fermati alla lunghezza massima di una risposta
+(16.384 token) prima di scrivere il codice, e l'intero set ha richiesto circa un'ora e mezza. Usalo per domande e
+azioni; per gli script leggi con attenzione quello che scrive o prova un altro modello del servizio. Claude e OpenAI
+non sono ancora stati valutati (nessuna chiave sul computer della valutazione).

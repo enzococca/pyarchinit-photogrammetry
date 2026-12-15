@@ -179,10 +179,15 @@ ppg assistant eval FOLDER/scavo.ppg --kind local --base-url http://127.0.0.1:808
 | --- | --- | --- | --- |
 | Qwen2.5-Coder-7B-Instruct Q4_K_M | local, llama.cpp (`llama-server --jinja`), Apple M4 Pro | 3/8 in Italian, 2/8 in English | 3/6 in Italian, 3/6 in English |
 | Qwen2.5-7B-Instruct Q4_K_M | local, the same | 2/8 in Italian, 0/8 in English | 1/6 in Italian, 0/6 in English |
+| GLM-5.3 | PCSS | 8/8 in Italian | 1/6 in Italian |
 
 The reference answers of the set (`--kind reference`) pass 8/8 and 6/6: every check can be met. Qwen2.5-Coder writes
 the calls to the project's tools as text (the program reads them, see above) and does the simpler scripts - the region,
 the normal map, the chunk of an area - but invents functions for the classification and the export. Qwen2.5-7B-Instruct
 makes real calls but repeats them until its context is full, and is slower: among these two, Qwen2.5-Coder-7B is the one
-to load. Both are small models: read their answers about the project with care. Claude and OpenAI were not evaluated
-yet (no key on the computer of the evaluation).
+to load. Both are small models: read their answers about the project with care. GLM-5.3 on PCSS answers every
+question right and does 6 of the 8 requests to act (it drew the stones without the 10 cm limit, and drew them at once
+when it should have asked which orthophoto), but it reasons at length before a script: four of its six scripts were cut
+at the length of an answer (16,384 tokens) before any code, and the whole set took about an hour and a half. Use it
+for questions and actions; for scripts, read what it writes with care or try another model of the service. Claude and
+OpenAI were not evaluated yet (no key on the computer of the evaluation).
