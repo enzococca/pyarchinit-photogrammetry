@@ -108,7 +108,10 @@ modo. Il README e il codice sono nel
 * **Sul web** (`https://`, `s3://`, `gs://`, `az://`): un **FlatGeobuf** con il suo indice spaziale, un
   **GeoPackage**, un **GeoParquet** o uno **shapefile** con il suo indice `.qix` si leggono con richieste a
   intervalli: in rete viaggiano solo l'indice e gli oggetti sopra il rilievo, pochi kilobyte di un layer di
-  centinaia di megabyte. Gli altri file (un GeoJSON, uno shapefile senza indice) si scaricano interi.
+  centinaia di megabyte. Gli altri file su un server web (un GeoJSON, un FlatGeobuf o uno shapefile senza
+  indice) si scaricano interi, una volta, in una cartella temporanea che sparisce dopo il passo: prima si chiede
+  la loro dimensione, e sopra i 50 MB - o quando il server non la dice - la finestra chiede se scaricarli
+  (`--allow-download` dalla riga di comando). Su `s3://`, `gs://` e `az://` li legge terrio.
 * **Su disco**: gli stessi formati, anche GeoJSON.
 * **Sistema di riferimento.** Quello del layer: il plugin porta le coordinate in quello del chunk solo con
   la trasformazione migliore, come per i raster; un layer senza sistema di riferimento si considera in quello
@@ -604,7 +607,7 @@ uno).
 | `catalogue` | le collezioni del Planetary Computer offerte per nome |
 | `contours PROGETTO` | `--interval` (obbligatorio); `--base` (0); `--version ID`; `--no-bands`; `--no-lines`; `--name` |
 | `burn PROGETTO VETTORIALE` | un file o URL; `--attribute NOME` o `--value N`; `--add`; `--where SQL`; `--layer NOME` (anche più volte); `--all-touched`; `--version ID` (il DEM da copiare); `--name`; `--activate` |
-| `vector PROGETTO SORGENTE` | un URL o file; `--layer NOME` (anche più volte); `--margin` (20); `--name` |
+| `vector PROGETTO SORGENTE` | un URL o file; `--layer NOME` (anche più volte); `--margin` (20); `--name`; `--allow-download`: un layer senza indice spaziale scaricato intero sopra i 50 MB |
 | `vpc [PROGETTO] SORGENTI...` | file, cartelle o un `.vpc`; `--output FILE`: scrive solo l'indice (senza progetto); altrimenti un nuovo chunk: `--label`, `--survey CHUNK` (solo i tasselli sopra il suo rilievo più 20 m), `--max-points`, `--classes 2,6` |
 | `export PROGETTO USCITA` | `.e57`, `.ept` (una cartella), `.las`, `.laz`, `.copc.laz`, `.ply`: la nuvola densa; `.pmtiles`, `.mbtiles`: l'ortofoto |
 
@@ -686,6 +689,10 @@ intorno, non il sito.
 * **Una nuvola virtuale in memoria.** I tasselli letti diventano una sola nuvola densa: per un lidar grande
   scegli l'area del rilievo, un limite di punti o delle classi.
 * **I layer del web senza indice** si scaricano interi prima di tenere gli oggetti sopra il rilievo.
+* **Fino in fondo.** Le curve e l'indice di una nuvola virtuale non si fermano dentro terrio: *Annulla* si sente
+  subito prima e subito dopo, e non resta niente.
+* **Bruciare vettori tiene il DEM in memoria**, come gli strumenti DEM del programma: un DEM di centinaia di
+  milioni di celle vuole qualche gigabyte.
 * **Non nel plugin.** Il bacino di visibilità è nel plugin [Terreno](terrain.md); un calcolatore raster è
   nel programma (*Strumenti > Calcolatore raster*), i cui risultati questo plugin prende come valori dei
   punti.

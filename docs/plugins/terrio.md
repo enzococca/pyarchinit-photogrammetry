@@ -105,7 +105,10 @@ contours and bands 0.12, the virtual point clouds 0.14 - and say so in the same 
 * **On the web** (`https://`, `s3://`, `gs://`, `az://`): a **FlatGeobuf** with its spatial index, a
   **GeoPackage**, a **GeoParquet** or a **shapefile** with its `.qix` index is read by range requests:
   only the index and the features over the survey travel on the network, a few kilobytes of a layer of
-  hundreds of megabytes. Other files (a GeoJSON, a shapefile without an index) are downloaded whole.
+  hundreds of megabytes. Other files on a web server (a GeoJSON, a FlatGeobuf or a shapefile without an index)
+  are downloaded whole, once, into a temporary folder that goes after the step: their size is asked first, and
+  above 50 MB - or when the server does not say - the window asks whether to download (`--allow-download` on the
+  command line). On `s3://`, `gs://` and `az://` they are left to terrio.
 * **On disk**: the same formats, also GeoJSON.
 * **Reference system.** The layer's own one: the plugin moves its coordinates into the chunk's with the best
   transformation only, as for the rasters; a layer without a reference system is taken to be in the
@@ -589,7 +592,7 @@ by default).
 | `catalogue` | the collections of the Planetary Computer offered by name |
 | `contours PROJECT` | `--interval` (required); `--base` (0); `--version ID`; `--no-bands`; `--no-lines`; `--name` |
 | `burn PROJECT VECTOR` | a file or URL; `--attribute NAME` or `--value N`; `--add`; `--where SQL`; `--layer NAME` (more than once); `--all-touched`; `--version ID` (the DEM to copy); `--name`; `--activate` |
-| `vector PROJECT SOURCE` | a URL or file; `--layer NAME` (more than once); `--margin` (20); `--name` |
+| `vector PROJECT SOURCE` | a URL or file; `--layer NAME` (more than once); `--margin` (20); `--name`; `--allow-download`: a layer without a spatial index downloaded whole above 50 MB |
 | `vpc [PROJECT] SOURCES...` | files, folders or a `.vpc`; `--output FILE`: write the index only (no project); else a new chunk: `--label`, `--survey CHUNK` (only the tiles over its survey plus 20 m), `--max-points`, `--classes 2,6` |
 | `export PROJECT OUT` | `.e57`, `.ept` (a folder), `.las`, `.laz`, `.copc.laz`, `.ply`: the dense cloud; `.pmtiles`, `.mbtiles`: the orthophoto |
 
@@ -669,6 +672,10 @@ not the site.
 * **A virtual cloud in memory.** The tiles read become one dense cloud: for a large lidar choose the area of
   the survey, a limit of points or classes.
 * **Web layers without an index** are downloaded whole before the features over the survey are kept.
+* **Run to their end.** The contours and the index of a virtual cloud cannot be stopped inside terrio: *Cancel*
+  is heard right before and after them, and nothing is kept.
+* **Burning holds the DEM in memory**, as the program's own DEM tools do: a DEM of hundreds of millions of cells
+  needs gigabytes.
 * **Not in the plugin.** A viewshed is in the [Terrain](terrain.md) plugin; a raster calculator is in the
   program (*Tools > Raster calculator*), whose results this plugin takes as values of the points.
 * **terrio is young.** Its functions may still change before its version 1.0; the plugin accepts the
