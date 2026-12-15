@@ -39,6 +39,14 @@ Sotto *Avanzate*:
 Poi *Importa riferimenti...* e *Aggiorna georeferenziazione* collocano il rilievo sui punti di controllo, e
 *Ottimizza camere* ricalcola il blocco con loro e con le [barre di scala](photos-markers.md#barre-di-scala).
 
+Il file dei riferimenti ha una riga per punto: il nome (o il numero del target codificato), X, Y, Z, separati da
+virgole, punti e virgola, tabulazioni o spazi. Una riga con il sistema delle coordinate sopra i punti
+(`EPSG:32632`, o una stringa PROJ come `+proj=utm +zone=32 +datum=WGS84`) viene letta come il loro sistema quando
+non se ne indica uno (dalla riga di comando; la finestra propone il sistema del chunk). Un nome trova il target
+rilevato nelle foto qualunque siano spazi, maiuscole, `_` e `-`: `target1` e `TARGET_1` sono `target 1`; un marker
+con lo stesso identico nome ha la precedenza. I nomi che nessuna foto mostra sono elencati nel registro, da mettere
+a mano.
+
 ### Ottimizzare le camere
 
 *Flusso di lavoro > Ottimizza camere* compensa insieme pose, calibrazione e punti di legame. Che cosa tiene il
