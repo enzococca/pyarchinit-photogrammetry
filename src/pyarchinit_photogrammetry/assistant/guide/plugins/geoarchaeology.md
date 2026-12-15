@@ -6,7 +6,8 @@ the column of every borehole, the surface where each unit begins, the thickness 
 each unit, sections along any line and a 3D model with one solid per unit. Everything lies on the DEM
 and the orthophoto of the project, in its reference system.
 
-This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later.
+This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later; its implicit
+model runs on LoopStructural 1.12.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/geoarchaeology).
 
@@ -681,7 +682,9 @@ The surfaces of the steps above are one height per point, z(x, y), between the b
 a pit that cuts the layers and is then filled, a ditch with an undercut side, a contact seen in three boreholes that should take
 its shape from the layers around it, a dip measured on a section. The implicit model describes the ground as scalar fields in 3D
 with [LoopStructural](https://github.com/Loop3D/LoopStructural), so these things exist in it. It is built on request, beside
-the kriging, which stays the default. It is new in version 0.2.0.
+the kriging, which stays the default. It is new in version 0.2.0; version 0.4.0 adds
+[unconformities](#implicit-unconformities), [faults](#implicit-faults), the [check of every row of the
+data](#implicit-verification) and the [choice of the solver](#implicit-solver).
 
 !!! warning "An interpretation of the data, not a measure"
     Away from the boreholes the model says what the data suggest. Pane and figures say so, and a number from
@@ -720,6 +723,17 @@ needs the internet once and takes a few minutes; `uv` is fetched if missing. The
 model runs in a separate process, and a failure or a cancel leaves the present model as it was. If LoopStructural is already installed
 in the Python of the program, the plugin uses that; `PPG_GEOARCH_LOOP_ENV` puts the environment elsewhere.
 
+Since version 0.4.0 there is also a **native solver** of loop-interpolation (`loop-interpolation-core`). It is never installed on its
+own: *Install the native solver...* in the *Implicit* tab (or `ppg plugin geoarchaeology implicit-install --native`) adds it to the
+environment of the plugin, from wheels only, for macOS, Linux (x86-64 and aarch64) and Windows x64. The button is not shown on Windows
+ARM64, which has no wheel, nor when LoopStructural is in the Python of the program, which the plugin does not change. If it fails, the
+environment stays as it was. The line at the top of the tab says which solver is there.
+
+Version 0.4.0 needs LoopStructural 1.12. An environment installed by an earlier version of the plugin (LoopStructural 1.10) is not used:
+the tab says *to install again*, and *Install LoopStructural* (or building a model, which offers it) updates the environment in place, in
+one click. Until then a model is built as before 0.4.0, without the verification of the data, the relations, the unconformities, the
+faults and the native solver, and a warning says so.
+
 ### The steps { #implicit-steps }
 
 1. Import the boreholes and build the surfaces as usual: the model takes its grid and the series from them.
@@ -727,7 +741,7 @@ in the Python of the program, the plugin uses that; `PPG_GEOARCH_LOOP_ENV` puts 
    anything else.
 3. In the *Implicit* tab, *Mark a fill...*: the fill, as in the logs; the cut, its US number or a name; the shape of the floor.
    Repeat for every fill of the cut.
-4. *Contacts and orientations from a file...*, if you have them.
+4. *Contacts and orientations from a file...*, if you have them; *Mark an unconformity...* and *Draw a fault...* if the site has them.
 5. *Build...*: 2 minutes on the demonstration, with 12 groups for the leave-one-out. Set the groups to 0 to try things out.
 6. The model becomes the model of the chunk, with its surfaces listed as *Top of US n (implicit)* in the *Surfaces* tab. A
    kriging *3D model...* afterwards replaces it; the implicit surfaces stay. Sections use the implicit surfaces when the
@@ -745,6 +759,12 @@ in the Python of the program, the plugin uses that; `PPG_GEOARCH_LOOP_ENV` puts 
 | *Groups of boreholes for the leave-one-out check* | at most 12; 0 for none |
 | *By unit* | `US 2=depth, US 5=elevation`; empty: as the surfaces |
 | *In the 3D view, units set apart vertically by* | as in the 3D model |
+| *Solver* | automatic (the native solver when it is installed, else the Python one), Python or native: see [Solvers and precision](#implicit-solver) |
+| *Elements of each field* | empty: 20,000, as LoopStructural; more give finer surfaces and a longer solve |
+| *Precision* | empty: the solver stops on its residual; in metres, it stops when the surfaces are known within that (Python solver only) |
+
+The line *Steps* at the top of the tab follows the work: LoopStructural (to install, ready with the native or the Python solver), the
+marks, the model (to build, built, to build again because the data changed) and the verification (how many rows, how many dropped).
 
 ### Series { #implicit-series }
 
@@ -878,6 +898,92 @@ without walls, it is of no use and is left out.
 A contact is not honoured exactly: the field is smooth, and it leans on contacts and spot heights. In a test two points 0.8 m under a contact seen by 16 boreholes moved it by
 a fraction of that. To change the shape of a contact, give it several points or a dip.
 
+### Unconformities { #implicit-unconformities }
+
+New in version 0.4.0. By default the layers of a series are one field: their contacts are nearly parallel, and a younger unit takes
+only what is left over the older ones. Two cases break that, and *Mark an unconformity...* (or `implicit-mark --unconformity
+UNIT=KIND`) says which unit's base is one:
+
+* **Erosional** (`erode`): the unit fills what it eroded - a channel, a colluvium on an eroded slope, a levelling. Its base is a surface of
+  its own, fitted on the top of the first older unit each borehole meets under the marked unit, and every older unit ends at it. In
+  LoopStructural it is an unconformity (`add_unconformity`) on the field of the unit.
+* **Onlap** (`onlap`): the unit laps onto the older unit under it, whose top stays whole (`add_onlap_unconformity`).
+
+The series are split at the marked base: the units above and those below are fitted as separate fields, so their contacts need not be
+parallel. With nothing marked the model is exactly as before. On a synthetic channel 4 m deep and 20 m wide, with 121 boreholes, the base
+marked erosional stays within 0.4 m of the true one on average inside the channel, against more than 1.5 m unmarked, and the volume of the
+filling unit within 3 %. The base needs boreholes that go from the marked unit into an older one: without any, the mark is ignored with a
+warning.
+
+### Faults { #implicit-faults }
+
+New in version 0.4.0. *Draw a fault...* asks for its trace on the orthophoto or the DEM, as for a section (click the vertices, double
+click or Enter to end), then:
+
+| Field | What it is |
+|---|---|
+| *Name* | `F1`, `F2`...; a fault with the same name is replaced |
+| *Dip* | degrees from the horizontal, above 0 up to 90 |
+| *It dips toward the side of the line* | right or left of the line as drawn, from its first vertex to its last |
+| *Throw* | metres, positive for a normal fault (the side it dips toward, the hanging wall, goes down); empty: estimated from the boreholes on the two sides |
+| *Sealed by* | the oldest unit the fault does not displace: that unit and those above it are a series of their own |
+
+The fault is a plane through its trace with the dip given, and the hanging wall moves down by the throw as a block, everywhere (a site is
+small beside a fault). The throw estimated is the median offset of the contacts across the trace, each side fitted with a plane. On a
+synthetic normal fault dipping 60° with 2 m of throw, the estimate was within 0.25 m and the tops stayed within 0.3 m of the truth (rmse)
+away from the fault. Cuts and fills are **not** displaced; each contact counts on the side of the fault plane where it lies, so a borehole
+that crosses the plane has contacts on both sides.
+
+After the build the report says **what cuts what**, as LoopStructural sees it (`get_feature_relations`): the units each fault displaces,
+the unit that seals it, the unconformities that truncate it, what each unconformity truncates. The plugin holds it against the column and
+against the boreholes and warns, without changing anything, where they disagree:
+
+| The text says | What to check |
+|---|---|
+| *it displaces ..., younger than ... which seals it* | the column, or the unit given as the seal |
+| *... is offset by ... m in the boreholes, but the fault is sealed by ...* | the fault reaches higher than the seal, or another unit seals it |
+| *... is offset by ... m in the boreholes, the throw of the model is ... m* | the side the fault dips toward, the sign or the size of the throw |
+| *it ends under the unconformity at the base of ..., which is displaced all the same* | a fault truncated by an erosion displaces nothing above it |
+| *the contacts on the two sides do not tell the throw* | give the throw by hand |
+
+### Checking the data: misfits { #implicit-verification }
+
+New in version 0.4.0. After every build the *Implicit* tab lists every contact and orientation of the data with its **misfit**, beside the
+leave-one-out of its unit:
+
+* a contact: the vertical distance in metres between the model surface and the contact, positive when the surface passes above it; in a
+  faulted series the contacts of the moved block too;
+* a point of the base of an erosion: a row of its own, *erosional base*, with its own misfit beside that of the unit's contacts;
+* an orientation: the angle in degrees between the measure and the model there;
+* the rows LoopStructural **dropped** (`verification_report`: a row with no value, a row outside the box) and the orientations the
+  plugin left out because they turned the field over, each with the reason.
+
+The misfit tells how closely the model honours the data it was given; the leave-one-out tells how well it predicts a borehole it was not
+given. A large misfit with a good leave-one-out points at one row against its neighbours: check that log. *Export CSV...* (or
+`implicit-verification PROJECT OUT.csv`) writes the table; it is also in `implicit/verification.csv`, in the report, and in the
+GeoPackage and the QGIS project as the layer `scarti_modello` (points with unit, borehole, misfit, angle, status); the faults go there as
+the layer `faglie`.
+
+### Solvers and precision { #implicit-solver }
+
+New in version 0.4.0. Each field is a sparse system of equations:
+
+* **Python solver**: the conjugate gradient of loop-interpolation, LoopStructural's default.
+* **Native solver**: the native core of loop-interpolation 0.3 (`loop-interpolation-core`), low memory and several times faster. With
+  *Automatic*, the default, it is used when you installed it; otherwise the Python solver, as before. A native solve that fails or does not converge is done again with the Python
+  solver, and the report says so; *Native* asked for where it is not installed runs the Python solver and says why.
+
+*Benchmark the solvers* (or `implicit-benchmark`) solves the same synthetic field of 100,000 elements with each solver, in a process of its
+own, and the report shows the time and the peak memory. On an Apple Silicon Mac: Python 13.9 s and 808 MB, native 3.8 s and 190 MB, the
+same field. The peak memory is not measured on Windows.
+
+**Precision** (`position_tolerance` of LoopStructural 1.12): empty by default, the solver stops on its residual. With a length, for
+example 0.01 m, the solver stops when its estimate says the surfaces are within that of the converged ones. It applies to the Python solver
+only, so a precision asks for it. It bounds the error of the solver, not that of the model: the error between the boreholes depends on the
+data and on the *Elements*, never on the precision. It is not a way to go faster: on a field of 200,000 elements 0.01 m took longer than
+the default stop, 1 m somewhat less. On the synthetic layered case of the tests, 0.01 m changes the tops by less than 0.01 m plus one voxel
+and the leave-one-out stays the same.
+
 ### Warnings, and what to do { #implicit-warnings }
 
 | The text says | Meaning | What to do |
@@ -901,6 +1007,12 @@ a fraction of that. To change the shape of a contact, give it several points or 
 | *the boreholes do not make a plane* | across the line the contact is level | a borehole off the line, or a dip |
 | *boreholes have two units in the order opposite to the column* | the order or the logs are wrong | *Order of the units...*, the logs |
 | *the orientation ... contradicts the contact* | it would have turned the model over; left out | check its direction |
+| *marked as an unconformity, but no borehole goes from ... into an older unit* | its base cannot be rebuilt; the mark is ignored | a borehole deep enough under it |
+| *Fault ...: it displaces no unit of the model* | sealed by the oldest unit, or without throw | the seal, the throw |
+| *Fault ...: the unit that seals it (...) is no longer in the column* | the fault is taken as not sealed | mark the seal again |
+| *Fault ...* (the others) | see [Faults](#implicit-faults) | |
+| *LoopStructural ... is from an older version of the plugin* | the model as before 0.4.0, without the checks | *Install LoopStructural* |
+| *the layers for QGIS (GeoPackage) were not written* | the model is ready; the layers are written on the next export | free disk space, close the GeoPackage elsewhere |
 
 ### Limits { #implicit-limits }
 
@@ -913,7 +1025,9 @@ a fraction of that. To change the shape of a contact, give it several points or 
 * **The shape of a floor is assumed.** A flat floor comes out rounded at the first quarter of its half width: a truly vertical wall is outside the range, 16 % over the
   flat floor on a pit of radius 8. One borehole in the middle of such a pit, with the bowl chosen, gives 40 % less than the truth: nothing says that the wall is steep.
 * **The grid**: at most 120,000 cells and 200 levels by default. A pit should be at least several cells wide; here 9 cells, voxels of 0.13 m.
-* **Not done**: faults, folds, intrusions, editing the model by hand, ensembles.
+* **Faults** are planes with one throw over the whole site; cuts and fills are not displaced by them; folds of a fault and a throw that
+  dies out are not modelled.
+* **Not done**: folds, intrusions, editing the model by hand, ensembles.
 
 ## From the command line { #cli }
 
@@ -939,6 +1053,12 @@ ppg cut-model scavo.ppg --chunk "Units to cut" --vertical 455,800,760,800 --keep
 ppg plugin geoarchaeology implicit-install
 ppg plugin geoarchaeology implicit-data scavo.ppg --contacts contatti.csv --orientations giaciture.csv
 ppg plugin geoarchaeology implicit scavo.ppg --fill "US 7=US 9" --fill "US 8=US 9" --cut "US 9=bowl"
+ppg plugin geoarchaeology implicit-install --native
+ppg plugin geoarchaeology implicit-mark scavo.ppg --unconformity "US 3=erode"
+ppg plugin geoarchaeology implicit-fault scavo.ppg F1 --trace "x1,y1;x2,y2" --dip 60 --side right --sealed-by "US 2"
+ppg plugin geoarchaeology implicit scavo.ppg --solver auto --elements 40000 --precision 0.01
+ppg plugin geoarchaeology implicit-verification scavo.ppg scarti.csv
+ppg plugin geoarchaeology implicit-benchmark
 ppg plugin geoarchaeology export scavo.ppg geoarcheologia.gpkg
 ppg plugin geoarchaeology export scavo.ppg naturale.tif --id top_4_US_5
 ppg plugin geoarchaeology remove scavo.ppg surfaces
@@ -955,10 +1075,14 @@ ppg plugin geoarchaeology remove scavo.ppg surfaces
 | `logs PROJECT [CODES...]` | the boreholes (all when none is given); `--out` an `.svg`, `.png` or `.pdf` file, otherwise `logs/<borehole>` for one borehole and `logs/colonne_<boreholes>` for a panel; `--vertical` auto, elevation, depth; `--scale` |
 | `model PROJECT` | `--cell` m; `--no-clip`; `--floor` elevation; `--no-last` leaves the last unit out; `--offset X,Y,Z` subtracted from the coordinates of the OBJ (written in its header and in `unita.obj.offset.txt`); `--explode` m, the units set apart vertically in `unita_vista.ply`, the file of the 3D view |
 | `model-chunk PROJECT` | the units of the model as the model of a new chunk of the project, in the reference system of the chunk (the offset of the OBJ added back); `--label` the label of the new chunk (default *Geoarchaeological units - <chunk>*, in the language of the interface, numbered when taken); the active chunk stays the same. `ppg cut-model PROJECT --chunk LABEL ...` cuts it, every unit closed on the cut in its colour |
-| `implicit PROJECT` | the implicit model; `--cut UNIT=PROFILE` (flat, bowl, v), `--fill FILL=CUT`, both repeated; `--cell` m; `--folds` (12, at most; 0 none); `--series "US 2=depth,US 5=elevation"`; `--floor` elevation; `--explode` m |
+| `implicit PROJECT` | the implicit model; `--cut UNIT=PROFILE` (flat, bowl, v), `--fill FILL=CUT`, both repeated; `--cell` m; `--folds` (12, at most; 0 none); `--series "US 2=depth,US 5=elevation"`; `--floor` elevation; `--explode` m; `--solver` auto, python, native; `--elements` (20000); `--precision` m |
+| `implicit-mark PROJECT` | `--unconformity UNIT=KIND` (erode, onlap), repeated; `--remove NAME`, any mark (cut, fill, unconformity, fault) |
+| `implicit-fault PROJECT NAME` | `--trace "x1,y1;x2,y2"` in the reference system of the chunk; `--dip` degrees; `--side` right or left (destra, sinistra), or `--dip-direction` degrees clockwise from north; `--throw` m (estimated when not given); `--sealed-by` a unit |
+| `implicit-verification PROJECT OUT` | the misfits of the last implicit model as CSV |
+| `implicit-benchmark` | the two solvers on a synthetic field; `--elements` (100000) |
 | `implicit-data PROJECT` | `--contacts` and `--orientations`, CSV files |
 | `implicit-status [PROJECT]` | where LoopStructural runs; with a project, the last implicit model |
-| `implicit-install` | LoopStructural in an environment of the plugin; `--force` also when this Python has it, or again |
+| `implicit-install` | LoopStructural in an environment of the plugin (again, to update one of an earlier version); `--force` also when this Python has it, or again; `--native` only the native solver, into the environment there is |
 | `export PROJECT OUT` | a GeoPackage with the GeoTIFFs and the volumes beside it; with `--id` (an id shown by `list`, such as `top_4_US_5` or `thickness_US_2`) one surface as GeoTIFF |
 | `remove PROJECT [WHAT]` | `all` (the default) or `boreholes`: everything of the plugin in the chunk; `surfaces`, `sections`, `model`, `implicit`; the code of a borehole or the name of a section |
 
