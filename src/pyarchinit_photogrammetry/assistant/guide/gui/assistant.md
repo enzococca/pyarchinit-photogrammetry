@@ -180,7 +180,7 @@ ppg assistant eval FOLDER/scavo.ppg --kind local --base-url http://127.0.0.1:808
 | Qwen2.5-Coder-7B-Instruct Q4_K_M | local, llama.cpp (`llama-server --jinja`), Apple M4 Pro | 3/8 in Italian, 2/8 in English | 3/6 in Italian, 3/6 in English |
 | Qwen2.5-7B-Instruct Q4_K_M | local, the same | 2/8 in Italian, 0/8 in English | 1/6 in Italian, 0/6 in English |
 | GLM-5.3 | PCSS | 8/8 in Italian | 1/6 in Italian |
-| Qwen4-35B-A3B | PCSS | not evaluated | 5/6 in Italian, in 2 minutes |
+| Qwen4-35B-A3B | PCSS | 8/8 in Italian | 5/6 in Italian |
 | gpt-oss-120b | PCSS | not evaluated | 2/6 in Italian, in 1.5 minutes |
 
 The reference answers of the set (`--kind reference`) pass 8/8 and 6/6: every check can be met. Qwen2.5-Coder writes
@@ -191,6 +191,8 @@ to load. Both are small models: read their answers about the project with care. 
 question right and does 6 of the 8 requests to act (it drew the stones without the 10 cm limit, and drew them at once
 when it should have asked which orthophoto), but it reasons at length before a script: four of its six scripts were cut
 at the length of an answer (16,384 tokens) before any code, and the whole set took about an hour and a half. Use it
-for questions and actions. For scripts Qwen4-35B-A3B is the model of the service to choose: five of six in two minutes,
-missing only the DEM of the ground; gpt-oss-120b is as fast but calls functions with the wrong arguments. Claude and
+for questions and actions. Qwen4-35B-A3B is the model of the service to choose: every question right, 7 of the 8
+requests to act (with two orthophotos it chose one instead of asking which) and five of six scripts, missing only the
+DEM of the ground - the whole set in under three minutes. gpt-oss-120b is as fast but calls functions with the wrong
+arguments (2/6 scripts). Claude and
 OpenAI were not evaluated yet (no key on the computer of the evaluation).
