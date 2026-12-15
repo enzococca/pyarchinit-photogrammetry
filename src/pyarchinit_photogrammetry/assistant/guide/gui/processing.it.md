@@ -42,7 +42,7 @@ Poi *Importa riferimenti...* e *Aggiorna georeferenziazione* collocano il riliev
 Il file dei riferimenti ha una riga per punto: il nome (o il numero del target codificato), X, Y, Z, separati da
 virgole, punti e virgola, tabulazioni o spazi. Una riga con il sistema delle coordinate sopra i punti
 (`EPSG:32632`, o una stringa PROJ come `+proj=utm +zone=32 +datum=WGS84`) viene letta come il loro sistema quando
-non se ne indica uno (dalla riga di comando; la finestra propone il sistema del chunk). Un nome trova il target
+non se ne indica uno (nella finestra: quando il suo campo resta come proposto). Un nome trova il target
 rilevato nelle foto qualunque siano spazi, maiuscole, `_` e `-`: `target1` e `TARGET_1` sono `target 1`; un marker
 con lo stesso identico nome ha la precedenza. I nomi che nessuna foto mostra sono elencati nel registro, da mettere
 a mano.

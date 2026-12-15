@@ -42,7 +42,7 @@ cameras* adjusts the block again with them and with the [scale bars](photos-mark
 The file of the references has one line per point: its name (or the number of the coded target), X, Y, Z,
 separated by commas, semicolons, tabs or spaces. A line with the system of the coordinates above the points
 (`EPSG:32632`, or a PROJ string such as `+proj=utm +zone=32 +datum=WGS84`) is read as their system when none is
-given (on the command line; the window proposes the system of the chunk). A name finds the target detected in the
+given (in the window: when its field is left as proposed). A name finds the target detected in the
 photos whatever its spaces, case, `_` and `-`: `target1` and `TARGET_1` are `target 1`; a marker with the very
 same name comes first. Names that no photo shows are listed in the log, to be placed by hand.
 
