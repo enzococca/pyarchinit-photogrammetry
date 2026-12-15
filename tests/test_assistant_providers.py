@@ -645,11 +645,12 @@ def test_pcss_lists_only_the_models_that_chat(openai_fake, monkeypatch):
     def get(h):
         openai_fake.json_answer(h, {"object": "list", "data": [{"id": i} for i in (
             "GLM-5.3", "Qwen3-Embedding-0.6B", "Z-Image-Turbo", "bge-reranker-v2-m3", "whisper-large-v3-turbo:0.8b",
-            "Nanonets-OCR-s", "DeepSeek-V4-Flash")]})
+            "Nanonets-OCR-s", "bge-m3", "multilingual-e5-large", "Kokoro-TTS", "Llama-Guard-4", "Qwen2.5-VL-72B",
+            "DeepSeek-V4-Flash")]})
 
     monkeypatch.setattr(openai_fake, "get", get)
     provider = providers.make_provider("pcss", "GLM-5.3", openai_fake.url, api_key="k")
-    assert provider.list_models() == ["GLM-5.3", "DeepSeek-V4-Flash"]
+    assert provider.list_models() == ["GLM-5.3", "Qwen2.5-VL-72B", "DeepSeek-V4-Flash"]
 
 
 def test_pcss_reads_a_tool_call_written_in_the_text(openai_fake):

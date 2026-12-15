@@ -35,7 +35,7 @@ OPENAI_URL = "https://api.openai.com/v1"
 PCSS_URL = "https://llm.hpc.psnc.pl/v1"
 PCSS_DEFAULT = "GLM-5.3"
 # models of a service that do not chat: embeddings, rerankers, speech, images, OCR
-_NOT_CHAT = re.compile(r"(?i)embed|rerank|whisper|image|ocr")
+_NOT_CHAT = re.compile(r"(?i)embed|rerank|whisper|image|ocr|tts|speech|audio|guard|\bbge\b|bge-|\be5\b|multilingual-e5")
 REMOTE_NAMES = {"openai": "OpenAI", "pcss": "PCSS"}
 LOCAL_SERVERS = {"lmstudio": "http://127.0.0.1:1234/v1", "llama.cpp": "http://127.0.0.1:8080/v1",
                  "ollama": "http://127.0.0.1:11434/v1", "unsloth": "http://127.0.0.1:8000/v1"}

@@ -91,7 +91,7 @@ def provider_from_settings(settings, why: list[str] | None = None) -> Provider |
             found = probe_local()
             if not found:
                 return none(tr("Nessun server locale risponde (LM Studio, llama.cpp, Ollama, Unsloth): avvialo con un "
-                               "modello caricato, o scegli Claude o OpenAI in Impostazioni..."))
+                               "modello caricato, o scegli Claude, OpenAI o PCSS in Impostazioni..."))
             _, url, models = found[0]
             chosen = model if (model and (model in models or not models)) else (models[0] if models else "")
             return OpenAICompatible(url, chosen, kind="local")

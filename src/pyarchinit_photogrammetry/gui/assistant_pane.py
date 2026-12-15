@@ -392,7 +392,7 @@ class AssistantPane(QWidget):
         if provider is None:
             self._set_busy(False)
             self._error_line(why or tr("Nessun modello disponibile: avvia un server locale (LM Studio, llama.cpp, "
-                                       "Ollama, Unsloth) o scegli Claude o OpenAI in Impostazioni..."))
+                                       "Ollama, Unsloth) o scegli Claude, OpenAI o PCSS in Impostazioni..."))
             return
         self._busy = False
         self._dispatch(*waiting)
