@@ -668,3 +668,10 @@ def test_pcss_answers_are_capped(openai_fake):
     openai_fake.script = [({"content": "Fatto"}, "stop")]
     providers.make_provider("pcss", "GLM-5.3", openai_fake.url, api_key="k").complete([Message("user", "Ciao")])
     assert openai_fake.body["max_tokens"] == providers.PCSS_MAX_TOKENS
+
+
+def test_pcss_default_model_is_the_best_evaluated(monkeypatch):
+    """Qwen4-35B-A3B passed 8/8 questions, 7/8 actions and 5/6 scripts on the service (GLM-5.3 only 1/6 scripts)."""
+    monkeypatch.setenv("PCSS_API_KEY", "k")
+    assert providers.PCSS_DEFAULT == "Qwen4-35B-A3B"
+    assert providers.make_provider("pcss").model == "Qwen4-35B-A3B"

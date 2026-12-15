@@ -81,7 +81,7 @@ offerte.
 | **Locale** | su questo computer: LM Studio, llama.cpp, Ollama, Unsloth (qualsiasi server con l'API chat-completions di OpenAI) | il server avviato con un modello caricato; il programma lo cerca sulle porte solite, o usa l'indirizzo che gli dai |
 | **Claude** | da Anthropic | una chiave; modelli `claude-opus-5-5` (predefinito) o `claude-opus-5` |
 | **OpenAI** | da OpenAI | una chiave; i modelli sono quelli del tuo account |
-| **PCSS** | al servizio AI di PCSS, il centro di supercalcolo di Poznań: modelli aperti (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) sul suo cluster, con l'API di OpenAI all'indirizzo `https://llm.hpc.psnc.pl/v1` | una chiave del servizio (creata quando lo si attiva nel portale di PCSS, sotto *Service Parameters*); `GLM-5.3` come predefinito, *Aggiorna i modelli* elenca quelli che conversano. I token contano sulla quota dell'account |
+| **PCSS** | al servizio AI di PCSS, il centro di supercalcolo di Poznań: modelli aperti (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) sul suo cluster, con l'API di OpenAI all'indirizzo `https://llm.hpc.psnc.pl/v1` | una chiave del servizio (creata quando lo si attiva nel portale di PCSS, sotto *Service Parameters*); `Qwen4-35B-A3B` come predefinito (il migliore nella valutazione qui sotto), *Aggiorna i modelli* elenca quelli che conversano. I token contano sulla quota dell'account |
 
 Un server locale è sempre e solo un indirizzo di questo computer (`127.0.0.1`, `::1`, `localhost`): ogni altro
 indirizzo è rifiutato. Il programma non scarica mai modelli: li carichi tu nel server.
@@ -183,11 +183,21 @@ ppg assistant eval CARTELLA/scavo.ppg --kind local --base-url http://127.0.0.1:8
 | --- | --- | --- | --- |
 | Qwen2.5-Coder-7B-Instruct Q4_K_M | locale, llama.cpp (`llama-server --jinja`), Apple M4 Pro | 3/8 in italiano, 2/8 in inglese | 3/6 in italiano, 3/6 in inglese |
 | Qwen2.5-7B-Instruct Q4_K_M | locale, lo stesso | 2/8 in italiano, 0/8 in inglese | 1/6 in italiano, 0/6 in inglese |
+| GLM-5.3 | PCSS | 8/8 in italiano | 1/6 in italiano |
+| Qwen4-35B-A3B | PCSS | 8/8 in italiano | 5/6 in italiano |
+| gpt-oss-120b | PCSS | non valutato | 2/6 in italiano, in 1,5 minuti |
 
 Le risposte di riferimento del set (`--kind reference`) superano 8/8 e 6/6: ogni controllo è raggiungibile.
 Qwen2.5-Coder scrive come testo le chiamate agli strumenti del progetto (il programma le legge, vedi sopra) e fa gli
 script più semplici - la regione, la mappa delle normali, il chunk di un'area - ma inventa funzioni per la
 classificazione e l'esportazione. Qwen2.5-7B-Instruct fa chiamate vere ma le ripete finché il contesto è pieno, ed è più
 lento: fra i due, Qwen2.5-Coder-7B è quello da caricare. Sono entrambi modelli piccoli: le loro risposte sul progetto
-vanno lette con attenzione. Claude e OpenAI non sono ancora stati valutati (nessuna chiave sul computer della
-valutazione).
+vanno lette con attenzione. GLM-5.3 su PCSS risponde bene a tutte le domande e fa 6 delle 8 richieste di azione (ha
+disegnato le pietre senza il limite dei 10 cm, e le ha disegnate subito quando doveva chiedere quale ortofoto), ma
+ragiona a lungo prima di uno script: quattro dei suoi sei script si sono fermati alla lunghezza massima di una risposta
+(16.384 token) prima di scrivere il codice, e l'intero set ha richiesto circa un'ora e mezza. Usalo per domande e
+azioni. Il modello del servizio da scegliere è Qwen4-35B-A3B: tutte le domande giuste, 7 delle 8 richieste di azione
+(con due ortofoto ne ha scelta una invece di chiedere quale) e cinque script su sei, manca solo il DEM del terreno -
+l'intero set in meno di tre minuti. gpt-oss-120b è altrettanto veloce ma chiama le funzioni con argomenti sbagliati
+(2/6 script). Claude e OpenAI
+non sono ancora stati valutati (nessuna chiave sul computer della valutazione).
