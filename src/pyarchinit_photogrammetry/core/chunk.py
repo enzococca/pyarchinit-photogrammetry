@@ -793,13 +793,15 @@ class Chunk:
 
     # -------------------------------------------------------------- reference
     def import_reference(self, path: str | os.PathLike, crs: str | None = None, delimiter: str | None = None,
-                         columns: str = "nxyz", skip_rows: int = 0, create_markers: bool = True) -> int:
+                         columns: str = "nxyz", skip_rows: int = 0, create_markers: bool = True,
+                         imported: list | None = None) -> int:
         """Import marker coordinates from a CSV/TXT file. ``columns`` uses
-        ``n`` = label, ``x``/``y``/``z`` = coordinates, ``a`` = accuracy, ``-`` = skip."""
+        ``n`` = label, ``x``/``y``/``z`` = coordinates, ``a`` = accuracy, ``-`` = skip
+        (see :func:`..markers.gcp.import_reference`; ``imported`` gets the labels of the markers given coordinates)."""
         from ..markers import gcp
 
         return gcp.import_reference(self, path, crs=crs, delimiter=delimiter, columns=columns,
-                                    skip_rows=skip_rows, create_markers=create_markers)
+                                    skip_rows=skip_rows, create_markers=create_markers, imported=imported)
 
     def export_reference(self, path: str | os.PathLike) -> Path:
         from ..markers import gcp

@@ -4990,6 +4990,8 @@
   "{0} punti. Prima vengono contati i punti da togliere e mostrati in rosso nella vista 3D; poi confermi.": "{0} points. First the points to remove are counted and shown in red in the 3D view; then you confirm.",
   "{0} riferimenti importati": "{0} references imported",
   "{0} riferimenti importati da {1}": "{0} references imported from {1}",
+  "Sistema di riferimento letto dal file: {0}": "Coordinate system read from the file: {0}",
+  "Su nessuna foto (nessun target con quel nome: mettili a mano): {0}": "On no photo (no target of that name found: place them by hand): {0}",
   "{0} riprese aggiunte ({1} nel chunk): bande {2}, riferimento {3}": "{0} captures added ({1} in the chunk): bands {2}, reference {3}",
   "{0} riprese aggiunte: bande {1}, riferimento {2}": "{0} captures added: bands {1}, reference {2}",
   "{0} riprese, bande {1}, riferimento {2}": "{0} captures, bands {1}, reference {2}",
