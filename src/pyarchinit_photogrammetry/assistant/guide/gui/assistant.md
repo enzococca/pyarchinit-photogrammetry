@@ -77,7 +77,7 @@ project's block. With a smaller context (a local model with a short window) they
 | **Local** | on this computer: LM Studio, llama.cpp, Ollama, Unsloth (any server with the OpenAI chat-completions API) | the server started with a model loaded; the program looks for it on the usual ports, or uses the address you give |
 | **Claude** | at Anthropic | a key; models `claude-opus-5-5` (default) or `claude-opus-5` |
 | **OpenAI** | at OpenAI | a key; the models are those of your account |
-| **PCSS** | at the AI service of PCSS, the Poznan Supercomputing and Networking Center: open models (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) on its cluster, behind OpenAI's API at `https://llm.hpc.psnc.pl/v1` | a key of the service (made when it is activated in the PCSS portal, under *Service Parameters*); `GLM-5.3` by default, *Refresh the models* lists those that chat. The tokens count against the quota of the account |
+| **PCSS** | at the AI service of PCSS, the Poznan Supercomputing and Networking Center: open models (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) on its cluster, behind OpenAI's API at `https://llm.hpc.psnc.pl/v1` | a key of the service (made when it is activated in the PCSS portal, under *Service Parameters*); `Qwen4-35B-A3B` by default (the best in the evaluation below), *Refresh the models* lists those that chat. The tokens count against the quota of the account |
 
 A local server is only ever an address of this computer (`127.0.0.1`, `::1`, `localhost`): any other address
 is refused. The program never downloads models: you load them in the server.

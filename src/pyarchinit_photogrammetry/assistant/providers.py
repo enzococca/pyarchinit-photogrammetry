@@ -33,7 +33,7 @@ CLAUDE_CHOICES = ("claude-opus-5-5", "claude-opus-5")
 OPENAI_URL = "https://api.openai.com/v1"
 # the AI service of PCSS (Poznan Supercomputing and Networking Center): open models behind OpenAI's API
 PCSS_URL = "https://llm.hpc.psnc.pl/v1"
-PCSS_DEFAULT = "GLM-5.3"
+PCSS_DEFAULT = "Qwen4-35B-A3B"  # the best of the service in the evaluation (docs/gui/assistant.md)
 # of one answer of a PCSS model, its reasoning included: room to think, but a model that loops (one did for over
 # 40 MB in an evaluation) stops before it eats the quota of the account
 PCSS_MAX_TOKENS = 16384

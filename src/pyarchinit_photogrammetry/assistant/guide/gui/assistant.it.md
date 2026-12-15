@@ -81,7 +81,7 @@ offerte.
 | **Locale** | su questo computer: LM Studio, llama.cpp, Ollama, Unsloth (qualsiasi server con l'API chat-completions di OpenAI) | il server avviato con un modello caricato; il programma lo cerca sulle porte solite, o usa l'indirizzo che gli dai |
 | **Claude** | da Anthropic | una chiave; modelli `claude-opus-5-5` (predefinito) o `claude-opus-5` |
 | **OpenAI** | da OpenAI | una chiave; i modelli sono quelli del tuo account |
-| **PCSS** | al servizio AI di PCSS, il centro di supercalcolo di Poznań: modelli aperti (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) sul suo cluster, con l'API di OpenAI all'indirizzo `https://llm.hpc.psnc.pl/v1` | una chiave del servizio (creata quando lo si attiva nel portale di PCSS, sotto *Service Parameters*); `GLM-5.3` come predefinito, *Aggiorna i modelli* elenca quelli che conversano. I token contano sulla quota dell'account |
+| **PCSS** | al servizio AI di PCSS, il centro di supercalcolo di Poznań: modelli aperti (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) sul suo cluster, con l'API di OpenAI all'indirizzo `https://llm.hpc.psnc.pl/v1` | una chiave del servizio (creata quando lo si attiva nel portale di PCSS, sotto *Service Parameters*); `Qwen4-35B-A3B` come predefinito (il migliore nella valutazione qui sotto), *Aggiorna i modelli* elenca quelli che conversano. I token contano sulla quota dell'account |
 
 Un server locale è sempre e solo un indirizzo di questo computer (`127.0.0.1`, `::1`, `localhost`): ogni altro
 indirizzo è rifiutato. Il programma non scarica mai modelli: li carichi tu nel server.
