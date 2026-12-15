@@ -8,15 +8,20 @@ terreno dal resto della nuvola densa con i filtri usati per il lidar aereo; puli
 isolati e dai gruppi staccati; dà ai punti i colori di un'ortofoto, o un valore di un raster - una
 temperatura, un indice, una quota; sposta un DEM o una nuvola fra quote ellissoidiche (GNSS) e quote sul
 geoide; prende un raster di riferimento - un DEM regionale, un'ortofoto più vecchia, il DEM Copernicus del
-Planetary Computer di Microsoft - sopra il rilievo; esporta la nuvola per i programmi di laser scanning e
-l'ortofoto come tasselli per le mappe web.
+Planetary Computer di Microsoft - sopra il rilievo; disegna fasce altimetriche e curve di livello di un DEM
+di qualsiasi dimensione; brucia linee di discontinuità, punti quotati e aree scavate in una copia del DEM;
+apre molti tasselli lidar, o i rilievi di più anni, come una nuvola sola; legge un layer vettoriale del web
+solo sopra il rilievo; esporta la nuvola per i programmi di laser scanning e l'ortofoto come tasselli per le
+mappe web.
 
-Questa pagina descrive la versione 0.3.0 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
-successiva (1.3.4 o successiva per vedere nella vista 3D i punti trovati e i valori) e terrio dalla 0.5
-alle 0.9 (il programma scarica la 0.9.0). Un
+Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
+successiva (1.3.4 o successiva per vedere nella vista 3D i punti trovati e i valori e per avere il pannello
+*terrio*) e terrio dalla 0.5 alle 0.14 (il programma scarica la 0.14.0). Un
 terrio più vecchio (la 0.3.2 e le versioni 0.4) fa ancora l'importazione, la classificazione del terreno, i
 raster di riferimento da un URL e le esportazioni; gli altri passi dicono che serve terrio 0.5 e propongono
-di scaricarlo. Il README e il codice sono nel
+di scaricarlo. I passi aggiunti nella 0.4.0 vogliono un terrio più recente - i vettori nel DEM la 0.10, i
+layer dal web la 0.11, le curve e le fasce la 0.12, le nuvole virtuali la 0.14 - e lo dicono allo stesso
+modo. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/terrio).
 
 <figure markdown="span">
@@ -48,6 +53,16 @@ di scaricarlo. Il README e il codice sono nel
    Planetary Computer - tenuti come versione del DEM o dell'ortofoto, con le quote portate in quelle del
    rilievo se chiesto, da confrontare con i tuoi.
 8. *File > Esporta*: la nuvola densa in E57 o EPT, l'ortofoto in PMTiles o MBTiles.
+9. *Curve e fasce altimetriche...*: fasce fra due livelli e curve di livello del DEM, in un GeoPackage del
+   chunk.
+10. *Vettori nel DEM...*: linee di discontinuità, punti quotati o un'area scavata di un layer vettoriale
+    bruciati in una copia del DEM, una nuova versione.
+11. *Nuvola virtuale (piu' tasselli o anni)...*: una cartella di tasselli LAS o LAZ, o più rilievi, come una
+    nuvola sola di un nuovo chunk, ogni punto con il numero del suo tassello.
+12. *Layer vettoriale dal web...*: un GeoPackage, FlatGeobuf, GeoParquet o shapefile letto solo sopra il
+    rilievo, tenuto nel chunk.
+13. Il **pannello terrio** (*Vista > Pannelli*) raccoglie i passi da 9 a 12, dice che cosa ha fatto
+    ciascuno ed elenca i loro prodotti: nella vista 2D, in QGIS, rimossi.
 
 ## Che cosa fa
 
@@ -59,6 +74,10 @@ di scaricarlo. Il README e il codice sono nel
 | Colori e valori | i colori di un'ortofoto (o di qualsiasi raster) per i punti; oppure una banda come dimensione dei punti, esportata con loro | un lidar senza colori; la temperatura o un indice sulla nuvola 3D, anche in altri programmi |
 | Quote | un DEM o una nuvola fra quote ellissoidiche e quote sul geoide, come nuova versione | mettere sulle stesse quote un rilievo da drone e un DEM nazionale, o due rilievi |
 | Raster di riferimento | un raster sul web, sul disco o nel Planetary Computer, letto solo sopra il rilievo, riproiettato nel sistema del chunk, con le quote spostate se chiesto, tenuto come versione | confrontare il rilievo con un DEM regionale o un'ortofoto più vecchia, il paesaggio intorno al sito |
+| Curve e fasce altimetriche | poligoni fra due livelli (`quota_min`, `quota_max`) e curve di livello (`quota`) del DEM o di una versione tenuta, in un GeoPackage | una pianta del rilievo colorata per quota; le curve di un DEM troppo grande per le *Curve di livello* del programma |
+| Vettori nel DEM | una nuova versione del DEM con i valori di un layer vettoriale bruciati dentro: al posto delle quote, o sommati a esse | linee di discontinuità e punti quotati di una stazione totale; una trincea scavata nel DEM per modellare uno scavo; una piattaforma in piano |
+| Nuvola virtuale | molti tasselli LAS, LAZ o COPC - una cartella, più cartelle o un `.vpc` - come una sola nuvola densa di un nuovo chunk, solo quelli sopra il rilievo se chiesto; ogni punto tiene il numero del suo tassello | i tasselli di un lidar regionale intorno a un sito; i rilievi di più campagne in una nuvola, distinti dal colore |
+| Layer vettoriale dal web | un GeoPackage, FlatGeobuf, GeoParquet o shapefile letto solo sopra il rilievo - con richieste a intervalli - nel sistema del chunk, tenuto come GeoPackage | particelle catastali, aree protette, una carta nazionale dei siti o della geologia, senza scaricare un paese intero |
 | Esportazioni | E57 ed EPT della nuvola (LAS, LAZ, COPC e PLY dalla riga di comando), PMTiles e MBTiles dell'ortofoto | i programmi di laser scanning, i visualizzatori web di nuvole, le mappe web, le mappe su un tablet sul campo |
 
 ## Che cosa serve prima { #before }
@@ -83,6 +102,30 @@ di scaricarlo. Il README e il codice sono nel
   ancora sul computer.
 
 ## I dati { #data }
+
+### Layer vettoriali { #vector-data }
+
+* **Sul web** (`https://`, `s3://`, `gs://`, `az://`): un **FlatGeobuf** con il suo indice spaziale, un
+  **GeoPackage**, un **GeoParquet** o uno **shapefile** con il suo indice `.qix` si leggono con richieste a
+  intervalli: in rete viaggiano solo l'indice e gli oggetti sopra il rilievo, pochi kilobyte di un layer di
+  centinaia di megabyte. Gli altri file (un GeoJSON, uno shapefile senza indice) si scaricano interi.
+* **Su disco**: gli stessi formati, anche GeoJSON.
+* **Sistema di riferimento.** Quello del layer: il plugin porta le coordinate in quello del chunk solo con
+  la trasformazione migliore, come per i raster; un layer senza sistema di riferimento si considera in quello
+  del chunk. La rete di PROJ resta come l'ha impostata il programma.
+* **Attributi.** Per i vettori nel DEM, un attributo con numeri: una quota (linee di discontinuità, punti
+  quotati), una profondità o uno spessore (uno scavo, un riporto); oppure nessun attributo e un valore
+  costante.
+
+### Tasselli di nuvole di punti { #tiles-data }
+
+* Tasselli LAS, LAZ e COPC - una loro cartella, più cartelle, o un elenco di file - oppure una **nuvola
+  virtuale** (`.vpc`) fatta da QGIS, PDAL o terrio: un piccolo file che elenca i tasselli con le loro
+  estensioni.
+* I tasselli devono avere un solo sistema di riferimento: tasselli di due sistemi sono rifiutati (prima
+  riproiettali).
+* I rilievi di più anni vanno insieme purché abbiano lo stesso sistema di riferimento: ogni punto tiene il
+  numero del suo tassello, così gli anni si possono colorare separati.
 
 ### File di nuvole di punti { #clouds }
 
@@ -146,7 +189,12 @@ di scaricarlo. Il README e il codice sono nel
 * **Un Cloud Optimized GeoTIFF sul web**, con il suo indirizzo `https://`: si legge solo la parte sopra
   il rilievo. Molti DEM nazionali e globali (Copernicus, per esempio) sono pubblicati come COG.
 * **Una ricerca STAC**, scritta `STACIT:...` come la vuole terrio (vedi la documentazione di terrio).
-* **Un file** sul disco, qualsiasi GeoTIFF.
+* **Un file** sul disco: un GeoTIFF, un JPEG 2000, un file ERDAS Imagine (`.img`), o un PNG o JPEG con il
+  suo world file (`.pgw`, `.jgw`) o la sua georeferenziazione; la finestra ha un campo per sceglierlo.
+* **Un raster classificato** - uso del suolo, carta geologica, un raster di categorie - si riconosce dalla
+  tabella dei colori, dai nomi delle categorie o dalla tabella degli attributi: viene ricampionato con la
+  cella più vicina (mai mediato in classi che non esistono) e tiene colori, nomi delle categorie e tabella
+  degli attributi in un `.aux.xml` accanto al GeoTIFF, che QGIS legge.
 * L'area letta è l'estensione del rilievo - del DEM, altrimenti dell'ortofoto, della nuvola densa o
   delle foto allineate - più il margine; il raster viene riproiettato nel sistema del chunk.
 * **Quote.** Un DEM nazionale o globale può dare quote sul geoide (sul livello del mare) mentre un
@@ -190,11 +238,14 @@ versione); un DEM si converte tutto o viene rifiutato.
 
 Il menu *Plugin > terrio* ha *Importa nuvola di punti...*, *Classifica il terreno (SMRF, CSF, PMF)...*,
 *Pulisci la nuvola (LOF, DBSCAN)...*, *Colori e valori da un raster...*, *Valori dei punti nella vista
-3D...*, *Quote ellissoidiche e sul geoide...*, *Raster di riferimento dal web...* e *Installa terrio...*; *File > Esporta* ha *Nuvola di punti E57
+3D...*, *Quote ellissoidiche e sul geoide...*, *Raster di riferimento dal web...*, *Curve e fasce
+altimetriche...*, *Vettori nel DEM...*, *Nuvola virtuale (piu' tasselli o anni)...*, *Layer vettoriale dal
+web...*, *Pannello terrio*, *Impostazioni di terrio...* e *Installa terrio...*; *File > Esporta* ha *Nuvola di punti E57
 (terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles (terrio)...* e *Ortofoto MBTiles
 (terrio)...*. I passi che cambiano il progetto girano in background con la barra di avanzamento, poi il
 progetto viene salvato e le viste aggiornate. La maggior parte dei campi tiene il valore usato l'ultima
-volta.
+volta. La barra di avanzamento segue anche il lavoro di terrio, riproiezioni comprese, e *Annulla* lo ferma:
+non resta niente scritto a metà.
 
 ### 1. Importare una nuvola di punti { #import }
 
@@ -304,6 +355,9 @@ fuori dall'analisi. I valori che il plugin ha dato ai punti (sotto) vanno con lo
 | *Nome della dimensione (vuoto = dal raster)* | lettere minuscole, cifre e `_`: `temperature`, `ndvi`, `height` |
 | *Poi mostrare il valore nella vista 3D con* | una tavolozza, oppure no |
 
+Anche i risultati del calcolatore raster del programma (*Strumenti > Calcolatore raster*) sono fra i
+*Raster*, con il loro nome: un valore calcolato da più raster va sui punti come gli altri.
+
 * **Colori.** I punti coperti dal raster prendono i suoi colori (le bande a 16 bit o in virgola mobile
   stirate fra il 2° e il 98° percentile; i pixel trasparenti e senza dato non ne danno); gli altri tengono
   i loro, grigi se non ne avevano - un lidar importato senza colori. La nuvola di prima resta come
@@ -353,6 +407,7 @@ Griglie scaricate in: .../plugins/_data/terrio/grids
 | Campo | Predefinito | Che cosa fa |
 |---|---|---|
 | *URL del COG, ricerca STAC (STACIT:...) o file* | | la sorgente |
+| *Oppure un file (GeoTIFF, JPEG 2000, ERDAS .img, PNG, JPEG)* | | un file sul disco, scelto con la finestra dei file |
 | *Oppure Microsoft Planetary Computer* | nessuna | una collezione del catalogo (vedi [Raster di riferimento](#reference-data)) o *un'altra collezione (sotto)* |
 | *Altra collezione e asset* | | es. `esa-worldcover map` |
 | *Date (immagini)* | | `2024-06-01/2024-09-30`: Sentinel-2 e NAIP |
@@ -368,7 +423,9 @@ DEM, cubico per un'ortofoto) e tenuto come versione: il DEM o l'ortofoto attivi 
 finestra ne dà le dimensioni (*Versione "Riferimento: dem_regionale.tif": 60 x 60 pixel a 1 m.*). La
 versione sta nell'*Area di lavoro* sotto il DEM (o l'ortofoto): tasto destro, *Mostra*; per un DEM anche
 *Differenza con il DEM attivo*. Con le quote convertite il nome lo dice (*Riferimento: cop-dem-glo-30
-(quote ellissoidiche)*) e la finestra dà lo spostamento.
+(quote ellissoidiche)*) e la finestra dà lo spostamento. Un raster classificato tiene le sue classi (vedi
+[Raster di riferimento](#reference-data)): i parametri della versione lo dicono, e un uso del suolo tenuto
+come versione dell'ortofoto mostra i suoi colori.
 
 ### 7. Esportazioni { #exports }
 
@@ -380,6 +437,114 @@ versione sta nell'*Area di lavoro* sotto il DEM (o l'ortofoto): tasto destro, *M
   tasselli di mappa web, in Web Mercator. PMTiles è un solo file per le mappe web; MBTiles si legge in
   QGIS, QField e molte applicazioni di mappe.
 * LAS, LAZ, COPC e PLY: dalla riga di comando (`export`).
+
+### 8. Il pannello terrio { #pane }
+
+*Vista > Pannelli > terrio* (o *Plugin > terrio > Pannello terrio*) è un pannello accanto alle viste - si
+sposta, si stacca, si chiude e si riapre come quelli del programma. In alto i passi che fanno prodotti:
+*Curve e fasce...*, *Vettori nel DEM...*, *Nuvola virtuale...*, *Layer dal web...*, poi *Raster di
+riferimento...* e *Impostazioni...*. Sotto, lo stato di ogni passo nel chunk attivo (*non ancora*, *1
+prodotto*, *3 prodotti*) e una tabella dei prodotti con il loro tipo; il suggerimento di una riga dà i
+dettagli (livelli, oggetti, celle cambiate, sorgente) e quando è stato fatto.
+
+* **Mostra** (o un doppio clic): un GeoPackage nella vista 2D - le fasce riempite di colori dal basso (blu)
+  all'alto (rosso) ed etichettate con la loro quota, le curve in marrone, i punti in blu; una versione del
+  DEM come raster della vista. I disegni restano quando la vista carica un altro raster.
+* **QGIS**: il progetto QGIS del programma (menu *QGIS*), dove ogni GeoPackage del plugin è un layer e ogni
+  versione del DEM che ha fatto un raster, all'inizio nascosto.
+* **Rimuovi**: dopo una domanda, il prodotto e il suo file - per un DEM con vettori bruciati, la sua
+  versione.
+* I prodotti sono elencati anche nell'*Area di lavoro*, sotto *terrio* nel chunk: doppio clic per mostrarne
+  uno, tasto destro per *Mostra nella vista 2D*, *Apri in QGIS*, *Rimuovi...*.
+* Un passo si può rifare con altri valori: ogni volta è un nuovo prodotto.
+
+### 9. Curve e fasce altimetriche { #contours }
+
+*Curve e fasce altimetriche...*
+
+| Campo | Di base | Che cosa fa |
+|---|---|---|
+| *DEM* | quello attivo | il DEM attivo o una versione tenuta |
+| *Equidistanza (m)* | il suggerimento del programma per circa 20 livelli | la differenza di quota fra due livelli |
+| *Quota di partenza (m)* | 0 | i livelli sono partenza + k x equidistanza |
+| *Fasce altimetriche* | sì | poligoni fra due livelli, con `quota_min` e `quota_max` |
+| *Anche le curve di livello* | sì | linee con `quota` |
+| *Nome* | dall'equidistanza | il nome del prodotto |
+
+terrio legge il DEM a strisce: funziona anche un DEM più grande della memoria, che le *Curve di livello*
+del programma (solo linee, in memoria, anche in DXF) non possono fare. Un'equidistanza che darebbe più di
+5000 livelli viene rifiutata dicendo quanti ne farebbe. Il GeoPackage ha le tabelle `fasce_altimetriche` e
+`curve_di_livello` e viene mostrato subito nella vista 2D; le fasce si chiudono lungo il bordo del DEM.
+
+### 10. Vettori nel DEM { #burn }
+
+*Vettori nel DEM...* scrive gli oggetti di un layer vettoriale in una **copia** del DEM: una nuova versione
+(*Versioni*); il DEM attivo non cambia se non spunti *Farne il DEM attivo*.
+
+| Campo | Di base | Che cosa fa |
+|---|---|---|
+| *DEM da copiare* | quello attivo | il DEM attivo o una versione tenuta |
+| *Layer vettoriale*, *Oppure URL* | | il layer (vedi [Layer vettoriali](#vector-data)) |
+| *Solo i layer* | tutti | nomi separati da `;` |
+| *Che cosa bruciare* | i valori di un attributo | oppure un valore costante |
+| *Attributo* | `quota` | il campo con i numeri |
+| *Valore (m)* | 0 | la costante |
+| *Sommare alle quote del DEM* | no | no: il valore prende il posto della quota (linee di discontinuità, punti quotati, una piattaforma in piano); sì: viene sommato (una profondità, negativa, scava una trincea; uno spessore alza un riporto) |
+| *Solo gli oggetti con* | | una condizione SQL, es. `tipo = 'scavo'` |
+| *Tutte le celle toccate* | no | no: le celle con il centro dentro un poligono o sul percorso di una linea; sì: ogni cella che la geometria tocca (linee sottili) |
+| *Nome della versione* | dal layer | es. *scavo.gpkg in DEM attivo* |
+| *Farne il DEM attivo* | no | |
+
+La finestra dice quante celle sono cambiate (*Versione "scavo.gpkg in DEM attivo": 400 celle cambiate.*);
+nessuna vuol dire che il layer non tocca il DEM o che il filtro non ha lasciato niente. Le celle senza dato
+restano senza dato, anche sotto un poligono. La versione è nel pannello e in *Versioni*, dove *Differenza
+con il DEM attivo* mostra che cosa è cambiato.
+
+### 11. Nuvola virtuale { #vpc }
+
+*Nuvola virtuale (piu' tasselli o anni)...*
+
+| Campo | Di base | Che cosa fa |
+|---|---|---|
+| *Cartella dei tasselli (LAS, LAZ)* | | una cartella |
+| *Oppure file o cartelle* | | più d'uno, separati da `;` - i rilievi di anni diversi - o un `.vpc` |
+| *Nome del nuovo chunk* | dalla cartella | |
+| *Area* | tutti i tasselli | oppure *solo sul rilievo del chunk attivo (più 20 m)*: i tasselli fuori non vengono letti |
+| *Punti al massimo* | tutti | diradati in modo uniforme |
+| *Solo le classi* | tutte | es. `2,6` |
+
+terrio fa l'indice (un `.vpc`, come QGIS e PDAL: tasselli, estensioni, punti, sistema di riferimento) e il
+plugin legge i tasselli come una sola nuvola densa di un nuovo chunk, che diventa quello attivo. Ogni punto
+tiene il numero del suo tassello come valore, `tile`: *Valori dei punti nella vista 3D...* colora i
+tasselli - con i rilievi di due anni, i due anni. Il chunk tiene una copia dell'indice; i tasselli si leggono
+dove sono, quindi non spostarli mentre ci lavori. Tasselli di sistemi di riferimento diversi sono rifiutati.
+
+### 12. Layer vettoriale dal web { #web-layer }
+
+*Layer vettoriale dal web...*
+
+| Campo | Di base | Che cosa fa |
+|---|---|---|
+| *URL (https, s3, gs, az)* | | il layer sul web |
+| *Oppure un file* | | un layer su disco |
+| *Solo i layer* | tutti | nomi separati da `;` |
+| *Margine intorno al rilievo (m)* | 20 | fin dove, oltre il rilievo, si legge il layer |
+| *Nome* | dal file | |
+
+L'estensione del rilievo - DEM, ortofoto, nuvola densa o foto allineate - più il margine viene portata nel
+sistema di riferimento del layer e si leggono solo gli oggetti lì dentro (vedi [Layer
+vettoriali](#vector-data)), portati nel sistema del chunk e scritti in un GeoPackage del chunk, una tabella
+per layer. La finestra dà il numero di oggetti; il layer viene disegnato subito nella vista 2D ed è in QGIS
+con gli altri.
+
+### 13. Impostazioni: thread e annullamento { #settings }
+
+*Impostazioni di terrio...* ha un campo, *Thread di terrio (0 = i core meno uno)*: di base terrio usa tutti
+i core meno uno, così la finestra resta reattiva durante un passo lungo; un numero lo limita ancora (un
+portatile a batteria, un altro programma al lavoro). `--threads N` fa lo stesso dalla riga di comando, solo
+per quel comando. *Annulla* nella barra di avanzamento ora raggiunge terrio dentro il suo lavoro -
+un'importazione, un filtro del terreno, una pulizia, i colori, una riproiezione, i tasselli - e non resta
+niente scritto a metà.
 
 ## Dalla riga di comando { #cli }
 
@@ -412,7 +577,18 @@ ppg plugin terrio export scavo.ppg nuvola.e57
 ppg plugin terrio export scavo.ppg nuvola.ept
 ppg plugin terrio export scavo.ppg nuvola.copc.laz
 ppg plugin terrio export scavo.ppg ortofoto.pmtiles
+ppg plugin terrio contours scavo.ppg --interval 0.25
+ppg plugin terrio contours scavo.ppg --interval 1 --no-lines --version ID
+ppg plugin terrio burn scavo.ppg scavo.gpkg --attribute prof --add --where "tipo = 'scavo'"
+ppg plugin terrio burn scavo.ppg linee.gpkg --attribute quota --all-touched --activate
+ppg plugin terrio vector scavo.ppg https://host/particelle.fgb --margin 50
+ppg plugin terrio vpc lidar_2023 lidar_2024 --output anni.vpc
+ppg plugin terrio vpc scavo.ppg lidar_2023 lidar_2024 --label anni --survey rilievo
+ppg plugin terrio --threads 4 ground scavo.ppg
 ```
+
+`--threads N`, prima del comando, limita i thread di terrio per quel comando (di base tutti i core meno
+uno).
 
 | Comando | Opzioni |
 |---|---|
@@ -426,6 +602,10 @@ ppg plugin terrio export scavo.ppg ortofoto.pmtiles
 | `heights PROGETTO` | `--from`, `--to`: `ellipsoid`, `EPSG:3855`, `EPSG:5773`, qualsiasi CRS verticale o un file del geoide; `--product` dem o point_cloud; `--version ID`; `--activate`; `--name`; `--no-network`; `--no-keep-grids`; `--grids CARTELLA` |
 | `reference PROGETTO [URL]` | `--collection` (Planetary Computer), `--asset`, `--datetime`, `--max-items`, `--cloud`; `--product` dem o orthomosaic; `--margin` (20); `--resolution`; `--name`; `--heights-from`, `--heights-to`; `--no-network` |
 | `catalogue` | le collezioni del Planetary Computer offerte per nome |
+| `contours PROGETTO` | `--interval` (obbligatorio); `--base` (0); `--version ID`; `--no-bands`; `--no-lines`; `--name` |
+| `burn PROGETTO VETTORIALE` | un file o URL; `--attribute NOME` o `--value N`; `--add`; `--where SQL`; `--layer NOME` (anche più volte); `--all-touched`; `--version ID` (il DEM da copiare); `--name`; `--activate` |
+| `vector PROGETTO SORGENTE` | un URL o file; `--layer NOME` (anche più volte); `--margin` (20); `--name` |
+| `vpc [PROGETTO] SORGENTI...` | file, cartelle o un `.vpc`; `--output FILE`: scrive solo l'indice (senza progetto); altrimenti un nuovo chunk: `--label`, `--survey CHUNK` (solo i tasselli sopra il suo rilievo più 20 m), `--max-points`, `--classes 2,6` |
 | `export PROGETTO USCITA` | `.e57`, `.ept` (una cartella), `.las`, `.laz`, `.copc.laz`, `.ply`: la nuvola densa; `.pmtiles`, `.mbtiles`: l'ortofoto |
 
 ## Leggere i risultati { #reading }
@@ -478,6 +658,23 @@ uno spostamento del rilievo; un disegno è un cambiamento vero (scavo, erosione,
 di uno dei due. Un DEM regionale di decine di metri riduce un sito a poche celle: descrive il paesaggio
 intorno, non il sito.
 
+### Curve, fasce e vettori bruciati { #reading-surfaces }
+
+* Una fascia contiene le celle fra `quota_min` e `quota_max`; le aree delle fasce sommate danno l'area del
+  DEM con dati. Una fascia che è una striscia sottile lungo il bordo è il bordo del DEM, non un terrazzo.
+* Le curve di un DEM fotogrammetrico seguono ogni pietra: per una pianta prendi un'equidistanza di qualche
+  volta il rumore del DEM, o un DEM a risoluzione più grossa (una versione).
+* Una versione con vettori bruciati cambia solo le celle sotto gli oggetti: la differenza con il DEM da cui
+  è stata copiata è zero altrove. Una linea di discontinuità è larga una cella; spunta *Tutte le celle
+  toccate* per le linee in diagonale.
+
+### Nuvole virtuali { #reading-vpc }
+
+* Il valore `tile` numera i tasselli nell'ordine dell'indice (da 0); il progetto elenca i file dei tasselli
+  in quell'ordine con i parametri dell'importazione.
+* Due rilievi dello stesso terreno distinti da `tile` mostrano dove differiscono; per una differenza
+  misurata, costruisci un DEM di ciascuno e usa *Differenza con il DEM attivo*.
+
 ### Limiti { #limits }
 
 * **Tutto in memoria.** Importazione e classificazione tengono tutta la nuvola.
@@ -486,6 +683,12 @@ intorno, non il sito.
 * **E57 in un pezzo.** Le scansioni di un E57 vengono unite in una nuvola all'importazione e scritte
   come una scansione all'esportazione; l'importazione E57 del programma le tiene separate.
 * **I valori non sono dati del programma.** Vedi [Valori e quote](#reading-values).
+* **Una nuvola virtuale in memoria.** I tasselli letti diventano una sola nuvola densa: per un lidar grande
+  scegli l'area del rilievo, un limite di punti o delle classi.
+* **I layer del web senza indice** si scaricano interi prima di tenere gli oggetti sopra il rilievo.
+* **Non nel plugin.** Il bacino di visibilità è nel plugin [Terreno](terrain.md); un calcolatore raster è
+  nel programma (*Strumenti > Calcolatore raster*), i cui risultati questo plugin prende come valori dei
+  punti.
 * **terrio è giovane.** Le sue funzioni possono ancora cambiare prima della versione 1.0; il plugin
   accetta le versioni con cui è stato provato.
 
@@ -500,6 +703,11 @@ intorno, non il sito.
   `versions/point_cloud/`, un DEM o una nuvola convertiti sono una nuova cartella di `versions/dem/` o
   `versions/point_cloud/`.
 * I valori dei punti sono proprietà dei vertici di `point_cloud.ply`.
+* Le curve e le fasce: `terrio/contours/<id>.gpkg`; i layer dal web: `terrio/vectors/<id>.gpkg`; l'indice
+  di una nuvola virtuale: `terrio/vpc/<id>.vpc`, tutti nella cartella del chunk; un DEM con vettori
+  bruciati: `versions/dem/<id>/dem.tif`. Il progetto li elenca con i loro parametri (i prodotti del pannello).
+* Un raster di riferimento classificato: il suo `.aux.xml` accanto al GeoTIFF (categorie e tabella degli
+  attributi).
 * Le griglie del geoide e dei datum scaricate: `plugins/_data/terrio/grids/`; le nuvole mostrate nella
   vista 3D (i punti trovati, i valori a colori): `plugins/_data/terrio/preview/`.
 * Il progetto registra la sorgente di un'importazione, i parametri e i conteggi dell'ultima

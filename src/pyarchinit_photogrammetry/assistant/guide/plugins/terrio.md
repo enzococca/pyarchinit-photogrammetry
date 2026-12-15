@@ -8,14 +8,18 @@ ground from the rest of the dense cloud with the filters used for airborne lidar
 isolated points and detached groups; it gives the points the colours of an orthophoto, or a value of a
 raster - a temperature, an index, a height; it moves a DEM or a cloud between ellipsoidal (GNSS) heights
 and heights above a geoid; it fetches a reference raster - a regional DEM, an older orthophoto, the
-Copernicus DEM of Microsoft's Planetary Computer - over the survey; it exports the cloud for
-laser-scanning software and the orthophoto as tiles for web maps.
+Copernicus DEM of Microsoft's Planetary Computer - over the survey; it draws elevation bands and contour
+lines of a DEM of any size; it burns breaklines, spot heights and excavated areas into a copy of the DEM; it
+opens many lidar tiles, or the surveys of several years, as one cloud; it reads a vector layer of the web over
+the survey only; it exports the cloud for laser-scanning software and the orthophoto as tiles for web maps.
 
-This page describes version 0.3.0 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later
-(1.3.4 or later to see the points found and the values in the 3D view) and terrio 0.5 up to the 0.9
-releases (0.9.0 is the one the program downloads). An older terrio
+This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later
+(1.3.4 or later to see the points found and the values in the 3D view and to have the *terrio* pane) and
+terrio 0.5 up to the 0.14 releases (0.14.0 is the one the program downloads). An older terrio
 (0.3.2 and the 0.4 releases) still runs the import, the ground classification, the reference rasters
-from a URL and the exports; the other steps say that they need terrio 0.5 and offer to download it. Its README and source code are in the
+from a URL and the exports; the other steps say that they need terrio 0.5 and offer to download it. The
+steps added in 0.4.0 need a newer terrio - the vectors into the DEM 0.10, the web layers 0.11, the
+contours and bands 0.12, the virtual point clouds 0.14 - and say so in the same way. Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/terrio).
 
 <figure markdown="span">
@@ -46,6 +50,16 @@ from a URL and the exports; the other steps say that they need terrio 0.5 and of
    from the Planetary Computer - kept as a version of the DEM or of the orthophoto, its heights moved
    into those of the survey when asked, to compare with yours.
 8. *File > Export*: the dense cloud as E57 or EPT, the orthophoto as PMTiles or MBTiles.
+9. *Contours and elevation bands...*: bands between two levels and contour lines of the DEM, in a GeoPackage
+   of the chunk.
+10. *Vectors into the DEM...*: breaklines, spot heights or an excavated area of a vector layer burned into a
+    copy of the DEM, a new version.
+11. *Virtual point cloud (several tiles or years)...*: a folder of LAS or LAZ tiles, or several surveys, as
+    one cloud of a new chunk, each point with the number of its tile.
+12. *Vector layer from the web...*: a GeoPackage, FlatGeobuf, GeoParquet or shapefile read over the survey
+    only, kept in the chunk.
+13. The **terrio pane** (*View > Panes*) gathers steps 9 to 12, says what each has made, and lists their
+    products: on the 2D view, in QGIS, removed.
 
 ## What it does
 
@@ -57,6 +71,10 @@ from a URL and the exports; the other steps say that they need terrio 0.5 and of
 | Colours and values | the colours of an orthophoto (or of any raster) for the points; or a band as a dimension of the points, exported with them | a lidar without colours; the temperature or an index on the 3D cloud, in other programs too |
 | Heights | a DEM or a cloud between ellipsoidal heights and heights above a geoid, as a new version | putting a drone survey and a national DEM, or two surveys, on the same heights |
 | Reference raster | a raster on the web, on disk or in the Planetary Computer, read over the survey only, reprojected into the system of the chunk, its heights moved when asked, kept as a version | comparing the survey with a regional DEM or an older orthophoto, the landscape around the site |
+| Contours and elevation bands | polygons between two levels (`quota_min`, `quota_max`) and contour lines (`quota`) of the DEM or of a kept version, in a GeoPackage | a plan of the relief coloured by height; contours of a DEM too large for the program's own *Contour lines* |
+| Vectors into the DEM | a new version of the DEM with the values of a vector layer burned in: in place of the heights, or added to them | breaklines and spot heights of a total station; a trench dug into the DEM to model an excavation; a level platform |
+| Virtual point cloud | many LAS, LAZ or COPC tiles - one folder, several folders or a `.vpc` - as one dense cloud of a new chunk, only those over the survey when asked; each point keeps the number of its tile | the tiles of a regional lidar around a site; the surveys of several campaigns in one cloud, told apart by colour |
+| Vector layer from the web | a GeoPackage, FlatGeobuf, GeoParquet or shapefile read over the survey only - by range requests - in the chunk's system, kept as a GeoPackage | cadastral parcels, protected areas, a national map of sites or of geology, without downloading a whole country |
 | Exports | E57 and EPT of the cloud (LAS, LAZ, COPC and PLY from the command line), PMTiles and MBTiles of the orthophoto | laser-scanning software, web viewers of point clouds, web maps, maps on a tablet in the field |
 
 ## What you need first { #before }
@@ -81,6 +99,27 @@ from a URL and the exports; the other steps say that they need terrio 0.5 and of
   the computer yet.
 
 ## The data { #data }
+
+### Vector layers { #vector-data }
+
+* **On the web** (`https://`, `s3://`, `gs://`, `az://`): a **FlatGeobuf** with its spatial index, a
+  **GeoPackage**, a **GeoParquet** or a **shapefile** with its `.qix` index is read by range requests:
+  only the index and the features over the survey travel on the network, a few kilobytes of a layer of
+  hundreds of megabytes. Other files (a GeoJSON, a shapefile without an index) are downloaded whole.
+* **On disk**: the same formats, also GeoJSON.
+* **Reference system.** The layer's own one: the plugin moves its coordinates into the chunk's with the best
+  transformation only, as for the rasters; a layer without a reference system is taken to be in the
+  chunk's. PROJ's network stays as the program set it.
+* **Attributes.** For the vectors into the DEM, an attribute with numbers: a height (breaklines, spot
+  heights), a depth or a thickness (an excavation, a fill); or no attribute and a constant.
+
+### Tiles of point clouds { #tiles-data }
+
+* LAS, LAZ and COPC tiles - a folder of them, several folders, or a list of files - or a **virtual point
+  cloud** (`.vpc`) made by QGIS, PDAL or terrio: a small file that lists the tiles with their extents.
+* The tiles must have one reference system: tiles of two systems are refused (reproject them first).
+* The surveys of several years go together as long as they share the reference system: each point keeps
+  the number of its tile, so the years can be coloured apart.
 
 ### Point cloud files { #clouds }
 
@@ -141,7 +180,12 @@ from a URL and the exports; the other steps say that they need terrio 0.5 and of
 * **A Cloud Optimized GeoTIFF on the web**, by its `https://` address: only the part over the survey is
   read. Many national DEMs and global ones (Copernicus, for example) are published as COGs.
 * **A STAC search**, written `STACIT:...` as terrio expects it (see the terrio documentation).
-* **A file** on disk, any GeoTIFF.
+* **A file** on disk: a GeoTIFF, a JPEG 2000, an ERDAS Imagine (`.img`) file, or a PNG or JPEG with its
+  world file (`.pgw`, `.jgw`) or its own georeferencing; the window has a field to browse for it.
+* **A classified raster** - land cover, a geological map, a raster of categories - is recognised by its
+  colour table, its category names or its attribute table: it is resampled by the nearest cell (never
+  averaged into classes that do not exist) and keeps its colours, its category names and its attribute
+  table in an `.aux.xml` beside the GeoTIFF, which QGIS reads.
 * The area read is the extent of the survey - of the DEM, else of the orthophoto, of the dense cloud or
   of the aligned photos - plus the margin; the raster is reprojected into the system of the chunk.
 * **Microsoft Planetary Computer**: a collection by name - *Copernicus DEM GLO-30* and *GLO-90*
@@ -185,10 +229,13 @@ version); a DEM is converted whole or refused.
 
 The *Plugins > terrio* menu has *Import point cloud...*, *Classify the ground (SMRF, CSF, PMF)...*,
 *Clean the cloud (LOF, DBSCAN)...*, *Colours and values from a raster...*, *Values of the points in the 3D
-view...*, *Ellipsoidal and geoid heights...*, *Reference raster from the web...* and *Install terrio...*; *File > Export* has *Point cloud E57
+view...*, *Ellipsoidal and geoid heights...*, *Reference raster from the web...*, *Contours and elevation
+bands...*, *Vectors into the DEM...*, *Virtual point cloud (several tiles or years)...*, *Vector layer from
+the web...*, *terrio pane*, *terrio settings...* and *Install terrio...*; *File > Export* has *Point cloud E57
 (terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles (terrio)...* and *Orthomosaic MBTiles
 (terrio)...*. The steps that change the project run in the background with the progress bar, then the
-project is saved and the views refreshed. Most fields keep the value used the last time.
+project is saved and the views refreshed. Most fields keep the value used the last time. The progress
+bar follows terrio's work too, reprojections included, and *Cancel* stops it: nothing half-written is kept.
 
 ### 1. Import a point cloud { #import }
 
@@ -297,6 +344,9 @@ of the analysis. The values the plugin gave the points (below) go with them.
 | *Name of the dimension (empty: from the raster)* | lower case letters, digits and `_`: `temperature`, `ndvi`, `height` |
 | *Then show the value in the 3D view with* | a palette, or not |
 
+The results of the program's raster calculator (*Tools > Raster calculator*) are offered in *Raster*
+too, by their names: a value computed from several rasters goes onto the points like the others.
+
 * **Colours.** The points the raster covers take its colours (bands of 16 bits or of floats stretched
   between their 2nd and 98th percentiles; transparent and nodata pixels give none); the others keep
   theirs, grey when they had none - a lidar imported without colours. The cloud of before is kept as a
@@ -345,6 +395,7 @@ Grids downloaded into: .../plugins/_data/terrio/grids
 | Field | Default | What it does |
 |---|---|---|
 | *URL of the COG, STAC search (STACIT:...) or file* | | the source |
+| *Or a file (GeoTIFF, JPEG 2000, ERDAS .img, PNG, JPEG)* | | a file on disk, chosen with the browser |
 | *Or Microsoft Planetary Computer* | none | a collection of the catalogue (see [Reference rasters](#reference-data)) or *another collection (below)* |
 | *Other collection and asset* | | e.g. `esa-worldcover map` |
 | *Dates (imagery)* | | `2024-06-01/2024-09-30`: Sentinel-2 and NAIP |
@@ -360,7 +411,9 @@ for a DEM, cubic for an orthophoto) and kept as a version: the active DEM or ort
 A window gives the size (*Version "Reference: dem_regionale.tif": 60 x 60 pixels at 1 m.*). The
 version is in the *Workspace* under the DEM (or the orthophoto): right click, *Show*; for a DEM also
 *Difference with the active DEM*. With the heights converted, the name says so (*Reference:
-cop-dem-glo-30 (ellipsoidal heights)*) and the window gives the shift.
+cop-dem-glo-30 (ellipsoidal heights)*) and the window gives the shift. A classified raster keeps its
+classes (see [Reference rasters](#reference-data)): the parameters of the version say so, and a land cover
+kept as the orthophoto's version shows its own colours.
 
 ### 7. Exports { #exports }
 
@@ -372,6 +425,111 @@ cop-dem-glo-30 (ellipsoidal heights)*) and the window gives the shift.
   as tiles of web maps, in Web Mercator. PMTiles is one file for web maps; MBTiles is read by QGIS,
   QField and many mapping applications.
 * LAS, LAZ, COPC and PLY: from the command line (`export`).
+
+### 8. The terrio pane { #pane }
+
+*View > Panes > terrio* (or *Plugins > terrio > terrio pane*) is a pane beside the views - movable,
+floatable, closed and opened again like the program's own. At the top, the steps that make products:
+*Contours and bands...*, *Vectors into the DEM...*, *Virtual point cloud...*, *Layer from the web...*, then
+*Reference raster...* and *Settings...*. Below, the state of each step in the active chunk (*not yet*, *1
+product*, *3 products*) and a table of the products, with their kind; the tooltip of a row gives the
+details (levels, features, cells changed, source) and when it was made.
+
+* **Show** (or a double click): a GeoPackage on the 2D view - the bands filled in colours from low (blue)
+  to high (red) and labelled with their height, the contour lines in brown, the points in blue; a version of
+  the DEM as the raster of the view. The drawings stay when the view loads another raster.
+* **QGIS**: the program's QGIS project (*QGIS* menu), where every GeoPackage of the plugin is a layer and
+  every version of the DEM it made a raster, hidden at first.
+* **Remove**: after a question, the product and its file - for a DEM made by burning vectors, its version.
+* The products are listed in the *Workspace* too, under *terrio* in the chunk: double click to show one,
+  right click for *Show on the 2D view*, *Open in QGIS*, *Remove...*.
+* A step can be run again with other values: each run is a new product.
+
+### 9. Contours and elevation bands { #contours }
+
+*Contours and elevation bands...*
+
+| Field | Default | What it does |
+|---|---|---|
+| *DEM* | the active one | the active DEM or a kept version |
+| *Interval (m)* | the program's suggestion for about 20 levels | the height between two levels |
+| *Base height (m)* | 0 | the levels are base + k x interval |
+| *Elevation bands* | on | polygons between two levels, with `quota_min` and `quota_max` |
+| *The contour lines too* | on | lines with `quota` |
+| *Name* | from the interval | the name of the product |
+
+terrio reads the DEM in strips: a DEM larger than memory works, which the program's own *Contour lines*
+(lines only, in memory, also as DXF) cannot do. An interval that would give more than 5000 levels is
+refused with the number it would make. The GeoPackage has the tables `fasce_altimetriche` (bands) and
+`curve_di_livello` (lines) and is shown on the 2D view at once; the bands close along the edge of the DEM.
+
+### 10. Vectors into the DEM { #burn }
+
+*Vectors into the DEM...* writes the features of a vector layer into a **copy** of the DEM: a new version
+(*Versions*), the active DEM unchanged unless *Make it the active DEM* is ticked.
+
+| Field | Default | What it does |
+|---|---|---|
+| *DEM to copy* | the active one | the active DEM or a kept version |
+| *Vector layer*, *Or URL* | | the layer (see [Vector layers](#vector-data)) |
+| *Only the layers* | all | names separated by `;` |
+| *What to burn* | the values of an attribute | or a constant value |
+| *Attribute* | `quota` | the field with the numbers |
+| *Value (m)* | 0 | the constant |
+| *Add to the heights of the DEM* | off | off: the value takes the place of the height (breaklines, spot heights, a level platform); on: it is added (a depth, negative, digs a trench; a thickness raises a fill) |
+| *Only the features with* | | an SQL condition, e.g. `tipo = 'scavo'` |
+| *Every cell touched* | off | off: the cells whose centre is inside a polygon or on a line's path; on: every cell the geometry touches (thin breaklines) |
+| *Name of the version* | from the layer | e.g. *scavo.gpkg in Active DEM* |
+| *Make it the active DEM* | off | |
+
+The window says how many cells changed (*Version "scavo.gpkg in Active DEM": 400 cells changed.*); none
+means that the layer missed the DEM or the filter left nothing. Cells without data stay without data, also
+under a polygon. The version is listed in the pane and in *Versions*, where *Difference with the active DEM*
+shows what changed.
+
+### 11. Virtual point cloud { #vpc }
+
+*Virtual point cloud (several tiles or years)...*
+
+| Field | Default | What it does |
+|---|---|---|
+| *Folder of the tiles (LAS, LAZ)* | | one folder |
+| *Or files or folders* | | several, separated by `;` - the surveys of different years - or a `.vpc` |
+| *Name of the new chunk* | from the folder | |
+| *Area* | all the tiles | or *only over the survey of the active chunk (plus 20 m)*: the tiles outside are not read |
+| *Points at most* | all | thinned evenly |
+| *Only these classes* | all | e.g. `2,6` |
+
+terrio builds the index (a `.vpc`, as QGIS and PDAL do: tiles, extents, points, reference system) and the
+plugin reads the tiles as one dense cloud of a new chunk, which becomes the active one. Each point keeps the
+number of its tile as a value, `tile`: *Values of the points in the 3D view...* colours the tiles - with the
+surveys of two years, the two years. The chunk keeps a copy of the index; its tiles are read where they
+are, so do not move them while you work on it. Tiles of different reference systems are refused.
+
+### 12. Vector layer from the web { #web-layer }
+
+*Vector layer from the web...*
+
+| Field | Default | What it does |
+|---|---|---|
+| *URL (https, s3, gs, az)* | | the layer on the web |
+| *Or a file* | | a layer on disk |
+| *Only the layers* | all | names separated by `;` |
+| *Margin around the survey (m)* | 20 | how far beyond the survey the layer is read |
+| *Name* | from the file | |
+
+The survey's extent - DEM, orthophoto, dense cloud or aligned photos - plus the margin is moved into the
+layer's reference system and only the features there are read (see [Vector layers](#vector-data)), moved
+into the chunk's system and written to a GeoPackage of the chunk, one table per layer. The window gives the
+number of features; the layer is drawn on the 2D view at once and is in QGIS with the others.
+
+### 13. Settings: threads and cancelling { #settings }
+
+*terrio settings...* has one field, *terrio threads (0: the cores less one)*: by default terrio uses
+all the cores but one, so the window stays responsive during a long step; a number limits it further (on a
+laptop on battery, with another program at work). `--threads N` does the same on the command line, for that
+command only. *Cancel* in the progress bar now reaches terrio inside its work - an import, a ground filter, a
+cleaning, the colours, a reprojection, the tiles - and nothing half-written is kept.
 
 ## From the command line { #cli }
 
@@ -404,7 +562,18 @@ ppg plugin terrio export scavo.ppg nuvola.e57
 ppg plugin terrio export scavo.ppg nuvola.ept
 ppg plugin terrio export scavo.ppg nuvola.copc.laz
 ppg plugin terrio export scavo.ppg ortofoto.pmtiles
+ppg plugin terrio contours scavo.ppg --interval 0.25
+ppg plugin terrio contours scavo.ppg --interval 1 --no-lines --version ID
+ppg plugin terrio burn scavo.ppg scavo.gpkg --attribute prof --add --where "tipo = 'scavo'"
+ppg plugin terrio burn scavo.ppg linee.gpkg --attribute quota --all-touched --activate
+ppg plugin terrio vector scavo.ppg https://host/particelle.fgb --margin 50
+ppg plugin terrio vpc lidar_2023 lidar_2024 --output anni.vpc
+ppg plugin terrio vpc scavo.ppg lidar_2023 lidar_2024 --label anni --survey rilievo
+ppg plugin terrio --threads 4 ground scavo.ppg
 ```
+
+`--threads N`, before the command, limits the threads of terrio for that command (all the cores but one
+by default).
 
 | Command | Options |
 |---|---|
@@ -418,6 +587,10 @@ ppg plugin terrio export scavo.ppg ortofoto.pmtiles
 | `heights PROJECT` | `--from`, `--to`: `ellipsoid`, `EPSG:3855`, `EPSG:5773`, any vertical CRS or a geoid file; `--product` dem or point_cloud; `--version ID`; `--activate`; `--name`; `--no-network`; `--no-keep-grids`; `--grids FOLDER` |
 | `reference PROJECT [URL]` | `--collection` (Planetary Computer), `--asset`, `--datetime`, `--max-items`, `--cloud`; `--product` dem or orthomosaic; `--margin` (20); `--resolution`; `--name`; `--heights-from`, `--heights-to`; `--no-network` |
 | `catalogue` | the collections of the Planetary Computer offered by name |
+| `contours PROJECT` | `--interval` (required); `--base` (0); `--version ID`; `--no-bands`; `--no-lines`; `--name` |
+| `burn PROJECT VECTOR` | a file or URL; `--attribute NAME` or `--value N`; `--add`; `--where SQL`; `--layer NAME` (more than once); `--all-touched`; `--version ID` (the DEM to copy); `--name`; `--activate` |
+| `vector PROJECT SOURCE` | a URL or file; `--layer NAME` (more than once); `--margin` (20); `--name` |
+| `vpc [PROJECT] SOURCES...` | files, folders or a `.vpc`; `--output FILE`: write the index only (no project); else a new chunk: `--label`, `--survey CHUNK` (only the tiles over its survey plus 20 m), `--max-points`, `--classes 2,6` |
 | `export PROJECT OUT` | `.e57`, `.ept` (a folder), `.las`, `.laz`, `.copc.laz`, `.ply`: the dense cloud; `.pmtiles`, `.mbtiles`: the orthophoto |
 
 ## Reading the results { #reading }
@@ -469,6 +642,22 @@ the survey; a pattern is a real change (excavation, erosion, a building) or the 
 A regional DEM of tens of metres smooths a site into a few cells: it describes the landscape around it,
 not the site.
 
+### Contours, bands and burned vectors { #reading-surfaces }
+
+* A band holds the cells between `quota_min` and `quota_max`; the areas of the bands add up to the area of
+  the DEM with data. A band that is a thin strip along the edge is the DEM's own edge, not a terrace.
+* Contours of a photogrammetric DEM follow every stone: for a plan, take an interval of a few times the
+  noise of the DEM, or a DEM of a coarser resolution (a version).
+* A burned version changes only the cells under the features: the difference with the DEM it was copied
+  from is zero elsewhere. A breakline is one cell wide; tick *Every cell touched* for diagonal lines.
+
+### Virtual point clouds { #reading-vpc }
+
+* The `tile` value numbers the tiles in the order of the index (from 0); the project lists the tile files in
+  that order with the parameters of the import.
+* Two surveys of the same ground told apart by `tile` show where they differ; for a measured difference,
+  build a DEM of each and use *Difference with the active DEM*.
+
 ### Limits { #limits }
 
 * **All in memory.** Import and classification hold the whole cloud.
@@ -477,6 +666,11 @@ not the site.
 * **E57 in one piece.** The scans of an E57 are merged into one cloud at the import and written as one
   scan at the export; the program's own E57 import keeps them apart.
 * **Values are not program data.** See [Values and heights](#reading-values).
+* **A virtual cloud in memory.** The tiles read become one dense cloud: for a large lidar choose the area of
+  the survey, a limit of points or classes.
+* **Web layers without an index** are downloaded whole before the features over the survey are kept.
+* **Not in the plugin.** A viewshed is in the [Terrain](terrain.md) plugin; a raster calculator is in the
+  program (*Tools > Raster calculator*), whose results this plugin takes as values of the points.
 * **terrio is young.** Its functions may still change before its version 1.0; the plugin accepts the
   versions it was tested with.
 
@@ -490,6 +684,10 @@ not the site.
   `versions/point_cloud/`, a converted DEM or cloud is a new folder of `versions/dem/` or
   `versions/point_cloud/`.
 * The values of the points are properties of the vertices of `point_cloud.ply`.
+* The contours and bands: `terrio/contours/<id>.gpkg`; the web layers: `terrio/vectors/<id>.gpkg`; the
+  index of a virtual cloud: `terrio/vpc/<id>.vpc`, all in the folder of the chunk; a DEM with burned
+  vectors: `versions/dem/<id>/dem.tif`. The project lists them with their parameters (the pane's products).
+* A classified reference raster: its `.aux.xml` beside the GeoTIFF (categories and attribute table).
 * The geoid and datum grids downloaded: `plugins/_data/terrio/grids/`; the clouds shown in the 3D view
   (the points found, the values in colours): `plugins/_data/terrio/preview/`.
 * The project records the source of an import, the parameters and counts of the last classification
