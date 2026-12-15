@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import logging
+import re
 from pathlib import Path
 
 import numpy as np
@@ -272,11 +273,32 @@ def _parse_rows(path: Path, delimiter: str | None, skip_rows: int):
         sample = "\n".join(lines[:5])
         try:
             delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t ").delimiter
-        except csv.Error:
-            delimiter = ","
+        except csv.Error:  # rows of another shape (a line with the CRS on top): the sign most lines carry
+            delimiter = next((d for d in ",;\t" if 2 * sum(d in ln for ln in lines) > len(lines)), " ")
     if delimiter == " ":
         return [ln.split() for ln in lines]
     return [list(r) for r in csv.reader(lines, delimiter=delimiter)]
+
+
+def _header_crs(path: Path, skip_rows: int) -> str | None:
+    """The CRS written on a line of its own above the points (``EPSG:32632``, or a PROJ string as
+    ``+proj=utm +zone=32 +datum=WGS84``), as an ``EPSG:`` code; ``None`` without one."""
+    for line in path.read_text(encoding="utf-8-sig").splitlines()[skip_rows:]:
+        text = line.strip().lstrip("#").strip()
+        if re.fullmatch(r"(?i)epsg:\d+", text):
+            return text.upper()
+        if text.startswith("+proj="):
+            from pyproj import CRS
+            from pyproj.exceptions import CRSError
+
+            try:
+                code = CRS.from_user_input(text).to_epsg(min_confidence=70)
+            except CRSError:
+                return None
+            return f"EPSG:{code}" if code else None
+        if text and not text.startswith("#") and any(ch.isdigit() for ch in text.split()[-1:][0]):
+            return None  # the points begin: no CRS above them
+    return None
 
 
 def projected_crs_for(crs: str | None, sample_lonlat: np.ndarray | None = None) -> str | None:
@@ -296,7 +318,7 @@ def import_reference(chunk, path, crs: str | None = None, delimiter: str | None 
     which becomes the local UTM zone when the chunk has no metric CRS yet."""
     path = Path(path)
     rows = _parse_rows(path, delimiter, skip_rows)
-    src_crs = crs or chunk.crs
+    src_crs = crs or _header_crs(path, skip_rows) or chunk.crs
     parsed = []
     for row in rows:
         vals = dict(zip(columns, row))
@@ -340,10 +362,24 @@ def import_reference(chunk, path, crs: str | None = None, delimiter: str | None 
     return count
 
 
+def unseen_references(chunk) -> list[str]:
+    """The markers with coordinates that no photo shows: a name of the file that matched no target found in the
+    photos, or a point still to be placed by hand."""
+    return [m.label for m in chunk.markers if m.reference.location is not None and not m.projections]
+
+
+def _loose(label: str) -> str:
+    """A name without case, spaces, ``_`` and ``-``: ``target1`` and ``TARGET_1`` are ``target 1``."""
+    return re.sub(r"[\s_\-]+", "", label).casefold()
+
+
 def _find_marker(chunk, label: str) -> Marker | None:
     for m in chunk.markers:
         if m.label == label:
             return m
+    loose = [m for m in chunk.markers if _loose(m.label) == _loose(label)]
+    if len(loose) == 1:  # a survey file writes "target1" for the target detected as "target 1"
+        return loose[0]
     try:
         code = int(label)
     except ValueError:

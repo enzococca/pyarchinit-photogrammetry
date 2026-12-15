@@ -1906,6 +1906,11 @@ def reference(project: Path, csv_file: Path, crs: Optional[str] = None, columns:
     doc.save()
     typer.echo(f"{n} reference points, method {report['method']}, CRS {report['crs']}, "
                f"control RMSE {report['control_rmse']}, check RMSE {report['check_rmse']}")
+    from .markers.gcp import unseen_references
+
+    unseen = unseen_references(ch)
+    if unseen:
+        typer.echo(f"On no photo (no target of that name found; place them by hand): {', '.join(unseen)}")
     _say_flights(ch)
 
 

@@ -7654,6 +7654,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         self.statusBar().showMessage(tr("{0} riferimenti importati", n), 8000)
         self.log_pane.info(tr("{0} riferimenti importati da {1}", n, v['path']))
+        from ..markers.gcp import unseen_references
+
+        unseen = unseen_references(self.chunk)
+        if unseen:
+            self.log_pane.warning(tr("Su nessuna foto (nessun target con quel nome: mettili a mano): {0}",
+                                     ", ".join(unseen)))
         self._dirty(True)
         self.refresh_all()
         if self.chunk.aligned_cameras:
