@@ -661,3 +661,10 @@ def test_pcss_reads_a_tool_call_written_in_the_text(openai_fake):
     reply = provider.complete([Message("user", "Statistiche?")], [TOOL])
     assert reply.stop == "tool_calls" and reply.tool_calls[0].name == "dem_statistics"
     assert reply.tool_calls[0].arguments == {"chunk": "S1"}
+
+
+def test_pcss_answers_are_capped(openai_fake):
+    """An open model that loops (in its reasoning too) stops at a cap: the tokens are the quota of the account."""
+    openai_fake.script = [({"content": "Fatto"}, "stop")]
+    providers.make_provider("pcss", "GLM-5.3", openai_fake.url, api_key="k").complete([Message("user", "Ciao")])
+    assert openai_fake.body["max_tokens"] == providers.PCSS_MAX_TOKENS

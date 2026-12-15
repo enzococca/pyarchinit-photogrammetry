@@ -34,6 +34,9 @@ OPENAI_URL = "https://api.openai.com/v1"
 # the AI service of PCSS (Poznan Supercomputing and Networking Center): open models behind OpenAI's API
 PCSS_URL = "https://llm.hpc.psnc.pl/v1"
 PCSS_DEFAULT = "GLM-5.3"
+# of one answer of a PCSS model, its reasoning included: room to think, but a model that loops (one did for over
+# 40 MB in an evaluation) stops before it eats the quota of the account
+PCSS_MAX_TOKENS = 16384
 # models of a service that do not chat: embeddings, rerankers, speech, images, OCR
 _NOT_CHAT = re.compile(r"(?i)embed|rerank|whisper|image|ocr|tts|speech|audio|guard|\bbge\b|bge-|\be5\b|multilingual-e5")
 REMOTE_NAMES = {"openai": "OpenAI", "pcss": "PCSS"}
@@ -366,6 +369,8 @@ class OpenAICompatible:
         body: dict = {"model": self.model, "messages": [self._message(m) for m in sent], "stream": True}
         if self.kind == "local":  # a small model can repeat itself for ever: the answer is cut ("length")
             body["max_tokens"] = MAX_TOKENS
+        elif self.kind == "pcss":  # so can an open model on the service, at the cost of the account's tokens
+            body["max_tokens"] = PCSS_MAX_TOKENS
         if tools:
             body["tools"] = [self._tool(t) for t in tools]
             body["tool_choice"] = "auto"
