@@ -1,4 +1,5 @@
-"""The settings of the assistant: which model answers (a local server on this computer, Claude or OpenAI), the
+"""The settings of the assistant: which model answers (a local server on this computer, Claude, OpenAI or the AI
+service of PCSS with its open models), the
 models of each, the keys (only in the system keychain or the environment, never in the settings) and a check of
 the connection. :func:`provider_from_settings` turns the saved settings into a provider."""
 from __future__ import annotations
@@ -13,17 +14,20 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBo
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QVBoxLayout)
 
 from ..assistant import keys
-from ..assistant.providers import (CLAUDE_CHOICES, DEFAULT_CLAUDE, OPENAI_URL, OpenAICompatible, Provider,
-                                   ProviderError, is_loopback, make_provider, probe_local)
+from ..assistant.providers import (CLAUDE_CHOICES, DEFAULT_CLAUDE, OPENAI_URL, PCSS_DEFAULT, PCSS_URL,
+                                   OpenAICompatible, Provider, ProviderError, is_loopback, make_provider, probe_local)
 from .i18n import current, number, tr
 
 log = logging.getLogger(__name__)
 
 SETTINGS = {"kind": "assistant/kind", "base_url": "assistant/base_url", "model_local": "assistant/model_local",
             "model_claude": "assistant/model_claude", "model_openai": "assistant/model_openai",
+            "model_pcss": "assistant/model_pcss",
             "score": "assistant/score_{kind}", "context_chars": "assistant/context_chars"}
-KINDS = ("local", "claude", "openai")
-KIND_NAMES = {"local": "Locale", "claude": "Claude", "openai": "OpenAI"}
+KINDS = ("local", "claude", "openai", "pcss")
+KIND_NAMES = {"local": "Locale", "claude": "Claude", "openai": "OpenAI", "pcss": "PCSS"}
+KEYED = ("claude", "openai", "pcss")  # the kinds with a key
+BASE_URL = {"openai": OPENAI_URL, "pcss": PCSS_URL}
 SCRIPT_SCORE = 2.0  # under this score of the last evaluation a kind is "limited for scripts"
 LOCAL_CHECK_TIMEOUT = 1.0  # seconds: does the saved local server answer?
 GUIDE_URL = {"it": "https://enzococca.github.io/pyarchinit-photogrammetry/it/gui/assistant/",
@@ -41,7 +45,7 @@ def saved_kind(settings) -> str:
 
 
 def saved_model(settings, kind: str) -> str:
-    return _text(settings, f"model_{kind}", DEFAULT_CLAUDE if kind == "claude" else "")
+    return _text(settings, f"model_{kind}", {"claude": DEFAULT_CLAUDE, "pcss": PCSS_DEFAULT}.get(kind, ""))
 
 
 def score_of(settings, kind: str) -> float | None:
@@ -87,7 +91,7 @@ def provider_from_settings(settings, why: list[str] | None = None) -> Provider |
             found = probe_local()
             if not found:
                 return none(tr("Nessun server locale risponde (LM Studio, llama.cpp, Ollama, Unsloth): avvialo con un "
-                               "modello caricato, o scegli Claude o OpenAI in Impostazioni..."))
+                               "modello caricato, o scegli Claude, OpenAI o PCSS in Impostazioni..."))
             _, url, models = found[0]
             chosen = model if (model and (model in models or not models)) else (models[0] if models else "")
             return OpenAICompatible(url, chosen, kind="local")
@@ -95,12 +99,17 @@ def provider_from_settings(settings, why: list[str] | None = None) -> Provider |
             if kind == "claude":
                 return none(tr("Manca la chiave di Claude: salvala in Impostazioni... o usa la variabile d'ambiente "
                                "ANTHROPIC_API_KEY"))
+            if kind == "pcss":
+                return none(tr("Manca la chiave del servizio AI di PCSS: salvala in Impostazioni... o usa la variabile "
+                               "d'ambiente PCSS_API_KEY"))
             return none(tr("Manca la chiave di OpenAI: salvala in Impostazioni... o usa la variabile d'ambiente "
                            "OPENAI_API_KEY"))
         if kind == "openai":
             if not model:
                 return none(tr("Nessun modello OpenAI scelto: sceglilo in Impostazioni... (Aggiorna i modelli)"))
             return make_provider("openai", model, OPENAI_URL)
+        if kind == "pcss":
+            return make_provider("pcss", model or PCSS_DEFAULT, PCSS_URL)
         return make_provider("claude", model or DEFAULT_CLAUDE)
     except ProviderError as exc:  # the library missing, an address refused
         log.info("assistente: %s", exc)
@@ -269,8 +278,11 @@ class AssistantSettingsDialog(QDialog):
         self.r_local = QRadioButton(tr("Locale (su questo computer: niente lascia il computer)"))
         self.r_claude = QRadioButton(tr("Claude (esterno: passa solo ciò che il filtro lascia passare)"))
         self.r_openai = QRadioButton(tr("OpenAI (esterno: passa solo ciò che il filtro lascia passare)"))
+        self.r_pcss = QRadioButton(tr("PCSS, modelli aperti (esterno: passa solo ciò che il filtro lascia passare)"))
         self.kinds = QButtonGroup(self)
-        for k, r in zip(KINDS, (self.r_local, self.r_claude, self.r_openai)):
+        self.key_fields: dict = {}
+        self.key_states: dict = {}
+        for k, r in zip(KINDS, (self.r_local, self.r_claude, self.r_openai, self.r_pcss)):
             self.kinds.addButton(r)
             r.setProperty("kind", k)
             lay.addWidget(r)
@@ -298,6 +310,7 @@ class AssistantSettingsDialog(QDialog):
         self.b_models_claude.clicked.connect(lambda: self.refresh_models("claude"))
         form.addRow(tr("Modello"), self._pair(self.model_claude, self.b_models_claude))
         self.key_claude, self.b_save_claude, self.b_forget_claude, self.key_state_claude = self._key_row(form, "claude")
+        self.key_fields["claude"], self.key_states["claude"] = self.key_claude, self.key_state_claude
         lay.addWidget(box)
         # OpenAI
         box = QGroupBox("OpenAI")
@@ -307,6 +320,17 @@ class AssistantSettingsDialog(QDialog):
         self.b_models_openai.clicked.connect(lambda: self.refresh_models("openai"))
         form.addRow(tr("Modello"), self._pair(self.model_openai, self.b_models_openai))
         self.key_openai, self.b_save_openai, self.b_forget_openai, self.key_state_openai = self._key_row(form, "openai")
+        self.key_fields["openai"], self.key_states["openai"] = self.key_openai, self.key_state_openai
+        lay.addWidget(box)
+        # PCSS: the AI service of the Poznan Supercomputing and Networking Center (open models, OpenAI's API)
+        box = QGroupBox(tr("PCSS (servizio AI, modelli aperti)"))
+        form = QFormLayout(box)
+        self.model_pcss = self._combo([PCSS_DEFAULT], saved_model(settings, "pcss"))
+        self.b_models_pcss = QPushButton(tr("Aggiorna i modelli"))
+        self.b_models_pcss.clicked.connect(lambda: self.refresh_models("pcss"))
+        form.addRow(tr("Modello"), self._pair(self.model_pcss, self.b_models_pcss))
+        self.key_pcss, self.b_save_pcss, self.b_forget_pcss, self.key_state_pcss = self._key_row(form, "pcss")
+        self.key_fields["pcss"], self.key_states["pcss"] = self.key_pcss, self.key_state_pcss
         lay.addWidget(box)
         # evaluation, check, guide
         self.scores = QLabel(self._scores_text())
@@ -325,11 +349,11 @@ class AssistantSettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
-        {"local": self.r_local, "claude": self.r_claude, "openai": self.r_openai}[saved_kind(settings)].setChecked(True)
-        if keys.get_key("claude"):  # the account's models beside the usual ones
-            self.refresh_models("claude")
-        if keys.get_key("openai"):
-            self.refresh_models("openai")
+        {"local": self.r_local, "claude": self.r_claude, "openai": self.r_openai,
+         "pcss": self.r_pcss}[saved_kind(settings)].setChecked(True)
+        for kind in KEYED:  # the account's models (beside the usual ones of Claude)
+            if keys.get_key(kind):
+                self.refresh_models(kind)
 
     # ------------------------------------------------------------------ widgets
     @staticmethod
@@ -392,11 +416,11 @@ class AssistantSettingsDialog(QDialog):
         return button.property("kind") if button is not None else "local"
 
     def _model_box(self, kind: str) -> QComboBox:
-        return {"local": self.model_local, "claude": self.model_claude, "openai": self.model_openai}[kind]
+        return {"local": self.model_local, "claude": self.model_claude, "openai": self.model_openai,
+                "pcss": self.model_pcss}[kind]
 
     def _typed_key(self, kind: str) -> str | None:
-        field = self.key_claude if kind == "claude" else self.key_openai
-        return field.text().strip() or None
+        return self.key_fields[kind].text().strip() or None
 
     def _provider(self, kind: str) -> Provider:
         """A provider of what the dialog shows now (not yet saved)."""
@@ -406,7 +430,7 @@ class AssistantSettingsDialog(QDialog):
             if url and not is_loopback(url):
                 raise ProviderError(tr("{0} non è un indirizzo di questo computer", url))
             return make_provider("local", model, url)
-        return make_provider(kind, model, OPENAI_URL if kind == "openai" else "", api_key=self._typed_key(kind))
+        return make_provider(kind, model, BASE_URL.get(kind, ""), api_key=self._typed_key(kind))
 
     # ------------------------------------------------------------------ actions
     def find_servers(self) -> None:
@@ -438,7 +462,7 @@ class AssistantSettingsDialog(QDialog):
         except ProviderError as exc:
             self.check_label.setText(str(exc))
             return
-        keep = tuple(CLAUDE_CHOICES) if kind == "claude" else ()
+        keep = tuple(CLAUDE_CHOICES) if kind == "claude" else ((PCSS_DEFAULT,) if kind == "pcss" else ())
         self.background.start(provider.list_models, lambda models: self._fill(self._model_box(kind), models, keep),
                               self.check_label.setText)
 
@@ -469,13 +493,13 @@ class AssistantSettingsDialog(QDialog):
                           "(usa la variabile d'ambiente {0})", keys.ENV[kind])
             mwmod.message(self, "warning", tr("Assistente"), text)
             return False
-        (self.key_claude if kind == "claude" else self.key_openai).clear()
-        (self.key_state_claude if kind == "claude" else self.key_state_openai).setText(self._key_state(kind))
+        self.key_fields[kind].clear()
+        self.key_states[kind].setText(self._key_state(kind))
         return True
 
     def forget_key(self, kind: str) -> None:
         keys.forget_key(kind)
-        (self.key_state_claude if kind == "claude" else self.key_state_openai).setText(self._key_state(kind))
+        self.key_states[kind].setText(self._key_state(kind))
 
     def accept(self) -> None:
         url = self.base_url.text().strip()
@@ -486,7 +510,7 @@ class AssistantSettingsDialog(QDialog):
                           tr("{0} non è un indirizzo di questo computer: un server locale deve essere su 127.0.0.1, "
                              "::1 o localhost.", url))
             return
-        if not (self.save_key("claude") and self.save_key("openai")):
+        if not all(self.save_key(kind) for kind in KEYED):
             return
         s = self.settings
         s.setValue(SETTINGS["kind"], self.kind())

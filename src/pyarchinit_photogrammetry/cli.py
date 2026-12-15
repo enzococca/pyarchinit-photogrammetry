@@ -3415,7 +3415,7 @@ def plugins_disable(name: str):
 
 # ---------------------------------------------------------------- assistant
 
-KIND_HELP = "local (a server on this computer), claude or openai"
+KIND_HELP = "local (a server on this computer), claude, openai or pcss (the AI service of PCSS: open models)"
 _LAST_SENT: list[str] = []  # the sent log of the last `ask` of this process
 
 

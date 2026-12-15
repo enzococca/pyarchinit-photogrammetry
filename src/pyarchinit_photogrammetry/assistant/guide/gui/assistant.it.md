@@ -74,13 +74,14 @@ lo dice.
 `ppg assistant ask` dalla riga di comando non ha la finestra: lì l'assistente legge soltanto, le azioni non sono
 offerte.
 
-## I tre tipi di modello
+## I tipi di modello
 
 | Tipo | Dove gira | Cosa serve |
 | --- | --- | --- |
 | **Locale** | su questo computer: LM Studio, llama.cpp, Ollama, Unsloth (qualsiasi server con l'API chat-completions di OpenAI) | il server avviato con un modello caricato; il programma lo cerca sulle porte solite, o usa l'indirizzo che gli dai |
 | **Claude** | da Anthropic | una chiave; modelli `claude-opus-5-5` (predefinito) o `claude-opus-5` |
 | **OpenAI** | da OpenAI | una chiave; i modelli sono quelli del tuo account |
+| **PCSS** | al servizio AI di PCSS, il centro di supercalcolo di Poznań: modelli aperti (GLM, DeepSeek, Qwen, gpt-oss, Mistral, Bielik...) sul suo cluster, con l'API di OpenAI all'indirizzo `https://llm.hpc.psnc.pl/v1` | una chiave del servizio (creata quando lo si attiva nel portale di PCSS, sotto *Service Parameters*); `GLM-5.3` come predefinito, *Aggiorna i modelli* elenca quelli che conversano. I token contano sulla quota dell'account |
 
 Un server locale è sempre e solo un indirizzo di questo computer (`127.0.0.1`, `::1`, `localhost`): ogni altro
 indirizzo è rifiutato. Il programma non scarica mai modelli: li carichi tu nel server.
@@ -89,12 +90,12 @@ farle: il programma legge una chiamata così dal testo e la esegue come una vera
 "chiamata letta dal testo".
 
 La casella in alto nel pannello sceglie il tipo (l'ultima voce apre le impostazioni); il pallino accanto è
-**verde "locale"** quando niente esce dal computer e **arancione "esterno"** quando le domande vanno a Claude o
-a OpenAI.
+**verde "locale"** quando niente esce dal computer e **arancione "esterno"** quando le domande vanno a Claude,
+a OpenAI o a PCSS.
 
 ## Cosa esce dal computer
 
-Con un modello locale non esce niente. Con Claude o OpenAI il testo passa prima da un filtro:
+Con un modello locale non esce niente. Con Claude, OpenAI o PCSS il testo passa prima da un filtro:
 
 * i nomi del sito, dei luoghi e delle persone del progetto sono sostituiti da segnaposto ("Sito A",
   "Persona 1") e rimessi al loro posto nella risposta. Le persone sono quelle che le schede nominano negli
@@ -149,12 +150,14 @@ come permette *Vista > Assistente > Azioni*. Vedi [Script](../scripting.md) per 
   modelli* legge l'elenco dal server);
 * **Claude**: il modello e la chiave;
 * **OpenAI**: il modello (*Aggiorna i modelli* legge quelli del tuo account) e la chiave;
+* **PCSS**: il modello (*Aggiorna i modelli* legge quelli del servizio, senza quelli per embedding, parlato,
+  immagini e OCR) e la chiave;
 * **Prova la connessione** chiede al server o al servizio i suoi modelli;
 * l'**ultima valutazione** di ogni tipo: sotto 2 il tipo è "limitato per gli script" - le sue risposte vanno
   bene da leggere, i suoi script vanno guardati con attenzione.
 
 Le chiavi stanno solo nel portachiavi del sistema (*Salva nel portachiavi*, *Dimentica*) o si leggono dalle
-variabili d'ambiente `ANTHROPIC_API_KEY` e `OPENAI_API_KEY`: mai nelle impostazioni, nel progetto o nei log.
+variabili d'ambiente `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` e `PCSS_API_KEY`: mai nelle impostazioni, nel progetto o nei log.
 
 ## La valutazione
 
