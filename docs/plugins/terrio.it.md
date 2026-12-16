@@ -198,6 +198,8 @@ modo. Il README e il codice sono nel
   tabella dei colori, dai nomi delle categorie o dalla tabella degli attributi: viene ricampionato con la
   cella più vicina (mai mediato in classi che non esistono) e tiene colori, nomi delle categorie e tabella
   degli attributi in un `.aux.xml` accanto al GeoTIFF, che QGIS legge.
+  Una collezione classificata del Planetary Computer (`esa-worldcover` con l'asset `map`, `esa-cci-lc`)
+  prende classi, nomi e colori dalla descrizione della collezione stessa (plugin 0.4.2).
 * L'area letta è l'estensione del rilievo - del DEM, altrimenti dell'ortofoto, della nuvola densa o
   delle foto allineate - più il margine; il raster viene riproiettato nel sistema del chunk.
 * **Quote.** Un DEM nazionale o globale può dare quote sul geoide (sul livello del mare) mentre un
