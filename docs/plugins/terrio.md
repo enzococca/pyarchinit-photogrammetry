@@ -189,6 +189,8 @@ contours and bands 0.12, the virtual point clouds 0.14 - and say so in the same 
   colour table, its category names or its attribute table: it is resampled by the nearest cell (never
   averaged into classes that do not exist) and keeps its colours, its category names and its attribute
   table in an `.aux.xml` beside the GeoTIFF, which QGIS reads.
+  A classified collection of the Planetary Computer (`esa-worldcover` with the asset `map`, `esa-cci-lc`)
+  takes its classes, names and colours from the collection's own description (plugin 0.4.2).
 * The area read is the extent of the survey - of the DEM, else of the orthophoto, of the dense cloud or
   of the aligned photos - plus the margin; the raster is reprojected into the system of the chunk.
 * **Microsoft Planetary Computer**: a collection by name - *Copernicus DEM GLO-30* and *GLO-90*
