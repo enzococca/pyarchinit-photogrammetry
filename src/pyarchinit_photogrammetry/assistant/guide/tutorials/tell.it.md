@@ -2,7 +2,7 @@
 
 Tell Sultan è una collina di insediamento in Siria, alta circa 25 m e larga 300. Il 25 settembre 2026 è stata fotografata con un piccolo drone DJI (fotocamera FC8482, 4032 × 2268
 pixel, 24 mm equivalenti). Questo tutorial usa le 57 foto del suo ultimo volo, scattate a circa 110 m
-dal suolo: 50 verticali e 7 oblique alla fine. In circa 7 minuti su un portatile ne ricavi:
+dal suolo: 50 verticali e 7 oblique alla fine. In pochi minuti su un portatile ne ricavi:
 
 * una nuvola densa di 3,3 milioni di punti e un modello con texture del tell;
 * un DEM a 19 cm e un'ortofoto a 3,6 cm;
@@ -55,7 +55,8 @@ dopo l'altra. *Azzera l'allineamento attuale* spento aggiunge le foto arrivate d
 che c'è già. Il programma calcola da dove è stata scattata ogni foto e come l'obiettivo deforma
 l'immagine e, poiché le foto hanno la posizione GPS, colloca il blocco nel fuso UTM del sito.
 
-Qui: 57 foto su 57 allineate in circa tre minuti, 316.000 punti di legame. La vista
+Qui: 57 foto su 57 allineate, 316.000 punti di legame (con la versione 1.1, in circa tre minuti; la
+versione 2.3.5 richiede 36 secondi e ne trova 243.000). La vista
 *Modello* mostra i punti di legame e le posizioni delle camere sopra la collina: le lunghe strisciate
 del volo e le foto oblique intorno.
 
@@ -74,7 +75,7 @@ del rilievo.
 *Qualità Media* calcola una mappa di profondità per ogni foto a un quarto della dimensione, il
 *Filtro profondità Moderato* toglie i punti isolati. Con il motore *Automatico* un rilievo aereo - foto
 con posizioni GPS sparse sul sito - viene elaborato con il PatchMatch multi-vista (un piano per pixel
-confrontato con più foto insieme, nel nucleo nativo su tutti i core della CPU): pendii lisci, senza i
+confrontato con più foto insieme, nel nucleo nativo, sulla GPU quando c'è, altrimenti sulla CPU): pendii lisci, senza i
 gradini dello stereo a coppie. In meno di due minuti, 3,3 milioni di punti, colorati dalle foto; ogni punto
 conserva quante mappe di profondità lo confermano (*confidenza*).
 
@@ -241,7 +242,7 @@ export_tables(chunk, "tabelle.xlsx")
 ## Tempi
 
 Su un Apple M4 Pro (8 core ad alte prestazioni e 4 ad alta efficienza, 24 GB), con l'applicazione
-desktop:
+desktop della versione 1.1, da cui vengono i numeri di questa pagina:
 
 | Passo | Tempo |
 |---|---:|
@@ -253,4 +254,5 @@ desktop:
 | Ortofoto | 28 s |
 | Curve di livello, rilievo, sezione | 8 s |
 
-Le stesse foto con Metashape Pro e ODM: vedi il [benchmark](../benchmark.md).
+La versione 2.3.5, lanciata da uno script, richiede 2 min 41 s dall'allineamento all'ortofoto, senza la
+correzione del colore delle foto. I suoi tempi passo per passo, e le stesse foto con Metashape Pro e ODM: vedi il [benchmark](../benchmark.md).
