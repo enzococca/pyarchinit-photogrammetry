@@ -242,6 +242,7 @@ def test_metashape_bundler_round_trip(chunk, tmp_path):
 
     out = export_metashape(chunk, tmp_path / "ms", products=False)
     cams, pts = _read_bundler(tmp_path / "ms" / "cameras.out")
+    assert not any("projected" in w for w in out["warnings"])
     off = out["offset"]
     assert np.all(np.mod(off, 100) == 0) and np.linalg.norm(off) > 1e6  # a round shift near the photos
     listed = (tmp_path / "ms" / "list.txt").read_text().splitlines()
@@ -275,6 +276,12 @@ def test_metashape_bundler_max_points_and_no_model(tmp_path):
     b = write_bundler(ch, tmp_path / "b", max_points=50)
     cams, pts = _read_bundler(tmp_path / "b" / "cameras.out")
     assert b["points"] == len(pts) == 50 and all(len(v) >= 2 for _x, _c, v in pts)
+    assert not b["measured"]
+    from pyarchinit_photogrammetry.io.exchange import export_metashape
+
+    out = export_metashape(ch, tmp_path / "ms", products=False)
+    assert any("projected" in w for w in out["warnings"])
+    assert "not image measurements" in (tmp_path / "ms" / "README.txt").read_text()
 
 
 def test_metashape_photos_with_the_same_name(chunk, tmp_path):

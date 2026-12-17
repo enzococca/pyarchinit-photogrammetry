@@ -481,10 +481,11 @@ def _offset(chunk, cams) -> np.ndarray:
     return off
 
 
-def _tracks(chunk, cams, max_points: int | None) -> tuple[np.ndarray, np.ndarray, list[list[tuple[int, int, float, float]]]]:
-    """Tie points (internal frame), their colours and their observations ``(camera index, keypoint index, u, v)``
-    (COLMAP pixels): from the COLMAP model of the alignment, else the tie points projected in the photos that
-    see them."""
+def _tracks(chunk, cams, max_points: int | None):
+    """Tie points (internal frame), their colours, their observations ``(camera index, keypoint index, u, v)``
+    (COLMAP pixels) and whether those were measured: from the COLMAP model of the alignment (True), else the tie
+    points projected in the photos that see them (False: positions computed, not image measurements)."""
+    projected = False
     index = {c.key: i for i, c in enumerate(cams)}
     xyz, rgb, views = [], [], []
     rec = None
@@ -511,6 +512,7 @@ def _tracks(chunk, cams, max_points: int | None) -> tuple[np.ndarray, np.ndarray
                 rgb.append(np.asarray(p.color, int))
                 views.append(obs)
     elif chunk.tie_points is not None and len(chunk.tie_points.xyz):
+        projected = True
         tp = chunk.tie_points
         pts = np.asarray(tp.xyz, float)
         cols = np.asarray(tp.rgb, int) if tp.rgb is not None else np.full((len(pts), 3), 128)
@@ -534,7 +536,7 @@ def _tracks(chunk, cams, max_points: int | None) -> tuple[np.ndarray, np.ndarray
     if max_points is not None and len(xyz) > max_points:
         keep = np.sort(np.random.default_rng(0).choice(len(xyz), int(max_points), replace=False))
         xyz, rgb, views = xyz[keep], rgb[keep], [views[i] for i in keep]
-    return xyz, rgb, views
+    return xyz, rgb, views, not projected
 
 
 def write_bundler(chunk, out, max_points: int | None = None) -> dict:
@@ -546,7 +548,7 @@ def write_bundler(chunk, out, max_points: int | None = None) -> dict:
     cams = [c for c in chunk.cameras if c.enabled]
     aligned = [c for c in cams if c.aligned]
     off = _offset(chunk, aligned)
-    xyz, rgb, views = _tracks(chunk, cams, max_points)
+    xyz, rgb, views, measured = _tracks(chunk, cams, max_points)
     world = chunk.to_world(xyz) - off if len(xyz) else xyz
     lines = ["# Bundle file v0.3\n", f"{len(cams)} {len(world)}\n"]
     for c in cams:
@@ -575,7 +577,7 @@ def write_bundler(chunk, out, max_points: int | None = None) -> dict:
     names = _image_names(cams)  # the same unique names as for WebODM: two photos may share a file name
     (out / "list.txt").write_text("".join(f"{names[c.key]}\n" for c in cams), encoding="utf-8")
     return {"offset": off, "cameras": len(aligned), "points": len(world), "observations": n_obs, "names": names,
-            "renamed": sum(names[c.key] != Path(c.path).name for c in cams)}
+            "measured": measured or not len(world), "renamed": sum(names[c.key] != Path(c.path).name for c in cams)}
 
 
 def _crs_text(crs: str) -> str:
@@ -606,6 +608,9 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
     progress(0.05, "Camere e punti di legame (Bundler)")
     b = write_bundler(chunk, out, max_points=max_points)
     files += ["cameras.out", "list.txt"]
+    if not b["measured"]:
+        warns.append("no COLMAP model of the alignment: the observations of the tie points in cameras.out are the "
+                     "tie points projected in the photos, not measurements")
     labels = {k: Path(n).stem for k, n in b["names"].items()}  # Metashape labels a photo by its file name
     if b["renamed"]:
         warns.append(f"{b['renamed']} photos share their file name with another: list.txt and the CSVs name them "
@@ -744,6 +749,9 @@ def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
              "orthomosaic.tif": "Import Orthomosaic (orthomosaic.tif)"}[m] for m in made)
                   + ": they are in the coordinates of crs.txt, so after step 4."]
     steps += ["", "Without the reference (step 4) the project stays in the local frame of cameras.out."]
+    if not b["measured"]:
+        steps += ["", "The chunk had no COLMAP model of its alignment: the observations of the tie points in cameras.out "
+                  "are the tie points projected in the photos that see them, not image measurements."]
     return "\n".join(steps) + "\n"
 
 
