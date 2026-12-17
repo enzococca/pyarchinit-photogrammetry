@@ -190,11 +190,13 @@ class PyArchInit(TopographicMixin):
         return out
 
     def us_records(self, sito: str) -> dict[str, dict]:
-        """US number -> selected attributes (for IFC property sets and labels)."""
-        out = {}
-        for r in self.stratigraphic_units(sito):
-            out[str(r["us"])] = {k: r.get(k) for k in US_FIELDS if k in r}
-        return out
+        """US number -> selected attributes (for labels). Of a number in several areas only the last: what tells the
+        areas apart takes :meth:`us_forms`."""
+        return {str(r["us"]): r for r in self.us_forms(sito)}
+
+    def us_forms(self, sito: str) -> list[dict]:
+        """The selected attributes of every US form of the site, area and type included (for IFC property sets)."""
+        return [{k: r.get(k) for k in US_FIELDS if k in r} for r in self.stratigraphic_units(sito)]
 
     def us_rows(self, sites) -> list[dict]:
         """The rows of ``us_table`` of ``sites`` (each read once, trimmed; an empty or missing one is left out),
