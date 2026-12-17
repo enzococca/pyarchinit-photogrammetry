@@ -13053,7 +13053,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _proxy_objects(self, rows=None):
         import trimesh
 
-        from ..archaeo.proxies import UnitProxy
+        from ..archaeo.proxies import UnitProxy, is_virtual
 
         entries = self.chunk.meta.get("proxies", [])
         out = []
@@ -13061,8 +13061,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             if rows is not None and i not in rows:
                 continue
             m = trimesh.load(str(self.chunk.data_dir / e["file"]), process=False, force="mesh")
+            # a reconstructive hypothesis stays one (the IFC marks it)
             out.append((i, e, UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
-                                        e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]))))
+                                        e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]),
+                                        attributes={"virtual": True} if is_virtual(e) else {})))
         return out
 
     def export_proxies(self) -> None:

@@ -3072,10 +3072,14 @@ class ProxiesPane(QWidget):
         return rows or list(range(self.table.rowCount()))
 
     def set_proxies(self, entries: list[dict]) -> None:
+        """The proxies of the chunk; the reconstructive hypotheses (``virtual``) in italics, with a tooltip, and out
+        of the total volume, which is the measured one."""
+        from ..archaeo.proxies import is_virtual, volume_totals
         from .scene import PROXY_COLORS
 
         self.table.setRowCount(len(entries))
         for r, e in enumerate(entries):
+            virtual = is_virtual(e)
             vals = [e["name"], e.get("us") or "", e.get("area") or "", f"{e['volume_m3']:.3f}", f"{e['area_m2']:.3f}",
                     f"{e['z_top'][1]:.3f}", f"{e['z_bottom'][0]:.3f}",
                     (tr("collegato") if e.get("id_media") else "")]
@@ -3084,10 +3088,21 @@ class ProxiesPane(QWidget):
                 if c == 0:
                     col = PROXY_COLORS[r % len(PROXY_COLORS)]
                     it.setForeground(QColor(int(col[0]), int(col[1]), int(col[2])))
+                if virtual:
+                    font = it.font()
+                    font.setItalic(True)
+                    it.setFont(font)
+                    it.setToolTip(tr("ipotesi ricostruttiva: fuori dal volume misurato"))
                 self.table.setItem(r, c, it)
-        vol = sum(e["volume_m3"] for e in entries)
-        self.total.setText(tr("{0} proxy, volume totale {1:.3f} m3", len(entries), vol) if entries else
-                           tr("Nessun proxy: crea i solidi delle US con 'Crea proxy'"))
+        t = volume_totals(entries)
+        if not entries:
+            self.total.setText(tr("Nessun proxy: crea i solidi delle US con 'Crea proxy'"))
+        elif t["virtual"]:
+            self.total.setText(tr("{0} proxy misurati, volume totale {1:.3f} m3; {2} ipotesi ricostruttive "
+                                  "({3:.3f} m3), fuori dal totale", t["measured"], t["measured_m3"], t["virtual"],
+                                  t["virtual_m3"]))
+        else:
+            self.total.setText(tr("{0} proxy, volume totale {1:.3f} m3", len(entries), t["measured_m3"]))
 
 
 def _label_style_dialog_class():

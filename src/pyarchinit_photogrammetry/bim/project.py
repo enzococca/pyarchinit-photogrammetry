@@ -762,17 +762,20 @@ class ProjectIfc:
         return qto
 
     def style(self, representation, colour, name: str | None = None):
-        """A surface colour (0..1 RGB) on a shape representation; one style per colour in the file."""
+        """A surface colour (0..1 RGB, and an opacity as a fourth value: translucent) on a shape representation; one
+        style per colour in the file."""
         import ifcopenshell.api.style
 
         key = tuple(round(float(c), 4) for c in colour)
         st = self._cache["styles"].get(key)
         if st is None:
             st = ifcopenshell.api.style.add_style(self.file, name=name or "#%02x%02x%02x" % tuple(
-                int(round(255 * c)) for c in key))
+                int(round(255 * c)) for c in key[:3]))
+            attributes = {"SurfaceColour": {"Name": None, "Red": key[0], "Green": key[1], "Blue": key[2]}}
+            if len(key) > 3 and key[3] < 1.0:
+                attributes["Transparency"] = round(1.0 - key[3], 4)
             ifcopenshell.api.style.add_surface_style(
-                self.file, style=st, ifc_class="IfcSurfaceStyleShading",
-                attributes={"SurfaceColour": {"Name": None, "Red": key[0], "Green": key[1], "Blue": key[2]}})
+                self.file, style=st, ifc_class="IfcSurfaceStyleShading", attributes=attributes)
             self._cache["styles"][key] = st
         ifcopenshell.api.style.assign_representation_styles(self.file, shape_representation=representation,
                                                             styles=[st])
@@ -1178,14 +1181,15 @@ def _survey_element(chunk, faces: int | None) -> Element | None:
 def _chunk_proxies(chunk) -> list:
     import trimesh
 
-    from ..archaeo.proxies import UnitProxy
+    from ..archaeo.proxies import UnitProxy, is_virtual
 
     out = []
     for e in (chunk.meta or {}).get("proxies") or []:
         try:
             m = trimesh.load(str(chunk.data_dir / e["file"]), process=False, force="mesh")
             out.append(UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
-                                 e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]), sito=e.get("sito")))
+                                 e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]), sito=e.get("sito"),
+                                 attributes={"virtual": True} if is_virtual(e) else {}))
         except Exception:  # noqa: BLE001 - a proxy whose file is missing is left out
             log.warning("IFC: proxy %s of %s not read", e.get("name"), getattr(chunk, "label", ""))
     return out
@@ -1228,8 +1232,20 @@ PALETTE = [(0.9, 0.1, 0.29), (0.24, 0.71, 0.29), (1.0, 0.88, 0.1), (0.26, 0.39, 
            (0.57, 0.12, 0.71), (0.27, 0.94, 0.94), (0.94, 0.2, 0.9)]
 
 
-def _unit_props(site, area, us, tipo, rec) -> dict:
-    return {"Sito": site, "Area": area, "US": us, "Tipo": tipo, **{k: plain(v) for k, v in (rec or {}).items()}}
+def _unit_props(site, area, us, tipo, rec, virtual: bool = False) -> dict:
+    """The ``PyArchInit_US`` set of a unit; a reconstructive hypothesis has ``Virtual`` = True (an IfcBoolean)."""
+    props = {"Sito": site, "Area": area, "US": us, "Tipo": tipo, **{k: plain(v) for k, v in (rec or {}).items()}}
+    if virtual:
+        props["Virtual"] = True
+    return props
+
+
+def _virtual_colour() -> tuple:
+    """The translucent colour of a reconstructive hypothesis (RGB and opacity, 0..1)."""
+    from ..archaeo.proxies import VIRTUAL_COLOUR, VIRTUAL_OPACITY
+
+    h = VIRTUAL_COLOUR.lstrip("#")
+    return (*(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)), VIRTUAL_OPACITY)
 
 
 def _record_of(us_records, us, area=None, tipo=None) -> dict:
@@ -1318,10 +1334,12 @@ def load_us_records(document, pa=None, site: str | None = None) -> list | None:
 def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str | None = None):
     """The unit proxies as elements (quantities, material, group per period/phase, ``node_uuid`` as GlobalId) and the
     relations declared in their forms."""
+    from ..archaeo.proxies import is_virtual
     from ..pyarchinit.bridge import parse_relationships
 
     elements, declared = [], []
     for i, p in enumerate(proxies):
+        virtual = is_virtual(p)
         rec = _record_of(us_records, p.us, p.area, p.tipo)
         per, fase = rec.get("periodo_iniziale"), rec.get("fase_iniziale")
         material = rec.get("formazione") or rec.get("d_stratigrafica") or None
@@ -1329,8 +1347,8 @@ def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str
                "TopElevationMax": p.z_top[1], "TopElevationMin": p.z_top[0], "BottomElevationMin": p.z_bottom[0]}
         tipo = p.tipo or "US"
         elements.append(Element(p.mesh, p.name, predefined_type="USERDEFINED", object_type=tipo,
-                                psets={PSET_US: _unit_props(site or p.sito, p.area, p.us, tipo, rec)},
-                                color=PALETTE[i % len(PALETTE)], quantities=qty,
+                                psets={PSET_US: _unit_props(site or p.sito, p.area, p.us, tipo, rec, virtual)},
+                                color=_virtual_colour() if virtual else PALETTE[i % len(PALETTE)], quantities=qty,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,
                                 key=str(p.us) if p.us else None, global_id=node_global_id(rec.get("node_uuid")),
@@ -1345,6 +1363,7 @@ def surface_elements(mesh_world, units, ckey: str, us_records: dict | None = Non
     """The model cut in plan by the unit polygons: one element per unit (its polygons joined) and the relations."""
     import trimesh
 
+    from ..archaeo.proxies import is_virtual
     from ..pyarchinit.bridge import parse_relationships
     from .ifc import split_mesh_by_units
 
@@ -1355,14 +1374,16 @@ def surface_elements(mesh_world, units, ckey: str, us_records: dict | None = Non
     elements, declared = [], []
     for i, pieces in enumerate(parts.values()):
         u = pieces[0][0]
+        virtual = is_virtual(u)
+        colour = _virtual_colour() if virtual else tuple(float(c) for c in rng.uniform(0.3, 0.9, 3))
         sub = trimesh.util.concatenate([s for _, s in pieces]) if len(pieces) > 1 else pieces[0][1]
         rec = _record_of(us_records, u.us, u.area, u.tipo)
         per, fase = rec.get("periodo_iniziale"), rec.get("fase_iniziale")
         material = rec.get("formazione") or rec.get("d_stratigrafica") or None
         tipo = u.tipo or "US"
         elements.append(Element(sub, f"{tipo} {u.us or '?'}", predefined_type="USERDEFINED", object_type=tipo,
-                                psets={PSET_US: _unit_props(site or u.sito, u.area, u.us, tipo, rec)},
-                                color=tuple(float(c) for c in rng.uniform(0.3, 0.9, 3)),
+                                psets={PSET_US: _unit_props(site or u.sito, u.area, u.us, tipo, rec, virtual)},
+                                color=colour,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,
                                 key=str(u.us) if u.us else None, global_id=node_global_id(rec.get("node_uuid")),

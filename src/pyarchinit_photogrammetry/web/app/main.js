@@ -278,7 +278,12 @@ function vectorStyle(def) {
     const group = groupOf(p[by], groups);
     if (group !== undefined && state.hidden.has(`${def.url}|${group}`)) return null;
     const look = lookOf(group);
-    const {alpha, width, radius, fill} = look;
+    const {alpha, width, radius} = look;
+    // a reconstructive hypothesis (``virtual``) is filled as it says, unless the viewer chose a fill for the layer
+    const chosenFill = (state.looks.get(def.url) || {}).fillOpacity !== undefined
+      || (group !== undefined && (state.looks.get(`${def.url}|${group}`) || {}).fillOpacity !== undefined);
+    const fill = p.virtual === true && typeof p.fill_opacity === 'number' && look.fill > 0 && !chosenFill
+      ? p.fill_opacity : look.fill;
     if (alpha === 0) return null; // a group made invisible: as one switched off (no label, no click)
     const known = groups.get(group);
     const colour = colourOf(look.colour,
@@ -958,8 +963,10 @@ function showInfo() {
   box.append(table);
   if (last.model && state.site.chunks.length > 1) box.append(el('p', `${word('model')}: ${last.model}`, 'note'));
   for (const {properties, fields, chunk, def} of last.features) {
-    const {label, colour, kind, section, record, ...others} = properties; // of the drawing, not for reading
+    // of the drawing, not for reading (``virtual``: a reconstructive hypothesis, said in a note)
+    const {label, colour, kind, section, record, virtual, fill_opacity: fillOpacity, ...others} = properties;
     box.append(el('h3', (label ? text(label) : '') || others.layer || ''));
+    if (virtual === true) box.append(el('p', word('hypothesis'), 'note'));
     const list = el('table');
     rows(list, Object.entries(others).filter(([, v]) => v !== null && v !== '')
       .map(([k, v]) => [fieldName(k, fields), text(v)]));

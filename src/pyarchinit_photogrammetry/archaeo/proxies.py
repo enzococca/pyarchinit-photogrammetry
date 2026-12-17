@@ -23,6 +23,58 @@ import numpy as np
 PROXY_COLOURS: tuple[str, ...] = ("#e6194b", "#3cb44b", "#ffe119", "#4363d8", "#f58231", "#911eb4",
                                   "#46f0f0", "#f032e6", "#bcf60c", "#008080", "#9a6324", "#800000")
 
+# Virtual units: the reconstructive hypotheses of the Extended Matrix (a proxy blender-em brings back with
+# ``"virtual": true``, or a unit of one of these types). They are kept apart from the measured units: out of the
+# measured volumes, listed with :data:`VIRTUAL_LABEL`, drawn translucent in :data:`VIRTUAL_COLOUR` on the site and
+# in the IFC.
+VIRTUAL_TYPES: frozenset[str] = frozenset({"USVS", "USVN", "VSF", "SERUSVS", "SERUSVN", "SERVSF"})  # in capitals
+VIRTUAL_LABEL = "ipotesi ricostruttiva"
+VIRTUAL_COLOUR = "#4ea5ff"
+VIRTUAL_OPACITY = 0.35
+_TYPE_KEYS = ("unita_tipo", "tipo", "node_type")
+
+
+def is_virtual(unit) -> bool:
+    """Whether ``unit`` (an entry of ``chunk.meta["proxies"]``, a dict of attributes, a :class:`UnitProxy` or a
+    unit polygon) is a reconstructive hypothesis: its ``virtual`` is true (``True``, ``"true"``, ``1``) or its type
+    (``unita_tipo``, ``tipo`` or ``node_type``) is a virtual one (:data:`VIRTUAL_TYPES`), with or without the flag."""
+    if unit is None:
+        return False
+    if isinstance(unit, dict):
+        values = unit
+    else:
+        values = {**(getattr(unit, "attributes", None) or {}), "tipo": getattr(unit, "tipo", None)}
+    flag = values.get("virtual")
+    if flag is True or (isinstance(flag, str) and flag.strip().lower() in ("true", "1")) or (
+            type(flag) is int and flag == 1):
+        return True
+    return any(str(values.get(k) or "").strip().upper() in VIRTUAL_TYPES for k in _TYPE_KEYS)
+
+
+def split_virtual(entries) -> tuple[list, list]:
+    """``(measured, virtual)``: ``entries`` (proxy entries or units) parted by :func:`is_virtual`, in their order."""
+    measured, virtual = [], []
+    for e in entries or ():
+        (virtual if is_virtual(e) else measured).append(e)
+    return measured, virtual
+
+
+def volume_totals(entries) -> dict:
+    """The volumes of the proxy entries ``entries`` added up apart: ``{"measured", "measured_m3", "virtual",
+    "virtual_m3"}`` (counts and m³); a hypothesis never goes into the measured total."""
+    def total(items):
+        s = 0.0
+        for e in items:
+            try:
+                s += float(e.get("volume_m3") or 0.0)
+            except (TypeError, ValueError):
+                pass
+        return s
+
+    measured, virtual = split_virtual(entries)
+    return {"measured": len(measured), "measured_m3": total(measured), "virtual": len(virtual),
+            "virtual_m3": total(virtual)}
+
 
 def entry_site(unit_site: str | None, chosen_site: str | None, project_site: str | None) -> str:
     """The site a new proxy entry records: the site of its unit polygon, else the PyArchInit site chosen in the
