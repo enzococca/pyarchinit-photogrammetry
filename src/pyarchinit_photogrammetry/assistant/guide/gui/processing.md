@@ -5,7 +5,7 @@ From the aligned photos to the dense cloud, the model, the DEM and the orthophot
 real photos is the [tutorial](../tutorials/tell.md).
 
 !!! note "Saving and photos that cannot be read"
-    The project is saved after each step once it has a file. The steps that read the photos (depth maps,
+    The project is saved after each step once it has a file, with everything the step wrote in it. The steps that read the photos (depth maps,
     texture, orthophoto, *Process everything*) first list the photos that cannot be read - empty files kept
     online only by Dropbox, iCloud or OneDrive - and offer *Relink to another folder...*, *Go on without these
     photos* or *Cancel*.

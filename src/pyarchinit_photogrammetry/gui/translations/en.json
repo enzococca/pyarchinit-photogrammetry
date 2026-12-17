@@ -1,5 +1,8 @@
 {
  "texts": {
+  "Nota": "Note",
+  "volume approssimato: non è stato controllato se i solidi si sovrappongono": "approximate volume: whether the solids overlap was not checked",
+  "volume approssimato: i solidi si sovrappongono o la superficie attraversa sé stessa": "approximate volume: the solids overlap or the surface crosses itself",
   "ipotesi ricostruttiva: fuori dal volume misurato": "reconstructive hypothesis: out of the measured volume",
   "Esporta per Metashape...": "Export for Metashape...",
   "Esporta per WebODM...": "Export for WebODM...",
@@ -4249,6 +4252,9 @@
   "Per esempio 0-11 oppure 1,5,7; vuoto = i primi 12 (i cerchi codificati partono da 1, come in Metashape)": "For example 0-11 or 1,5,7; empty = the first 12 (circular coded targets start from 1, as in Metashape)"
  },
  "formats": {
+  "circa {0}": "about {0}",
+  "{0} proxy creati, volume misurato {1} m3 ({2} misurati); {3} ipotesi ricostruttive ({4} m3), fuori dal volume": "{0} proxies created, measured volume {1} m3 ({2} measured); {3} reconstructive hypotheses ({4} m3), outside the volume",
+  "{0} proxy misurati, volume totale {1} m3; {2} ipotesi ricostruttive ({3} m3), fuori dal totale": "{0} measured proxies, total volume {1} m3; {2} reconstructive hypotheses ({3} m3), out of the total",
   "{0:.1f} mm": "{0:.1f} mm",
   " (con tutte le foto in comune: {0})": " (with every photo in common: {0})",
   "Il layer «{0}» scelto come area non ha più poligoni: disegnane o scegli un'altra area (nessun abbinamento fatto).": "The layer «{0}» chosen as the area has no polygons any more: draw some or choose another area (nothing matched).",
@@ -4579,7 +4585,6 @@
   "Il prospetto «{0}» non ha più i suoi file.": "The elevation «{0}» no longer has its files.",
   "Il proxy {0} non viene ricostruito: non è stato costruito dal programma": "The proxy {0} is not built again: it was not built by the program",
   "Il proxy {0} non è stato ricostruito: il nuovo poligono non tocca il DEM": "The proxy {0} was not built again: the new polygon does not touch the DEM",
-  "Il proxy {0} non è stato rinominato {1}: c'è già un file con quel nome": "The proxy {0} was not renamed {1}: a file of that name already exists",
   "Il proxy {0} resta com'era: la sua base non è stata indicata": "The proxy {0} stays as it was: its base was not given",
   "Il proxy {0} si chiama ora {1}": "The proxy {0} is now called {1}",
   "Il raster {0} a RustGIS": "The raster {0} to RustGIS",
@@ -4730,6 +4735,7 @@
   "Proxy di {0}": "Proxy of {0}",
   "Proxy solidi delle US ({0}): volumi e quantità per il computo": "Solid proxies of the US ({0}): volumes and quantities for the bill of quantities",
   "Proxy {0}": "Proxy {0}",
+  "PyArchInit: tolto il collegamento del media {0} ({1}) alla scheda {2} {3} dell'area {4}: il proxy ora è pubblicato in {5}": "PyArchInit: link of media {0} ({1}) to the form of {2} {3}, area {4}, removed: the proxy is now published in {5}",
   "Proxy {0} ricostruito sul nuovo poligono: {1} m3": "Proxy {0} built again on the new polygon: {1} m3",
   "Pubblicazione {0}": "Publishing {0}",
   "Punti corretti a mano ({0:,} punti)": "Points corrected by hand ({0:,} points)",

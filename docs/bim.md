@@ -63,7 +63,8 @@ The US forms (`node_uuid`, relations, periods) are read the same way from the wi
 and the assistant - the site of the project in the PyArchInit database of `config.cfg` (the connected one
 in the window; `--sito` names another, `--no-pyarchinit` reads none) - so a unit gets the same GlobalId
 from all three. A form is found by area, number and type: two areas with the same US number never share
-a form.
+a form, and a form of another area is not used even when it is the only one with that number. Where the form or the
+unit has no area, the number is enough.
 
 ### Property sets renamed in 2.2
 
@@ -118,6 +119,7 @@ with "update the plugin".
 | `PyArchInit_US` | site, area, US, type and the fields of the PyArchInit US form (description, interpretation, period, phase, formation, ...) |
 | `IfcElementQuantity` `PyArchInit_US_Quantities` | `NetVolume` (m³), `GrossArea` (plan area, m²), `Height`, `TopElevationMax`, `TopElevationMin`, `BottomElevationMin` |
 | a reconstructive hypothesis | since 2.4.0, a proxy marked `"virtual": true` or a unit of type `USVs`, `USVn`, `VSF` (and their series): `Virtual` = True in `PyArchInit_US`, the method of measurement of its quantities "ipotesi ricostruttiva (non misurata)", a translucent style in the blue of the virtual units (see [US proxies](gui/archaeology.md#us-proxies)) |
+| an approximate volume | a proxy marked `"approximate": true` (modelled in Blender, its parts overlap): `ApproximateVolume` = True in `PyArchInit_US`, beside a `NetVolume` that is an estimate |
 | `IfcMaterial` | the formation (`formazione`) or the stratigraphic definition of the unit |
 | `IfcGroup` | `Periodo X - Fase Y`, one per chronological phase |
 | `IfcRelConnectsElements` | one per stratigraphic relationship, named after it (*Copre*, *Taglia*, *Si appoggia a*...) and described by its edge of the Extended Matrix (see below) |
@@ -143,7 +145,8 @@ chunks), the first keeps the `node_uuid` and the next gets its stable one.
 
 A relationship is written once, from the unit the edge starts from, whichever form declares it
 (*Copre 2* in the form of US 1 and *Coperto da 1* in that of US 2 are one connection, US 1 to US 2).
-Its `Description` is the edge of the Extended Matrix:
+One that names the area of the other unit reaches the unit of that area only, and is left out when the
+file does not have it. Its `Description` is the edge of the Extended Matrix:
 
 | US form (it / en / de) | Written as | Extended Matrix edge |
 | --- | --- | --- |

@@ -47,6 +47,7 @@ from typing import Callable
 
 import numpy as np
 
+from ..archaeo.proxies import number_text as _text
 from ..core import crs as crs_mod
 
 log = logging.getLogger("pyarchinit_photogrammetry")
@@ -722,9 +723,14 @@ class ProjectIfc:
             hit = same[0] if len(same) == 1 else None
         return hit[0] if hit else None
 
-    def _unit_by_number(self, us):
-        same = [v[0] for (t, u, a), v in self._units.items() if u == str(us)]
-        return same[0] if len(same) == 1 else None
+    def _unit_by_number(self, key: str):
+        """The unit a relation points at (:meth:`_Areas.key`), if it is the only one: of that number and, when both are
+        known, of that area."""
+        us, _, area = str(key).partition("@")
+        same = [(_text(a), v[0]) for (_t, u, a), v in self._units.items() if u == us]
+        if area:
+            same = [x for x in same if x[0] == area] or [x for x in same if x[0] is None]
+        return same[0][1] if len(same) == 1 else None
 
     # ------------------------------------------------------------------ properties, styles, groups
     def pset(self, entity, name: str, properties: dict, drop_empty: bool = False):
@@ -1184,15 +1190,15 @@ def _survey_element(chunk, faces: int | None) -> Element | None:
 def _chunk_proxies(chunk) -> list:
     import trimesh
 
-    from ..archaeo.proxies import UnitProxy, is_virtual
+    from ..archaeo.proxies import UnitProxy, file_path, proxy_marks
 
     out = []
     for e in (chunk.meta or {}).get("proxies") or []:
         try:
-            m = trimesh.load(str(chunk.data_dir / e["file"]), process=False, force="mesh")
+            m = trimesh.load(str(file_path(chunk.data_dir, e)), process=False, force="mesh")
             out.append(UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
                                  e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]), sito=e.get("sito"),
-                                 attributes={"virtual": True} if is_virtual(e) else {}))
+                                 attributes=proxy_marks(e)))
         except Exception:  # noqa: BLE001 - a proxy whose file is missing is left out
             log.warning("IFC: proxy %s of %s not read", e.get("name"), getattr(chunk, "label", ""))
     return out
@@ -1235,11 +1241,14 @@ PALETTE = [(0.9, 0.1, 0.29), (0.24, 0.71, 0.29), (1.0, 0.88, 0.1), (0.26, 0.39, 
            (0.57, 0.12, 0.71), (0.27, 0.94, 0.94), (0.94, 0.2, 0.9)]
 
 
-def _unit_props(site, area, us, tipo, rec, virtual: bool = False) -> dict:
-    """The ``PyArchInit_US`` set of a unit; a reconstructive hypothesis has ``Virtual`` = True (an IfcBoolean)."""
+def _unit_props(site, area, us, tipo, rec, virtual: bool = False, approximate: bool = False) -> dict:
+    """The ``PyArchInit_US`` set of a unit; a reconstructive hypothesis has ``Virtual`` = True (an IfcBoolean), a unit
+    whose volume is an estimate ``ApproximateVolume`` = True."""
     props = {"Sito": site, "Area": area, "US": us, "Tipo": tipo, **{k: plain(v) for k, v in (rec or {}).items()}}
     if virtual:
         props["Virtual"] = True
+    if approximate:
+        props["ApproximateVolume"] = True
     return props
 
 
@@ -1256,12 +1265,44 @@ def _record_of(us_records, us, area=None, tipo=None) -> dict:
     return recs.get(us, area, tipo)
 
 
-def _text(v) -> str | None:
-    """A number of a form as text: stripped, without leading zeros ("01" is "1"); None when empty."""
-    if v is None or str(v).strip() == "":
-        return None
-    t = str(v).strip()
-    return (t.lstrip("0") or "0") if t.isdigit() else t
+class _Areas:
+    """The areas of the units of a part of the file (``units``: their ``(us, area)``). A unit is called by its number
+    and area in the relations (:meth:`key`), and neither a form nor a relation of another area is its own; where one
+    of the two areas is not known the number alone decides, as it always did."""
+
+    def __init__(self, units):
+        self.areas: dict[str, set] = {}
+        for us, area in units:
+            if us:
+                self.areas.setdefault(str(us).strip(), set()).add(_text(area))
+
+    def key(self, us, area) -> str:
+        """``1@2`` for US 1 of area 2, ``1`` when the area is not known, of the relation or of the unit itself."""
+        us, area = str(us).strip(), _text(area)
+        here = self.areas.get(us, set())
+        if here == {None}:
+            return us
+        if area is None and len(here) == 1:
+            (area,) = here
+        return us if area is None else f"{us}@{area}"
+
+    def form(self, us_records, unit) -> dict:
+        rec = _record_of(us_records, unit.us, unit.area, unit.tipo)
+        # the only form of the number in the site is found whatever its area: not when it is of another one
+        other = _text(rec.get("area")), _text(unit.area)
+        return {} if None not in other and other[0] != other[1] else rec
+
+    def relations(self, unit, rec: dict) -> tuple[str, list]:
+        """The relations of the form ``rec`` of ``unit``, to the keys of their units (a relation without an area: in
+        the area of the unit, when several here have the number)."""
+        from ..pyarchinit.bridge import parse_relationships
+
+        def key(us, area=None):
+            shared = len(self.areas.get(str(us).strip(), ())) > 1
+            return self.key(us, area if _text(area) or not shared else unit.area)
+
+        rels = parse_relationships(rec.get("rapporti"))
+        return self.key(unit.us, unit.area), [[r[0], key(*r[1:3]), *r[2:]] if len(r) > 1 else r for r in rels]
 
 
 class Records:
@@ -1337,28 +1378,30 @@ def load_us_records(document, pa=None, site: str | None = None) -> list | None:
 def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str | None = None):
     """The unit proxies as elements (quantities, material, group per period/phase, ``node_uuid`` as GlobalId) and the
     relations declared in their forms."""
-    from ..archaeo.proxies import is_virtual
-    from ..pyarchinit.bridge import parse_relationships
+    from ..archaeo.proxies import is_approximate, is_virtual
 
     elements, declared = [], []
+    areas = _Areas((p.us, p.area) for p in proxies)
     for i, p in enumerate(proxies):
         virtual = is_virtual(p)
-        rec = _record_of(us_records, p.us, p.area, p.tipo)
+        rec = areas.form(us_records, p)
         per, fase = rec.get("periodo_iniziale"), rec.get("fase_iniziale")
         material = rec.get("formazione") or rec.get("d_stratigrafica") or None
         qty = {"NetVolume": p.volume_m3, "GrossArea": p.area_m2, "Height": p.z_top[1] - p.z_bottom[0],
                "TopElevationMax": p.z_top[1], "TopElevationMin": p.z_top[0], "BottomElevationMin": p.z_bottom[0]}
         tipo = p.tipo or "US"
         elements.append(Element(p.mesh, p.name, predefined_type="USERDEFINED", object_type=tipo,
-                                psets={PSET_US: _unit_props(site or p.sito, p.area, p.us, tipo, rec, virtual)},
+                                psets={PSET_US: _unit_props(site or p.sito, p.area, p.us, tipo, rec, virtual,
+                                                           is_approximate(p))},
                                 color=_virtual_colour() if virtual else PALETTE[i % len(PALETTE)], quantities=qty,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,
-                                key=str(p.us) if p.us else None, global_id=node_global_id(rec.get("node_uuid")),
+                                key=areas.key(p.us, p.area) if p.us else None,
+                                global_id=node_global_id(rec.get("node_uuid")),
                                 stable_key=(ckey, "unit", tipo, p.area, p.us if p.us else f"#{i}"),
                                 unit=(tipo, str(p.us), p.area) if p.us else None, area=p.area))
         if p.us:
-            declared.append((str(p.us), parse_relationships(rec.get("rapporti"))))
+            declared.append(areas.relations(p, rec))
     return elements, declared
 
 
@@ -1367,20 +1410,28 @@ def surface_elements(mesh_world, units, ckey: str, us_records: dict | None = Non
     import trimesh
 
     from ..archaeo.proxies import is_virtual
-    from ..pyarchinit.bridge import parse_relationships
     from .ifc import split_mesh_by_units
 
     rng = np.random.default_rng(1)
+    cut = list(split_mesh_by_units(mesh_world, units or []))
+    named: dict[tuple, set] = {}  # the areas of each number: a polygon without one is of the only one there is
+    for u, _sub in cut:
+        if u.us:
+            named.setdefault((u.tipo, str(u.us)), set()).update({_text(u.area)} - {None})
     parts: dict[tuple, list] = {}  # the polygons of one unit make one element
-    for u, sub in split_mesh_by_units(mesh_world, units or []):
-        parts.setdefault((u.tipo, str(u.us)) if u.us else (u.tipo, None, id(u)), []).append((u, sub))
+    for u, sub in cut:
+        key = (u.tipo, str(u.us)) if u.us else (u.tipo, None, id(u))
+        if len(named.get(key, ())) > 1:
+            key = (*key, _text(u.area))
+        parts.setdefault(key, []).append((u, sub))
+    areas = _Areas((pieces[0][0].us, pieces[0][0].area) for pieces in parts.values())
     elements, declared = [], []
     for i, pieces in enumerate(parts.values()):
         u = pieces[0][0]
         virtual = is_virtual(u)
         colour = _virtual_colour() if virtual else tuple(float(c) for c in rng.uniform(0.3, 0.9, 3))
         sub = trimesh.util.concatenate([s for _, s in pieces]) if len(pieces) > 1 else pieces[0][1]
-        rec = _record_of(us_records, u.us, u.area, u.tipo)
+        rec = areas.form(us_records, u)
         per, fase = rec.get("periodo_iniziale"), rec.get("fase_iniziale")
         material = rec.get("formazione") or rec.get("d_stratigrafica") or None
         tipo = u.tipo or "US"
@@ -1389,11 +1440,12 @@ def surface_elements(mesh_world, units, ckey: str, us_records: dict | None = Non
                                 color=colour,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,
-                                key=str(u.us) if u.us else None, global_id=node_global_id(rec.get("node_uuid")),
+                                key=areas.key(u.us, u.area) if u.us else None,
+                                global_id=node_global_id(rec.get("node_uuid")),
                                 stable_key=(ckey, "unit", tipo, u.area, u.us if u.us else f"#{i}"),
                                 unit=(tipo, str(u.us), u.area) if u.us else None, area=u.area))
         if u.us:
-            declared.append((str(u.us), parse_relationships(rec.get("rapporti"))))
+            declared.append(areas.relations(u, rec))
     return elements, declared
 
 

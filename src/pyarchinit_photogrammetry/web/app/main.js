@@ -963,13 +963,18 @@ function showInfo() {
   box.append(table);
   if (last.model && state.site.chunks.length > 1) box.append(el('p', `${word('model')}: ${last.model}`, 'note'));
   for (const {properties, fields, chunk, def} of last.features) {
-    // of the drawing, not for reading (``virtual``: a reconstructive hypothesis, said in a note)
+    // of the drawing, not for reading (``virtual``: a reconstructive hypothesis, said in a note; ``approximate``: the
+    // volume of a unit is an estimate, said beside the number and in a note - an attribute so named of anything else
+    // is shown as it is)
     const {label, colour, kind, section, record, virtual, fill_opacity: fillOpacity, ...others} = properties;
+    const about = others.approximate === true && def && def.id === 'volumes';
+    if (about) delete others.approximate;
     box.append(el('h3', (label ? text(label) : '') || others.layer || ''));
     if (virtual === true) box.append(el('p', word('hypothesis'), 'note'));
+    if (about) box.append(el('p', word('approximate'), 'note'));
     const list = el('table');
     rows(list, Object.entries(others).filter(([, v]) => v !== null && v !== '')
-      .map(([k, v]) => [fieldName(k, fields), text(v)]));
+      .map(([k, v]) => [fieldName(k, fields), about && k === 'volume_m3' ? `${word('about')} ${text(v)}` : text(v)]));
     box.append(list);
     if (record) box.append(recordOf(chunk, record));
     else if (chunk && chunk.records && def && (def.id === 'units' || def.id === 'volumes')) {

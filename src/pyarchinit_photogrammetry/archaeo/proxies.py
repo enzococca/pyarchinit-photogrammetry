@@ -8,12 +8,14 @@ or the lowest point inside the polygon. The solid is built on the DEM grid (cell
 centre falls inside the polygon), with shared corners, so it is watertight and its
 volume equals the cut/fill volume of :func:`archaeo.terrain.volume` on the same cells.
 
-Proxies are named like Extended Matrix nodes (``US12``, ``USM3``, ``USVs101``) and can be
+Proxies are named like Extended Matrix nodes (``US12``, ``USM3``, ``USVs101``; the second unit of a chunk with the
+same number, of another area, ``2.US12``: :func:`place_proxies`) and can be
 exported as OBJ/PLY in world coordinates, published to PyArchInit as 3D media linked to
 the unit, and used as solid IFC elements.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,6 +36,28 @@ VIRTUAL_OPACITY = 0.35
 _TYPE_KEYS = ("unita_tipo", "tipo", "node_type")
 
 
+def _flag(value) -> bool:
+    """A mark of an entry: ``True``, ``"true"`` or ``1``."""
+    return value is True or (isinstance(value, str) and value.strip().lower() in ("true", "1")) or (
+        type(value) is int and value == 1)
+
+
+def _approximate(unit, key: str) -> bool:
+    return _flag((unit if isinstance(unit, dict) else getattr(unit, "attributes", None) or {}).get(key))
+
+
+def is_approximate(unit) -> bool:
+    """Whether the volume of ``unit`` (an entry of ``chunk.meta["proxies"]`` or a :class:`UnitProxy`) is an estimate:
+    its ``approximate`` is true. The blender-em plugin says so of a solid modelled in Blender whose parts overlap or
+    whose surface crosses itself; the proxies the program builds are exact."""
+    return _approximate(unit, "approximate")
+
+
+def is_unchecked(unit) -> bool:
+    """Whether nobody looked if the volume of ``unit`` is exact (``unchecked``: a mesh too large)."""
+    return _approximate(unit, "unchecked")
+
+
 def is_virtual(unit) -> bool:
     """Whether ``unit`` (an entry of ``chunk.meta["proxies"]``, a dict of attributes, a :class:`UnitProxy` or a
     unit polygon) is a reconstructive hypothesis: its ``virtual`` is true (``True``, ``"true"``, ``1``) or its type
@@ -44,11 +68,15 @@ def is_virtual(unit) -> bool:
         values = unit
     else:
         values = {**(getattr(unit, "attributes", None) or {}), "tipo": getattr(unit, "tipo", None)}
-    flag = values.get("virtual")
-    if flag is True or (isinstance(flag, str) and flag.strip().lower() in ("true", "1")) or (
-            type(flag) is int and flag == 1):
+    if _flag(values.get("virtual")):
         return True
     return any(str(values.get(k) or "").strip().upper() in VIRTUAL_TYPES for k in _TYPE_KEYS)
+
+
+def proxy_marks(entry: dict) -> dict:
+    """The ``attributes`` of the :class:`UnitProxy` of ``entry`` that the IFC reads: ``virtual``, ``approximate``."""
+    return {**({"virtual": True} if is_virtual(entry) else {}),
+            **({"approximate": True} if is_approximate(entry) else {})}
 
 
 def split_virtual(entries) -> tuple[list, list]:
@@ -61,7 +89,8 @@ def split_virtual(entries) -> tuple[list, list]:
 
 def volume_totals(entries) -> dict:
     """The volumes of the proxy entries ``entries`` added up apart: ``{"measured", "measured_m3", "virtual",
-    "virtual_m3"}`` (counts and m³); a hypothesis never goes into the measured total."""
+    "virtual_m3"}`` (counts and m³); a hypothesis never goes into the measured total. ``"measured_approximate"`` and
+    ``"virtual_approximate"``: whether one of the volumes of the total is an estimate (:func:`is_approximate`)."""
     def total(items):
         s = 0.0
         for e in items:
@@ -73,7 +102,8 @@ def volume_totals(entries) -> dict:
 
     measured, virtual = split_virtual(entries)
     return {"measured": len(measured), "measured_m3": total(measured), "virtual": len(virtual),
-            "virtual_m3": total(virtual)}
+            "virtual_m3": total(virtual), "measured_approximate": any(map(is_approximate, measured)),
+            "virtual_approximate": any(map(is_approximate, virtual))}
 
 
 def entry_site(unit_site: str | None, chosen_site: str | None, project_site: str | None) -> str:
@@ -102,6 +132,191 @@ class UnitProxy:
 
 def proxy_name(tipo: str | None, us: str | None) -> str:
     return f"{tipo or 'US'}{us}" if us else (tipo or "US")
+
+
+def _word(value) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def number_text(value) -> str | None:
+    """A number of a form (an area, a unit) as text: stripped, without leading zeros ("01" is "1"); None when empty."""
+    t = _word(value)
+    return ((t.lstrip("0") or "0") if t.isdigit() else t) or None
+
+
+def named_with_area(name, label: str, area) -> bool:
+    """Whether ``name`` is ``label`` (``US1``) with ``area`` before it: ``2.US1``."""
+    prefix, _, rest = str(name or "").rpartition("." + label)
+    return not rest and bool(prefix) and number_text(prefix) == number_text(area)
+
+
+def same_number(entry: dict, tipo, us, area=None) -> bool:
+    """Whether ``entry`` (of ``chunk.meta["proxies"]``) is of a unit of this type and number, whatever its area: by
+    its fields, or by its name when it has no number (``area``: the one its name may start with)."""
+    if _word(entry.get("us")) and _word(us):
+        return _word(entry["us"]) == _word(us) and (_word(entry.get("tipo")) or "US") == (_word(tipo) or "US")
+    label = proxy_name(tipo, us)
+    return entry.get("name") == label or named_with_area(entry.get("name"), label, area)
+
+
+def agree(a, b) -> bool:
+    """Whether two areas, or two sites, may be the same one: equal, or either not known."""
+    a, b = number_text(a), number_text(b)
+    return a is None or b is None or a == b
+
+
+def _keeps(name, label: str, area) -> bool:
+    """Whether ``name`` is one :func:`proxy_names` gives to the unit ``label`` (``US12``) of ``area``."""
+    names = (str(name or ""), re.sub(r"-\d+$", "", str(name or "")))
+    return any(n == label or named_with_area(n, label, area) for n in names)
+
+
+def proxy_names(entries, wanted, taken=()) -> list[str]:
+    """The names of the proxies ``wanted`` (``[(entry or None, tipo, us, area), ...]``) in a chunk with ``entries``:
+    ``US12``; when that is the name of another proxy, ``2.US12`` with the area (the rule of the blender-em plugin);
+    then ``2.US12-2``... An entry keeps its name while it is one of those of its unit. ``taken``: other names that
+    cannot be given. Names differ also as file names, capitals aside (the disks of macOS and Windows)."""
+    own = {id(e) for e, *_ in wanted if e is not None}
+    used = set()
+
+    def use(name):
+        used.update((str(name).casefold(), proxy_file(str(name)).casefold()))
+
+    for e in entries or ():
+        if id(e) not in own:
+            use(e.get("name"))
+    for name in taken:
+        use(name)
+    out: list[str | None] = []
+    for e, tipo, us, area in wanted:
+        name = e.get("name") if e is not None else None
+        kept = bool(name) and _keeps(name, proxy_name(tipo, us), area) and str(name).casefold() not in used
+        out.append(name if kept else None)
+        if kept:
+            use(name)
+    for i, (_e, tipo, us, area) in enumerate(wanted):
+        if out[i] is not None:
+            continue
+        label = proxy_name(tipo, us)
+        longer = f"{_word(area)}.{label}" if _word(area) else label
+        name, k = label, 1
+        while name.casefold() in used or proxy_file(name).casefold() in used:
+            name, k = (longer if k == 1 else f"{longer}-{k}"), k + 1
+        out[i] = name
+        use(name)
+    return out
+
+
+def place_proxies(entries, units) -> list[tuple[dict | None, str]]:
+    """Where the proxies built for ``units`` (``[(tipo, us, area, ppg_id or None, site), ...]``) go among the
+    ``entries`` of a chunk: for each ``(the entry it replaces or None, its name)``.
+
+    The area and the site are part of the identity of a unit: an entry is replaced by the unit of its type, number,
+    area and site; by the polygon it was built on (``ppg_id``) also when that was put in another area. An area or a
+    site that is not known, of the entry or of the unit, is any, if no other unit has a better claim: so blender-em
+    reads them, and so the program has always read the entries of earlier versions. The polygons of one unit are one
+    proxy."""
+    units = [tuple(u) for u in units]
+    keys = [(_word(tipo) or "US", _word(us), number_text(area), _word(site)) for tipo, us, area, _pid, site in units]
+    groups: dict[tuple, list[int]] = {}
+    for i, key in enumerate(keys):
+        if not key[3]:  # a piece without its site is of the only site its unit has here
+            sites = list(dict.fromkeys(k[3] for k in keys if k[:3] == key[:3] and k[3]))
+            key = (*key[:3], sites[0]) if len(sites) == 1 else key
+        groups.setdefault(key, []).append(i)
+    found: dict[tuple, dict] = {}
+    claimed: set[int] = set()
+
+    def claim(match) -> None:
+        for key, members in groups.items():
+            if key in found:
+                continue
+            tipo, us, area, site = key
+            free = [e for e in entries or () if id(e) not in claimed and same_number(e, tipo, us, area)
+                    and match(e, area, site, {units[i][3] for i in members} - {None, ""})]
+            if free:
+                e = next((e for e in free if e.get("name") == proxy_name(tipo, us)), free[0])
+                found[key] = e
+                claimed.add(id(e))
+
+    claim(lambda e, _area, _site, pids: e.get("ppg_id") in pids)
+    claim(lambda e, area, site, _pids: number_text(e.get("area")) == area and _word(e.get("sito")) == site)
+    claim(lambda e, area, site, _pids: number_text(e.get("area")) == area and agree(e.get("sito"), site))
+    claim(lambda e, area, site, _pids: agree(e.get("area"), area) and agree(e.get("sito"), site))
+    wanted = []
+    for key, members in groups.items():
+        tipo, us, area, _pid, _site = units[members[0]]
+        wanted.append((found.get(key), tipo, us, area))
+    names = dict(zip(groups, proxy_names(entries, wanted)))
+    out: list = [None] * len(units)
+    for key, members in groups.items():
+        for i in members:
+            out[i] = (found.get(key), names[key])
+    return out
+
+
+def stored_file(path, folder) -> str:
+    """``path`` as the ``file`` of an entry: relative to ``folder`` (the data of the chunk), with ``/`` on every system,
+    so that a project moves between them."""
+    return path.relative_to(folder).as_posix()
+
+
+def _slashes(file) -> str:
+    """The ``file`` of an entry with ``/``: up to 2.3.5 Windows wrote it with ``\\``."""
+    return str(file or "").replace("\\", "/")
+
+
+def file_key(file) -> str:
+    """What two ``file`` have in common when they are the same one, whatever the system that wrote them (separators,
+    capitals): to compare them, never to open one."""
+    return _slashes(file).casefold()
+
+
+def file_path(folder: str | Path, entry: dict) -> Path:
+    """The file of ``entry`` in ``folder`` (the data of the chunk)."""
+    return Path(folder) / _slashes(entry.get("file"))
+
+
+def file_stem(entry: dict) -> str:
+    """The name of the file of ``entry``, without folder and suffix; ``""`` when it has none."""
+    return Path(_slashes(entry.get("file"))).stem
+
+
+# what an entry keeps of its publication in PyArchInit: the media (with its file and database) and the US form linked
+PUBLISHED_FIELDS = ("id_media", "media_file", "media_db", "linked", "id_us", "link_by_hand")
+
+
+def free_stem(name: str, own: str, entries, saved=frozenset()) -> str:
+    """The file name for a proxy called ``name`` whose solid is, or was, in the file ``own`` (``""``: in none yet).
+    ``saved``: the files of the project as it is saved, in lower case. One of those is neither moved away nor taken by
+    another proxy: ``own`` stays when it is there. Else the name, or ``own`` when the name is that of a file of the
+    other ``entries`` or of ``saved``, or ``US1-2``..."""
+    used = {file_stem(e).casefold() for e in entries}
+    if own.casefold() in saved and own.casefold() not in used:
+        return own
+    stem, k = proxy_file(name), 2
+    for s in (stem, own):
+        if s and s.casefold() not in used | set(saved):
+            return s
+    while f"{stem}-{k}".casefold() in used | set(saved):
+        k += 1
+    return f"{stem}-{k}"
+
+
+def drop_files(folder: str | Path, files, entries) -> None:
+    """Remove the proxy ``files`` (relative to ``folder``, the data of the chunk) that none of ``entries`` uses."""
+    kept = {file_key(e.get("file")) for e in entries or ()}
+    for f in files:
+        if f and file_key(f) not in kept:
+            try:
+                file_path(folder, {"file": f}).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def proxy_file(name: str) -> str:
+    """``name`` as a file name: an area such as ``A/1`` is no folder."""
+    return re.sub(r'[\\/:*?"<>|]', "_", name)
 
 
 def surfaces(top: np.ndarray, bottom: np.ndarray, min_thickness: float = 0.002) -> tuple[np.ndarray, np.ndarray]:
@@ -229,8 +444,9 @@ def proxies_for_units(dem_path, units, base=None, thickness=None, top_dem=None, 
     return out
 
 
-def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=None) -> Path:
-    """Write the proxy mesh (world coordinates; ``offset`` subtracted when given). A PLY keeps the
+def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=None, stem: str | None = None) -> Path:
+    """Write the proxy mesh (world coordinates; ``offset`` subtracted when given) in a file called as the proxy, or
+    ``stem``. A PLY keeps the
     coordinates in double precision: in single precision a UTM northing of 4 500 km keeps only half a
     metre, and the proxy would collapse onto a grid of that step."""
     folder = Path(folder)
@@ -238,7 +454,7 @@ def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=No
     mesh = proxy.mesh.copy()
     if offset is not None:
         mesh.vertices = np.asarray(mesh.vertices) - np.asarray(offset, float)
-    path = folder / f"{proxy.name}.{fmt}"
+    path = folder / f"{stem or proxy_file(proxy.name)}.{fmt}"
     if fmt == "obj":
         mesh.metadata["name"] = proxy.name
         text = mesh.export(file_type="obj", include_normals=False)
@@ -272,4 +488,5 @@ def export_extended_matrix(proxies: list[UnitProxy], path: str | Path, offset=No
     return path
 
 
-__all__ = ["UnitProxy", "unit_proxy", "proxies_for_units", "proxy_name", "save_proxy", "export_extended_matrix"]
+__all__ = ["UnitProxy", "unit_proxy", "proxies_for_units", "proxy_name", "proxy_names", "place_proxies", "save_proxy",
+           "export_extended_matrix"]

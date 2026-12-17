@@ -1419,6 +1419,9 @@ class Chunk:
         if "sfm" in meta and meta["sfm"].get("image_root"):
             meta["sfm"] = {**meta["sfm"], "image_root": _resolve(meta["sfm"]["image_root"], base, rel,
                                                                  d.get("image_root_abs"), folders)}
+        if isinstance(meta.get("proxies"), list):  # written with "\\" on Windows up to 2.3.5: one form on every system
+            meta["proxies"] = [{**e, "file": e["file"].replace("\\", "/")} if isinstance(e, dict)
+                               and isinstance(e.get("file"), str) else e for e in meta["proxies"]]
         d["meta"] = meta
         chunk = cls(
             key=d["key"], label=d["label"], document=document, enabled=d.get("enabled", True),

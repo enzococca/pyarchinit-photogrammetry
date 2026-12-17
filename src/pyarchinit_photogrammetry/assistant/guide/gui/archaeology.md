@@ -131,6 +131,24 @@ the proxy is built again by itself in the same way, and when only its number or 
 (`US7`); for a proxy made by an earlier version the missing value is asked once. See also the plugin
 [Blender and EMtools](../plugins/blender-em.md).
 
+**The same number in two areas.** The area is part of the identity of a unit: US 1 of area 1 and US 1 of area 2 have a
+proxy each. The first is called `US1`, the second, as the name is taken, `2.US1` (area, then name), in the pane, in the
+files, in the OBJ, in the IFC and on the web site; a name that does not clash stays short. A proxy of an earlier
+version that does not record its area is taken as the unit of that number; the names already in a project do not change
+when it is opened. The *site* counts in the same way: US 1 of area 1 of two sites are two proxies, `US1` and `1.US1`.
+Areas `1` and `01` are the same one, as in the US forms. When numbers are exchanged the names follow at once; a file
+of the project as last saved stays where it is, with its old name, and a proxy built again after a change of its outline
+goes to a file of its own (`US1-2`), so that closing without saving loses nothing.
+
+**Published again.** The media in PyArchInit is that of the form it is linked to: a proxy whose unit was put in another
+area goes to the media of that area (`2.US1`), and its own link of before is removed; the log says which media
+and which unit. The links made by hand, those in another database and the media stay; in doubt, the link stays.
+
+**Approximate volumes.** The proxies built by the program have the exact volume of their solid. One modelled in Blender
+whose parts overlap, or whose surface crosses itself, has an estimate: the pane says *about* before the number, and
+before a total that includes it, with the reason in a *Note* column; the Excel tables keep the number and say it in
+the column *Volume note*; the web site says it in the panel of the volume, the IFC with `ApproximateVolume = True`.
+
 **Reconstructive hypotheses.** Since 2.4.0 a proxy whose entry says `"virtual": true`, or whose unit has a virtual
 type of the Extended Matrix (`USVs`, `USVn`, `VSF` and their series), is a reconstructive hypothesis, not a measured
 unit: its volume stays out of the measured totals (the pane gives it apart), the tables put it in a sheet of its own

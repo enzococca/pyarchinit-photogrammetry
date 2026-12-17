@@ -148,6 +148,7 @@ def test_gui_proxies_and_us_form(processed, pa_db, tmp_path):
     from pyarchinit_photogrammetry.pyarchinit import PyArchInit
 
     doc, ch, _ = processed
+    before = list(ch.meta.get("proxies") or [])
     w = mw.MainWindow(doc, autoconnect=False)
     w.runner.show_dialog = False
     w.show()
@@ -181,6 +182,10 @@ def test_gui_proxies_and_us_form(processed, pa_db, tmp_path):
     finally:
         w.setWindowModified(False)
         w.close()
+        ch.meta["proxies"] = before  # the project is shared, and the step saved its proxies in it
+        if not before:
+            del ch.meta["proxies"]
+        doc.save()
 
 
 OLD_US_TABLE = """CREATE TABLE us_table (id_us INTEGER PRIMARY KEY, sito TEXT, area TEXT, us TEXT, d_stratigrafica TEXT,

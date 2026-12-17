@@ -16,6 +16,7 @@ entry.
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 
@@ -125,7 +126,9 @@ def thin_volume(mesh, target_faces: int):
 # ------------------------------------------------------------------------------------------------ the volumes of a chunk
 def path(chunk, entry: dict):
     """The PLY of ``entry`` (written relative to ``chunk.data_dir``)."""
-    return chunk.data_dir / str(entry["file"])
+    from ..archaeo.proxies import file_path
+
+    return file_path(chunk.data_dir, entry)
 
 
 def entries(chunk) -> list[dict]:
@@ -295,10 +298,12 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
     ``groups``: the unit groups a plugin gives (:func:`apply_groups`; None: each volume the colour of the program by
     its index). The ``sito`` of an entry, its file and its ids are never written. A reconstructive hypothesis
     (:func:`..archaeo.proxies.is_virtual`) has ``virtual: true``, the colour of the virtual units of the Extended
-    Matrix and an ``opacity`` of its own, whatever its group."""
+    Matrix and an ``opacity`` of its own, whatever its group; a volume that is an estimate
+    (:func:`..archaeo.proxies.is_approximate`) has ``approximate: true``."""
     import json
 
-    from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_virtual
+    from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_approximate, is_virtual, \
+        named_with_area, proxy_name
     from .site import DECIMALS, TITLES
 
     if not prepared:
@@ -310,7 +315,11 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
         index = next((i for i, x in enumerate(every) if x is e), n)
         tipo = str(e.get("tipo") or "US")
         us = e.get("us")
-        v = {"key": key, "label": scrub(f"{tipo} {us}" if us not in (None, "") else tipo),
+        label = f"{tipo} {us}" if us not in (None, "") else tipo
+        if named_with_area(re.sub(r"-\d+$", "", str(e.get("name") or "")), proxy_name(tipo, us), e.get("area")):
+            # a unit of another area has the number too: called with its area
+            label = f"{str(e['area']).strip()}.{label}"
+        v = {"key": key, "label": scrub(label),
              "us": None if us in (None, "") else scrub(str(us)),
              "area": None if e.get("area") in (None, "") else scrub(str(e["area"])), "tipo": scrub(tipo),
              "volume_m3": _number(e.get("volume_m3"), 4), "area_m2": _number(e.get("area_m2"), 3),
@@ -326,6 +335,8 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
     for (e, _mesh), v in zip(kept, volumes):
         if is_virtual(e):
             v.update(virtual=True, colour=VIRTUAL_COLOUR, opacity=VIRTUAL_OPACITY)
+        if is_approximate(e):
+            v["approximate"] = True
     (data / "proxies.glb").write_bytes(prepared["blob"])
     (data / "proxies.json").write_text(json.dumps({"title": TITLES["volumes"], "volumes": volumes,
                                                    "groups": legend},

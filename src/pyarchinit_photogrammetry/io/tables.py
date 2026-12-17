@@ -339,6 +339,11 @@ TEXT: dict[str, tuple[str, str]] = {  # key: (Italian, English)
     "diameter": ("Diametro equivalente (m)", "Equivalent diameter (m)"),
     "proxy": ("Proxy", "Proxy"),
     "volume": ("Volume (m³)", "Volume (m³)"),
+    "volume_note": ("Nota sul volume", "Volume note"),
+    "volume_about": ("circa: i solidi si sovrappongono o la superficie attraversa sé stessa",
+                     "about: the solids overlap or the surface crosses itself"),
+    "volume_unchecked": ("circa: non controllato se i solidi si sovrappongono",
+                         "about: not checked whether the solids overlap"),
     "plan_area": ("Pianta (m²)", "Plan area (m²)"),
     "top_min": ("Superficie: quota minima", "Top: lowest"),
     "top_max": ("Superficie: quota massima", "Top: highest"),
@@ -824,8 +829,9 @@ def _stones(chunk, h: Labels) -> Sheet | None:
 
 def _proxies(chunk, h: Labels, virtual: bool = False) -> Sheet | None:
     """The measured unit proxies of ``chunk`` (``virtual``: the reconstructive hypotheses, apart, with their
-    nature in the last column): a hypothesis is never among the measured ones."""
-    from ..archaeo.proxies import split_virtual
+    nature in the last column): a hypothesis is never among the measured ones. When a volume is an estimate a last
+    column says which and why; the volumes stay numbers."""
+    from ..archaeo.proxies import is_approximate, is_unchecked, split_virtual
 
     measured, hypotheses = split_virtual(chunk.meta.get("proxies") or [])
     entries = hypotheses if virtual else measured
@@ -847,6 +853,10 @@ def _proxies(chunk, h: Labels, virtual: bool = False) -> Sheet | None:
     if virtual:
         rows = [r + [h("hypothesis")] for r in rows]
         headers, decimals = headers + [h("nature")], decimals + [None]
+    if any(is_approximate(e) for e in entries):
+        rows = [r + [None if not is_approximate(e) else h("volume_unchecked" if is_unchecked(e) else "volume_about")]
+                for r, e in zip(rows, entries)]
+        headers, decimals = headers + [h("volume_note")], decimals + [None]
     return Sheet(headers, rows, decimals)
 
 

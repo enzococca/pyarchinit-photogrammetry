@@ -65,7 +65,8 @@ Le schede US (`node_uuid`, rapporti, periodi) si leggono allo stesso modo dalla 
 comando e dall'assistente - il sito del progetto nel database PyArchInit di `config.cfg` (quello collegato
 nella finestra; `--sito` ne indica un altro, `--no-pyarchinit` non ne legge) - così un'unità ha lo stesso
 GlobalId da tutti e tre. Una scheda si trova per area, numero e tipo: due aree con lo stesso numero di US
-non condividono mai una scheda.
+non condividono mai una scheda, e quella di un'altra area non si usa nemmeno quando è l'unica con quel numero. Se la
+scheda o l'unità non ha l'area, basta il numero.
 
 ### Insiemi di proprietà rinominati nella 2.2
 
@@ -121,6 +122,7 @@ il resoconto le elenca con "aggiorna il plugin".
 | `PyArchInit_US` | sito, area, US, tipo e i campi della scheda US di PyArchInit (descrizione, interpretazione, periodo, fase, formazione, ...) |
 | `IfcElementQuantity` `PyArchInit_US_Quantities` | `NetVolume` (m³), `GrossArea` (area in pianta, m²), `Height`, `TopElevationMax`, `TopElevationMin`, `BottomElevationMin` |
 | un'ipotesi ricostruttiva | dalla 2.4.0, un proxy segnato `"virtual": true` o un'unità di tipo `USVs`, `USVn`, `VSF` (e le loro serie): `Virtual` = True in `PyArchInit_US`, il metodo di misura delle sue quantità "ipotesi ricostruttiva (non misurata)", uno stile traslucido nel blu delle unità virtuali (vedi [Proxy 3D delle US](gui/archaeology.md#proxy-3d-delle-us)) |
+| un volume approssimato | un proxy segnato `"approximate": true` (modellato in Blender, con parti che si sovrappongono): `ApproximateVolume` = True in `PyArchInit_US`, accanto a un `NetVolume` che è una stima |
 | `IfcMaterial` | la formazione (`formazione`) o la definizione stratigrafica dell'unità |
 | `IfcGroup` | `Periodo X - Fase Y`, uno per ogni fase cronologica |
 | `IfcRelConnectsElements` | uno per ogni rapporto stratigrafico, con il suo nome (*Copre*, *Taglia*, *Si appoggia a*...) e descritto dal suo arco dell'Extended Matrix (vedi sotto) |
@@ -146,7 +148,8 @@ unità (due chunk), il primo tiene il `node_uuid` e il successivo riceve il suo 
 
 Un rapporto viene scritto una volta sola, dall'unità da cui parte l'arco, qualunque sia la scheda
 che lo dichiara (*Copre 2* nella scheda della US 1 e *Coperto da 1* in quella della US 2 sono una
-sola connessione, dalla US 1 alla US 2). La sua `Description` è l'arco dell'Extended Matrix:
+sola connessione, dalla US 1 alla US 2). Un rapporto che indica l'area dell'altra unità raggiunge solo
+l'unità di quell'area, e viene tralasciato quando il file non la contiene. La sua `Description` è l'arco dell'Extended Matrix:
 
 | Scheda US (it / en / de) | Scritto come | Arco dell'Extended Matrix |
 | --- | --- | --- |

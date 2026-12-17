@@ -578,8 +578,9 @@ def test_the_proxy_follows_its_unit(trench, monkeypatch):
     qgis.save(qgis.move("unita", fid, box(X0 + 1, Y0 + 1, X0 + 3, Y0 + 2), us_s="7"))  # renumbered only
     w._poll_qgis()
     (e,) = w.chunk.meta["proxies"]
-    assert e["name"] == "US7" and e["us"] == "7" and (w.chunk.data_dir / e["file"]).name == "US7.ply"
-    assert (w.chunk.data_dir / e["file"]).exists() and not (w.chunk.data_dir / "proxies" / "US6.ply").exists()
+    assert e["name"] == "US7" and e["us"] == "7" and (w.chunk.data_dir / e["file"]).exists()
+    assert e["file"].endswith("US7.ply")  # built again: a file of its own, that of the project as saved is untouched
+    assert (w.chunk.data_dir / "proxies" / "US6.ply").exists()
 
     # a proxy of an earlier version, its plane not kept: asked once, then kept
     del e["base_z"]

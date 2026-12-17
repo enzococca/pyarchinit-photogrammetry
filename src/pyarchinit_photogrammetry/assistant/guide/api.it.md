@@ -1865,7 +1865,7 @@ di nuovo. `None` (il predefinito): nessuna scheda, e un sito costruito di nuovo 
 `chunk.meta["proxies"]` sfoltiti a circa 20.000 facce ciascuno e 600.000 per chunk (ogni solido tenuto chiuso, uno
 strato sottile tenuto spesso), in `proxies.glb` (un nodo per unità, con il nome della sua chiave, nel sistema e negli
 assi delle tile del modello, sotto i 25 MiB) e `proxies.json` (etichetta, unità, volume, area, sommità e base nel
-sistema del sito, colore, gruppo, `record`); nessun percorso di file, nessun id, non il `sito` di una voce. Un volume
+sistema del sito, colore, gruppo, `record`, `approximate` quando il volume è una stima); nessun percorso di file, nessun id, non il `sito` di una voce. Un volume
 prende la scheda del poligono del suo chunk con lo stesso tipo e numero. Un volume il cui file manca o non si legge,
 o che non si riesce a sfoltire, resta fuori con una nota. Nel sistema locale i volumi fissano la base delle quote
 dopo i DEM, i modelli e le nuvole. La scheda 3D ha il livello *Volumi delle US* con la sua legenda; un plugin può
