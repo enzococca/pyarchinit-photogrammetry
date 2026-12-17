@@ -572,8 +572,10 @@ def write_bundler(chunk, out, max_points: int | None = None) -> dict:
         n_obs += len(obs)
         lines.append(" ".join(parts) + "\n")
     (out / "cameras.out").write_text("".join(lines), encoding="utf-8")
-    (out / "list.txt").write_text("".join(f"{Path(c.path).name}\n" for c in cams), encoding="utf-8")
-    return {"offset": off, "cameras": len(aligned), "points": len(world), "observations": n_obs}
+    names = _image_names(cams)  # the same unique names as for WebODM: two photos may share a file name
+    (out / "list.txt").write_text("".join(f"{names[c.key]}\n" for c in cams), encoding="utf-8")
+    return {"offset": off, "cameras": len(aligned), "points": len(world), "observations": n_obs, "names": names,
+            "renamed": sum(names[c.key] != Path(c.path).name for c in cams)}
 
 
 def _crs_text(crs: str) -> str:
@@ -604,6 +606,10 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
     progress(0.05, "Camere e punti di legame (Bundler)")
     b = write_bundler(chunk, out, max_points=max_points)
     files += ["cameras.out", "list.txt"]
+    labels = {k: Path(n).stem for k, n in b["names"].items()}  # Metashape labels a photo by its file name
+    if b["renamed"]:
+        warns.append(f"{b['renamed']} photos share their file name with another: list.txt and the CSVs name them "
+                     f"<n>_<name>; give the files those names before adding them to Metashape")
     off = b["offset"]
     m = np.eye(4)
     m[:3, 3] = off
@@ -643,7 +649,7 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
             centre, rot = _world_pose(chunk, c)
             o, p, k = opk_from_rotation(rot)
             h, v = _accuracy(c.reference, accuracy) if c.reference.enabled else (accuracy, accuracy)
-            wr.writerow([c.label, *(_fmt(t) for t in centre), _fmt(o), _fmt(p), _fmt(k), _fmt(h, 4), _fmt(h, 4),
+            wr.writerow([labels.get(c.key, c.label), *(_fmt(t) for t in centre), _fmt(o), _fmt(p), _fmt(k), _fmt(h, 4), _fmt(h, 4),
                          _fmt(v, 4)])
     files.append("reference_cameras.csv")
     n_markers = 0
@@ -669,7 +675,7 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
         for mk in chunk.markers:
             for ck, pr in _measured(mk):
                 if ck in by_key:
-                    wr.writerow([mk.label, by_key[ck].label, f"{pr.x:.4f}", f"{pr.y:.4f}"])
+                    wr.writerow([mk.label, labels.get(ck, by_key[ck].label), f"{pr.x:.4f}", f"{pr.y:.4f}"])
     files.append("marker_projections.csv")
     (out / "crs.txt").write_text(_crs_text(chunk.crs), encoding="utf-8")
     files.append("crs.txt")

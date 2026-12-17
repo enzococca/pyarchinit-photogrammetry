@@ -277,6 +277,26 @@ def test_metashape_bundler_max_points_and_no_model(tmp_path):
     assert b["points"] == len(pts) == 50 and all(len(v) >= 2 for _x, _c, v in pts)
 
 
+def test_metashape_photos_with_the_same_name(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape
+
+    other = tmp_path / "other"
+    other.mkdir()
+    twin = other / Path(chunk.cameras[0].path).name
+    twin.write_bytes(b"x")
+    chunk.cameras[1].path = str(twin)  # two photos named IMG_000.JPG in two folders
+    out = export_metashape(chunk, tmp_path / "ms", products=False)
+    listed = (tmp_path / "ms" / "list.txt").read_text().splitlines()
+    assert listed[:2] == ["IMG_000.JPG", "2_IMG_000.JPG"] and len(set(listed)) == len(listed)
+    with open(tmp_path / "ms" / "reference_cameras.csv") as fh:
+        labels = [r[0] for r in csv.reader(fh)][1:]
+    assert labels[:2] == ["IMG_000", "2_IMG_000"]
+    with open(tmp_path / "ms" / "marker_projections.csv") as fh:
+        photos = {r[1] for r in csv.reader(fh)} - {"Photo"}
+    assert photos <= set(labels)
+    assert any("share their file name" in w for w in out["warnings"])
+
+
 def test_metashape_calibration_xml_round_trip(chunk, tmp_path):
     from pyarchinit_photogrammetry.integrations.metashape import metashape_pixels
     from pyarchinit_photogrammetry.io.exchange import export_metashape
