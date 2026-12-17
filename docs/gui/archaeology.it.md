@@ -130,6 +130,12 @@ collegamento dal vivo - il proxy viene ricostruito da solo allo stesso modo, e q
 prende il nuovo nome (`US7`); per un proxy fatto da una versione precedente il valore mancante viene chiesto una volta.
 Vedi anche il plugin [Blender ed EMtools](../plugins/blender-em.md).
 
+**Ipotesi ricostruttive.** Dalla 2.4.0 un proxy la cui voce dice `"virtual": true`, o la cui unità ha un tipo virtuale
+dell'Extended Matrix (`USVs`, `USVn`, `VSF` e le loro serie), è un'ipotesi ricostruttiva, non un'unità misurata: il suo
+volume resta fuori dai totali misurati (il pannello lo dà a parte), le tabelle lo mettono in un foglio suo (*Ipotesi
+ricostruttive*), il sito web e la vista 3D lo disegnano traslucido nel blu delle unità virtuali, e nell'IFC porta
+`Virtual = True` con il metodo di misura "ipotesi ricostruttiva (non misurata)".
+
 ??? example "Riga di comando e API"
     `archaeo.proxies.unit_proxy`, `proxies_for_units`, `export_extended_matrix`, `save_proxy`
 

@@ -511,15 +511,17 @@ class Context:
 
         self.contributions.site.append(site_plugins.register(provider, owner=self.name, with_site=with_site))
 
-    assistant_hook = _ASSISTANT_HOOK  # the form of add_assistant_tools (absent before: the program has no hook)
+    assistant_hook = _ASSISTANT_HOOK  # since 2.4.0: the form of add_assistant_tools (absent before: no hook)
 
     def add_assistant_tools(self, provider: Callable) -> None:
-        """Tools the plugin gives the AI assistant. ``provider(document)`` is called with the open project every
-        time the assistant prepares its tools and returns a list of :class:`..assistant.plugin_tools.PluginTool`
-        (``spec`` a :class:`..assistant.providers.ToolSpec`, ``run(arguments) -> dict``, ``local_frame``,
-        ``rounds``); the model sees their names as ``<plugin>_<name>``. A provider that fails is logged and left
-        out. Taken out when the plugin is disabled. A plugin finds the hook with
-        ``getattr(context, "assistant_hook", 0)``."""
+        """Since 2.4.0: tools the plugin gives the AI assistant. ``provider(document)`` is called with the open
+        project every time the assistant prepares its tools and returns a list of
+        :class:`..assistant.plugin_tools.PluginTool` (``spec`` a :class:`..assistant.providers.ToolSpec`,
+        ``run(arguments) -> dict``, ``local_frame``, ``rounds``); the model sees their names as ``<plugin>_<name>``.
+        ``run`` is called from the assistant's thread, not the interface thread: no widgets and no Qt calls there
+        (use :meth:`call_in_gui`), and it must time out on its own, since *Stop* is checked only between rounds of
+        tool calls. A provider that fails is logged and left out. Taken out when the plugin is disabled. A plugin
+        finds the hook with ``getattr(context, "assistant_hook", 0)``."""
         from ..assistant import plugin_tools
 
         self.contributions.assistant.append(plugin_tools.register(provider, owner=self.name))
