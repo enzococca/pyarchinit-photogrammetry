@@ -13,7 +13,7 @@ settings of the dialog that were used.
 
 ## What you need
 
-* SAM 2.1, installed by the program (*Tools > Segment Anything 2.1 > Install / update SAM 2.1...*).
+* SAM 2.1, installed by the program (*Tools > Drawing > Segment Anything (SAM) > Install / update SAM 2.1...*).
 * An orthophoto in metres: a drone orthomosaic, a close-range orthophoto of a detail, or an elevation of a wall
   ([Elevations](../gui/processing.md#elevations)).
 * The areas to trace, drawn as polygons: units or drawn polygons in the program, or a GeoJSON or GeoPackage for the

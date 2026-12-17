@@ -272,7 +272,8 @@ La barra sopra l'output esegue un intero file Python (dalla 1.7.4):
 * **Pulisci** svuota l'output.
 
 Anche un file `.py` trascinato sulla console viene eseguito (gli altri file sono rifiutati con una riga
-nell'output). Il file gira in background come *Strumenti > Esegui script Python...*: la finestra di avanzamento
+nell'output). Il file gira in background come *Strumenti > Automazione > Esegui script Python...*: la finestra di
+avanzamento
 può fermarlo, la finestra resta utilizzabile e ciò che cambia nel progetto è **un** solo passo di *Modifica >
 Annulla*, anche se si ferma a metà per un errore; se un'altra elaborazione è in corso non parte (la console lo
 dice). Ciò che stampa compare nella console mentre lo stampa, fra `>>> run <file>` e una riga finale con il
@@ -322,7 +323,7 @@ Cosa si può fare con PyArchInit è in [Strumenti per l'archeologia](archaeology
 
 ![Il pannello Proxy US](../img/gui/pane-proxies.png){ align=right width=280 }
 
-I solidi 3D delle unità (*Strumenti > Proxy 3D delle US...*), con volume, area in pianta e quote:
+I solidi 3D delle unità (*Strumenti > Archeologia > Proxy 3D delle US...*), con volume, area in pianta e quote:
 
 * *Crea proxy...*, *Vedi in 3D* (colorati sopra il modello);
 * *Esporta (Extended Matrix)*: un OBJ con un oggetto per unità (`US12`, `USM3`) e lo spostamento delle
@@ -336,7 +337,8 @@ Come si fanno i solidi e come seguono le loro unità è in
 
 ## Muro tracciato in pianta
 
-*Flusso di lavoro > Muro tracciato in pianta...* lo apre, davanti, e fa partire il tracciamento. Il prospetto di un
+*Flusso di lavoro > Prospetti e sviluppi > Muro tracciato in pianta...* lo apre, davanti, e fa partire il tracciamento.
+Il prospetto di un
 muro che gira gli spigoli o curva, in cinque passi, ognuno con il suo segno (da fare, in corso, fatto) e una riga che
 dice cosa ha trovato:
 

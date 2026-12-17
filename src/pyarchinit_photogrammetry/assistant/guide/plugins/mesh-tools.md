@@ -56,9 +56,9 @@ Its README and source code are in the
 
 What the program already does stays the program's: the mesh from the dense cloud or from the depth
 maps (*Workflow > Build model...*), the cleaning of the model by confidence, detached pieces and
-stretched triangles (*Workflow > Cleaning and confidence > Clean the model...*), the cut with a plane
-(*Workflow > Cleaning and confidence > Cut the model with a plane (parts, slices)...*), the texture
-(*Workflow > Build texture...*) and the volumes of an excavation from the DEM (*Tools > Cut / fill
+stretched triangles (*Workflow > Cleaning and cropping > Clean the model...*), the cut with a plane
+(*Workflow > Cleaning and cropping > Cut the model with a plane (parts, slices)...*), the texture
+(*Workflow > Build texture...*) and the volumes of an excavation from the DEM (*Tools > DEM and terrain > Cut / fill
 volume...*). The plugin adds what MeshLab does better.
 
 ## What you need first { #before }
@@ -196,7 +196,7 @@ The tutorial model, in under two seconds: 458,089 faces, 250,084 vertices, 87,40
 2-manifold, 925 separate parts - the main surface and many small pieces in the fields around the
 mound - 57,981 border edges, 2,636 non-manifold vertices, 434.64 × 324.68 × 24.42 m, a mean edge of
 0.70 m. A model of open ground built from photos is rarely closed: the volume is for finds and
-objects photographed all round. For the volume of an excavation, use *Tools > Cut / fill volume...*
+objects photographed all round. For the volume of an excavation, use *Tools > DEM and terrain > Cut / fill volume...*
 on the DEM.
 
 ### 2. Decimate { #decimate }

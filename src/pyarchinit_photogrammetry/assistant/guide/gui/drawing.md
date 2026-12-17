@@ -9,7 +9,7 @@ project, reaches QGIS through the live link and goes into PyArchInit with *Publi
 ![The tool rail with the group Drawing open](../img/gui/toolbar-drawing.png)
 
 The tools are in the rail on the left of the orthophoto and the DEM, in groups: *Navigate*, *Drawing*,
-*Measurements*, *Sections and analyses*, *Automatic*, *Edit*, *Layers and outputs*. A click on a group opens its
+*Measurements*, *Sections and analyses*, *SAM and patches*, *Layers and outputs*. A click on a group opens its
 panel with the tools; choosing a tool, ++esc++ or a click on the view close it, the pin keeps it open (see
 [the tool rail](index.md#the-tool-rail-of-the-2d-view)). *View > Bars > Classic drawing bar* puts them back in a
 horizontal bar.
@@ -38,7 +38,7 @@ horizontal bar.
 | ![](../img/gui/icons/apri-in-qgis-collegamento-dal-vivo.png){ width=20 } | **QGIS** | opens the drawings in QGIS ([QGIS, live](archaeology.md#qgis-live)) |
 | ![](../img/gui/icons/pubblica.png){ width=20 } | **Publish** | writes the drawn units and spot heights in PyArchInit |
 
-*Tools > Drawing on the orthophoto* has the same tools and a few more that work on an area: *Crop*, *Edit DEM*,
+*Tools > Drawing* has the same tools and a few more that work on an area: *Crop*, *Edit DEM*,
 *Crop or export with the selected polygon*. *Area and 3D surface* (group *Measurements*) measures an area.
 
 ## Stratigraphic units
@@ -204,7 +204,8 @@ line: `ppg drawings3d project.ppg list | export --out FILE | import FILE`.
 
 ## A drawing classified by orientation
 
-*Strumenti > Classifica un disegno...* sorts the lines of a drawing by their direction to an axis. It is the first
+*Strumenti > Disegno > Classifica un disegno...* sorts the lines of a drawing by their direction to an axis. It is the
+first
 step for the plugins that read a drawing by hand: the frames and the seams of a hull ([Shipwreck](../plugins/shipwreck.md)),
 the courses and the joints of a wall ([Masonry](../plugins/masonry.md)). The program never names what it finds: it
 only says which lines go which way. The meaning comes from the plugins, after you have checked the plate.
@@ -279,14 +280,16 @@ into its own layer, with the same choice.
 ## Measures
 
 * **Measure**: distance and height difference between two clicks.
-* **Measure area and 3D surface** (*Area and 3D surface* in the group *Measurements*, or *Tools > Drawing on the orthophoto*: drag a box or click a polygon; or *Measure
+* **Measure area and 3D surface** (*Area and 3D surface* in the group *Measurements*, or *Tools > Drawing*: drag a box
+  or click a polygon; or *Measure
   the area and the surface* on a selected polygon): the area in plan and of the surface from the DEM and the model,
   the mean slope and the heights; the outline stays in the *Measurements* layer. It also gives the **Munsell colour** of
   the orthophoto inside: the median of its pixels without the darkest and the brightest tenth (shadows, pebbles,
   glare), as Munsell notation and nearest chip of a soil chart (`10YR 5/4`); see
   [Munsell colour](archaeology.md#munsell-colour).
 * On the DEM the status bar shows the **slope** and the **aspect** under the cursor and, with a DTM kept as a
-  version, the height above the ground. *Tools > Slope of the DEM* and *Aspect of the DEM* make the two rasters
+  version, the height above the ground. *Tools > DEM and terrain > Slope of the DEM* and *Aspect of the DEM* make the
+  two rasters
   (white to red; a colour wheel from the north) and show them, with the degrees under the cursor. The 3D view
   colours the dense cloud by *Height above the ground* once its ground is classified.
 
@@ -350,8 +353,8 @@ Two more entries of the same menu set the units of such a chunk:
 
 ![The Contour lines window](../img/gui/dialog-contours.png)
 
-**Contour lines** (*Tools > Contour lines...*, also in the tool rail) draws the lines as a layer to query
-(elevation, index line), which stays when you switch between DEM and orthophoto, and exports them as DXF, GeoJSON
+**Contour lines** (*Tools > DEM and terrain > Contour lines...*, also in the tool rail) draws the lines as a layer to
+query (elevation, index line), which stays when you switch between DEM and orthophoto, and exports them as DXF, GeoJSON
 or GeoPackage.
 
 * The window shows the elevation range of the DEM and proposes a round interval giving at most about 50 levels (5 cm
@@ -362,7 +365,8 @@ or GeoPackage.
 
 ![The Cut / fill volume window](../img/gui/dialog-volume.png)
 
-**Cut / fill volume** (*Tools > Cut / fill volume...*): the reference is the surface before the work - a plane at
+**Cut / fill volume** (*Tools > DEM and terrain > Cut / fill volume...*): the reference is the surface before the
+work - a plane at
 the original ground level or the DEM before the excavation. *Cut* is the volume removed (now below the reference),
 *fill* the volume added; with *Minimum height of the area* the deposit above the lowest point. Partial cells along
 the edge of the polygon are weighted by the share they cover. The volumes between the phases of an excavation are in
@@ -373,7 +377,8 @@ the edge of the polygon are weighted by the share they cover. The volumes betwee
 
 ## Segment Anything
 
-SAM 2.1 draws the units by itself. It is installed on request (*Tools > Segment Anything 2.1 > Install / update
+SAM 2.1 draws the units by itself. It is installed on request (*Tools > Drawing > Segment Anything (SAM) > Install /
+update
 SAM 2.1...*) in its own environment, with the PyTorch build for the graphics card: CUDA on NVIDIA cards (picked by
 the installer on Windows and Linux), Apple's GPU through MPS on the Mac (about 3.5 times faster than the CPU on an M4
 Pro). The window at the end of the installation says which one is used.
@@ -410,8 +415,8 @@ right click removes one, ++enter++ saves, ++esc++ discards).
 asked, compact shape), the mortar and the soil go. They form the layer *Stones* of that image, kept with the project:
 a box drawn again replaces the stones inside it, and wrong ones go with *Select* and ++delete++.
 
-*Tools > Segment Anything 2.1 > Export the drawing of the stones* writes them as DXF (closed polylines on the layer
-`PIETRE`), SVG at a scale or GeoJSON, in the coordinates of the image (metres along and up the wall for an
+*Tools > Drawing > Segment Anything (SAM) > Export the drawing of the stones* writes them as DXF (closed polylines on
+the layer `PIETRE`), SVG at a scale or GeoJSON, in the coordinates of the image (metres along and up the wall for an
 elevation).
 
 #### Two ways of scanning

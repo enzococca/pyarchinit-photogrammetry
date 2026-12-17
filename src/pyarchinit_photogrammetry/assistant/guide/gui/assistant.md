@@ -132,7 +132,7 @@ ends it. What it prints and its error, if any, are in the box under the editor.
   cannot be undone.
 * **Error? Ask the assistant**: after an error, the script and its traceback go to the model, which answers
   with the corrected script.
-* **Save as .py**: the script in a file, to run again with *Tools > Run Python script...*.
+* **Save as .py**: the script in a file, to run again with *Tools > Automation > Run Python script...*.
 
 A script of the editor only runs when you click *Run*; what the assistant runs by itself are the actions above, as
 *View > Assistant > Actions* allows. See [Scripts](../scripting.md) for what a script can do.

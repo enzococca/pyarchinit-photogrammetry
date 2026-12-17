@@ -360,8 +360,8 @@ changes.
   (`sentinel2_stack.tif`, bands named like `NDVI 2023-06-13 20230613_S2A`), one GeoTIFF per index, the
   series per date and per month (CSV) with the chart, every product on both grids, and a text file with
   the notice of the data and the formulas.
-* *File > Export > Sentinel-2 time series (CSV)...* writes the series per date, the monthly one beside
-  it (`..._monthly.csv`) and the chart (`.png`); *Sentinel-2 stack (GeoTIFF)...* the stack.
+* *File > Export > From the plugins > Sentinel-2 time series (CSV)...* writes the series per date, the monthly one
+  beside it (`..._monthly.csv`) and the chart (`.png`); *Sentinel-2 stack (GeoTIFF)...* the stack.
 
 ### 8. In the project tree { #tree }
 

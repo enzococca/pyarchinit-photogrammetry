@@ -15,7 +15,7 @@ superficie piega, grandi dove è piana.*
 
 ## Costruire il TIN
 
-*Strumenti > TIN...* (anche in *Strumenti > TIN e linee di rottura*). **Punti del TIN**:
+*Strumenti > DEM e terreno > TIN e linee di rottura > TIN...*. **Punti del TIN**:
 
 * **DEM: triangoli raffinati fino alla tolleranza** - il TIN parte dagli angoli del DEM e aggiunge, giro dopo giro, le
   celle da cui i triangoli si allontanano di più, finché ogni cella del DEM è entro la **tolleranza**. Lasciata vuota,
@@ -40,7 +40,8 @@ quelli vincolati più spessi.
 
 ## Linee di rottura
 
-Lo strumento **Linee di rottura** della barra laterale della vista 2D (gruppo *Disegno*) (o *Strumenti > TIN e linee di rottura > Disegna linee di rottura*) le
+Lo strumento **Linee di rottura** della barra laterale della vista 2D (gruppo *Disegno*) (o *Strumenti > DEM e
+terreno > TIN e linee di rottura > Disegna linee di rottura*) le
 disegna sull'ortofoto o sul DEM: un clic per vertice, doppio clic o ++enter++ per finire, ++backspace++ toglie l'ultimo
 vertice, ++esc++ annulla. Il menu del pulsante sceglie il tipo delle linee successive:
 
@@ -57,9 +58,9 @@ all'incrocio. Le linee sono salvate con i disegni del progetto, nel layer *Linee
 
 Servono anche **fuori dal TIN**:
 
-* *Modifica DEM* (*Strumenti > Disegno su ortofoto*) propone *Usa le linee di rottura disegnate che toccano l'area o
+* *Modifica DEM* (*Strumenti > Disegno*) propone *Usa le linee di rottura disegnate che toccano l'area o
   il suo bordo*: le loro quote restano quando l'area viene riempita ([Modificare il DEM](gui/processing.md#modificare-il-dem));
-* *Strumenti > TIN e linee di rottura > Esporta le linee di rottura...* le scrive in DXF (layer `LINEE`, una polilinea
+* *Strumenti > Disegno > Esporta le linee di rottura...* le scrive in DXF (layer `LINEE`, una polilinea
   3D quando ogni vertice ha la quota, il colore del suo tipo), GeoPackage (tabella `linee`, con Z) o GeoJSON (proprietà
   `kind`, come le legge `ppg tin build --breaklines`);
 * il collegamento dal vivo con QGIS e il pacchetto QField le portano come layer, da consultare.

@@ -33,8 +33,8 @@ Start the program and choose *New project* on the start page (or *File > New pro
 *File > Save as...* to give it a name next to the photos folder (`tell_sultan.ppg`): from now on
 every step saves the project by itself.
 
-*Workflow > Add folder...* and choose the folder `foto`. The 57 photos appear in the *Photos* pane at
-the bottom, the *Workspace* on the left lists the chunk with its cameras.
+*Workflow > Photos and chunks > Add folder...* and choose the folder `foto`. The 57 photos appear in the *Photos* pane
+at the bottom, the *Workspace* on the left lists the chunk with its cameras.
 
 ![The project with the photos](../img/tutorial/sultan-photos.png)
 
@@ -109,7 +109,7 @@ photos stays visible.
 
 ## 6. Contour lines
 
-*Tools > Contour lines...* suggests an interval from the height range of the DEM (2 m
+*Tools > DEM and terrain > Contour lines...* suggests an interval from the height range of the DEM (2 m
 here), an index contour every 5, and saves them as DXF, GeoPackage or GeoJSON. They are also drawn
 as a layer over the DEM.
 
@@ -118,7 +118,7 @@ as a layer over the DEM.
 ## 7. Relief visualisation
 
 Heights in colours and a single hillshade hide what is a few centimetres high or deep: walls under
-the surface, terraces, pits, tracks. *Tools > Relief visualisations...* offers the sky-view factor,
+the surface, terraces, pits, tracks. *Tools > DEM and terrain > Relief visualisations...* offers the sky-view factor,
 positive and negative openness, local and multi-scale relief and a hillshade lit from 16 directions.
 Here the local relief model (SLRM): the DEM minus its mean over the search radius, red where the
 ground stands above its surroundings, blue where it lies below.

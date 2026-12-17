@@ -305,7 +305,8 @@ coordinate system, warnings - and which sources could not be appended and why: o
 
 What else comes with the chunks of a `.ppg`:
 
-* links between chunks appended together follow them: a chunk aligned to another (*Workflow > Align chunks*) stays
+* links between chunks appended together follow them: a chunk aligned to another (*Workflow > Combine several chunks >
+  Align chunks*) stays
   aligned to its copy, a DEM coregistered on another chunk names the copy, and files of a sibling chunk (the DEM a
   coregistration or a US proxy used) point at the copies. A link to a chunk *not* appended is dropped and said in the
   summary (never a link to a different chunk of this project); a file of a chunk not appended is left where it is,
@@ -325,12 +326,13 @@ What else comes with the chunks of a `.ppg`:
 * the site of this project (*PyArchInit*) does not change: the summary says when the source belongs to another site;
 * drawings already published to PyArchInit keep their link to the records they wrote.
 
-The **merged orthophotos and DEMs** of the source ([*Tools > Merged orthophoto and DEM...*](gui/multi-survey.md#merged-orthophoto-and-dem))
+The **merged orthophotos and DEMs** of the source ([*Tools > Orthophoto > Merged orthophoto and
+DEM...*](gui/multi-survey.md#merged-orthophoto-and-dem))
 are not copied: they are files of the source project, made from its chunks where they were then. The summary names
 those built from a chunk you append; build them again here once the chunks are tied.
 
 **Nothing is aligned**: each chunk keeps its own frame and coordinate system. To bring them together use *Workflow >
-Align chunks* (markers, photos in common or points) or *Merge chunks*.
+Combine several chunks > Align chunks* (markers, photos in common or points) or *Merge chunks*.
 
 While the append runs, the chunks of the project cannot be added, activated, renamed, enabled or disabled. The project
 is marked modified, not saved. *Edit > Undo* takes all the chunks appended away in one step (with the sections they
@@ -526,7 +528,7 @@ existing endpoints already serve the products from `metashape/` by their fixed n
 ## Segment Anything 2.1 in the packaged application
 
 PyTorch is not inside the application. The first time a SAM tool is used, the interface
-offers to install it (*Strumenti > Segment Anything 2.1 > Installa*): `uv` (from PATH or
+offers to install it (*Strumenti > Disegno > Segment Anything (SAM) > Installa*): `uv` (from PATH or
 downloaded from its official GitHub release) creates a Python 3.12 environment in
 `~/Library/Application Support/pyarchinit-photogrammetry/sam-env` (macOS),
 `%LOCALAPPDATA%\pyarchinit-photogrammetry\sam-env` (Windows) or `~/.local/share/...` (Linux),

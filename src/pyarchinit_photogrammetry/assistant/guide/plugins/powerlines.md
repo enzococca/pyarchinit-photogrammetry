@@ -166,16 +166,17 @@ model...*.
 
 ### 3. Exports { #export }
 
-* *File > Export > Powerlines (GeoPackage)...*: the table `linee_elettriche` (3D lines with a vertex every
-  metre) and the table `pali` (3D points at the foot of the poles), in the reference system of the chunk.
+* *File > Export > From the plugins > Powerlines (GeoPackage)...*: the table `linee_elettriche` (3D lines with a vertex
+  every metre) and the table `pali` (3D points at the foot of the poles), in the reference system of the chunk.
   An existing GeoPackage keeps its other tables. A file that exists and is not a GeoPackage is never
   deleted or written into: the export stops with *... exists and is not a GeoPackage: the plugin does not
   overwrite it*.
-* *File > Export > Powerlines (DXF)...*: the conductors as 3D polylines on the layer `LINEE_ELETTRICHE`, the
+* *File > Export > From the plugins > Powerlines (DXF)...*: the conductors as 3D polylines on the layer
+  `LINEE_ELETTRICHE`, the
   poles as vertical lines on `PALI`, the labels `L1`, `P1`... on `ETICHETTE`; metres, in the coordinates of
   the survey.
-* *File > Export > Powerlines (CSV)...*: a row per conductor with its attributes and its two ends; the
-  poles in `<name>_pali.csv` beside it.
+* *File > Export > From the plugins > Powerlines (CSV)...*: a row per conductor with its attributes and its two ends;
+  the poles in `<name>_pali.csv` beside it.
 
 ## From the command line { #cli }
 

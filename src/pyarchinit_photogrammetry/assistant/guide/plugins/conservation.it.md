@@ -53,7 +53,7 @@ plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main
 |---|---|
 | Campagna e mappatura | un prospetto del programma (piano, cilindro, muro tracciato in pianta o sezione) con la sua ortofoto; un muro tracciato vuole il programma 2.0.0 |
 | Proposte dal rilievo (lesioni, mancanze) | il rilievo del prospetto (`relief.tif`, scritto con ogni prospetto): lavorano dove ha valori e dicono quanta parte della finestra hanno coperto |
-| Proposte dall'immagine (colori, SAM) | solo l'ortofoto; SAM 2.1 installato dal programma (*Strumenti > SAM*) |
+| Proposte dall'immagine (colori, SAM) | solo l'ortofoto; SAM 2.1 installato dal programma (*Strumenti > Disegno > Segment Anything (SAM)*) |
 | Foto di un elemento | un chunk con le camere allineate |
 | US legate agli elementi | US o USM disegnate sullo stesso prospetto con *Disegna US* del programma |
 | QGIS | QGIS installato |
@@ -478,8 +478,8 @@ paramento:
   Uno sviluppo misurato sul muro (*scala sul muro*) non si rifà uguale: fai il secondo sul cilindro, o confronta
   campagne dello stesso prospetto.
 
-**I due chunk devono essere già nello stesso sistema.** Lo fa il programma con *Flusso di lavoro > Allinea chunk*
-(marker, camere o punti), non il plugin. Prima del confronto il plugin lo verifica:
+**I due chunk devono essere già nello stesso sistema.** Lo fa il programma con *Flusso di lavoro > Unire più chunk >
+Allinea chunk* (marker, camere o punti), non il plugin. Prima del confronto il plugin lo verifica:
 
 - i **marker** del primo chunk che stanno sul paramento, abbinati per nome ai marker del secondo ovunque siano (un
   marker finito fuori dal paramento è un rifiuto, non un marker lasciato fuori): allineati quando la coppia più

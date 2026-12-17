@@ -137,7 +137,7 @@ lo interrompe. Ciò che stampa e l'eventuale errore sono nel riquadro sotto l'ed
   dopo l'esecuzione e non si può annullare.
 * **Errore? Chiedi all'assistente**: dopo un errore, lo script e il suo traceback vanno al modello, che
   risponde con lo script corretto.
-* **Salva come .py**: lo script in un file, da rieseguire con *Strumenti > Esegui script Python...*.
+* **Salva come .py**: lo script in un file, da rieseguire con *Strumenti > Automazione > Esegui script Python...*.
 
 Uno script dell'editor parte solo quando premi *Esegui*; ciò che l'assistente esegue da solo sono le azioni qui sopra,
 come permette *Vista > Assistente > Azioni*. Vedi [Script](../scripting.md) per ciò che uno script può fare.

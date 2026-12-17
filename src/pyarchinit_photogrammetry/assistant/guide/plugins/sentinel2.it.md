@@ -368,7 +368,7 @@ vecchio non cambia nulla.
   (`sentinel2_stack.tif`, bande con nomi come `NDVI 2023-06-13 20230613_S2A`), un GeoTIFF per indice,
   la serie per data e per mese (CSV) con il grafico, ogni prodotto sulle due griglie e un file di testo
   con la dicitura dei dati e le formule.
-* *File > Esporta > Serie temporale Sentinel-2 (CSV)...* scrive la serie per data, accanto quella
+* *File > Esporta > Dai plugin > Serie temporale Sentinel-2 (CSV)...* scrive la serie per data, accanto quella
   mensile (`..._monthly.csv`) e il grafico (`.png`); *Stack Sentinel-2 (GeoTIFF)...* lo stack.
 
 ### 8. Nell'albero del progetto { #tree }

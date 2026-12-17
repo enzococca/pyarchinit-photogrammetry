@@ -197,7 +197,7 @@ raster tenuto come riferimento e perché, pietre di un prospetto lasciate fuori,
 
 ### 2. Tutto in un GeoPackage { #export }
 
-*File > Esporta > Archivio GIS (GeoPackage)...* scrive in un passo tutto il chunk attivo in un
+*File > Esporta > Dai plugin > Archivio GIS (GeoPackage)...* scrive in un passo tutto il chunk attivo in un
 GeoPackage: tutte le tabelle, l'equidistanza suggerita dal DEM, i raster copiati a piena risoluzione, le
 righe del progetto sostituite.
 

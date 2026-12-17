@@ -92,8 +92,8 @@ il passo dice *completa nel browser*; **Annulla** ferma wrangler, e dopo 10 minu
 Nulla di ciò che wrangler scrive - l'indirizzo di accesso, l'account - viene tenuto, scritto nel pannello Log o
 mostrato: solo se è riuscito. Il programma non legge mai i file di wrangler.
 
-**Un terminale dal programma** (dalla 1.10.1): *Strumenti > Apri un terminale* apre il terminale del sistema nella
-cartella del progetto con `ppg`, `npx` e `wrangler` raggiungibili ([Strumenti](menus.md#strumenti)).
+**Un terminale dal programma** (dalla 1.10.1): *Strumenti > Automazione > Apri un terminale* apre il terminale del
+sistema nella cartella del progetto con `ppg`, `npx` e `wrangler` raggiungibili ([Strumenti](menus.md#strumenti)).
 
 **Avviato dall'applicazione** (Finder, menu Start) wrangler non ha una cartella sua in cui lavorare: dalla 1.10.1 il
 programma gli dà una cartella di cache tua nella cartella temporanea (`WRANGLER_CACHE_DIR`, se non ne hai impostata

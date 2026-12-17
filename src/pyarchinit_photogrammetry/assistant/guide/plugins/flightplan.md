@@ -238,7 +238,7 @@ the export says how many. See [Exports per drone family](#exports).
 
 ### 9. After the flight
 
-Add the photos of the flight to the chunk (*Workflow > Add photos...*), then **Compare**:
+Add the photos of the flight to the chunk (*Workflow > Photos and chunks > Add photos...*), then **Compare**:
 
 - **Maximum distance**: how far from a planned shot the photo that makes it can be; *automatic* = half the step of the
   leg.

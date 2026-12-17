@@ -20,8 +20,8 @@ le pietre e propone i rapporti delle sue USM; il plugin *Conservazione* mappa il
 * Un chunk con un **modello in metri** - un sistema di riferimento proiettato, o un sistema locale con una scala - e
   un'ortofoto o un DEM su cui tracciare la faccia in pianta
   ([Che cosa serve a ogni passo](../plugins/masonry.md#che-cosa-serve-a-ogni-passo)).
-* SAM 2.1, installato dal programma (*Strumenti > Segment Anything 2.1 > Installa / aggiorna SAM 2.1...*), per lo
-  strumento delle pietre e per le proposte SAM di Conservazione.
+* SAM 2.1, installato dal programma (*Strumenti > Disegno > Segment Anything (SAM) > Installa / aggiorna SAM 2.1...*),
+  per lo strumento delle pietre e per le proposte SAM di Conservazione.
 * PyArchInit collegato (*PyArchInit > Connetti...*) con il sito del progetto scelto, per scrivere unità e rapporti.
 
 ## I passi
@@ -43,8 +43,9 @@ pulsante *Prospetto* del programma - su un piano, su un cilindro o lungo un muro
 così com'è (**Prospetto esistente**).
 
 !!! note "Un muro che gira gli angoli"
-    Il programma svolge in un solo prospetto un muro che piega attorno ai suoi angoli (*Flusso di lavoro >
-    Muro tracciato in pianta...*, [Un muro tracciato in pianta](../gui/processing.md#un-muro-tracciato-in-pianta)).
+    Il programma svolge in un solo prospetto un muro che piega attorno ai suoi angoli (*Flusso di lavoro > Prospetti e
+    sviluppi > Muro tracciato in pianta...*, [Un muro tracciato in
+    pianta](../gui/processing.md#un-muro-tracciato-in-pianta)).
     Murature 0.2.0 e Conservazione 0.3.0 prendono quel prospetto come faccia, con il programma 2.0.0: Murature lo
     misura tratto per tratto (un piano, uno strapiombo e uno spanciamento per ogni tratto, l'angolo a ogni spigolo) e
     scrive un muro IFC per tratto; Conservazione lo mappa come ogni faccia e fissa i suoi elementi al muro di ogni

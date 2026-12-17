@@ -31,7 +31,7 @@ successiva e Spirula Studio (è stato provato con la release 2026.10.16). Il REA
    volta il plugin propone di scaricare e installare Spirula Studio.
 3. Aspetta: da minuti a ore sulla scheda grafica; la barra di avanzamento conta i passi; se vuoi, segui
    l'addestramento nel browser.
-4. *Plugin > Spirula > Apri lo splat in Spirula Studio* per guardarlo, *File > Esporta > Splat (PLY 3D
+4. *Plugin > Spirula > Apri lo splat in Spirula Studio* per guardarlo, *File > Esporta > Dai plugin > Splat (PLY 3D
    Gaussian Splatting)...* per darlo, nelle coordinate del rilievo, a un altro visualizzatore.
 5. *Plugin > Spirula > Mesh dallo splat...*: PLY, OBJ, glTF, GLB o STL; il PLY anche fra le versioni del
    modello.
@@ -67,7 +67,7 @@ piante e volumi vengono dalla nuvola densa, dal modello, dal DEM e dall'ortofoto
   di comando e l'addestramento stesso si fermano con *Le foto del chunk ... non sono allineate: allineale
   prima (Flusso di lavoro > Allinea foto, o ppg align).*
 * **Le foto dove il progetto le aspetta**: Spirula legge i file originali (ne toglie la distorsione da
-  solo). Se sono state spostate, ricollegale (*Flusso di lavoro > Ricollega foto (altra cartella)...*).
+  solo). Se sono state spostate, ricollegale (*Flusso di lavoro > Foto e chunk > Ricollega foto (altra cartella)...*).
 * **Meglio, una nuvola densa** (*Flusso di lavoro > Costruisci nuvola densa...*): gli splat partono dai
   suoi punti.
 * **Spazio su disco**: un addestramento occupa da cento megabyte a qualche gigabyte, a seconda del
@@ -85,7 +85,7 @@ piante e volumi vengono dalla nuvola densa, dal modello, dal DEM e dall'ortofoto
 * **La luce.** Una luce che cambia fra le foto - nuvole, ore del giorno, voli in giorni diversi - dà
   chiazze e colori che galleggiano: il preset *in-the-wild* è fatto per questo.
 * **Cose che si muovono.** Persone, veicoli, ombre che si spostano fra le foto lasciano fantasmi:
-  mascherali nelle foto (*Strumenti > Maschere delle foto*), oppure passa l'opzione di Spirula
+  mascherali nelle foto (*Strumenti > Foto e maschere > Maschere delle foto*), oppure passa l'opzione di Spirula
   `--distraction-robustness strong` dalla [riga di comando](#cli).
 * **Punti di vista.** Uno splat è giusto vicino ai punti da cui sono state scattate le foto: un volo
   nadirale dà una buona vista dall'alto e scarse viste di lato; gira intorno a ciò che vuoi vedere di
@@ -168,10 +168,10 @@ sostituisce il prodotto; ogni addestramento tiene la sua cartella.
 ### 3. Guardare lo splat { #view }
 
 * *Apri lo splat in Spirula Studio*: la finestra di Spirula Studio, con i suoi comandi.
-* *File > Esporta > Splat (PLY 3D Gaussian Splatting)...*: lo splat nelle coordinate del rilievo - il
+* *File > Esporta > Dai plugin > Splat (PLY 3D Gaussian Splatting)...*: lo splat nelle coordinate del rilievo - il
   sistema di riferimento del chunk, o il suo sistema locale - per altri visualizzatori ed editor di
   splat, accanto agli altri prodotti del chunk.
-* *File > Esporta > Splat (PLY, sistema dell'addestramento)...*: `splat.ply` così come Spirula l'ha
+* *File > Esporta > Dai plugin > Splat (PLY, sistema dell'addestramento)...*: `splat.ply` così come Spirula l'ha
   scritto.
 
 Spirula sposta, ruota e scala la scena prima di addestrarla: `splat.ply` sta in quel sistema, centrato

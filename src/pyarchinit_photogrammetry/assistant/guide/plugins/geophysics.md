@@ -363,7 +363,7 @@ Delete it leaves the view and the project. The layer comes back each time the vi
 taking it out of the view in the *Layers* pane leaves the anomalies in the project.
 The program's own polygon tool draws stratigraphic units, not anomalies.
 
-*File > Export > Geophysical grids and anomalies (GeoPackage)...* writes the anomalies in the table
+*File > Export > From the plugins > Geophysical grids and anomalies (GeoPackage)...* writes the anomalies in the table
 `anomalie`. With the live link to QGIS of the program, they also appear among the program's drawings, in
 the table *Poligoni (ppg)* (from program 1.3.1; before, the table of the units), with *Anomalie geofisiche*
 in the column `layer`.
@@ -374,8 +374,8 @@ in the column `layer`.
   a Surfer GRD (the band shown in the pane). A Surfer grid has no rotation: a turned grid is resampled
   onto a north-up grid of the same cell that covers it, blank outside the grid, and the window says so;
   the GeoTIFF keeps the grid as it is.
-* *File > Export > Geophysical grids and anomalies (GeoPackage)...*: a GeoPackage with the outlines of
-  the georeferenced grids (table `griglie`: name, kind, units, cell, rows, columns, bands, filters, file),
+* *File > Export > From the plugins > Geophysical grids and anomalies (GeoPackage)...*: a GeoPackage with the outlines
+  of the georeferenced grids (table `griglie`: name, kind, units, cell, rows, columns, bands, filters, file),
   a GeoTIFF of each of them beside it, and the anomalies drawn (table `anomalie`: label, grid, band,
   note, area in m²). The other tables of an existing GeoPackage are kept.
 * *Open in QGIS*: the QGIS project of the program ([QGIS](../integrations.md)) with the georeferenced

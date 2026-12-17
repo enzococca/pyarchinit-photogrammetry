@@ -127,11 +127,10 @@ sceglie *Solo icone* o *Icone e testo* (i nomi dei gruppi sotto le icone).
 | | Gruppo | Strumenti |
 | --- | --- | --- |
 | ![](../img/gui/icons/rail-navigate.png){ width=20 } | Naviga | *Sposta / interroga*, *Seleziona* (*Selezione a mano libera* e *Identifica e raggruppa unità* nel suo menu) |
-| ![](../img/gui/icons/rail-draw.png){ width=20 } | Disegno | *Disegna US* (*Mano libera* nel suo menu), *Vertici* (*Rimodella* nel suo menu), *Rimodella*, *Disegno libero*, *Linee di rottura* (il tipo nel suo menu), *Snap* |
+| ![](../img/gui/icons/rail-draw.png){ width=20 } | Disegno | *Disegna US* (*Mano libera* nel suo menu), *Vertici* (*Rimodella* nel suo menu), *Rimodella*, *Disegno libero*, *Linee di rottura* (il tipo nel suo menu), *Snap*, *Elimina selezionati*, *Unisci selezionati*, *Cancella disegni* |
 | ![](../img/gui/icons/rail-measure.png){ width=20 } | Misure | *Misura distanza*, *Area e superficie 3D*, *Quota* (*Punto di misura* nel suo menu), *Marker* |
 | ![](../img/gui/icons/rail-analysis.png){ width=20 } | Sezioni e analisi | *Sezione* (le opzioni e il pannello *Sezioni* nel suo menu), *Curve di livello*, *Volume scavo / riporto*, *Pianta a quota* |
-| ![](../img/gui/icons/rail-auto.png){ width=20 } | Automatico | *Segment Anything (SAM)* (i suoi modi e il modello nel suo menu), *Patch dell'ortofoto* |
-| ![](../img/gui/icons/rail-edit.png){ width=20 } | Modifica | *Elimina selezionati*, *Unisci selezionati*, *Cancella disegni* |
+| ![](../img/gui/icons/rail-auto.png){ width=20 } | SAM e patch | *Segment Anything (SAM)* (i suoi modi e il modello nel suo menu), *Patch dell'ortofoto* |
 | ![](../img/gui/icons/rail-layers.png){ width=20 } | Layer e uscite | *Layer* (il pannello *Sezioni* nel suo menu), *QGIS*, *Pubblica in PyArchInit* |
 | ![](../img/gui/icons/rail-plugin.png){ width=20 } | Plugin | dalla 1.7.4, solo con dei plugin installati: ogni plugin con le sue azioni in un menu (le stesse del menu *Plugin*) |
 
@@ -255,12 +254,12 @@ poi apre il progetto e collega il database. Le schermate di questa guida vengono
 
 Il **demo della ceramica** (`ceramica/ceramica.ppg`, 32 foto della ciotola su un tappetino per turntable con 12
 target ArUco in un sistema locale in metri) mostra il lavoro ravvicinato: *Elabora tutto* senza DEM e ortofoto,
-poi *Strumenti > Profilo ceramico da mesh* sul modello esportato; con `--process` il demo contiene già
+poi *Strumenti > Archeologia > Profilo ceramico da mesh* sul modello esportato; con `--process` il demo contiene già
 `ceramica/profilo.svg` (orlo atteso 16 cm, altezza 12 cm, parete 6 mm). La finestra del demo fa scegliere quale
 progetto aprire alla fine.
 
 ## Console e script
 
 Tutto ciò che fa l'interfaccia si fa anche nel pannello *Console Python* (`doc`, `chunk`, `app`, `ppg`, `np`,
-`window`) e negli script (`ppg run script.py --project scavo.ppg`, *Strumenti > Esegui script Python...*
+`window`) e negli script (`ppg run script.py --project scavo.ppg`, *Strumenti > Automazione > Esegui script Python...*
 oppure *Esegui file .py...* della console, vedi [Console Python](panes.md#console-python)). Vedi l'[API Python](../api.md) e [PyArchInit](../pyarchinit.md).

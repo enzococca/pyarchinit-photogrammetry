@@ -50,7 +50,7 @@ chiedere, anche quando la vista mostrava un prospetto.
 Un chunk con un **modello** in metri: un sistema di coordinate proiettato, o un sistema locale con una scala
 (riferimenti, una barra di scala, un modello importato in metri). Un sistema locale senza scala è rifiutato: i numeri
 non sarebbero metri. Gli elementi si misurano sul modello, mai sulla nuvola densa; un'ortofoto o un DEM servono solo per
-disegnare in pianta, e un prospetto o una sezione del progetto (*Strumenti > Prospetti e sezioni*) per disegnare in
+disegnare in pianta, e un prospetto o una sezione del progetto (*Flusso di lavoro > Prospetti e sviluppi*) per disegnare in
 alzato.
 
 ## CadQuery e il suo ambiente
@@ -290,7 +290,8 @@ quelli ideali, le facce del muro su FACCE) e, accanto, il prospetto da fuori con
 
 ### IFC
 
-*Esporta IFC...* (anche *File > Esporta > Elementi architettonici (IFC)*) scrive IFC 4.3 con lo scrittore IFC del
+*Esporta IFC...* (anche *File > Esporta > Dai plugin > Elementi architettonici (IFC)*) scrive IFC 4.3 con lo scrittore
+IFC del
 programma (nome e sito del progetto, metri, `IfcMapConversion` e `IfcProjectedCRS` sull'origine di esportazione del
 chunk, così i file STEP si sovrappongono; IFC4 con un programma più vecchio della 2.2.0); la mesh del rilievo accanto
 agli elementi a richiesta (`IfcGeographicElement`). I solidi sono **parametrici**:
