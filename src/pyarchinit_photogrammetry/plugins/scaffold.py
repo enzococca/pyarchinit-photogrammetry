@@ -189,7 +189,7 @@ _METHODS = {
                          done)
 ''',
     "exporter": '''
-    # ------------------------------------------------------------------ File > Esporta
+    # ------------------------------------------------------------------ File > Esporta > Dai plugin
     def export(self, chunk, path, progress) -> None:
         """Runs in the background: it only reads the chunk and writes ``path``."""
         progress(0.5, t("riepilogo", "summary"))

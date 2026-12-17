@@ -360,8 +360,15 @@ class WorkMenus:
             self.sam_model_actions[key] = a
         # the menu bar: the same commands once, a way of clicking starts the tool too, and SAM on the photos and its
         # installation (the buttons of the rail and of the classic bar keep the menu above)
+        started = QActionGroup(self)
+        self.sam_start_actions = {}  # the one in use is ticked, with that of the menu of the button (_set_sam_tool)
         for key, label in SAM_TOOLS.items():
-            self._act(sam, tr(label), lambda k=key: (self._set_sam_tool(k), self.set_draw_mode("sam")), icon_name="sam")
+            a = self._act(sam, tr(label), lambda k=key: (self._set_sam_tool(k), self.set_draw_mode("sam")),
+                          icon_name="sam")
+            a.setCheckable(True)
+            a.setChecked(key == current_tool)
+            started.addAction(a)
+            self.sam_start_actions[key] = a
         sam.addAction(whole)
         sam.addSeparator()
         self._act(sam, tr("Prompt sulle foto (attiva/disattiva)"), self.toggle_photo_sam, icon_name="view_photo")

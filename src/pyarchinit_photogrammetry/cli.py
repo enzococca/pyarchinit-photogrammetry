@@ -3325,7 +3325,7 @@ def plugins_new(name: str = typer.Argument(..., help="name of the plugin: letter
                 parts: str = typer.Option("action,background,command,exporter",
                                           help="what the plugin starts with, comma-separated: action (in the "
                                                "menu Plugin), background (with the progress bar), command (ppg "
-                                               "plugin NAME), exporter (File > Esporta)")):
+                                               "plugin NAME), exporter (File > Esporta > Dai plugin)")):
     """Write the project of a new plugin to start from: a working plugin with the parts chosen,
     its tests, READMEs, licence and release workflow."""
     from .plugins import scaffold

@@ -684,7 +684,10 @@ def test_the_sam_commands_of_the_menu_start_the_tool(window, monkeypatch):
         for a, key in zip(sam.actions(), ("tap", "box", "area", "stones")):
             a.trigger()
             assert w.ortho_view.sam_tool == key and w.sam_tool_actions[key].isChecked()
+            assert [b.isChecked() for b in sam.actions()[:4]] == [k == key for k in ("tap", "box", "area", "stones")]
         assert modes == ["sam"] * 4
+        w._set_sam_tool("box")  # chosen from the button of the rail: the menu bar says it too
+        assert [b.isChecked() for b in sam.actions()[:4]] == [False, True, False, False]
     finally:
         w._set_sam_tool(before)
 

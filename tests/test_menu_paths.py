@@ -5,12 +5,13 @@ A path is the title of a menu of the menu bar, in Italian or in English, followe
 menu bar of its own language, that of the title it starts with: English pages quote some paths in Italian, and *File*,
 *QGIS* and *PyArchInit* are the same in both. It may go to a new line.
 
-* A step may be shortened after a whole word (*Ricollega foto* for *Ricollega foto (altra cartella)...*), and the
-  sentence may go on after it when the path is not in italics.
+* A step may be shortened after a whole word (*Ricollega foto* for *Ricollega foto (altra cartella)...*). In a path
+  between marks (``*...*`` or backticks) nothing but a punctuation mark or a parenthesis may follow the name of the
+  entry; without marks the sentence may go on after it.
 * What follows a command is in its window (*Strumenti > Plugin... > Nuovo plugin...*): not checked.
 * The menu *Plugin* and *File > Esporta > Dai plugin* are filled by the plugins, which live in another repository: what is
   under them is not checked. Their panes in *Vista > Pannelli* are in ``PLUGIN_PANES``.
-* The paths of other programs (Metashape's *File > Append*) are listed in ``OTHER_PROGRAMS``: a new one is added there, so
+* The paths of other programs (Metashape's *File > Append*) are listed in ``OTHER_PROGRAMS``, matched by whole steps: a new one is added there, so
   that a path of ours that is wrong cannot pass for somebody else's.
 * The submenus that went away (``GONE``) are refused also without the menu in front (*Pulizia e confidenza > Pulisci il
   modello*).
@@ -39,9 +40,10 @@ PACKAGE = REPO / "src" / "pyarchinit_photogrammetry"
 SKIPPED_FOLDERS = ("superpowers", "releases")
 
 OTHER_PROGRAMS = (
-    "File > Append", "File > Import > Import Cameras", "Workflow > Add Photos", "Workflow > Align Chunks",
+    "File > Append", "File > Append di Metashape", "File > Import > Import Cameras", "Workflow > Add Photos", "Workflow > Align Chunks",
     "Tools > Camera Calibration",  # Metashape
     "View > Cameras > Set Active Object as Camera", "Vista > Camere > Imposta oggetto attivo come camera",  # Blender
+    "File > Save As",  # LibreOffice Calc, Excel
 )
 PLUGIN_PANES = ("terrio",)
 GONE = ("Pulizia e confidenza", "Cleaning and confidence", "Diagnostica dell'allineamento",
@@ -58,25 +60,34 @@ def clean(label: str) -> str:
 ANY = object()  # in a menu: filled by the plugins, anything is under it
 
 
-def candidates(step: str, menu: dict) -> list[tuple[str, bool]]:
+def other_program(steps: list[str]) -> bool:
+    """Whether the path is one of ``OTHER_PROGRAMS`` (or goes on in a window of its), each step whole."""
+    whole = [clean(_STOP.split(s)[0]) for s in steps]
+    return any(whole[:len(other)] == other for other in (o.split(" > ") for o in OTHER_PROGRAMS))
+
+
+def candidates(step: str, menu: dict, marked: bool = False) -> list[tuple[str, bool]]:
     """The entries of ``menu`` the step ``step`` may be: a name it starts with (the longest), else the names it is the
-    beginning of; with each, whether the path may go on (no words of the sentence after the name)."""
+    beginning of; with each, whether the path may go on (no words of the sentence after the name). ``marked``: the path
+    is between marks, there is no sentence after the name."""
     text = clean(step)
     whole = [(len(name), k, not text[len(name):].strip(" .")) for k in menu
              for name in {k, re.sub(r"\s*\(.*\)", "", k)} if re.match(re.escape(name) + r"(?!\w)", text)]
+    if marked:
+        whole = [w for w in whole if w[2] or re.match(r"\s*[^\w\s]", text[w[0]:])]
     if whole:
         return [max(whole)[1:]]
     short = clean(_STOP.split(text)[0])
     return [(k, short == text) for k in menu if short and re.match(re.escape(short) + r"(?!\w)", k)]
 
 
-def follow(steps: list[str], menu: dict | None) -> list[str] | None:
+def follow(steps: list[str], menu: dict | None, marked: bool = False) -> list[str] | None:
     """The path of ``menu`` the ``steps`` are, None when there is none; what is in the window of a command or is filled
     by the plugins as it is written."""
     if not steps or menu is None or ANY in menu:
         return list(steps)
-    for name, goes_on in candidates(steps[0], menu):
-        rest = follow(steps[1:], menu[name]) if goes_on else []
+    for name, goes_on in candidates(steps[0], menu, marked):
+        rest = follow(steps[1:], menu[name], marked) if goes_on else []
         if rest is not None:
             return [name, *rest]
     return None
@@ -93,8 +104,8 @@ def read_tree(window) -> dict:
     return {clean(i18n.tr(a.text())): walk(a.menu()) for a in window.menuBar().actions()}
 
 
-def find_paths(text: str, roots) -> list[tuple[int, int, list[str]]]:
-    """The paths in ``text``: where each starts and ends, and its steps as they are written."""
+def find_paths(text: str, roots) -> list[tuple[int, bool, list[str]]]:
+    """The paths in ``text``: where each starts, whether it is between marks, and its steps as they are written."""
     start = re.compile(r"(?<![\w>])(?<!> )(%s)(?:\*\*|\*)?\s*(?:>|&gt;)\s*"
                        % "|".join(re.escape(r).replace(r"\ ", r"\s+") for r in sorted(roots, key=len, reverse=True)))
     out = []
@@ -103,7 +114,8 @@ def find_paths(text: str, roots) -> list[tuple[int, int, list[str]]]:
         end = _END.search(text, begin)
         end = end.start() if end else len(text)
         steps = [m.group(1)] + re.split(r">|&gt;", text[begin:end])
-        out.append((m.start(), end, [re.sub(r"\s+", " ", s).strip() for s in steps]))
+        marked = m.start() > 0 and text[m.start() - 1] in "*`" and text[end:end + 1] == text[m.start() - 1]
+        out.append((m.start(), marked, [re.sub(r"\s+", " ", s).strip() for s in steps]))
     return out
 
 
@@ -147,11 +159,11 @@ def wrong_paths(texts, trees: dict[str, dict]) -> list[tuple[int, str]]:
     roots = {r for menus in trees.values() for r in menus}
     out = []
     for line, text in texts:
-        for begin, _end, steps in find_paths(text, roots | set(GONE)):
+        for begin, marked, steps in find_paths(text, roots | set(GONE)):
             quoted = " > ".join(steps)
-            if any(quoted.startswith(other) for other in OTHER_PROGRAMS):
+            if other_program(steps):
                 continue
-            if any(follow(steps, menus) is not None for menus in trees.values()):
+            if any(follow(steps, menus, marked) is not None for menus in trees.values()):
                 continue
             out.append((line + text.count("\n", 0, begin), quoted[:160]))
     return out
@@ -211,6 +223,13 @@ def test_the_paths_of_the_program_and_of_the_assistant_are_in_the_menus(trees):
     ("*File > Esporta > Linee elettriche (DXF)...*", False),
     ("*Tools > DEM and terrain > Curve di livello...*", False),  # two languages in one path
     ("*Flusso di lavoro > Foto e chunk > Rico*", False),  # shortened inside a word
+    ("*File > Esporta > Nuvola di punti E57 (terrio)...*", False),  # a plugin's, not our point cloud
+    ("*File > Export > Orthophoto PMTiles (terrio)...*", False),
+    ("*Strumenti > DEM e terreno > Curve di livello dal TIN...*", False),  # under TIN e linee di rottura
+    ("*File > Append* di Metashape", True),  # another program's
+    ("*File > Append projects...*", True),  # ours, found in the menu and not because it starts as Metashape's
+    ("*File > Append chunks...*", False),
+    ("the undo of Edit > Undo work on the sets shown (`shown_units`)", True),  # no marks: the sentence goes on
     ("*Pulizia e confidenza > Pulisci il modello...*", False),  # a submenu that went away, without its menu
 ])
 def test_how_a_path_is_read(trees, text, good):

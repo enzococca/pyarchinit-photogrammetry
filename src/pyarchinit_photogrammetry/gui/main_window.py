@@ -1930,7 +1930,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     # ================================================================ plugins
     def _load_plugins(self) -> None:
         """The plugins (Strumenti > Plugin): their actions in the menu Plugin and in the tool rails, their export
-        formats in File > Esporta. One that fails is written in the log; the window starts anyway."""
+        formats in File > Esporta > Dai plugin. One that fails is written in the log; the window starts anyway."""
         from ..plugins import Manager
 
         self.plugins = Manager(window=self)
@@ -17606,8 +17606,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _set_sam_tool(self, key: str) -> None:
         self.settings.setValue("sam/tool", key)
         self.ortho_view.sam_tool = key
-        if key in self.sam_tool_actions:
-            self.sam_tool_actions[key].setChecked(True)
+        for actions in (self.sam_tool_actions, self.sam_start_actions):
+            if key in actions:
+                actions[key].setChecked(True)
         self._sam_cancel()
         if self.ortho_view.mode == "sam":
             self.statusBar().showMessage(self._sam_hint(), 20000)

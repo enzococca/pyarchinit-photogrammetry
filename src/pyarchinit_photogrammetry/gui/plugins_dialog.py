@@ -240,7 +240,7 @@ class PluginsDialog(QDialog):
 
 PARTS_LABELS = [("action", "Azione nel menu Plugin"), ("background", "Lavoro in background con la barra di avanzamento"),
                 ("command", "Comando della riga di comando (ppg plugin NOME)"),
-                ("exporter", "Formato di esportazione (File > Esporta)")]
+                ("exporter", "Formato di esportazione (File > Esporta > Dai plugin)")]
 
 
 class NewPluginDialog(QDialog):

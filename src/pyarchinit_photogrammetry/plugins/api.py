@@ -8,7 +8,7 @@ A plugin is a Python package that declares, in its ``pyproject.toml``::
 The object named there is a subclass of :class:`Plugin` (or an instance of one). When the
 program starts, every enabled plugin is created and its :meth:`Plugin.activate` receives a
 :class:`Context`, through which it adds menu actions to the window, commands to ``ppg plugin``,
-export formats to *File > Esporta*, and runs long work in the background with a progress bar.
+export formats to *File > Esporta > Dai plugin*, and runs long work in the background with a progress bar.
 Everything it registers goes away with it when it is disabled.
 """
 from __future__ import annotations
@@ -68,7 +68,7 @@ class Command:
 
 @dataclass
 class Exporter:
-    """An export format of *File > Esporta*: ``function(chunk, path, progress)`` writes ``path``."""
+    """An export format of *File > Esporta > Dai plugin*: ``function(chunk, path, progress)`` writes ``path``."""
 
     title: str
     suffix: str
@@ -218,7 +218,7 @@ class Context:
         return command
 
     def add_exporter(self, title: str, suffix: str, function: Callable[..., object]) -> Exporter:
-        """An export format in *File > Esporta* (``suffix`` like ".csv")."""
+        """An export format in *File > Esporta > Dai plugin* (``suffix`` like ".csv")."""
         exporter = Exporter(title, suffix if suffix.startswith(".") else "." + suffix, function, self.name)
         self.contributions.exporters.append(exporter)
         return exporter

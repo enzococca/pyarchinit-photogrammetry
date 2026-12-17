@@ -980,7 +980,7 @@
   "formato": "format",
   "Formato del modello": "Model format",
   "Formato della nuvola": "Cloud format",
-  "Formato di esportazione (File > Esporta)": "An export format (File > Export)",
+  "Formato di esportazione (File > Esporta > Dai plugin)": "An export format (File > Export > From the plugins)",
   "Formazione": "Formation",
   "Forme simili": "Similar shapes",
   "Forme simili in PyArchInit (prima le più simili)": "Similar forms in PyArchInit (most similar first)",
