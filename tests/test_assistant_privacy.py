@@ -648,3 +648,25 @@ def test_local_frame_keeps_shifted_coordinates_and_drops_the_shift(tmp_path):
     assert out["scene"] == {"extent": [4.0, 5.0]}
     # the shift never leaves, not even outside the local frame
     assert "ppg_shift" not in f.facts({"ppg_shift": [486298, 2577982, 197], "n": 3})
+
+
+def test_local_frame_still_drops_what_is_absolute_by_itself(tmp_path):
+    """Geodetic keys are absolute whatever the frame; a scene imported without a shift holds UTM-sized numbers:
+    a coordinate key with a number beyond 1e5 is dropped even in the local frame."""
+    f = Filter(make_document(tmp_path))
+    out = f.facts({"latitude": 31.87, "lon": 35.44, "easting": 486298.1, "gps": [35.4, 31.8],
+                   "camera_northing": 2577982.0, "gnss_position": [1, 2], "name": "US 12"}, local_frame=True)
+    assert out == {"name": "US 12"}
+    out = f.facts({"location": [486299.2, 2577983.4, 198.5], "z_min": 197.2, "bounds": {"min": [-120000.0, 0, 0]},
+                   "dimensions": [2.0, 0.6, 1.1]}, local_frame=True)
+    assert out == {"z_min": 197.2, "dimensions": [2.0, 0.6, 1.1]}  # 197.2 is a local height, not an absolute one
+    out = f.facts({"location": [1.2, 3.4, 0.5], "z_min": -0.4, "bounds": {"min": [-3.0, -2.0, 0.0]}}, local_frame=True)
+    assert out == {"location": [1.2, 3.4, 0.5], "z_min": -0.4, "bounds": {"min": [-3.0, -2.0, 0.0]}}
+
+
+def test_any_shift_with_numbers_is_dropped_in_both_modes(tmp_path):
+    f = Filter(make_document(tmp_path))
+    data = {"shift": [486298, 2577982, 197], "ppg-shift": [1, 2, 3], "BL x shift": 486298.0,
+            "offset_shift": {"x": 10.0}, "shift_note": "the scene was moved to the origin", "n": 3}
+    for local in (False, True):
+        assert f.facts(data, local_frame=local) == {"shift_note": "the scene was moved to the origin", "n": 3}

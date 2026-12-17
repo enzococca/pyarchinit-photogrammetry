@@ -63,6 +63,10 @@ _CRS_TOKENS = frozenset({"crs", "epsg", "srs", "proj", "utm"})
 # Earth: never sent, whatever the case of the key and however deep it sits; a local-frame result loses also its system
 SHIFT_KEYS = frozenset({"ppg_shift", "bl_x_shift", "bl_y_shift", "bl_z_shift", "geo_position"})
 _LOCAL_FRAME_KEYS = SHIFT_KEYS | {"crs", "epsg"}
+# keys absolute whatever the frame: dropped from a local-frame result too
+_GEODETIC_TOKENS = frozenset({"lat", "lon", "latitude", "longitude", "easting", "northing", "gps", "gnss"})
+# a local frame holds no number this large: a coordinate beyond it is a projected one (a scene imported unshifted)
+LOCAL_FRAME_LIMIT = 1e5
 # a WKT geometry: the word (optionally Z/M/ZM), then "(" or EMPTY - never a text that merely starts with it
 # ("point_cloud", "Polygon of the trench", "Curve di livello")
 _WKT_GEOMETRY = re.compile(r"^\s*(?:SRID=\d+;)?\s*(?:MULTI)?(?:POINT|LINESTRING|POLYGON|CURVE|SURFACE|GEOMETRYCOLLECTION)"
@@ -323,6 +327,19 @@ def _holds_numbers(v: Any) -> bool:
     if isinstance(v, (list, tuple, set, frozenset)):
         return any(_holds_numbers(x) for x in v)
     return False
+
+
+def _largest(v: Any) -> float:
+    """The largest absolute number ``v`` holds, at any depth (0 when none)."""
+    if isinstance(v, bool):
+        return 0.0
+    if isinstance(v, (int, float)):
+        return abs(float(v))
+    if isinstance(v, Mapping):
+        v = list(v.values())
+    if isinstance(v, (list, tuple, set, frozenset)):
+        return max((_largest(x) for x in v), default=0.0)
+    return 0.0
 
 
 def _is_wkt(v: Any) -> bool:
@@ -735,7 +752,9 @@ class Filter:
 
         ``local_frame``: the result is in a shifted local frame (a plugin's tool over Blender's scene): its
         coordinates, extents and heights stay, since without the shift they place nothing on the Earth; the shift, the
-        system (``crs``, ``epsg``) and WKT geometries go, names and paths keep their rules."""
+        system (``crs``, ``epsg``), WKT geometries, the geodetic keys (lat, lon, easting, gps...) and a coordinate
+        beyond :data:`LOCAL_FRAME_LIMIT` go, names and paths keep their rules. Any key with a ``shift`` token holding
+        numbers goes in both modes."""
         if not self.active:
             return data
         known = len(self._names)
@@ -756,14 +775,23 @@ class Filter:
             return data.tolist()
         return data
 
-    def _drops(self, key: Any, value: Any, local_frame: bool = False) -> bool:
-        """Whether a key says the value is a raw coordinate, extent, absolute height or geometry; in a
-        ``local_frame`` only a shift and a WKT geometry are dropped."""
+    def _never(self, key: Any, value: Any, toks: set, local_frame: bool) -> bool:
+        """Whether the entry never leaves in this mode: a shift (:data:`SHIFT_KEYS`, any key with a ``shift`` token
+        holding numbers) always; in a ``local_frame`` also the system, WKT, the geodetic keys and a coordinate key
+        holding a number beyond :data:`LOCAL_FRAME_LIMIT`."""
         bare = str(key).strip().lower()
-        if bare in SHIFT_KEYS or local_frame and bare in _LOCAL_FRAME_KEYS:
+        if bare in SHIFT_KEYS or "shift" in toks and _holds_numbers(value):
             return True
+        if not local_frame:
+            return False
+        return (bare in _LOCAL_FRAME_KEYS or _is_wkt(value) or bool(toks & _GEODETIC_TOKENS)
+                or self._drops(key, value) and _largest(value) > LOCAL_FRAME_LIMIT)
+
+    def _drops(self, key: Any, value: Any, local_frame: bool = False) -> bool:
+        """Whether a key says the value is a raw coordinate, extent, absolute height or geometry (never in a
+        ``local_frame``: there :meth:`_never` decides)."""
         if local_frame:
-            return _is_wkt(value)
+            return False
         kl = str(key).lower()
         if kl in ABSOLUTE_KEYS and kl not in _REFERENCE_TOKENS or kl in ELEVATION_KEYS or _is_wkt(value):
             return True
@@ -786,8 +814,7 @@ class Filter:
             for k, v in data.items():
                 v = self._plain(v)
                 toks = set(_key_tokens(k))
-                kl = str(k).strip().lower()
-                if kl in SHIFT_KEYS or local_frame and (kl in _LOCAL_FRAME_KEYS or _is_wkt(v)):
+                if self._never(k, v, toks, local_frame):
                     continue
                 if "wkt" in toks:
                     if _is_wkt(v):
