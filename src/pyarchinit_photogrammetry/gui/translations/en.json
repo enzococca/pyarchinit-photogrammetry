@@ -4579,7 +4579,6 @@
   "Il prospetto «{0}» non ha più i suoi file.": "The elevation «{0}» no longer has its files.",
   "Il proxy {0} non viene ricostruito: non è stato costruito dal programma": "The proxy {0} is not built again: it was not built by the program",
   "Il proxy {0} non è stato ricostruito: il nuovo poligono non tocca il DEM": "The proxy {0} was not built again: the new polygon does not touch the DEM",
-  "Il proxy {0} non è stato rinominato {1}: c'è già un file con quel nome": "The proxy {0} was not renamed {1}: a file of that name already exists",
   "Il proxy {0} resta com'era: la sua base non è stata indicata": "The proxy {0} stays as it was: its base was not given",
   "Il proxy {0} si chiama ora {1}": "The proxy {0} is now called {1}",
   "Il raster {0} a RustGIS": "The raster {0} to RustGIS",

@@ -8,14 +8,16 @@ or the lowest point inside the polygon. The solid is built on the DEM grid (cell
 centre falls inside the polygon), with shared corners, so it is watertight and its
 volume equals the cut/fill volume of :func:`archaeo.terrain.volume` on the same cells.
 
-Proxies are named like Extended Matrix nodes (``US12``, ``USM3``, ``USVs101``) and can be
+Proxies are named like Extended Matrix nodes (``US12``, ``USM3``, ``USVs101``; the second unit of a chunk with the
+same number, of another area, ``2.US12``: :func:`place_proxies`) and can be
 exported as OBJ/PLY in world coordinates, published to PyArchInit as 3D media linked to
 the unit, and used as solid IFC elements.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import numpy as np
 
@@ -102,6 +104,120 @@ class UnitProxy:
 
 def proxy_name(tipo: str | None, us: str | None) -> str:
     return f"{tipo or 'US'}{us}" if us else (tipo or "US")
+
+
+def _word(value) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def same_number(entry: dict, tipo, us, area=None) -> bool:
+    """Whether ``entry`` (of ``chunk.meta["proxies"]``) is of a unit of this type and number, whatever its area: by
+    its fields, or by its name when it has no number (``area``: the one its name may start with)."""
+    if _word(entry.get("us")) and _word(us):
+        return _word(entry["us"]) == _word(us) and (_word(entry.get("tipo")) or "US") == (_word(tipo) or "US")
+    label = proxy_name(tipo, us)
+    return entry.get("name") in (label, f"{_word(area)}.{label}")
+
+
+def _keeps(name, label: str, area: str) -> bool:
+    """Whether ``name`` is one :func:`proxy_names` gives to the unit ``label`` (``US12``) of ``area``."""
+    return any(name == n or re.fullmatch(re.escape(n) + r"-\d+", str(name or "")) for n in (label, f"{area}.{label}"))
+
+
+def proxy_names(entries, wanted, taken=()) -> list[str]:
+    """The names of the proxies ``wanted`` (``[(entry or None, tipo, us, area), ...]``) in a chunk with ``entries``:
+    ``US12``; when that is the name of another proxy, ``2.US12`` with the area (the rule of the blender-em plugin);
+    then ``2.US12-2``... An entry keeps its name while it is one of those of its unit. ``taken``: other names that
+    cannot be given. Names differ also as file names, capitals aside (the disks of macOS and Windows)."""
+    own = {id(e) for e, *_ in wanted if e is not None}
+    used = set()
+
+    def use(name):
+        used.update((str(name).casefold(), proxy_file(str(name)).casefold()))
+
+    for e in entries or ():
+        if id(e) not in own:
+            use(e.get("name"))
+            if e.get("file"):
+                used.add(PurePath(str(e["file"]).replace("\\", "/")).stem.casefold())
+    for name in taken:
+        use(name)
+    out: list[str | None] = []
+    for e, tipo, us, area in wanted:
+        name = e.get("name") if e is not None else None
+        kept = bool(name) and _keeps(name, proxy_name(tipo, us), _word(area)) and str(name).casefold() not in used
+        out.append(name if kept else None)
+        if kept:
+            use(name)
+    for i, (_e, tipo, us, area) in enumerate(wanted):
+        if out[i] is not None:
+            continue
+        label = proxy_name(tipo, us)
+        longer = f"{_word(area)}.{label}" if _word(area) else label
+        name, k = label, 1
+        while name.casefold() in used or proxy_file(name).casefold() in used:
+            name, k = (longer if k == 1 else f"{longer}-{k}"), k + 1
+        out[i] = name
+        use(name)
+    return out
+
+
+def place_proxies(entries, units) -> list[tuple[dict | None, str]]:
+    """Where the proxies built for ``units`` (``[(tipo, us, area, ppg_id or None), ...]``) go among the ``entries`` of
+    a chunk: for each ``(the entry it replaces or None, its name)``.
+
+    The area is part of the identity of a unit: an entry is replaced by the unit of its type, number and area; by the
+    polygon it was built on (``ppg_id``) also when that was put in another area. When either has no area the entry is
+    taken as the unit of that number, if no other unit has a better claim: so blender-em reads it, and so the program
+    has always read the entries of earlier versions. The polygons of one unit are one proxy."""
+    units = [(tipo, us, area, pid) for tipo, us, area, pid in units]
+    groups: dict[tuple, list[int]] = {}
+    for i, (tipo, us, area, _pid) in enumerate(units):
+        groups.setdefault((_word(tipo) or "US", _word(us), _word(area)), []).append(i)
+    found: dict[tuple, dict] = {}
+    claimed: set[int] = set()
+
+    def claim(match) -> None:
+        for key, members in groups.items():
+            if key in found:
+                continue
+            tipo, us, area = key
+            free = [e for e in entries or () if id(e) not in claimed and same_number(e, tipo, us, area)
+                    and match(e, area, {units[i][3] for i in members} - {None, ""})]
+            if free:
+                e = next((e for e in free if e.get("name") == proxy_name(tipo, us)), free[0])
+                found[key] = e
+                claimed.add(id(e))
+
+    claim(lambda e, _area, pids: e.get("ppg_id") in pids)
+    claim(lambda e, area, _pids: _word(e.get("area")) == area)
+    claim(lambda e, area, _pids: not area or not _word(e.get("area")))
+    wanted = []
+    for key, members in groups.items():
+        tipo, us, area, _pid = units[members[0]]
+        wanted.append((found.get(key), tipo, us, area))
+    names = dict(zip(groups, proxy_names(entries, wanted)))
+    out: list = [None] * len(units)
+    for key, members in groups.items():
+        for i in members:
+            out[i] = (found.get(key), names[key])
+    return out
+
+
+def drop_files(folder: str | Path, files, entries) -> None:
+    """Remove the proxy ``files`` (relative to ``folder``, the data of the chunk) that none of ``entries`` uses."""
+    kept = {str(e.get("file")).casefold() for e in entries or ()}
+    for f in files:
+        if f and str(f).casefold() not in kept:
+            try:
+                (Path(folder) / f).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def proxy_file(name: str) -> str:
+    """``name`` as a file name: an area such as ``A/1`` is no folder."""
+    return re.sub(r'[\\/:*?"<>|]', "_", name)
 
 
 def surfaces(top: np.ndarray, bottom: np.ndarray, min_thickness: float = 0.002) -> tuple[np.ndarray, np.ndarray]:
@@ -238,7 +354,7 @@ def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=No
     mesh = proxy.mesh.copy()
     if offset is not None:
         mesh.vertices = np.asarray(mesh.vertices) - np.asarray(offset, float)
-    path = folder / f"{proxy.name}.{fmt}"
+    path = folder / f"{proxy_file(proxy.name)}.{fmt}"
     if fmt == "obj":
         mesh.metadata["name"] = proxy.name
         text = mesh.export(file_type="obj", include_normals=False)
@@ -272,4 +388,5 @@ def export_extended_matrix(proxies: list[UnitProxy], path: str | Path, offset=No
     return path
 
 
-__all__ = ["UnitProxy", "unit_proxy", "proxies_for_units", "proxy_name", "save_proxy", "export_extended_matrix"]
+__all__ = ["UnitProxy", "unit_proxy", "proxies_for_units", "proxy_name", "proxy_names", "place_proxies", "save_proxy",
+           "export_extended_matrix"]
