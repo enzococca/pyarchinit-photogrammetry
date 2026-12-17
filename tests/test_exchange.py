@@ -242,6 +242,275 @@ def test_an_export_of_the_other_kind_is_left_alone(chunk, tmp_path):
     assert (out / "gcp_list.txt").exists() and (out / "cameras.json").exists()
 
 
+def _images(out: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in (out / "images").iterdir()}
+
+
+def _photo_column(out: Path, name: str) -> set[str]:
+    col = {"geo.txt": 0, "gcp_list.txt": 5, "check_points.txt": 5}[name]
+    return {ln.split()[col] for ln in (out / name).read_text().splitlines()[1:]}
+
+
+def _distinct_photos(ch) -> None:
+    for c in ch.cameras:
+        Path(c.path).write_bytes(b"photo " + c.label.encode())
+
+
+def test_what_is_stale_goes_only_after_everything_is_written(chunk, tmp_path, monkeypatch):
+    """An export that stops half way removes nothing and leaves whole files; the next one takes up from there."""
+    from pyarchinit_photogrammetry.io import exchange
+
+    out = tmp_path / "odm"
+    exchange.export_webodm(chunk, out, photos="copy")
+    before = _images(out)
+    gcps = (out / "gcp_list.txt").read_bytes()
+
+    def broken(*_a, **_k):
+        raise RuntimeError("stopped")
+
+    with monkeypatch.context() as m:
+        m.setattr(exchange, "opensfm_camera", broken)
+        with pytest.raises(RuntimeError, match="stopped"):
+            exchange.export_webodm(chunk, out, photos="list")
+    assert _images(out) == before and (out / "gcp_list.txt").read_bytes() == gcps
+    assert not [p for p in out.iterdir() if p.name.startswith(".ppg_export_tmp")]
+    r = exchange.export_webodm(chunk, out, photos="list")
+    assert _images(out) == {} and not list(out.glob("*_old*")), r["warnings"]
+
+
+def test_an_interrupted_write_leaves_the_earlier_file_whole(chunk, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import exchange
+
+    ortho = tmp_path / "ortho.tif"
+    ortho.write_bytes(b"first")
+    chunk._set_product("orthomosaic", ortho)
+    out = tmp_path / "ms"
+    exchange.export_metashape(chunk, out)
+
+    def half(path, *_a, **_k):
+        Path(path).write_bytes(b"ha")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(type(chunk), "export_orthomosaic", lambda self, path: half(path))
+    r = exchange.export_metashape(chunk, out)
+    assert (out / "orthomosaic.tif").read_bytes() == b"first"  # the product is still the chunk's: its copy stays
+    assert "orthomosaic.tif" not in r["files"] and any("disk full" in w for w in r["warnings"])
+
+
+def test_files_changed_after_the_export_are_not_removed(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape, export_webodm
+
+    ortho = tmp_path / "ortho.tif"
+    ortho.write_bytes(b"ortho")
+    chunk._set_product("orthomosaic", ortho)
+    ms = tmp_path / "ms"
+    export_metashape(chunk, ms)
+    (ms / "orthomosaic.tif").write_bytes(b"retouched by hand")
+    r = export_metashape(chunk, ms)  # written again: the retouched one aside
+    assert (ms / "orthomosaic.tif").read_bytes() == b"ortho"
+    assert (ms / "orthomosaic_old1.tif").read_bytes() == b"retouched by hand"
+    assert any("orthomosaic_old1.tif" in w for w in r["warnings"])
+    (ms / "orthomosaic.tif").write_bytes(b"retouched again")
+    r = export_metashape(chunk, ms, products=False)  # not written: left where it is
+    assert (ms / "orthomosaic.tif").read_bytes() == b"retouched again"
+    assert (ms / "orthomosaic_old1.tif").read_bytes() == b"retouched by hand"
+    assert any("orthomosaic.tif" in w for w in r["warnings"])
+
+    _distinct_photos(chunk)
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="copy")
+    (out / "images" / "IMG_001.JPG").write_bytes(b"edited")
+    for mode in ("copy", "link", "list"):
+        r = export_webodm(chunk, out, photos=mode)
+        assert (out / "images" / "IMG_001.JPG").read_bytes() == b"edited", mode
+        assert any("IMG_001.JPG" in w for w in r["warnings"]), mode
+
+
+def test_a_manifest_without_sizes_and_times_removes_nothing(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="copy")
+    names = [p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file() and not p.name.startswith(".")]
+    (out / ".ppg_export_webodm.json").write_text(json.dumps({"export": "webodm", "files": names}))
+    before = _images(out)
+    for m in chunk.markers:
+        m.reference.location = None
+    export_webodm(chunk, out, photos="list")
+    assert _images(out) == before and (out / "gcp_list.txt").exists() and (out / "check_points.txt").exists()
+
+
+def test_photos_that_cannot_be_read_keep_their_exported_copies(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    _distinct_photos(chunk)
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="copy")
+    before = _images(out)
+    (tmp_path / "photos").rename(tmp_path / "unplugged")
+    for mode in ("copy", "link", "list"):
+        r = export_webodm(chunk, out, photos=mode)
+        assert _images(out) == before, mode
+        assert any("kept" in w and "IMG_000.JPG" in w for w in r["warnings"]), mode
+        assert _photo_column(out, "geo.txt") == set(before)  # the copies are those photos
+    (tmp_path / "unplugged").rename(tmp_path / "photos")
+    export_webodm(chunk, out, photos="list")  # the disk is back: the copies are no longer needed
+    assert _images(out) == {}
+
+
+def test_a_missing_photo_is_not_replaced_by_another_of_the_same_name(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    _distinct_photos(chunk)
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="copy")
+    (tmp_path / "other").mkdir()
+    twin = tmp_path / "other" / "IMG_000.JPG"
+    twin.write_bytes(b"another picture")
+    first, second = chunk.cameras[0], chunk.cameras[1]
+    Path(first.path).unlink()
+    first.enabled = False  # its copy, now the only one, holds the name that the other photo would take
+    second.path = str(twin)
+    r = export_webodm(chunk, out, photos="copy")
+    assert (out / "images" / "IMG_000.JPG").read_bytes() == b"photo IMG_000"
+    assert "IMG_000.JPG" not in _photo_column(out, "geo.txt") | _photo_column(out, "gcp_list.txt")
+    assert any("IMG_000.JPG" in w for w in r["warnings"])
+
+
+def test_files_in_the_way_are_moved_aside(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape, export_webodm
+
+    out = tmp_path / "odm"
+    out.mkdir()
+    (out / "geo.txt").write_text("mine")
+    (out / "geo_old1.txt").write_text("mine too")
+    r = export_webodm(chunk, out)
+    assert (out / "geo_old2.txt").read_text() == "mine" and (out / "geo_old1.txt").read_text() == "mine too"
+    assert (out / "geo.txt").read_text().startswith("EPSG") and any("geo_old2.txt" in w for w in r["warnings"])
+    # unchanged files of either kind are replaced without copies (README.txt is of both)
+    export_metashape(chunk, out, products=False)
+    r = export_webodm(chunk, out)
+    assert not (out / "README_old1.txt").exists() and not (out / "geo_old3.txt").exists()
+    assert "WebODM" in (out / "README.txt").read_text()
+    assert not any("aside" in w or "changed" in w for w in r["warnings"])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symbolic links")
+def test_links_under_an_output_name_are_not_written_through(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    out = tmp_path / "odm"
+    out.mkdir()
+    target = tmp_path / "elsewhere.txt"
+    target.write_text("untouched")
+    (out / "geo.txt").symlink_to(target)
+    export_webodm(chunk, out)
+    assert target.read_text() == "untouched" and not (out / "geo.txt").is_symlink()
+    assert (out / "geo_old1.txt").is_symlink() and (out / "geo_old1.txt").read_text() == "untouched"
+    # images/ itself a link to a folder of the user: nothing is written in that folder
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "IMG_002.JPG").write_bytes(b"another picture")
+    two = tmp_path / "two"
+    two.mkdir()
+    (two / "images").symlink_to(folder, target_is_directory=True)
+    r = export_webodm(chunk, two, photos="copy")
+    assert [p.name for p in folder.iterdir()] == ["IMG_002.JPG"] and (two / "images").is_symlink()
+    assert "IMG_002.JPG" not in _photo_column(two, "geo.txt") and any("images/" in w for w in r["warnings"])
+
+
+def test_products_the_project_reads_from_the_folder_stay(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape
+
+    ortho = tmp_path / "ortho.tif"
+    ortho.write_bytes(b"ortho")
+    chunk._set_product("orthomosaic", ortho)
+    out = tmp_path / "ms"
+    export_metashape(chunk, out)
+    chunk._set_product("orthomosaic", out / "orthomosaic.tif")  # the project now reads the exported one
+    r = export_metashape(chunk, out)
+    assert "orthomosaic.tif" in r["products"]
+    export_metashape(chunk, out, products=False)
+    assert (out / "orthomosaic.tif").read_bytes() == b"ortho" and not (out / "orthomosaic_old1.tif").exists()
+    # the same file read by another chunk of the project, while this one exports its own
+    other = chunk.document.add_chunk("Altro")
+    other._set_product("orthomosaic", out / "orthomosaic.tif")
+    ortho.write_bytes(b"new ortho")
+    chunk._set_product("orthomosaic", ortho)
+    r = export_metashape(chunk, out)
+    assert (out / "orthomosaic.tif").read_bytes() == b"ortho" and "orthomosaic.tif" not in r["products"]
+    assert any("orthomosaic.tif" in w for w in r["warnings"])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symbolic links")
+def test_photo_paths_that_are_links_of_an_earlier_export_keep_working(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    _distinct_photos(chunk)
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="link")
+    for c in chunk.cameras:
+        c.path = str(out / "images" / Path(c.path).name)
+    for mode in ("copy", "list", "link", "copy"):
+        export_webodm(chunk, out, photos=mode)
+        assert all(Path(c.path).read_bytes() == b"photo " + c.label.encode() for c in chunk.cameras), mode
+        assert len(_photo_column(out, "geo.txt")) == 8, mode
+
+
+def test_blocked_photos_are_left_out_of_the_tables(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    _distinct_photos(chunk)
+    for mode in ("copy", "link", "list"):
+        out = tmp_path / mode
+        (out / "images").mkdir(parents=True)
+        (out / "images" / "IMG_003.JPG").write_bytes(b"someone else's")
+        (out / "images" / "IMG_004.JPG").write_bytes(b"photo IMG_004")  # the very photo, put there by hand
+        r = export_webodm(chunk, out, photos=mode)
+        for table in ("geo.txt", "gcp_list.txt", "check_points.txt"):
+            names = _photo_column(out, table)
+            assert "IMG_003.JPG" not in names and "IMG_004.JPG" in names, (mode, table)
+        assert any("IMG_003.JPG" in w and "gcp_list.txt" in w for w in r["warnings"]), mode
+
+
+def test_photos_in_images_through_every_mode(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    out = tmp_path / "task"
+    (out / "images").mkdir(parents=True)
+    for c in chunk.cameras:
+        c.path = str(out / "images" / Path(c.path).name)
+    _distinct_photos(chunk)
+    before = _images(out)
+    for mode in ("copy", "link", "copy", "list", "copy"):
+        export_webodm(chunk, out, photos=mode)
+        assert _images(out) == before and not any(p.is_symlink() for p in (out / "images").iterdir()), mode
+        assert _photo_column(out, "geo.txt") == set(before), mode
+
+
+def test_a_manifest_reaches_nothing_outside_the_folder(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    outside = tmp_path / "outside.txt"
+    outside.write_text("untouched")
+    st = outside.stat()
+    out = tmp_path / "odm"
+    out.mkdir()
+    entry = {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
+    (out / ".ppg_export_webodm.json").write_text(
+        json.dumps({"export": "webodm", "files": {"../outside.txt": entry, str(outside): entry}}))
+    export_webodm(chunk, out)
+    assert outside.read_text() == "untouched"
+
+
+def test_photo_names_that_differ_only_in_case(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import _image_names
+
+    chunk.cameras[1].path = str(tmp_path / "other" / "img_000.jpg")
+    names = list(_image_names(chunk.cameras).values())
+    assert names[:2] == ["IMG_000.JPG", "2_img_000.jpg"]
+
+
 def test_webodm_photos_copied_or_linked(chunk, tmp_path):
     from pyarchinit_photogrammetry.io.exchange import export_webodm
 
@@ -325,10 +594,11 @@ def test_metashape_bundler_round_trip(chunk, tmp_path):
 
 
 def test_metashape_bundler_max_points_and_no_model(tmp_path):
-    from pyarchinit_photogrammetry.io.exchange import write_bundler
+    from pyarchinit_photogrammetry.io.exchange import _write_bundler
 
     ch = _chunk(tmp_path, with_reconstruction=False)  # tie points projected in the photos
-    b = write_bundler(ch, tmp_path / "b", max_points=50)
+    (tmp_path / "b").mkdir()
+    b = _write_bundler(ch, tmp_path / "b", max_points=50)
     cams, pts = _read_bundler(tmp_path / "b" / "cameras.out")
     assert b["points"] == len(pts) == 50 and all(len(v) >= 2 for _x, _c, v in pts)
     assert not b["measured"]

@@ -32,14 +32,24 @@ Metashape (:func:`export_metashape`), a folder for *File > Import*:
 * the products (dense cloud LAZ/LAS, model OBJ, DEM and orthomosaic GeoTIFF) in the chunk CRS;
 * ``README.txt`` with the steps in Metashape.
 
-Exporting again into the same folder: the exporter only ever removes files that its own previous export of the same
-kind wrote into that folder (``.ppg_export_<kind>.json``), and never the photo a camera of the chunk reads.
+Exporting again into the same folder (:data:`REMOVAL_RULE`, :class:`_Folder`): everything is written first, under a
+temporary name and then put in its place; the files of the previous export of the same kind that are no longer needed
+are removed last, and only if their size and time are still those in its manifest (``.ppg_export_<kind>.json``). A file
+of the user, or a changed one, is moved aside (``<stem>_old1<ext>``) when its name is needed, never overwritten or
+removed; a photo whose name in ``images/`` belongs to a different file is left out of the tables; the copy of a photo
+that cannot be found is kept; files the document reads (photos, products) are never touched.
 """
 from __future__ import annotations
 
 import csv
+import filecmp
+import hashlib
+import io
+import json
+import logging
 import os
 import shutil
+import tempfile
 import warnings as _warnings
 from pathlib import Path
 
@@ -48,6 +58,8 @@ import numpy as np
 from ..core import crs as crs_mod
 from ..core import geometry
 from .exports import opk_from_rotation
+
+log = logging.getLogger(__name__)
 
 DEFAULT_ACCURACY = 0.1  # metres: the accuracy given to the positions of photos without a reference of their own
 FISHEYE_MODELS = {"SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE", "OPENCV_FISHEYE"}
@@ -98,12 +110,12 @@ def _image_names(cameras) -> dict[int, str]:
     names, used = {}, set()
     for cam in cameras:
         name = Path(cam.path).name
-        if name in used:
+        if name.casefold() in used:  # also where the file system ignores the case
             stem, n = name, 2
-            while f"{n}_{stem}" in used:
+            while f"{n}_{stem}".casefold() in used:
                 n += 1
             name = f"{n}_{stem}"
-        used.add(name)
+        used.add(name.casefold())
         names[cam.key] = name
     return names
 
@@ -143,34 +155,38 @@ def _measured(marker):
     return [(k, p) for k, p in marker.projections.items() if p.measured]
 
 
-# An export into a folder that holds an earlier export of the same kind first removes the files that earlier export
-# wrote, as its manifest (one per kind) lists them. The exporter only ever removes files that its own previous export
-# of the same kind wrote into that folder, and never the photo a camera of the chunk reads: no manifest, nothing
-# removed. Files of the user are overwritten only when this export writes a file of that very name.
-
-
-REMOVAL_RULE = ("Exporting again into this folder removes only the files the previous export of the same kind wrote "
-                "here (listed in its .ppg_export_<kind>.json), never a photo and never other files.")
+REMOVAL_RULE = (
+    "Exporting again into this folder: the new files are written first, each whole and then put in its place. Only then "
+    "are the files of the previous export of the same kind that are no longer needed removed, and only those unchanged "
+    "since (their size and time are in .ppg_export_<kind>.json). A file of yours, or one you changed, is never "
+    "overwritten or removed: if its name is needed it is moved aside (name_old1.ext), if it has the name of a photo in "
+    "images/ it stays and that photo is left out of the tables. The exported copy of a photo that cannot be found now "
+    "is kept, and files the project itself reads are never touched. Every such case is in the warnings.")
+KINDS = ("webodm", "metashape")
 
 
 def _manifest(kind: str) -> str:
     return f".ppg_export_{kind}.json"
 
 
-def _state(out: Path) -> dict[str, tuple[int, int]]:
-    """Every file under ``out`` (links included, not followed) with its modification time and size."""
-    found = {}
-    for root, _dirs, names in os.walk(out):
-        for n in names:
-            p = Path(root) / n
-            try:
-                st = p.lstat()
-            except OSError:
-                continue
-            found[Path(os.path.relpath(p, out)).as_posix()] = (st.st_mtime_ns, st.st_size)
-    for kind in ("webodm", "metashape"):
-        found.pop(_manifest(kind), None)
-    return found
+def _listing(names, most: int = 20) -> str:
+    names = list(names)
+    return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
+
+
+def _signature(path) -> tuple[int, int] | None:
+    """Size and modification time (ns) of a file or of a link itself; None without one."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    return st.st_size, st.st_mtime_ns
+
+
+def _location(path) -> str:
+    """Where a name is: its folder resolved, the name itself not followed when it is a link."""
+    path = Path(path)
+    return os.path.normcase(os.path.join(os.path.realpath(path.parent), path.name))
 
 
 def _same(a, b) -> bool:
@@ -180,43 +196,302 @@ def _same(a, b) -> bool:
         return False
 
 
-def _clear_previous(out: Path, kind: str, sources) -> tuple[dict, set[str]]:
-    """Remove the files the previous export of ``kind`` wrote into ``out`` (its manifest), never one of ``sources``
-    (the photos of the chunk; a link is removed, not what it points to). Returns the state of the folder after
-    and the files of that manifest (gone now, or kept because they are a photo)."""
-    import json
-
-    listed: list[str] = []
+def _equal(a, b) -> bool:
+    """Two regular files with the same bytes (read only when their sizes are equal)."""
     try:
-        data = json.loads((out / _manifest(kind)).read_text(encoding="utf-8"))
-        if data.get("export") == kind:
-            listed = [str(f) for f in data.get("files", [])]
-    except (OSError, ValueError, AttributeError):
-        pass
-    root = out.resolve()
-    for rel in listed:
-        p = out / rel
+        return (not os.path.islink(a) and os.path.isfile(a) and os.path.getsize(a) == os.path.getsize(b)
+                and filecmp.cmp(a, b, shallow=False))
+    except OSError:
+        return False
+
+
+def _source_id(path) -> str:
+    """A photo in a manifest: a digest of its path (the folders of this computer stay out of the export)."""
+    return hashlib.sha256(os.path.abspath(path).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+class _References:
+    """The files a document reads: photos (every link on the way to them), raw originals and products of all its
+    chunks. An export never removes, moves or replaces one."""
+
+    def __init__(self, chunk):
+        doc = chunk.document
+        chunks = list(doc.chunks) if doc is not None else []
+        if not any(c is chunk for c in chunks):
+            chunks.append(chunk)
+        self.cameras = [cam for c in chunks for cam in c.cameras]
+        self.places: set[str] = set()
+        self.inodes: set[tuple[int, int]] = set()
+        for cam in self.cameras:
+            self._add(cam.path)
+            raw = cam.meta.get("raw")
+            if isinstance(raw, dict) and raw.get("path"):
+                self._add(raw["path"])
+        if doc is None:
+            return
+        from ..engine.dem_voids import mask_path
+        from ..engine.texturing import texture_pages
+
+        for c in chunks:
+            for name in c.products:
+                self._add(c.product_path(name))
+            for extra in (texture_pages, lambda ch: [mask_path(ch)]):
+                try:
+                    for path in extra(c):
+                        if path is not None:
+                            self._add(path)
+                except Exception:  # a product that cannot be read: its own path is already in
+                    log.debug("files of the products of %s", c.label, exc_info=True)
+
+    def _add(self, path) -> None:
+        path = Path(os.path.join(os.getcwd(), path))
+        for _ in range(40):  # every link of a chain, then the file
+            self.places.add(_location(path))
+            try:
+                st = os.lstat(path)
+                if st.st_ino and st.st_size:  # also under another spelling (file systems that ignore the case)
+                    self.inodes.add((st.st_dev, st.st_ino))
+                if not os.path.islink(path):
+                    return
+                path = path.parent / os.readlink(path)
+            except OSError:
+                return
+
+    def __contains__(self, path) -> bool:
+        place = _location(path)
+        if place in self.places:
+            return True
+        if os.path.isdir(path):  # a folder, or a link to one, on the way to a file
+            return any(p.startswith(place + os.sep) for p in self.places)
         try:
-            parent = p.parent.resolve()
+            st = os.lstat(path)
         except OSError:
-            continue
-        if not (parent == root or root in parent.parents):
-            continue
-        if p.is_symlink():
+            return False
+        return bool(st.st_ino and st.st_size) and (st.st_dev, st.st_ino) in self.inodes
+
+
+class _Folder:
+    """The folder of an export, written so that nothing of the user or of the project is lost (:data:`REMOVAL_RULE`).
+
+    Files are made in ``stage``, a folder inside it, and go to their names with ``os.replace`` (:meth:`place`); what
+    the previous export left is removed by :meth:`finish`, after everything is written. The manifest of each kind holds
+    the size and time of every file the export wrote: only a file that still has them is one of ours. As a context:
+    when the export stops, nothing is removed and the manifest covers the files already put in place."""
+
+    def __init__(self, out, kind: str, chunk, warns: list[str]):
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        self.root = out.resolve()
+        self.kind, self.warns = kind, warns
+        self.references = _References(chunk)
+        self.entries = {k: self._read(k) for k in KINDS}
+        self.previous = self.entries[kind]
+        self.written: dict[str, dict] = {}
+        self.kept: set[str] = set()  # files of the previous export that this one still needs
+        self.left: set[str] = set()  # files already named in a warning
+        missing = {_source_id(c.path) for c in self.references.cameras if not Path(c.path).exists()}
+        self.held = {rel for rel, e in self.previous.items() if e.get("source") in missing and self.ours(rel)}
+        self.stage = Path(tempfile.mkdtemp(prefix=".ppg_export_tmp_", dir=self.root))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, exc, tb) -> None:
+        try:
+            if kind is not None and self.written:
+                self._save({**self.previous, **self.written})
+        finally:
+            shutil.rmtree(self.stage, ignore_errors=True)
+
+    def _read(self, kind: str) -> dict[str, dict]:
+        """The files of a manifest; none for one without sizes and times."""
+        try:
+            data = json.loads((self.root / _manifest(kind)).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        files = data.get("files") if isinstance(data, dict) and data.get("export") == kind else None
+        if not isinstance(files, dict):
+            return {}
+        return {rel: e for rel, e in files.items()
+                if isinstance(e, dict) and isinstance(e.get("size"), int) and isinstance(e.get("mtime_ns"), int)}
+
+    def _save(self, files: dict[str, dict]) -> None:
+        tmp = self.stage / "manifest"
+        tmp.write_text(json.dumps({"export": self.kind, "files": dict(sorted(files.items()))}, indent=1),
+                       encoding="utf-8")
+        os.replace(tmp, self.root / _manifest(self.kind))
+
+    def _inside(self, rel: str) -> bool:
+        """``rel`` is really in this folder: no ``..``, no linked folder on the way."""
+        parent = Path(rel).parent
+        return (not Path(rel).is_absolute() and ".." not in Path(rel).parts
+                and os.path.realpath(self.root / parent) == os.path.normpath(self.root / parent))
+
+    def ours(self, rel: str) -> bool:
+        """The file is as an export of either kind wrote it."""
+        sig = _signature(self.root / rel)
+        return sig is not None and self._inside(rel) and any(
+            sig == (e["size"], e["mtime_ns"])
+            for e in (files.get(rel) for files in (self.written, *self.entries.values())) if e)
+
+    def referred(self, rel: str) -> bool:
+        return (self.root / rel) in self.references
+
+    def aside(self, rel: str) -> None:
+        """Move a file of the user away from an output name, to the first free ``<stem>_old<n><ext>``."""
+        path = self.root / rel
+        n = 1
+        while os.path.lexists(new := path.with_name(f"{path.stem}_old{n}{path.suffix}")):
+            n += 1
+        os.rename(path, new)
+        self.warns.append(f"{rel}: the file there was not written by an earlier export, or was changed since: moved "
+                          f"aside to {new.name}")
+
+    def place(self, staged: Path, rel: str, source: str | None = None) -> bool:
+        """Put a finished file at its name; False (and a warning) when the project reads the file that is there."""
+        path = self.root / rel
+        if os.path.lexists(path):
+            if self.referred(rel):
+                self.warns.append(f"{rel} not written: the project reads the file of that name in this folder")
+                self.left.add(rel)
+                return False
+            if not self.ours(rel):
+                if _equal(path, staged):  # the same bytes: the file of the user stays, and stays the user's
+                    return True
+                self.aside(rel)
+        os.replace(staged, path)
+        size, mtime = _signature(path)
+        self.written[rel] = {"size": size, "mtime_ns": mtime, **({"source": source} if source else {})}
+        return True
+
+    def place_all(self) -> list[str]:
+        """Put every file of the stage at its name (none of them if the project reads one of those names)."""
+        names = sorted(p.name for p in self.stage.iterdir())
+        taken = [n for n in names if os.path.lexists(self.root / n) and self.referred(n)]
+        if taken:
+            self.warns.append(f"{_listing(names)} not written: the project reads {_listing(taken)} in this folder")
+            self.left.update(taken)
+            self.discard()
+            return []
+        return [n for n in names if self.place(self.stage / n, n)]
+
+    def text(self, rel: str, text: str) -> bool:
+        tmp = self.stage / rel
+        tmp.write_text(text, encoding="utf-8")
+        return self.place(tmp, rel)
+
+    def discard(self) -> None:
+        for p in self.stage.iterdir():
             p.unlink()
-        elif p.is_file() and not any(_same(p, src) for src in sources):
-            p.unlink()
-    return _state(out), set(listed)
+
+    def keep(self, *starts: str) -> list[str]:
+        """Files of the previous export still needed although not written now, by the start of their names."""
+        names = [rel for rel in self.previous if rel.startswith(starts) and rel not in self.written and self.ours(rel)]
+        self.kept.update(names)
+        return names
+
+    def finish(self) -> None:
+        """Everything is written: remove what the previous export wrote and this one no longer needs."""
+        files, stale, changed = dict(self.written), [], []
+        other = [files_ for k, files_ in self.entries.items() if k != self.kind]
+        for rel, e in self.previous.items():
+            sig = _signature(self.root / rel)
+            if rel in self.written or sig is None or not self._inside(rel):
+                continue
+            if sig != (e["size"], e["mtime_ns"]):
+                if not self.ours(rel) and rel not in self.left:
+                    changed.append(rel)
+            elif rel in self.kept or rel in self.held or self.referred(rel):
+                files[rel] = e
+            elif not any(o.get(rel) and sig == (o[rel]["size"], o[rel]["mtime_ns"]) for o in other):
+                stale.append(rel)
+        self._save({**files, **{rel: self.previous[rel] for rel in stale}})
+        for rel in stale:
+            path = self.root / rel
+            e = self.previous[rel]
+            if _signature(path) != (e["size"], e["mtime_ns"]):
+                changed.append(rel)
+                continue
+            try:
+                path.unlink()
+            except OSError as exc:
+                files[rel] = e
+                self.warns.append(f"{rel}, of the previous export, not removed: {exc}")
+        self._save(files)
+        if self.held:
+            self.warns.append(f"exported copies kept, their photos cannot be found now: "
+                              f"{_listing(sorted(Path(r).name for r in self.held))}")
+        if changed:
+            self.warns.append(f"changed after the previous export and no longer written, left as they are: "
+                              f"{_listing(changed)}")
 
 
-def _write_manifest(out: Path, before: dict, kind: str, keep=()) -> None:
-    """The manifest of this export: the files it made or changed under ``out`` (and ``keep``: photos it found in
-    place are not among them)."""
-    import json
+def _photo_state(folder: _Folder, rel: str, path) -> str:
+    """What is at ``images/<name>`` for the photo ``path``: ``none``, ``photo`` (the photo itself, by any link),
+    ``copy`` (its unchanged export), ``equal`` (the same bytes, not ours), ``export`` (the unchanged export of another
+    photo, free to replace) or ``other`` (anything else: never replaced)."""
+    there = folder.root / rel
+    if not os.path.lexists(there):
+        return "none"
+    if _location(there) == _location(path) or (_same(there, path) and not folder.ours(rel)):
+        return "photo"
+    if folder.ours(rel) and not folder.referred(rel):
+        entry = folder.written.get(rel) or folder.previous.get(rel) or {}
+        if entry.get("source") == _source_id(path):
+            return "copy"
+        if rel not in folder.held:
+            return "export"
+    if _same(there, path):
+        return "photo"
+    return "equal" if _equal(there, path) else "other"
 
-    after = _state(out)
-    files = sorted({f for f, st in after.items() if before.get(f) != st} | set(keep))
-    (out / _manifest(kind)).write_text(json.dumps({"export": kind, "files": files}, indent=1), encoding="utf-8")
+
+def _place_photos(folder: _Folder, cams, names: dict[int, str], mode: str, progress) -> set[int]:
+    """The photos in ``images/`` (``copy`` or ``link``); returns the cameras whose name there belongs to a different
+    picture, which must not get their measurements. ``list`` writes nothing and only looks."""
+    blocked, copied = [], 0
+    images = folder.root / "images"
+    if mode != "list":
+        if os.path.lexists(images) and not images.is_dir():
+            folder.aside("images")
+        images.mkdir(exist_ok=True)
+    linked = images.is_dir() and not folder._inside("images/x")
+    if linked and mode != "list":
+        folder.warns.append("images/ is a link to another folder: no photo written there")
+    for i, c in enumerate(cams):
+        rel = f"images/{names[c.key]}"
+        state = _photo_state(folder, rel, c.path)
+        if state == "other":
+            blocked.append(c)
+            folder.left.add(rel)
+            continue
+        if mode == "list" or linked or state in ("photo", "equal") or not Path(c.path).exists():
+            continue
+        there = folder.root / rel
+        if state == "copy" and mode == "copy" and not there.is_symlink():
+            src = os.stat(c.path)
+            if (src.st_size, src.st_mtime_ns) == _signature(there):  # nothing new to copy
+                folder.kept.add(rel)
+                continue
+        tmp = folder.stage / names[c.key]
+        if mode == "copy":
+            shutil.copy2(c.path, tmp)
+        else:
+            try:
+                os.symlink(Path(c.path).resolve(), tmp)
+            except OSError:  # no right to make links (Windows without developer mode): a copy
+                shutil.copy2(c.path, tmp)
+                copied += 1
+        folder.place(tmp, rel, source=_source_id(c.path))
+        if i % 20 == 0:
+            progress(0.02 + 0.7 * i / len(cams), f"Foto {i + 1}/{len(cams)}")
+    if copied:
+        folder.warns.append(f"{copied} photos copied: links could not be made on this computer")
+    if blocked:
+        folder.warns.append(f"{len(blocked)} photos left out of gcp_list.txt, check_points.txt and geo.txt: images/ "
+                            f"holds a different file of the same name, left as it is: "
+                            f"{_listing(names[c.key] for c in blocked)}")
+    return {c.key for c in blocked}
 
 
 # ------------------------------------------------------------------ WebODM / ODM
@@ -292,63 +567,46 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
     if photos not in ("list", "copy", "link"):
         raise ValueError("photos: list, copy or link")
     progress = as_progress(progress)
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    cams = [c for c in chunk.cameras if c.enabled]
-    sources = [c.path for c in chunk.cameras]
-    before, _previous = _clear_previous(out, "webodm", sources)
-    if not cams:
+    if not any(c.enabled for c in chunk.cameras):
         raise RuntimeError(f"no enabled photo in chunk {chunk.label}")
-    names = _image_names(cams)
     warns: list[str] = []
+    with _Folder(out, "webodm", chunk, warns) as folder:
+        result = _write_webodm(chunk, folder, photos, accuracy, progress)
+        folder.finish()
+    progress(1.0, "Cartella per WebODM pronta")
+    return {"folder": Path(out), **result, "warnings": warns}
+
+
+def _write_webodm(chunk, folder: _Folder, photos: str, accuracy: float, progress) -> dict:
+    """The files of :func:`export_webodm` in ``folder``."""
+    warns = folder.warns
+    cams = [c for c in chunk.cameras if c.enabled]
+    names = _image_names(cams)
     files: list[str] = []
+
+    def write(name: str, text: str) -> bool:
+        if folder.text(name, text):
+            files.append(name)
+            return True
+        return False
+
     # -- photos
     progress(0.02, "Foto")
     missing = [c for c in cams if not Path(c.path).exists()]
-    missing_keys = {c.key for c in missing}
     if missing:
         warns.append(f"{len(missing)} photos not found on this computer (first: {Path(missing[0].path).name})")
     if photos == "list":
-        (out / "images.txt").write_text("".join(f"{_relative(c.path, out)}\n" for c in cams), encoding="utf-8")
-        files.append("images.txt")
+        write("images.txt", "".join(f"{_relative(c.path, folder.root)}\n" for c in cams))
         renamed = [c for c in cams if names[c.key] != Path(c.path).name]
         if renamed:
             warns.append(f"{len(renamed)} photos share their file name with another: copy or link them "
                          f"(the names in gcp_list.txt and geo.txt are those of images/)")
     else:
-        img = out / "images"
-        img.mkdir(exist_ok=True)
-        copied = 0
-        blocked: list[str] = []
-        for i, c in enumerate(cams):
-            if c.key in missing_keys:
-                continue
-            dst = img / names[c.key]
-            if _same(dst, c.path):  # the photo is already there (it may be the photo itself): left as it is
-                continue
-            if dst.is_symlink():  # a link of an earlier export or of the user: pointing elsewhere, replaced
-                dst.unlink()
-            elif dst.exists():  # a different file of the user under that name: never overwritten
-                blocked.append(names[c.key])
-                continue
-            if photos == "copy":
-                shutil.copy2(c.path, dst)
-            else:
-                try:
-                    os.symlink(Path(c.path).resolve(), dst)
-                except OSError:  # no right to make links (Windows without developer mode): a copy
-                    shutil.copy2(c.path, dst)
-                    copied += 1
-            if i % 20 == 0:
-                progress(0.02 + 0.7 * i / len(cams), f"Foto {i + 1}/{len(cams)}")
         files.append("images/")
-        if copied:
-            warns.append(f"{copied} photos copied: links could not be made on this computer")
-        if blocked:
-            warns.append(f"{len(blocked)} photos not written: images/ holds another file of the same name "
-                         f"(first: {blocked[0]})")
+    blocked = _place_photos(folder, cams, names, photos, progress)
+    tabled = [c for c in cams if c.key not in blocked]
     georef = not crs_mod.is_local(chunk.crs)
-    by_key = {c.key: c for c in cams}
+    by_key = {c.key: c for c in tabled}
     n_geo = n_markers = n_proj = 0
     if not georef:
         warns.append("the chunk has no coordinate system (local frame): gcp_list.txt and geo.txt not written")
@@ -356,7 +614,7 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
         header = _odm_crs_line(chunk.crs) + "\n"
         # -- geo.txt: the aligned photos where the alignment put them, the others at their reference; no angles
         lines = []
-        for c in cams:
+        for c in tabled:
             if c.aligned:
                 centre, rot = _world_pose(chunk, c)
                 h, v = _accuracy(c.reference, accuracy) if c.reference.enabled else (accuracy, accuracy)
@@ -367,8 +625,7 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
                 h, v = _accuracy(c.reference, accuracy)
                 lines.append(f"{names[c.key]} {_fmt(x)} {_fmt(y)} {_fmt(z)} {NO_ANGLES} {_fmt(h, 4)} {_fmt(v, 4)}\n")
         if lines:
-            (out / "geo.txt").write_text(header + "".join(lines), encoding="utf-8")
-            files.append("geo.txt")
+            write("geo.txt", header + "".join(lines))
             n_geo = len(lines)
         else:
             warns.append("no aligned or referenced photo: geo.txt not written")
@@ -389,14 +646,12 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
                 continue
             (check if m.checkpoint else control).append(rows)
         if control:
-            (out / "gcp_list.txt").write_text(header + "".join(r for rows in control for r in rows), encoding="utf-8")
-            files.append("gcp_list.txt")
+            write("gcp_list.txt", header + "".join(r for rows in control for r in rows))
             n_markers, n_proj = len(control), sum(len(r) for r in control)
         else:
             warns.append("no marker with reference coordinates measured in the photos: gcp_list.txt not written")
         if check:  # ODM has no check points in gcp_list.txt: kept apart, in the same format
-            (out / "check_points.txt").write_text(header + "".join(r for rows in check for r in rows), encoding="utf-8")
-            files.append("check_points.txt")
+            write("check_points.txt", header + "".join(r for rows in check for r in rows))
     # -- cameras.json
     progress(0.8, "Calibrazioni")
     cameras_json = {}
@@ -412,17 +667,10 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
         cameras_json[opensfm_camera_id(s, exif, cam["projection_type"])] = cam
     if len(used) == 1:  # one camera: ODM applies the "all" entry to every camera model, whatever its id
         cameras_json["all"] = dict(next(iter(cameras_json.values())))
-    import json
-
-    (out / "cameras.json").write_text(json.dumps(cameras_json, indent=2), encoding="utf-8")
-    files.append("cameras.json")
+    write("cameras.json", json.dumps(cameras_json, indent=2))
     lens = sorted({c["projection_type"] for c in cameras_json.values()})
-    (out / "README.txt").write_text(_webodm_readme(photos, files, lens, chunk.label), encoding="utf-8")
-    files.append("README.txt")
-    _write_manifest(out, before, "webodm")
-    progress(1.0, "Cartella per WebODM pronta")
-    return {"folder": out, "files": files, "photos": len(cams), "geolocated": n_geo, "markers": n_markers,
-            "projections": n_proj, "warnings": warns}
+    write("README.txt", _webodm_readme(photos, files, lens, chunk.label))
+    return {"files": files, "photos": len(cams), "geolocated": n_geo, "markers": n_markers, "projections": n_proj}
 
 
 def _webodm_readme(photos: str, files: list[str], lens: list[str], label: str) -> str:
@@ -582,12 +830,10 @@ def _tracks(chunk, cams, max_points: int | None):
     return xyz, rgb, views, not projected
 
 
-def write_bundler(chunk, out, max_points: int | None = None) -> dict:
+def _write_bundler(chunk, out: Path, max_points: int | None = None) -> dict:
     """``cameras.out`` (Bundler v0.3) and ``list.txt`` of the enabled photos of ``chunk`` (zeros for the photos
-    not aligned, as Bundler writes them) in the local frame ``world - offset``. Returns ``{"offset", "cameras",
-    "points", "observations"}``."""
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
+    not aligned, as Bundler writes them) in the local frame ``world - offset``, in the folder ``out`` (the stage of
+    an export). Returns ``{"offset", "cameras", "points", "observations", "names", "measured", "renamed"}``."""
     cams = [c for c in chunk.cameras if c.enabled]
     aligned = [c for c in cams if c.aligned]
     off = _offset(chunk, aligned)
@@ -641,16 +887,77 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
     from ..core.progress import as_progress
 
     progress = as_progress(progress)
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
     if not chunk.aligned_cameras:
         raise RuntimeError(f"chunk {chunk.label} is not aligned")
-    before, _previous = _clear_previous(out, "metashape", [c.path for c in chunk.cameras])
     warns: list[str] = []
+    with _Folder(out, "metashape", chunk, warns) as folder:
+        result = _write_metashape(chunk, folder, products, max_points, accuracy, progress)
+        folder.finish()
+    progress(1.0, "Cartella per Metashape pronta")
+    return {"folder": Path(out), **result, "warnings": warns}
+
+
+# the products of a chunk for Metashape: the file written and the starts of the names of all its files
+PRODUCTS = (("point_cloud", "dense_cloud.laz", ("dense_cloud.",)), ("model", "model.obj", ("model.", "model_texture")),
+            ("dem", "dem.tif", ("dem.", "dem_interpolata.")), ("orthomosaic", "orthomosaic.tif", ("orthomosaic.",)))
+
+
+def _write_products(chunk, folder: _Folder, progress) -> list[str]:
+    """The products the chunk has, each made whole in the stage before it takes its name; returns those written. Of a
+    product that cannot be read or written now the copy of the previous export stays."""
+    made = []
+    for i, (key, name, starts) in enumerate(PRODUCTS):
+        src = chunk.product_path(key)
+        if src is None:
+            continue
+        there = folder.root / name
+        if key in ("dem", "orthomosaic") and os.path.exists(there) and _location(src) == _location(there):
+            made.append(name)  # the project reads the product from this very file
+            continue
+        progress(0.5 + 0.45 * i / len(PRODUCTS), f"Prodotto: {name}")
+        write = getattr(chunk, f"export_{key}")
+        try:
+            if not src.exists():
+                raise FileNotFoundError(f"{src.name} not found")
+            with _warnings.catch_warnings():
+                _warnings.simplefilter("ignore")
+                try:
+                    write(folder.stage / name)
+                except Exception:
+                    if not name.endswith(".laz"):
+                        raise
+                    folder.discard()
+                    name = "dense_cloud.las"  # no LAZ writer installed
+                    write(folder.stage / name)
+        except Exception as exc:
+            folder.discard()
+            kept = folder.keep(*starts)
+            folder.warns.append(f"{name} not written: {exc}"
+                                + (f"; the earlier export is kept ({_listing(kept)})" if kept else ""))
+            continue
+        if name in folder.place_all():
+            made.append(name)
+    return made
+
+
+def _write_metashape(chunk, folder: _Folder, products: bool, max_points: int | None, accuracy: float,
+                     progress) -> dict:
+    """The files of :func:`export_metashape` in ``folder``."""
+    warns = folder.warns
     files: list[str] = []
+
+    def write(name: str, text: str) -> None:
+        if folder.text(name, text):
+            files.append(name)
+
+    def table(name: str, header: list[str], rows: list[list]) -> None:
+        fh = io.StringIO()
+        csv.writer(fh, lineterminator="\n").writerows([header, *rows])
+        write(name, fh.getvalue())
+
     progress(0.05, "Camere e punti di legame (Bundler)")
-    b = write_bundler(chunk, out, max_points=max_points)
-    files += ["cameras.out", "list.txt"]
+    b = _write_bundler(chunk, folder.stage, max_points=max_points)
+    files += folder.place_all()
     if not b["measured"]:
         warns.append("no COLMAP model of the alignment: the observations of the tie points in cameras.out are the "
                      "tie points projected in the photos, not measurements")
@@ -661,14 +968,13 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
     off = b["offset"]
     m = np.eye(4)
     m[:3, 3] = off
-    (out / "transform.txt").write_text(
+    write("transform.txt", (
         "Local frame of cameras.out: the coordinates of the chunk CRS minus the offset below\n"
         "(world = local + offset; same axes and scale).\n\n"
         f"offset {off[0]:.3f} {off[1]:.3f} {off[2]:.3f}\n\n"
         "4x4 matrix local -> world:\n" + "\n".join(" ".join(f"{v:.6f}" for v in row) for row in m) + "\n\n"
         "Chunk internal frame -> world (for the record):\n"
-        + "\n".join(" ".join(f"{v:.12g}" for v in row) for row in chunk.transform) + "\n", encoding="utf-8")
-    files.append("transform.txt")
+        + "\n".join(" ".join(f"{v:.12g}" for v in row) for row in chunk.transform) + "\n"))
     # -- calibrations
     progress(0.3, "Calibrazioni")
     residuals = {}
@@ -682,86 +988,48 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
         taken.add(name)
         text, w = calibration_xml(s)
         warns += w
-        (out / name).write_text(text, encoding="utf-8")
-        files.append(name)
+        write(name, text)
         res = calibration_residual(s, metashape_calibration(s)[0])
         residuals[s.label] = res
         if res is not None and res > 0.01:
             warns.append(f"{s.label}: Metashape's frame model differs from the calibration by up to {res:.3f} px")
     # -- reference
     progress(0.4, "Riferimenti")
-    with open(out / "reference_cameras.csv", "w", newline="", encoding="utf-8") as fh:
-        wr = csv.writer(fh)
-        wr.writerow(["#Label", "X", "Y", "Z", "Omega", "Phi", "Kappa", "X_acc", "Y_acc", "Z_acc"])
-        for c in chunk.aligned_cameras:
-            centre, rot = _world_pose(chunk, c)
-            o, p, k = opk_from_rotation(rot)
-            h, v = _accuracy(c.reference, accuracy) if c.reference.enabled else (accuracy, accuracy)
-            wr.writerow([labels.get(c.key, c.label), *(_fmt(t) for t in centre), _fmt(o), _fmt(p), _fmt(k), _fmt(h, 4), _fmt(h, 4),
-                         _fmt(v, 4)])
-    files.append("reference_cameras.csv")
-    n_markers = 0
-    with open(out / "reference_markers.csv", "w", newline="", encoding="utf-8") as fh:
-        wr = csv.writer(fh)
-        wr.writerow(["#Label", "X", "Y", "Z", "X_acc", "Y_acc", "Z_acc", "Enabled"])
-        for mk in chunk.markers:
-            loc = mk.reference.location
-            if not loc or len(loc) < 3:
-                continue
-            acc = [float(a) for a in (mk.reference.accuracy or [0.005] * 3)]
-            acc = acc + [acc[-1]] * (3 - len(acc))
-            enabled = mk.reference.enabled and not mk.checkpoint
-            wr.writerow([mk.label, *(_fmt(t) for t in loc[:3]), *(_fmt(a, 4) for a in acc[:3]), int(enabled)])
-            n_markers += 1
-    files.append("reference_markers.csv")
+    rows = []
+    for c in chunk.aligned_cameras:
+        centre, rot = _world_pose(chunk, c)
+        o, p, k = opk_from_rotation(rot)
+        h, v = _accuracy(c.reference, accuracy) if c.reference.enabled else (accuracy, accuracy)
+        rows.append([labels.get(c.key, c.label), *(_fmt(t) for t in centre), _fmt(o), _fmt(p), _fmt(k), _fmt(h, 4),
+                     _fmt(h, 4), _fmt(v, 4)])
+    table("reference_cameras.csv", ["#Label", "X", "Y", "Z", "Omega", "Phi", "Kappa", "X_acc", "Y_acc", "Z_acc"], rows)
+    rows = []
+    for mk in chunk.markers:
+        loc = mk.reference.location
+        if not loc or len(loc) < 3:
+            continue
+        acc = [float(a) for a in (mk.reference.accuracy or [0.005] * 3)]
+        acc = acc + [acc[-1]] * (3 - len(acc))
+        enabled = mk.reference.enabled and not mk.checkpoint
+        rows.append([mk.label, *(_fmt(t) for t in loc[:3]), *(_fmt(a, 4) for a in acc[:3]), int(enabled)])
+    table("reference_markers.csv", ["#Label", "X", "Y", "Z", "X_acc", "Y_acc", "Z_acc", "Enabled"], rows)
+    n_markers = len(rows)
     if not n_markers:
         warns.append("no marker with reference coordinates")
     by_key = {c.key: c for c in chunk.cameras}
-    with open(out / "marker_projections.csv", "w", newline="", encoding="utf-8") as fh:
-        wr = csv.writer(fh)
-        wr.writerow(["#Marker", "Photo", "u", "v"])
-        for mk in chunk.markers:
-            for ck, pr in _measured(mk):
-                if ck in by_key:
-                    wr.writerow([mk.label, labels.get(ck, by_key[ck].label), f"{pr.x:.4f}", f"{pr.y:.4f}"])
-    files.append("marker_projections.csv")
-    (out / "crs.txt").write_text(_crs_text(chunk.crs), encoding="utf-8")
-    files.append("crs.txt")
+    table("marker_projections.csv", ["#Marker", "Photo", "u", "v"],
+          [[mk.label, labels.get(ck, by_key[ck].label), f"{pr.x:.4f}", f"{pr.y:.4f}"]
+           for mk in chunk.markers for ck, pr in _measured(mk) if ck in by_key])
+    write("crs.txt", _crs_text(chunk.crs))
     if crs_mod.is_local(chunk.crs):
         warns.append("the chunk has no coordinate system: the reference is in its local frame")
     # -- products
-    made = []
-    if products:
-        jobs = [("point_cloud", "dense_cloud.laz", lambda p: chunk.export_point_cloud(p)),
-                ("model", "model.obj", lambda p: chunk.export_model(p)),
-                ("dem", "dem.tif", lambda p: chunk.export_dem(p)),
-                ("orthomosaic", "orthomosaic.tif", lambda p: chunk.export_orthomosaic(p))]
-        for i, (key, name, write) in enumerate(jobs):
-            src = chunk.product_path(key)
-            if src is None or not src.exists():
-                continue
-            progress(0.5 + 0.45 * i / len(jobs), f"Prodotto: {name}")
-            try:
-                with _warnings.catch_warnings():
-                    _warnings.simplefilter("ignore")
-                    try:
-                        write(out / name)
-                    except Exception:
-                        if not name.endswith(".laz"):
-                            raise
-                        name = "dense_cloud.las"  # no LAZ writer installed
-                        write(out / name)
-                made.append(name)
-            except Exception as exc:
-                warns.append(f"{name} not written: {exc}")
-        files += made
-    (out / "README.txt").write_text(_metashape_readme(chunk, b, made), encoding="utf-8")
-    files.append("README.txt")
-    _write_manifest(out, before, "metashape")
-    progress(1.0, "Cartella per Metashape pronta")
-    return {"folder": out, "files": files, "cameras": b["cameras"], "points": b["points"],
+    made = _write_products(chunk, folder, progress) if products else []
+    files += made
+    write("README.txt", _metashape_readme(chunk, b, made))
+    return {"files": files, "cameras": b["cameras"], "points": b["points"],
             "observations": b["observations"], "markers": n_markers, "sensors": len(used), "offset": off,
-            "calibration_residuals": residuals, "products": made, "warnings": warns}
+            "calibration_residuals": residuals, "products": made}
 
 
 def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
@@ -799,5 +1067,5 @@ def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
     return "\n".join(steps) + "\n"
 
 
-__all__ = ["export_webodm", "export_metashape", "write_bundler", "opensfm_camera", "opensfm_camera_id",
+__all__ = ["export_webodm", "export_metashape", "opensfm_camera", "opensfm_camera_id",
            "metashape_calibration", "calibration_xml", "calibration_residual", "bundler_camera", "intrinsics"]
