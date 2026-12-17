@@ -310,7 +310,10 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
         index = next((i for i, x in enumerate(every) if x is e), n)
         tipo = str(e.get("tipo") or "US")
         us = e.get("us")
-        v = {"key": key, "label": scrub(f"{tipo} {us}" if us not in (None, "") else tipo),
+        label = f"{tipo} {us}" if us not in (None, "") else tipo
+        if e.get("area") not in (None, "") and str(e.get("name") or "").startswith(f"{e['area']}.{tipo}"):
+            label = f"{e['area']}.{label}"  # a unit of another area has the number too: called with its area
+        v = {"key": key, "label": scrub(label),
              "us": None if us in (None, "") else scrub(str(us)),
              "area": None if e.get("area") in (None, "") else scrub(str(e["area"])), "tipo": scrub(tipo),
              "volume_m3": _number(e.get("volume_m3"), 4), "area_m2": _number(e.get("area_m2"), 3),
