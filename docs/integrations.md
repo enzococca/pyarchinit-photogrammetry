@@ -445,6 +445,46 @@ texture can be built again here from ODM's poses. OpenSfM camera models: `perspe
 `brown`, `radial`, `simple_radial`; fisheye and spherical cameras are left out. Poses of a
 task that is not georeferenced are not imported.
 
+## Back to Metashape and WebODM
+
+A project can also go on in the other two programs. *File > Export > Export for Metashape...* and *Export for
+WebODM...* (or `ppg export-metashape progetto.ppg cartella` and `ppg export-webodm progetto.ppg cartella`) write a
+folder with public, documented formats only, and a `README.txt` with the steps to follow there.
+
+**For WebODM / ODM** (`ppg export-webodm PROJECT OUT [--chunk] [--copy-photos | --link-photos]`):
+
+| File | What it holds |
+| --- | --- |
+| `images/` or `images.txt` | the photos, copied or linked (`--copy-photos`, `--link-photos`), or by default only their list |
+| `gcp_list.txt` | ODM's ground control file: the CRS on the first line, then every measurement of a marker with reference coordinates (`geo_x geo_y geo_z im_x im_y image_name gcp_name`); ODM's pixels start at (0, 0) at the centre of the first pixel, this program's at (0.5, 0.5): the shift is applied |
+| `check_points.txt` | the check points in the same format (ODM has none: keep them to verify its result) |
+| `geo.txt` | the position and orientation (omega, phi, kappa) of every aligned photo in the CRS of the chunk, with its accuracy (ODM option `--geo`) |
+| `cameras.json` | the calibrations as OpenSfM cameras (`brown`, or `fisheye_opencv` for fisheye lenses), for ODM's `--cameras` |
+
+ODM applies a calibration of `cameras.json` to the photos whose camera id - made from their EXIF: make, model, size,
+lens model and focal length - is its key; the README lists the options (`--cameras cameras.json`, `--camera-lens`,
+`--geo geo.txt`, `--use-fixed-camera-params`). Without a coordinate system (a local frame) `gcp_list.txt` and
+`geo.txt` are left out, with a warning.
+
+**For Metashape** (`ppg export-metashape PROJECT OUT [--chunk] [--products/--no-products] [--max-points N]`):
+
+| File | What it holds |
+| --- | --- |
+| `cameras.out`, `list.txt` | the aligned cameras and the tie points with their observations in the Bundler v0.3 format, for *File > Import > Import Cameras*; in a local frame, the CRS minus a round offset (`transform.txt`) |
+| `calibration_<sensor>.xml` | the calibration of every sensor for *Tools > Camera Calibration > Load* (`f`, `cx`, `cy` from the centre, `b1`, `k1`-`k3`, `p1`, `p2`; fisheye lenses as `fisheye`) |
+| `reference_cameras.csv`, `reference_markers.csv`, `crs.txt` | the reference for *Import Reference*: camera positions and angles, markers with their accuracy (`Enabled` 0 for check points), the coordinate system |
+| `marker_projections.csv` | where every marker was measured in the photos |
+| `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | the products the chunk has, in its CRS (`--no-products` leaves them out) |
+
+In Metashape: add the photos of `list.txt`, import the cameras (Bundler), load the calibrations, import the
+reference, place the markers, *Update Transform* and *Optimize Cameras*, then import the products.
+
+What the formats cannot carry: Bundler has one focal length and two radial terms per camera, with the principal
+point at the centre (the rest is in the calibration XML); neither Bundler nor the CSV carry where the markers were
+measured in the photos (hence `marker_projections.csv`, to place them again); OpenSfM and Metashape have no rational
+terms (`k4`-`k6` of FULL_OPENCV: a warning names the sensors); `FOV` and thin-prism lenses keep only focal length and
+principal point; scale bars, masks, regions and the drawings stay in this program.
+
 ## Photo3D
 
 Two ways:
