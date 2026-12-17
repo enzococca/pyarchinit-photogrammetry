@@ -1030,6 +1030,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._act(exp, tr("Ortofoto (GeoTIFF/COG)..."), lambda: self.export("ortho"), icon_name="ortho")
         self._act(exp, tr("Camere (CSV / COLMAP)..."), lambda: self.export("cameras"), icon_name="cameras")
         self._act(exp, tr("Riferimenti (CSV)..."), lambda: self.export("reference"), icon_name="reference")
+        self._act(exp, tr("Esporta per Metashape..."), self.export_for_metashape, processing=True, icon_name="export",
+                  tip=tr("Una cartella da aprire con Agisoft Metashape: camere e punti di legame (Bundler), "
+                         "calibrazioni, riferimenti dei marker e delle camere e i prodotti"))
+        self._act(exp, tr("Esporta per WebODM..."), self.export_for_webodm, processing=True, icon_name="export",
+                  tip=tr("Una cartella per un task WebODM/ODM: foto, punti di controllo (gcp_list.txt), posizioni "
+                         "delle foto (geo.txt) e calibrazioni (cameras.json)"))
         self._act(exp, tr("Tabelle (Excel)..."), self.export_tables_xlsx, processing=True, icon_name="excel",
                   tip=tr("Tutte le tabelle del chunk attivo in un file Excel, un foglio ciascuna: camere, sensori, "
                          "marker, barre di scala, prodotti, classi, multispettrale, termico, punti di misura, US"))
@@ -9394,6 +9400,75 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                     "da QField.", out["folder"], out["units"], out["quote"], name))
 
         self.run_task("Pacchetto QField", job, done, refresh=False)
+
+    def export_for_metashape(self) -> None:
+        """File > Esporta > Esporta per Metashape (:func:`..io.exchange.export_metashape`)."""
+        if not self._need_chunk(aligned=True):
+            return
+        from ..io.exchange import export_metashape
+
+        folder = QFileDialog.getExistingDirectory(self, tr("Cartella in cui creare la cartella per Metashape"),
+                                                  self._last_dir())
+        if not folder:
+            return
+        v = ParamDialog.ask(self, "Esporta per Metashape", [
+            Field("products", "Anche nuvola densa, modello, DEM e ortofoto", True),
+            Field("max_points", "Punti di legame al massimo (0 = tutti)", 0, minimum=0, maximum=100_000_000,
+                  decimals=0)],
+            intro=tr("Camere allineate e punti di legame nel formato Bundler (File > Import > Import Cameras), una "
+                     "calibrazione XML per sensore, i riferimenti in CSV e i prodotti nel sistema del chunk. Le "
+                     "istruzioni sono nel file README.txt della cartella."))
+        if not v:
+            return
+        ch = self.chunk
+        target = Path(folder) / ("".join(c if c.isalnum() or c in "-_" else "_" for c in ch.label) + "_metashape")
+        top = int(v["max_points"] or 0)
+
+        def job(p):
+            return export_metashape(ch, target, products=bool(v["products"]), max_points=top or None, progress=p)
+
+        def done(out):
+            text = tr("Cartella per Metashape in {0}: {1} camere, {2} punti di legame, {3} marker. Le istruzioni "
+                      "sono in README.txt.", out["folder"], out["cameras"], out["points"], out["markers"])
+            if out["warnings"]:
+                text += "\n\n" + "\n".join(out["warnings"])
+            self._info("Metashape", text)
+
+        self.run_task("Esporta per Metashape", job, done, refresh=False, save=False)
+
+    def export_for_webodm(self) -> None:
+        """File > Esporta > Esporta per WebODM (:func:`..io.exchange.export_webodm`)."""
+        if not self._need_chunk():
+            return
+        from ..io.exchange import export_webodm
+
+        folder = QFileDialog.getExistingDirectory(self, tr("Cartella in cui creare la cartella per WebODM"),
+                                                  self._last_dir())
+        if not folder:
+            return
+        v = ParamDialog.ask(self, "Esporta per WebODM", [
+            Field("photos", "Foto", "list", choices=[("list", tr("Solo l'elenco (images.txt)")),
+                                                     ("copy", tr("Copiate in images/")),
+                                                     ("link", tr("Collegamenti in images/"))])],
+            intro=tr("Una cartella per un task WebODM o ODM: i punti di controllo misurati nelle foto (gcp_list.txt), "
+                     "le posizioni delle foto (geo.txt) e le calibrazioni (cameras.json). Le opzioni di ODM sono nel "
+                     "file README.txt della cartella."))
+        if not v:
+            return
+        ch = self.chunk
+        target = Path(folder) / ("".join(c if c.isalnum() or c in "-_" else "_" for c in ch.label) + "_webodm")
+
+        def job(p):
+            return export_webodm(ch, target, photos=v["photos"], progress=p)
+
+        def done(out):
+            text = tr("Cartella per WebODM in {0}: {1} foto, {2} in geo.txt, {3} punti di controllo. Le opzioni di "
+                      "ODM sono in README.txt.", out["folder"], out["photos"], out["geolocated"], out["markers"])
+            if out["warnings"]:
+                text += "\n\n" + "\n".join(out["warnings"])
+            self._info("WebODM", text)
+
+        self.run_task("Esporta per WebODM", job, done, refresh=False, save=False)
 
     def import_qfield(self, folder: str | None = None) -> None:
         """File > Importa > Modifiche da QField: the edits made on the tablet back in the chunk."""
