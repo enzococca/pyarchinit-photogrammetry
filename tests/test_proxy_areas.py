@@ -64,7 +64,9 @@ def test_two_areas_with_the_same_number_keep_a_proxy_each(trench, monkeypatch):
     entries = _build(w, app, mw, monkeypatch, z=98.0)  # built again: each in its place
     assert _said(entries) == [("US1", "1", "1"), ("2.US1", "1", "2")]
     assert all(e["base_z"] == 98.0 for e in entries)
-    assert sorted(p.name for p in (w.chunk.data_dir / "proxies").iterdir()) == ["2.US1.ply", "US1.ply"]
+    # each in a file of its own beside that of the project as it was saved, in case this save fails
+    assert [e["file"] for e in entries] == ["proxies/US1-2.ply", "proxies/2.US1-2.ply"]
+    assert len(list((w.chunk.data_dir / "proxies").iterdir())) == 4
 
 
 def test_the_proxy_of_another_area_is_added_to_one_already_there(trench, monkeypatch):
@@ -87,7 +89,7 @@ def test_an_entry_without_area_is_the_unit_of_that_number(trench, monkeypatch):
     entries[0]["area"] = None
     del entries[0]["ppg_id"]
     entries = _build(w, app, mw, monkeypatch)
-    assert _said(entries) == [("US1", "1", "2")] and entries[0]["file"].endswith("US1.ply")
+    assert _said(entries) == [("US1", "1", "2")] and _width(w, entries[0]) == pytest.approx(1, abs=0.05)
     # taken by one unit only: the other area gets its own
     entries[0]["area"] = None
     w._add_unit(_unit("1", "1", 0.5, 0.5))
@@ -226,7 +228,7 @@ def test_deleting_one_leaves_a_file_another_entry_uses(trench, monkeypatch):
     w.chunk.meta["proxies"] = entries + [shared]  # two entries on one file, as a replaced proxy could leave
     w.delete_proxies([0, 1])
     assert w.chunk.meta["proxies"] == [shared] and (w.chunk.data_dir / shared["file"]).exists()
-    assert not (w.chunk.data_dir / entries[1]["file"]).exists()
+    assert (w.chunk.data_dir / entries[1]["file"]).exists()  # for the undo: tests/test_proxy_files.py
 
 
 # ------------------------------------------------------------------------------------------------ published
@@ -644,10 +646,13 @@ def test_the_window_follows_files_written_on_windows(trench, monkeypatch):
     assert _width(w, entries[1]) == pytest.approx(2, abs=0.05)
     _as_on_windows(entries)
     entries = _build(w, app, mw, monkeypatch, z=98.0)
-    assert {e["file"] for e in entries} == files() == {"proxies/US5.ply", "proxies/2.US1.ply"}
+    assert {e["file"] for e in entries} == {"proxies/US5-2.ply", "proxies/2.US1-2.ply"}
+    assert files() == {"proxies/US5.ply", "proxies/2.US1.ply", "proxies/US5-2.ply", "proxies/2.US1-2.ply"}
     _as_on_windows(entries)
     w.delete_proxies([0])
-    assert files() == {"proxies/2.US1.ply"}
+    w.save_document()
+    w.close()
+    assert files() == {"proxies/2.US1-2.ply"}
 
 
 def test_two_entries_on_one_file_written_in_two_ways(trench, monkeypatch):
@@ -737,7 +742,9 @@ def test_renamed_or_deleted_while_it_is_built_again(trench, monkeypatch):
         else:
             assert _said(entries) == [("2.US1", "1", "2")]
         files = {p.relative_to(w.chunk.data_dir).as_posix() for p in (w.chunk.data_dir / "proxies").iterdir()}
-        assert files == {e["file"] for e in entries} | {"proxies/US1.ply"}  # that of the saved project
+        # with that of the saved project, and the one the undo of the deletion wants
+        assert files == {e["file"] for e in entries} | {"proxies/US1.ply"} | (
+            {"proxies/US8.ply"} if step == "delete" else set())
 
 
 # ------------------------------------------------------------------------------------------------ published again

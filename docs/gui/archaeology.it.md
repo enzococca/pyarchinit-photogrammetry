@@ -137,8 +137,13 @@ pannello, nei file, nell'OBJ, nell'IFC e sul sito web; un nome che non è contes
 precedente che non riporta la sua area è preso come l'unità di quel numero; i nomi già presenti in un progetto non
 cambiano quando lo si apre. Il *sito* conta allo stesso modo: la US 1 dell'area 1 di due siti sono due proxy, `US1` e
 `1.US1`. Le aree `1` e `01` sono la stessa, come nelle schede US. Quando si scambiano dei numeri i nomi seguono subito;
-un file del progetto com'è salvato resta dov'è, con il nome di prima, e un proxy ricostruito dopo un
-cambio di contorno va in un file suo (`US1-2`): chiudendo senza salvare non si perde nulla.
+un file del progetto com'è salvato resta dov'è, con il nome di prima, e un proxy ricostruito, con il comando o dopo un
+cambio di contorno, va in un file suo (`US1-2`): chiudendo senza salvare non si perde nulla.
+
+**Eliminato per sbaglio.** Eliminare dei proxy è un passo di *Modifica > Annulla*: il proxy torna con il suo solido. I
+file che nessun proxy usa più si cancellano alla chiusura del progetto, e solo quelli che il programma ha costruito o
+smesso di usare in quella sessione; i solidi fatti in Blender, i file cambiati da altri e tutto ciò che il progetto
+salvato nomina restano.
 
 **Pubblicare di nuovo.** Il media in PyArchInit è quello della scheda a cui è collegato: un proxy la cui unità è passata
 a un'altra area va nel media di quell'area (`2.US1`), e il suo collegamento di prima viene tolto; il log dice

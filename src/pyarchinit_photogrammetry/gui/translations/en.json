@@ -864,6 +864,8 @@
   "Elimina marker": "Delete markers",
   "Elimina marker... (seleziona uno o più marker)": "Delete markers... (select one or more markers)",
   "Elimina prospetto": "Delete elevation",
+  "Elimina proxy {0}": "Delete proxy {0}",
+  "Il proxy {0} c'è già: quello eliminato non torna": "Proxy {0} is there already: the deleted one does not come back",
   "Elimina queste facce": "Delete these faces",
   "Elimina questi punti": "Delete these points",
   "Elimina selezionati": "Delete selected",
