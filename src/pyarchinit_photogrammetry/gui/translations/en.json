@@ -1,5 +1,8 @@
 {
  "texts": {
+  "Nota": "Note",
+  "volume approssimato: non è stato controllato se i solidi si sovrappongono": "approximate volume: whether the solids overlap was not checked",
+  "volume approssimato: i solidi si sovrappongono o la superficie attraversa sé stessa": "approximate volume: the solids overlap or the surface crosses itself",
   "ipotesi ricostruttiva: fuori dal volume misurato": "reconstructive hypothesis: out of the measured volume",
   "Esporta per Metashape...": "Export for Metashape...",
   "Esporta per WebODM...": "Export for WebODM...",
@@ -4249,6 +4252,9 @@
   "Per esempio 0-11 oppure 1,5,7; vuoto = i primi 12 (i cerchi codificati partono da 1, come in Metashape)": "For example 0-11 or 1,5,7; empty = the first 12 (circular coded targets start from 1, as in Metashape)"
  },
  "formats": {
+  "circa {0}": "about {0}",
+  "{0} proxy creati, volume misurato {1} m3 ({2} misurati); {3} ipotesi ricostruttive ({4} m3), fuori dal volume": "{0} proxies created, measured volume {1} m3 ({2} measured); {3} reconstructive hypotheses ({4} m3), outside the volume",
+  "{0} proxy misurati, volume totale {1} m3; {2} ipotesi ricostruttive ({3} m3), fuori dal totale": "{0} measured proxies, total volume {1} m3; {2} reconstructive hypotheses ({3} m3), out of the total",
   "{0:.1f} mm": "{0:.1f} mm",
   " (con tutte le foto in comune: {0})": " (with every photo in common: {0})",
   "Il layer «{0}» scelto come area non ha più poligoni: disegnane o scegli un'altra area (nessun abbinamento fatto).": "The layer «{0}» chosen as the area has no polygons any more: draw some or choose another area (nothing matched).",

@@ -1282,7 +1282,10 @@ class IfcPreviewDialog(QDialog):
             props = {k: v for name, pset in e["psets"].items()
                      if not name.startswith("Qto") and not name.endswith("_Quantities") for k, v in pset.items()}
             qto = e["psets"].get("PyArchInit_US_Quantities") or e["psets"].get("Qto_PyArchInit_US", {})  # or 2.1
-            q = (f"V {qto['NetVolume']:.3f} m3, A {qto.get('GrossArea', 0):.2f} m2; " if "NetVolume" in qto else "")
+            about = props.get("ApproximateVolume") is True
+            volume = f"{qto.get('NetVolume', 0):.3f}"
+            volume = tr("circa {0}", volume) if about else volume
+            q = (f"V {volume} m3, A {qto.get('GrossArea', 0):.2f} m2; " if "NetVolume" in qto else "")
             vals = [e["name"], e["ifc_class"], f"{len(e['faces']):,}",
                     q + ", ".join(f"{k}={v}" for k, v in list(props.items())[:6])]
             for c, v in enumerate(vals):

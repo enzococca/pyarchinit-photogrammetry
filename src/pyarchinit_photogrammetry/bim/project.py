@@ -1184,7 +1184,7 @@ def _survey_element(chunk, faces: int | None) -> Element | None:
 def _chunk_proxies(chunk) -> list:
     import trimesh
 
-    from ..archaeo.proxies import UnitProxy, is_virtual
+    from ..archaeo.proxies import UnitProxy, proxy_marks
 
     out = []
     for e in (chunk.meta or {}).get("proxies") or []:
@@ -1192,7 +1192,7 @@ def _chunk_proxies(chunk) -> list:
             m = trimesh.load(str(chunk.data_dir / e["file"]), process=False, force="mesh")
             out.append(UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
                                  e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]), sito=e.get("sito"),
-                                 attributes={"virtual": True} if is_virtual(e) else {}))
+                                 attributes=proxy_marks(e)))
         except Exception:  # noqa: BLE001 - a proxy whose file is missing is left out
             log.warning("IFC: proxy %s of %s not read", e.get("name"), getattr(chunk, "label", ""))
     return out
@@ -1235,11 +1235,14 @@ PALETTE = [(0.9, 0.1, 0.29), (0.24, 0.71, 0.29), (1.0, 0.88, 0.1), (0.26, 0.39, 
            (0.57, 0.12, 0.71), (0.27, 0.94, 0.94), (0.94, 0.2, 0.9)]
 
 
-def _unit_props(site, area, us, tipo, rec, virtual: bool = False) -> dict:
-    """The ``PyArchInit_US`` set of a unit; a reconstructive hypothesis has ``Virtual`` = True (an IfcBoolean)."""
+def _unit_props(site, area, us, tipo, rec, virtual: bool = False, approximate: bool = False) -> dict:
+    """The ``PyArchInit_US`` set of a unit; a reconstructive hypothesis has ``Virtual`` = True (an IfcBoolean), a unit
+    whose volume is an estimate ``ApproximateVolume`` = True."""
     props = {"Sito": site, "Area": area, "US": us, "Tipo": tipo, **{k: plain(v) for k, v in (rec or {}).items()}}
     if virtual:
         props["Virtual"] = True
+    if approximate:
+        props["ApproximateVolume"] = True
     return props
 
 
@@ -1370,7 +1373,7 @@ def load_us_records(document, pa=None, site: str | None = None) -> list | None:
 def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str | None = None):
     """The unit proxies as elements (quantities, material, group per period/phase, ``node_uuid`` as GlobalId) and the
     relations declared in their forms."""
-    from ..archaeo.proxies import is_virtual
+    from ..archaeo.proxies import is_approximate, is_virtual
 
     elements, declared = [], []
     areas = _Areas((p.us, p.area) for p in proxies)
@@ -1383,7 +1386,8 @@ def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str
                "TopElevationMax": p.z_top[1], "TopElevationMin": p.z_top[0], "BottomElevationMin": p.z_bottom[0]}
         tipo = p.tipo or "US"
         elements.append(Element(p.mesh, p.name, predefined_type="USERDEFINED", object_type=tipo,
-                                psets={PSET_US: _unit_props(site or p.sito, p.area, p.us, tipo, rec, virtual)},
+                                psets={PSET_US: _unit_props(site or p.sito, p.area, p.us, tipo, rec, virtual,
+                                                           is_approximate(p))},
                                 color=_virtual_colour() if virtual else PALETTE[i % len(PALETTE)], quantities=qty,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,

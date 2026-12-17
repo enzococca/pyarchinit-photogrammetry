@@ -36,6 +36,28 @@ VIRTUAL_OPACITY = 0.35
 _TYPE_KEYS = ("unita_tipo", "tipo", "node_type")
 
 
+def _flag(value) -> bool:
+    """A mark of an entry: ``True``, ``"true"`` or ``1``."""
+    return value is True or (isinstance(value, str) and value.strip().lower() in ("true", "1")) or (
+        type(value) is int and value == 1)
+
+
+def _approximate(unit, key: str) -> bool:
+    return _flag((unit if isinstance(unit, dict) else getattr(unit, "attributes", None) or {}).get(key))
+
+
+def is_approximate(unit) -> bool:
+    """Whether the volume of ``unit`` (an entry of ``chunk.meta["proxies"]`` or a :class:`UnitProxy`) is an estimate:
+    its ``approximate`` is true. The blender-em plugin says so of a solid modelled in Blender whose parts overlap or
+    whose surface crosses itself; the proxies the program builds are exact."""
+    return _approximate(unit, "approximate")
+
+
+def is_unchecked(unit) -> bool:
+    """Whether nobody looked if the volume of ``unit`` is exact (``unchecked``: a mesh too large)."""
+    return _approximate(unit, "unchecked")
+
+
 def is_virtual(unit) -> bool:
     """Whether ``unit`` (an entry of ``chunk.meta["proxies"]``, a dict of attributes, a :class:`UnitProxy` or a
     unit polygon) is a reconstructive hypothesis: its ``virtual`` is true (``True``, ``"true"``, ``1``) or its type
@@ -46,11 +68,15 @@ def is_virtual(unit) -> bool:
         values = unit
     else:
         values = {**(getattr(unit, "attributes", None) or {}), "tipo": getattr(unit, "tipo", None)}
-    flag = values.get("virtual")
-    if flag is True or (isinstance(flag, str) and flag.strip().lower() in ("true", "1")) or (
-            type(flag) is int and flag == 1):
+    if _flag(values.get("virtual")):
         return True
     return any(str(values.get(k) or "").strip().upper() in VIRTUAL_TYPES for k in _TYPE_KEYS)
+
+
+def proxy_marks(entry: dict) -> dict:
+    """The ``attributes`` of the :class:`UnitProxy` of ``entry`` that the IFC reads: ``virtual``, ``approximate``."""
+    return {**({"virtual": True} if is_virtual(entry) else {}),
+            **({"approximate": True} if is_approximate(entry) else {})}
 
 
 def split_virtual(entries) -> tuple[list, list]:
@@ -63,7 +89,8 @@ def split_virtual(entries) -> tuple[list, list]:
 
 def volume_totals(entries) -> dict:
     """The volumes of the proxy entries ``entries`` added up apart: ``{"measured", "measured_m3", "virtual",
-    "virtual_m3"}`` (counts and m³); a hypothesis never goes into the measured total."""
+    "virtual_m3"}`` (counts and m³); a hypothesis never goes into the measured total. ``"measured_approximate"`` and
+    ``"virtual_approximate"``: whether one of the volumes of the total is an estimate (:func:`is_approximate`)."""
     def total(items):
         s = 0.0
         for e in items:
@@ -75,7 +102,8 @@ def volume_totals(entries) -> dict:
 
     measured, virtual = split_virtual(entries)
     return {"measured": len(measured), "measured_m3": total(measured), "virtual": len(virtual),
-            "virtual_m3": total(virtual)}
+            "virtual_m3": total(virtual), "measured_approximate": any(map(is_approximate, measured)),
+            "virtual_approximate": any(map(is_approximate, virtual))}
 
 
 def entry_site(unit_site: str | None, chosen_site: str | None, project_site: str | None) -> str:

@@ -12687,7 +12687,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _proxy_objects(self, rows=None):
         import trimesh
 
-        from ..archaeo.proxies import UnitProxy, is_virtual
+        from ..archaeo.proxies import UnitProxy, proxy_marks
 
         entries = self.chunk.meta.get("proxies", [])
         out = []
@@ -12695,10 +12695,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             if rows is not None and i not in rows:
                 continue
             m = trimesh.load(str(self.chunk.data_dir / e["file"]), process=False, force="mesh")
-            # a reconstructive hypothesis stays one (the IFC marks it)
+            # a reconstructive hypothesis stays one, an approximate volume too (the IFC marks them)
             out.append((i, e, UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
                                         e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]),
-                                        attributes={"virtual": True} if is_virtual(e) else {})))
+                                        attributes=proxy_marks(e))))
         return out
 
     def export_proxies(self) -> None:
@@ -14351,6 +14351,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 files.append(e.get("file"))
                 e.update(name=px.name, us=px.us, area=px.area, tipo=px.tipo, file=rel, volume_m3=px.volume_m3,
                          area_m2=px.area_m2, z_top=list(px.z_top), z_bottom=list(px.z_bottom))
+                for mark in ("approximate", "unchecked"):  # of the solid there was before
+                    e.pop(mark, None)
                 self.log_pane.info(tr("Proxy {0} ricostruito sul nuovo poligono: {1} m3", px.name,
                                       number(px.volume_m3, 3)))
                 if e.get("id_media") is not None:

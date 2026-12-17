@@ -296,6 +296,7 @@ export async function createView(container, models) {
       const properties = {label: d.label, us: d.us, area: d.area, tipo: d.tipo, volume_m3: d.volume_m3};
       if (d.record) properties.record = d.record;
       if (d.virtual === true) properties.virtual = true;
+      if (d.approximate === true) properties.approximate = true;
       return {x: p.x + centre.x, y: p.y + centre.y, z: p.z + centre.z, chunk: volume.model.chunk,
         feature: {properties, chunk: volume.model.chunk}, volume: volume.item};
     }
