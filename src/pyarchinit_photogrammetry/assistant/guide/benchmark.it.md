@@ -91,6 +91,9 @@ Note:
 * L'intera catena richiede 161 s con ppg e 179 s con Metashape. Metashape è più veloce nell'allineamento
   (18 s contro 36 s) e nella mesh, ppg nelle mappe di profondità con la nuvola densa, nella texture e
   nell'ortofoto.
+* ppg ha costruito la mesh dall'intera nuvola densa, 3,7 M punti. Il primo tentativo della superficie di
+  Poisson è fallito e il programma lo ha ripetuto: i 48 s li comprendono entrambi. Lo stesso è successo
+  sulle 425 foto e su Tell Tuqan.
 * Metashape copre più terreno: il 93 % contro il 73 % nell'ortofoto, il 100 % contro il 94 % nel DEM.
 * La seconda prova di ODM ha dato un DEM peggiore della prima con le stesse impostazioni: 21,4 cm (NMAD) e
   1,16 m (95° percentile) contro 14,2 cm e 75 cm. Il suo risultato cambia da una prova all'altra, quindi
@@ -153,6 +156,9 @@ Note:
 
 * ppg richiede 16 minuti, Metashape 27. Metashape resta più veloce nell'allineamento (205 s contro 362 s) e
   nel DEM (16 s contro 55 s); dopo l'allineamento a ppg servono 579 s, a Metashape 1.443 s.
+* I tempi della mesh non corrispondono alla stessa quantità di lavoro: ppg ha prima ridotto la sua nuvola
+  densa da 28,1 a 5,2 M punti, per restare nella memoria del computer, e ha costruito la mesh da quelli. I
+  suoi 56 s comprendono un primo tentativo di Poisson fallito e ripetuto.
 * La nuvola densa di ppg tiene i punti visti da almeno tre foto: ai margini dei voli è rada e lì il DEM
   è interpolato (più liscio di quello di Metashape), mentre è molto più densa dove si sovrappongono
   decine di foto (i voli bassi sopra il centro). Il suo DEM copre un po' meno terreno di quello di
@@ -238,6 +244,10 @@ Note:
 * I dieci punti RTK misurati a terra cadono fuori dalla fascia: il DEM di ppg non ha una cella su nessuno
   di essi, quello di Metashape ne raggiunge tre, due entro 0,6 m e uno a 2 m in una zona che ha interpolato
   attraverso un buco (le punte nella sua ombreggiatura).
+* I tempi della mesh, 45 s per ppg e 2.579 s per Metashape, non corrispondono alla stessa quantità di
+  lavoro: ppg ha prima ridotto la sua nuvola densa da 41,6 a 5,2 M punti, per restare nella memoria del
+  computer, e ha costruito la mesh da quelli. Il suo tempo comprende un primo tentativo di Poisson fallito
+  e ripetuto.
 * ppg richiede 1 h 18 min, Metashape 3 h 43 min. L'ottimizzazione sui punti di controllo è ora il passo più
   lungo di ppg, 27 minuti contro i 25 secondi di Metashape, e anche l'allineamento è più veloce in
   Metashape. I prodotti non sono ugualmente fini: con le stesse impostazioni Metashape ha fatto una nuvola

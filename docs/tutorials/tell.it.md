@@ -75,7 +75,7 @@ del rilievo.
 *Qualità Media* calcola una mappa di profondità per ogni foto a un quarto della dimensione, il
 *Filtro profondità Moderato* toglie i punti isolati. Con il motore *Automatico* un rilievo aereo - foto
 con posizioni GPS sparse sul sito - viene elaborato con il PatchMatch multi-vista (un piano per pixel
-confrontato con più foto insieme, nel nucleo nativo su tutti i core della CPU): pendii lisci, senza i
+confrontato con più foto insieme, nel nucleo nativo, sulla GPU quando c'è, altrimenti sulla CPU): pendii lisci, senza i
 gradini dello stereo a coppie. In meno di due minuti, 3,3 milioni di punti, colorati dalle foto; ogni punto
 conserva quante mappe di profondità lo confermano (*confidenza*).
 

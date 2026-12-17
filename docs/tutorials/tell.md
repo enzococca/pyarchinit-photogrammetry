@@ -76,7 +76,7 @@ with the difference: a few metres are the precision of the drone GPS, not errors
 *Quality Medium* computes a depth map for every photo at a quarter of its size, *Depth filter
 Moderate* removes the isolated points. With the engine *Automatic* a survey from the air - photos
 whose GPS positions spread over the site - is matched by multi-view PatchMatch (a plane per pixel,
-checked against several photos at once, in the native core on every CPU core): smooth slopes without
+checked against several photos at once, in the native core, on the GPU when there is one, else on the CPU): smooth slopes without
 the steps of two-view stereo. In less than two minutes, 3.3 million points, coloured from the photos; each point keeps
 how many depth maps confirm it (*confidence*).
 
