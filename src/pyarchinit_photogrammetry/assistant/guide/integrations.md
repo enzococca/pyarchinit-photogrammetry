@@ -476,6 +476,10 @@ lens model and focal length, as ODM makes it - is its key (with a single camera 
 | `marker_projections.csv` | where every marker was measured in the photos |
 | `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | the products the chunk has, in its CRS (`--no-products` leaves them out) |
 
+Exporting again into the same folder removes only the files that the previous export of the same kind wrote there
+(each kind keeps its list in `.ppg_export_webodm.json` or `.ppg_export_metashape.json`): never a photo, never other
+files; a photo already in `images/` is left as it is.
+
 In Metashape: add the photos of `list.txt`, import the cameras (Bundler), load the calibrations, import the
 reference, place the markers, *Update Transform* and *Optimize Cameras*, then import the products.
 

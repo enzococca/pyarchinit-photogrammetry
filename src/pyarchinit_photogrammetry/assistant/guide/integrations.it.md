@@ -492,6 +492,10 @@ locale) `gcp_list.txt` e `geo.txt` non vengono scritti, con un avviso.
 | `marker_projections.csv` | dove ogni marker è stato misurato nelle foto |
 | `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | i prodotti che il chunk ha, nel suo CRS (`--no-products` li lascia fuori) |
 
+Esportando di nuovo nella stessa cartella si tolgono solo i file che l'esportazione precedente dello stesso tipo vi
+aveva scritto (ogni tipo ha il suo elenco in `.ppg_export_webodm.json` o `.ppg_export_metashape.json`): mai una foto,
+mai altri file; una foto che è già in `images/` resta com'è.
+
 In Metashape: si aggiungono le foto di `list.txt`, si importano le camere (Bundler), si caricano le calibrazioni, si
 importano i riferimenti, si posizionano i marker, *Update Transform* e *Optimize Cameras*, poi si importano i prodotti.
 
