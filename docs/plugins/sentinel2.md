@@ -193,7 +193,7 @@ From the top:
 * the notice of the data: *Contains modified Copernicus Sentinel data* and the years.
 
 The *Plugins > Sentinel-2* menu has *Sentinel-2 pane*, *Search Sentinel-2 images...*, *Draw the
-Sentinel-2 area*, *Read and compute*, *Crop-mark map...* and *Hide the overlay*; *File > Export* has
+Sentinel-2 area*, *Read and compute*, *Crop-mark map...* and *Hide the overlay*; *File > Export > From the plugins* has
 *Sentinel-2 time series (CSV)...* and *Sentinel-2 stack (GeoTIFF)...*. Every step runs in the background
 with the progress bar; the buttons that would start another one wait. The pane follows the active
 chunk: each chunk has its own area, acquisitions and products.

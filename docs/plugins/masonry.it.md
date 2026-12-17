@@ -358,7 +358,7 @@ attesa: *USM 2 copre USM 1*.
 - **Apri la faccia in QGIS**: un progetto QGIS nelle coordinate della faccia (spiegata). Contiene l'ortofoto, lo
   spanciamento con una scala divergente, i disegni e le pietre con le misure. Anche il progetto QGIS della pianta
   riceve le misure delle pietre, in 3D sul piano della faccia.
-- *File > Esporta*: **Muro (IFC)** e **Tavola della faccia (PDF)**. L'esportazione IFC non può chiedere uno
+- *File > Esporta > Dai plugin*: **Muro (IFC)** e **Tavola della faccia (PDF)**. L'esportazione IFC non può chiedere uno
   spessore: un muro il cui spessore non è misurato fra due facce lì viene rifiutato, e *IFC del muro...* nel pannello
   lo chiede.
 

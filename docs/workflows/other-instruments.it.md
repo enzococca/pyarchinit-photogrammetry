@@ -67,8 +67,8 @@ di lavoro > Costruisci DEM...* o *Costruisci modello...* per costruirli senza i 
 
 ### 5. Esportazioni
 
-* *File > Esporta > Nuvola di punti E57 (terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles (terrio)...*,
-  *Ortofoto MBTiles (terrio)...* ([Esportazioni](../plugins/terrio.md#exports));
+* *File > Esporta > Dai plugin > Nuvola di punti E57 (terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles
+  (terrio)...*, *Ortofoto MBTiles (terrio)...* ([Esportazioni](../plugins/terrio.md#exports));
 * *File > Esporta > Dai plugin > Linee elettriche (GeoPackage)...*, *(DXF)...*, *(CSV)...*
   ([Esportazioni](../plugins/powerlines.md#export)).
 

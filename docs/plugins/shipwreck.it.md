@@ -164,7 +164,7 @@ Le quote valgono circa un lato della mesh. Sott'acqua le lunghezze lungo una lin
 lo stesso, con lunghezze in pianta e senza quote. La maglia delle ordinate viene dalle loro x, lato per lato, nel secondo foglio del file
 Excel. Quando il lato di un record non concorda col segno della sua y, il pannello, la tabella e gli export lo dicono (`warning`): dopo
 *La prua è l'altro capo*, per esempio. I legni sono un layer della vista raster: cancellarne uno lì lo toglie dal catalogo. *Esporta...*
-scrive CSV, XLSX o GeoPackage; lo stesso le voci di *File > Esporta*.
+scrive CSV, XLSX o GeoPackage; lo stesso le voci di *File > Esporta > Dai plugin*.
 
 ## Fasce a clinker
 

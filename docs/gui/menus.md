@@ -511,5 +511,5 @@ Moving, floating and docking the panes again is in [Panes](panes.md#moving-the-p
 ## Plugins
 
 The *Plugins* menu appears between *View* and *Help* when at least one plugin is enabled: every plugin puts
-its commands there, grouped under its name. The formats a plugin writes go in *File > Export* instead. They
-are installed from *Tools > Plugins...* ([plugins](../plugins.md), [plugin guides](../plugins/guides.md)).
+its commands there, grouped under its name. The formats a plugin writes go in *File > Export > From the plugins*
+instead. They are installed from *Tools > Plugins...* ([plugins](../plugins.md), [plugin guides](../plugins/guides.md)).

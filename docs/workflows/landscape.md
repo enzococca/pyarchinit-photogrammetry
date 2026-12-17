@@ -104,7 +104,7 @@ Compare there a crop mark, an anomaly and a hollow on the same ground.
 * the ground model and its versions (simulated surfaces among them);
 * the Sentinel-2 products, the georeferenced grids and the anomalies, the Terrain products, the borehole
   surfaces and the 3D units, the Landscape runs - in the project, in the Workspace and in the QGIS project;
-* GeoTIFF and GeoPackage exports of each, from their *Export...* buttons and from *File > Export*.
+* GeoTIFF and GeoPackage exports of each, from their *Export...* buttons and from *File > Export > From the plugins*.
 
 ## Pitfalls and time
 

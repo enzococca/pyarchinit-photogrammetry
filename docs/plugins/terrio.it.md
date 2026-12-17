@@ -52,7 +52,7 @@ modo. Il README e il codice sono nel
 7. *Raster di riferimento dal web...*: un DEM regionale o un'ortofoto sopra il rilievo - da un URL o dal
    Planetary Computer - tenuti come versione del DEM o dell'ortofoto, con le quote portate in quelle del
    rilievo se chiesto, da confrontare con i tuoi.
-8. *File > Esporta*: la nuvola densa in E57 o EPT, l'ortofoto in PMTiles o MBTiles.
+8. *File > Esporta > Dai plugin*: la nuvola densa in E57 o EPT, l'ortofoto in PMTiles o MBTiles.
 9. *Curve e fasce altimetriche...*: fasce fra due livelli e curve di livello del DEM, in un GeoPackage del
    chunk.
 10. *Vettori nel DEM...*: linee di discontinuità, punti quotati o un'area scavata di un layer vettoriale
@@ -245,8 +245,8 @@ Il menu *Plugin > terrio* ha *Importa nuvola di punti...*, *Classifica il terren
 *Pulisci la nuvola (LOF, DBSCAN)...*, *Colori e valori da un raster...*, *Valori dei punti nella vista
 3D...*, *Quote ellissoidiche e sul geoide...*, *Raster di riferimento dal web...*, *Curve e fasce
 altimetriche...*, *Vettori nel DEM...*, *Nuvola virtuale (piu' tasselli o anni)...*, *Layer vettoriale dal
-web...*, *Pannello terrio*, *Impostazioni di terrio...* e *Installa terrio...*; *File > Esporta* ha *Nuvola di punti E57
-(terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles (terrio)...* e *Ortofoto MBTiles
+web...*, *Pannello terrio*, *Impostazioni di terrio...* e *Installa terrio...*; *File > Esporta > Dai plugin* ha
+*Nuvola di punti E57 (terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles (terrio)...* e *Ortofoto MBTiles
 (terrio)...*. I passi che cambiano il progetto girano in background con la barra di avanzamento, poi il
 progetto viene salvato e le viste aggiornate. La maggior parte dei campi tiene il valore usato l'ultima
 volta. La barra di avanzamento segue anche il lavoro di terrio, riproiezioni comprese, e *Annulla* lo ferma:
@@ -434,11 +434,11 @@ come versione dell'ortofoto mostra i suoi colori.
 
 ### 7. Esportazioni { #exports }
 
-* *File > Esporta > Nuvola di punti E57 (terrio)...*: la nuvola densa nelle coordinate del rilievo, con
+* *File > Esporta > Dai plugin > Nuvola di punti E57 (terrio)...*: la nuvola densa nelle coordinate del rilievo, con
   colori e classi, come una scansione sola.
-* *File > Esporta > Nuvola di punti EPT (terrio)...*: un dataset EPT - una cartella con `ept.json`,
+* *File > Esporta > Dai plugin > Nuvola di punti EPT (terrio)...*: un dataset EPT - una cartella con `ept.json`,
   `ept-data/` ed `ept-hierarchy/` - per i visualizzatori web e per QGIS.
-* *File > Esporta > Ortofoto PMTiles (terrio)...* e *... MBTiles (terrio)...*: l'ortofoto attiva come
+* *File > Esporta > Dai plugin > Ortofoto PMTiles (terrio)...* e *... MBTiles (terrio)...*: l'ortofoto attiva come
   tasselli di mappa web, in Web Mercator. PMTiles è un solo file per le mappe web; MBTiles si legge in
   QGIS, QField e molte applicazioni di mappe.
 * LAS, LAZ, COPC e PLY: dalla riga di comando (`export`).

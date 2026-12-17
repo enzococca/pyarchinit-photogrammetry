@@ -104,7 +104,7 @@ Lì confronti un crop mark, un'anomalia e una conca sullo stesso terreno.
 * il modello del terreno e le sue versioni (fra cui le superfici simulate);
 * i prodotti di Sentinel-2, le griglie georeferenziate e le anomalie, i prodotti di Terreno, le superfici dei sondaggi e
   le unità in 3D, le simulazioni di Paesaggio - nel progetto, nell'Area di lavoro e nel progetto QGIS;
-* le esportazioni GeoTIFF e GeoPackage di ciascuno, dai loro pulsanti *Esporta...* e da *File > Esporta*.
+* le esportazioni GeoTIFF e GeoPackage di ciascuno, dai loro pulsanti *Esporta...* e da *File > Esporta > Dai plugin*.
 
 ## Attenzione, e quanto ci vuole
 

@@ -100,8 +100,8 @@ program.
 ## Step by step in the program { #program }
 
 The *Plugins > Spirula* menu has *Train Gaussian splatting...*, *Mesh from the splat...*, *Open the
-splat in Spirula Studio*, *Install Spirula Studio...* and *Where Spirula Studio is...*; *File > Export*
-has *Splat (PLY 3D Gaussian Splatting)...* and *Splat (PLY, frame of the training)...*. The plugin has no
+splat in Spirula Studio*, *Install Spirula Studio...* and *Where Spirula Studio is...*; *File > Export > From the
+plugins* has *Splat (PLY 3D Gaussian Splatting)...* and *Splat (PLY, frame of the training)...*. The plugin has no
 pane.
 
 ### 1. Spirula Studio { #spirula-studio }
