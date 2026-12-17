@@ -130,6 +130,12 @@ the proxy is built again by itself in the same way, and when only its number or 
 (`US7`); for a proxy made by an earlier version the missing value is asked once. See also the plugin
 [Blender and EMtools](../plugins/blender-em.md).
 
+**Reconstructive hypotheses.** Since 2.4.0 a proxy whose entry says `"virtual": true`, or whose unit has a virtual
+type of the Extended Matrix (`USVs`, `USVn`, `VSF` and their series), is a reconstructive hypothesis, not a measured
+unit: its volume stays out of the measured totals (the pane gives it apart), the tables put it in a sheet of its own
+(*Reconstructive hypotheses*), the web site and the 3D view draw it translucent in the blue of the virtual units, and
+in the IFC it carries `Virtual = True` with the method of measurement "ipotesi ricostruttiva (non misurata)".
+
 ??? example "Command line and API"
     `archaeo.proxies.unit_proxy`, `proxies_for_units`, `export_extended_matrix`, `save_proxy`
 

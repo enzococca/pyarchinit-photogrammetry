@@ -59,6 +59,14 @@ _REFERENCE_TOKENS = frozenset({"reference", "references"})
 _GEOMETRY_TOKENS = frozenset({"polygon", "polygons", "line", "lines", "points", "point", "path", "vertices", "outline",
                               "ring", "contour", "contours", "poly", "linestring"})
 _CRS_TOKENS = frozenset({"crs", "epsg", "srs", "proj", "utm"})
+# the shift of a local frame (Blender's scene, the project's shifted coordinates) and what places that frame on the
+# Earth: never sent, whatever the case of the key and however deep it sits; a local-frame result loses also its system
+SHIFT_KEYS = frozenset({"ppg_shift", "bl_x_shift", "bl_y_shift", "bl_z_shift", "geo_position"})
+_LOCAL_FRAME_KEYS = SHIFT_KEYS | {"crs", "epsg"}
+# keys absolute whatever the frame: dropped from a local-frame result too
+_GEODETIC_TOKENS = frozenset({"lat", "lon", "latitude", "longitude", "easting", "northing", "gps", "gnss"})
+# a local frame holds no number this large: a coordinate beyond it is a projected one (a scene imported unshifted)
+LOCAL_FRAME_LIMIT = 1e5
 # a WKT geometry: the word (optionally Z/M/ZM), then "(" or EMPTY - never a text that merely starts with it
 # ("point_cloud", "Polygon of the trench", "Curve di livello")
 _WKT_GEOMETRY = re.compile(r"^\s*(?:SRID=\d+;)?\s*(?:MULTI)?(?:POINT|LINESTRING|POLYGON|CURVE|SURFACE|GEOMETRYCOLLECTION)"
@@ -319,6 +327,26 @@ def _holds_numbers(v: Any) -> bool:
     if isinstance(v, (list, tuple, set, frozenset)):
         return any(_holds_numbers(x) for x in v)
     return False
+
+
+def _largest(v: Any, records: bool = True) -> float:
+    """The largest absolute number ``v`` holds, at any depth (0 when none); without ``records`` those in a dict are
+    not read."""
+    if isinstance(v, bool):
+        return 0.0
+    if hasattr(v, "item") and getattr(v, "shape", None) == ():
+        v = v.item()  # a numpy scalar (np.float32, np.int64) inside a list
+        if isinstance(v, bool):
+            return 0.0
+    if isinstance(v, (int, float)):
+        return abs(float(v))
+    if hasattr(v, "tolist") and not isinstance(v, (str, bytes, bytearray)):
+        v = v.tolist()  # an array inside a list
+    if isinstance(v, Mapping):
+        v = list(v.values()) if records else ()
+    if isinstance(v, (list, tuple, set, frozenset)):
+        return max((_largest(x, records) for x in v), default=0.0)
+    return 0.0
 
 
 def _is_wkt(v: Any) -> bool:
@@ -722,11 +750,20 @@ class Filter:
         return name
 
     # ------------------------------------------------------------------ tool results
-    def facts(self, data: Any) -> Any:
-        """A copy of a tool result that is safe to send: no absolute coordinates, the system named by its kind,
+    def facts(self, data: Any, local_frame: bool = False) -> Any:
+        """A copy of a tool result to send: without the coordinates its keys name (``bounds``, ``x``, ``location``...:
+        outside ``local_frame`` numbers under another key are not recognised) nor WKT, the system named by its kind,
         the names as placeholders, the paths as file names, no account of whoever wrote a record
-        (:data:`ACCOUNT_FIELDS`).  The people the result itself names in an attribute of :data:`PEOPLE_FIELDS`
-        are learned first: they leave as placeholders wherever the result holds them, and stay known after."""
+        (:data:`ACCOUNT_FIELDS`), never the shift of a local frame (:data:`SHIFT_KEYS`).  The people the result itself
+        names in an attribute of :data:`PEOPLE_FIELDS` are learned first: they leave as placeholders wherever the
+        result holds them, and stay known after.
+
+        ``local_frame``: the result is in a shifted local frame (a plugin's tool over Blender's scene): its
+        coordinates, extents and heights stay, since without the shift they place nothing on the Earth; the shift, the
+        system (``crs``, ``epsg``), WKT geometries, the geodetic keys (lat, lon, easting, gps...), a coordinate key
+        and any list or set holding a number beyond :data:`LOCAL_FRAME_LIMIT` go, names and paths keep their
+        rules. Any key with a ``shift`` token holding
+        numbers goes in both modes."""
         if not self.active:
             return data
         known = len(self._names)
@@ -737,7 +774,7 @@ class Filter:
                         self._add("person", name)
         if len(self._names) != known:
             self._compile()
-        out = self._facts(data)
+        out = self._facts(data, local_frame)
         return None if out is _DROP else out
 
     def _plain(self, data: Any) -> Any:
@@ -747,8 +784,29 @@ class Filter:
             return data.tolist()
         return data
 
-    def _drops(self, key: Any, value: Any) -> bool:
-        """Whether a key says the value is a raw coordinate, extent, absolute height or geometry."""
+    def _never(self, key: Any, value: Any, toks: set, local_frame: bool) -> bool:
+        """Whether the entry never leaves in this mode: a shift (:data:`SHIFT_KEYS`, any key with a ``shift`` token
+        holding numbers) always; in a ``local_frame`` also the system, WKT, the geodetic keys, a coordinate key
+        holding a number beyond :data:`LOCAL_FRAME_LIMIT` and, whatever the key, a list or a set holding one, also
+        in a list inside it and whatever stands beside it (a vector, a matrix, vertices, a name with its place; the
+        records in a list are filtered one by one): Blender's ``matrix_world``, ``bound_box``, ``co`` of a scene
+        imported without a shift. A single number under another key stays (a count of faces may pass the limit)."""
+        bare = str(key).strip().lower()
+        if bare in SHIFT_KEYS or "shift" in toks and _holds_numbers(value):
+            return True
+        if not local_frame:
+            return False
+        if bare in _LOCAL_FRAME_KEYS or _is_wkt(value) or toks & _GEODETIC_TOKENS:
+            return True
+        if isinstance(value, (list, tuple, set, frozenset)) and _largest(value, records=False) > LOCAL_FRAME_LIMIT:
+            return True
+        return self._drops(key, value) and _largest(value) > LOCAL_FRAME_LIMIT
+
+    def _drops(self, key: Any, value: Any, local_frame: bool = False) -> bool:
+        """Whether a key says the value is a raw coordinate, extent, absolute height or geometry (never in a
+        ``local_frame``: there :meth:`_never` decides)."""
+        if local_frame:
+            return False
         kl = str(key).lower()
         if kl in ABSOLUTE_KEYS and kl not in _REFERENCE_TOKENS or kl in ELEVATION_KEYS or _is_wkt(value):
             return True
@@ -764,23 +822,25 @@ class Filter:
             return True
         return False
 
-    def _facts(self, data: Any) -> Any:
+    def _facts(self, data: Any, local_frame: bool = False) -> Any:
         data = self._plain(data)
         if isinstance(data, Mapping):
             out: dict = {}
             for k, v in data.items():
                 v = self._plain(v)
                 toks = set(_key_tokens(k))
+                if self._never(k, v, toks, local_frame):
+                    continue
                 if "wkt" in toks:
                     if _is_wkt(v):
                         continue
                     new = _crs_label(v if v is not None else CRS_UNKNOWN)
                 elif toks & _CRS_TOKENS:
                     new = _crs_label(v)
-                elif is_account_field(k) or self._drops(k, v):
+                elif is_account_field(k) or self._drops(k, v, local_frame):
                     continue
                 else:
-                    new = self._facts(v)
+                    new = self._facts(v, local_frame)
                     if new is _DROP:
                         continue
                 key = self.outgoing(k) if isinstance(k, str) else k
@@ -795,7 +855,7 @@ class Filter:
             items = list(data)
             if isinstance(data, (set, frozenset)):
                 items = sorted(items, key=str)
-            kept = [x for x in (self._facts(v) for v in items) if x is not _DROP]
+            kept = [x for x in (self._facts(v, local_frame) for v in items) if x is not _DROP]
             return tuple(kept) if isinstance(data, tuple) else kept
         if isinstance(data, (bytes, bytearray, memoryview)):
             return _DROP

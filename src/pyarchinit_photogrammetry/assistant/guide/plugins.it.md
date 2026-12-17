@@ -199,6 +199,7 @@ prossimo avvio (`ppg plugin` elenca subito il suo comando).
 | `add_site_contributions(provider)` | dalla 1.10.0: quello che il plugin aggiunge al sito web di un rilievo (`ppg web build`, il pannello *Pubblica sul web*): `provider(chunk)` restituisce una lista di contributi - livelli della pianta, schede a cartoline, pagine di testo (vedi [Nel sito web di un rilievo](#nel-sito-web-di-un-rilievo)); tolto con il plugin, anche dalla riga di comando |
 | `publish_layer(record)`, `withdraw_layer(id)`, `layers()` | dalla 2.2.0 (`supports("layer-register")`): il registro dei livelli del chunk (`core.layers`, tenuto in `chunk.meta["layers"]`): una scheda per raster del plugin - `id` (`twi` diventa `<plugin>:twi`), `name` (testo o `{"it", "en"}`), `path` (nella cartella del chunk), `kind` (`continuous`, `categorical`, `rgb`, `points`), `band`, `legend` (`{"ramp", "min", "max", "symmetric"}` oppure le classi `[{"value", "title", "colour"}]`), `units`, `heights` (`true`: quote del chunk; `false`: non quote, il sito può allora pubblicare gli estremi della rampa nel sistema locale; assente: nessun numero nel sistema locale), `date` e il blocco `site` (`{"publish": True}` spuntato nel pannello *Pubblica sul web*, `False` mai proposto; `"title"`). Il sito web lo propone fra gli altri raster, il calcolatore raster lo chiama con il suo id (`terrain_twi`); le altre chiavi restano come sono. `layers()` elenca anche i raster del programma come schede virtuali (proprietario `program`). Le schede restano con il progetto quando il plugin è disattivato; un plugin pubblica e toglie solo le proprie (`<plugin>:`) |
 | `add_ifc_contributions(provider, stage="elements")` | dalla 2.2.0: quello che il plugin aggiunge all'IFC 4.3 di tutto il progetto (*File > Esporta > IFC del progetto*, `ppg ifc-project`): `provider(chunk, ifc)` nella fase `elements`, `surfaces` o `openings` (vedi [Nell'IFC del progetto](#nellifc-del-progetto)); `context.ifc_hook` 1; tolto con il plugin, anche dalla riga di comando |
+| `add_assistant_tools(provider)` | dalla 2.4.0: strumenti che il plugin dà all'assistente IA (il pannello *Assistente*): `provider(document)` restituisce una lista di `assistant.plugin_tools.PluginTool` (vedi [Nell'assistente IA](#nellassistente-ia)); `context.assistant_hook` 1; offerti solo nella finestra; `provider` e `run` sono chiamate dal thread dell'assistente (lì niente Qt) e `run` deve scadere da sola; tolti con il plugin |
 | `rasters(chunk=None)` | dalla 1.4.0: tutti i raster di `chunk` (quello attivo) che il calcolatore legge, con il loro nome nelle formule: dizionari `name`, `label`, `path`, `source`, `bands`, `width`, `height`, `resolution`; una formula su di essi: `engine.rastercalc.calculate(chunk, formula, name)` |
 | `add_units(polygons, tipo="US", attributes=None, chunk=None)` | dalla 1.5.0: unità stratigrafiche fatte dal plugin, come se fossero disegnate nella finestra - nel collegamento dal vivo con QGIS, numerate da *Proponi US e rapporti*, nelle schede US di PyArchInit. `polygons`: (Multi)Polygon di shapely o liste di vertici `(N, 2)` nelle coordinate del chunk (un contorno non valido viene reso valido, uno senza area lasciato fuori); `attributes`: un dizionario per tutte o uno per poligono - `us`, `area`, `tipo`, `sito` e le colonne di `pyunitastratigrafiche`, ogni altra chiave un attributo dell'unità; il sito è quello del progetto quando non è dato. Sul chunk attivo vengono disegnate e sono una voce di *Modifica > Annulla*; su un altro chunk, e dalla riga di comando, vanno in `chunk.meta["drawings"]`. Mentre la finestra mostra un prospetto sono nei suoi `(u, v)` e si uniscono ai suoi disegni; dalla 1.10.0 `elevation=<id>` le manda a quel prospetto (nei suoi `(u, v)`) qualunque cosa sia mostrata. Solo nel thread dell'interfaccia; restituisce quante ne ha aggiunte |
 | `shown_elevation()` | dalla 1.10.0: l'id del prospetto o della sezione mostrata dalla vista 2D, None sulla pianta e dalla riga di comando (da usare al posto di `drawings_frame` della finestra) |
@@ -485,6 +486,49 @@ L'esportazione IFC di un plugin può passare dallo stesso scrittore con solo sé
 {nome: selezione}})`: il sistema del chunk e il sito del progetto, l'origine da `extent`, i punti del mondo dei suoi
 elementi), così il suo file e quello del progetto danno a un elemento lo stesso GlobalId.
 
+### Nell'assistente IA
+
+Dalla 2.4.0 (`context.assistant_hook` 1) un plugin dà all'[assistente IA](gui/assistant.md) strumenti suoi con
+`context.add_assistant_tools(provider)`. Ogni volta che l'assistente prepara i suoi strumenti, `provider(document)` è
+chiamata con il progetto aperto (None quando non ce n'è uno) e restituisce una lista di `PluginTool`
+(`pyarchinit_photogrammetry.assistant.plugin_tools`):
+
+| Campo | Che cos'è |
+| --- | --- |
+| `spec` | un `assistant.providers.ToolSpec(name, description, parameters)`: quello che vede il modello - un nome (lettere, cifre, `_`), una descrizione che dice quando usarlo, `parameters` uno schema JSON di tipo object |
+| `run(arguments)` | chiamata con gli argomenti dati dal modello (un dizionario); restituisce un dizionario serializzabile in JSON, il risultato. Un'eccezione diventa `{"error": ...}` per il modello, la conversazione continua |
+| `local_frame` | `False` (predefinito): il risultato è filtrato come ogni altro dato: coordinate, estensioni e quote sono riconosciute dal nome della chiave (`bounds`, `location`, `position`, `x`, `lat`, `easting`, `elevation`...) e tolte, con le geometrie WKT. I numeri sotto altre chiavi (`matrix_world`, `bound_box`, `co`, `verts`, `offset`...) non sono riconosciuti e arrivano al modello: uno strumento non deve restituire coordinate assolute sotto quelle chiavi. `True`: il risultato è nel sistema locale traslato del progetto (una scena in Blender, per esempio): le sue coordinate, estensioni e quote arrivano al modello, perché senza la traslazione non collocano nulla sulla Terra; vengono comunque tolti la traslazione stessa (`ppg_shift`, `BL_x_shift`..., ogni chiave con `shift` che contiene numeri), il sistema (`crs`, `epsg`), le geometrie WKT, le chiavi con lat, lon, latitude, longitude, easting, northing, gps o gnss nel nome, ogni lista che contiene un numero oltre 100 000 (un vettore, una matrice, dei vertici, un nome con la sua posizione) qualunque sia la chiave - i record di una lista sono filtrati uno per uno - e un numero singolo oltre quel valore sotto una chiave di coordinate. Un numero singolo sotto un'altra chiave, o dei gradi di latitudine scritti sotto una chiave come `location`, non sono riconosciuti: uno strumento così non deve restituire coordinate assolute |
+| `rounds` | i giri di chiamate che una richiesta può chiedere quando lo strumento è offerto (0: il limite dell'assistente); il più grande chiesto alza il limite del turno |
+
+Il modello vede ogni strumento come `<plugin>_<nome>` (due plugin difficilmente prendono lo stesso nome; se succede, lo
+tiene il primo); un nome più lungo di 64 caratteri, con caratteri diversi da lettere, cifre, `_` e `-`, o uguale a uno
+strumento del programma è lasciato fuori (scritto nel log). Gli strumenti dei plugin sono offerti solo quando
+l'assistente ha una finestra (non in `ppg assistant ask`), i nomi delle persone e i percorsi nei loro risultati seguono
+le regole di [Cosa esce dal computer](gui/assistant.md#cosa-esce-dal-computer), e un segnaposto in un argomento (`chunk
+1`) arriva a `run` come il nome vero. Un provider che fallisce è scritto nel log e lasciato fuori: l'assistente continua
+a funzionare senza i suoi strumenti; se ne vanno con il plugin.
+
+`provider(document)` e `run(arguments)` sono chiamate dal thread dell'assistente, non da quello dell'interfaccia: lì
+niente widget e niente chiamate Qt (`context.call_in_gui` per tutto quello che tocca la finestra). `run` deve anche scadere da
+sola - una richiesta a un altro programma, un socket, un calcolo lungo: *Ferma* è controllato solo fra un giro di
+chiamate e l'altro, quindi una `run` che non ritorna blocca l'assistente.
+
+```python
+from pyarchinit_photogrammetry.assistant.plugin_tools import PluginTool
+from pyarchinit_photogrammetry.assistant.providers import ToolSpec
+
+def activate(self, context):
+    if getattr(context, "assistant_hook", 0) >= 1:   # dalla 2.4.0
+        context.add_assistant_tools(self.assistant_tools)
+
+def assistant_tools(self, document):
+    if document is None:
+        return []
+    spec = ToolSpec("scene_objects", "Gli oggetti della scena aperta in Blender, con le loro estensioni nel "
+                    "sistema locale del progetto.", {"type": "object", "properties": {}})
+    return [PluginTool(spec, lambda arguments: self.link.objects(timeout=10), local_frame=True, rounds=12)]
+```
+
 ### Compatibilità
 
 `Plugin.api` è l'API dei plugin per cui il plugin è stato scritto (`pyarchinit_photogrammetry.plugins.API_VERSION`,
@@ -492,7 +536,7 @@ ora 1): un programma con un'API più vecchia rifiuta il plugin con un messaggio.
 versione più vecchia del programma con cui un plugin funziona (`min_app`): un plugin che usa i metodi
 indicati "dalla 1.3.2" chiede `min_app` 1.3.2, uno che usa `on_refresh` 1.3.3, uno che usa quelli "dalla 1.3.4"
 1.3.4, `add_rasters` e `rasters` 1.4.0, `add_units` 1.5.0, `orient`, `on_transform_changed` e `free_drawings` 1.7.2, `add_rail_group` e `add_action` dopo `activate` 1.7.4, `add_site_contributions` 1.10.0 (la 1.7.3 e le
-precedenti ignorano un'azione aggiunta dopo), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` e `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (US della pianta mentre è mostrato un prospetto: sono disegnate quando si torna alla pianta) e `supports(feature)` 1.10.1, i contributi al sito del tipo `unit_groups` (`site_hook` 3) 2.1.0, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (togliere un prospetto toglie i disegni tenuti con lui), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); con un programma precedente `getattr(context, "supports", None)` è None. I plugin scritti prima della 1.3.4 mettono il loro pannello fra le schede della
+precedenti ignorano un'azione aggiunta dopo), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` e `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (US della pianta mentre è mostrato un prospetto: sono disegnate quando si torna alla pianta) e `supports(feature)` 1.10.1, i contributi al sito del tipo `unit_groups` (`site_hook` 3) 2.1.0, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (togliere un prospetto toglie i disegni tenuti con lui), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); con un programma precedente `getattr(context, "supports", None)` è None. I plugin scritti prima della 1.3.4 mettono il loro pannello fra le schede della
 finestra con `window.left_tabs.addTab(pane, icon, title)`, lo mostrano con
 `window.left_tabs.setCurrentWidget(pane)` seguito da `window.d_work.show()` e `window.d_work.raise_()`,
 e lo tolgono con `removeTab(indexOf(pane))`: dalla 1.3.4 ogni pannello è un dock a sé, e queste

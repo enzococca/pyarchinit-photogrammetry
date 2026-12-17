@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from ..assistant.plugin_tools import HOOK as _ASSISTANT_HOOK
+
 API_VERSION = 1  # raised when a change of this module breaks plugins written for the previous one
 
 
@@ -108,6 +110,7 @@ class Contributions:
     rail_groups: list = field(default_factory=list)  # RailGroup of the tool rails, taken out with it
     site: list = field(default_factory=list)  # providers of io.site_plugins (the web site), taken out with it
     ifc: list = field(default_factory=list)  # providers of bim.project (the IFC of the project), taken out with it
+    assistant: list = field(default_factory=list)  # providers of assistant.plugin_tools, taken out with it
 
 
 class Context:
@@ -508,6 +511,22 @@ class Context:
 
         self.contributions.site.append(site_plugins.register(provider, owner=self.name, with_site=with_site))
 
+    assistant_hook = _ASSISTANT_HOOK  # since 2.4.0: the form of add_assistant_tools (absent before: no hook)
+
+    def add_assistant_tools(self, provider: Callable) -> None:
+        """Since 2.4.0: tools the plugin gives the AI assistant. ``provider(document)`` is called with the open
+        project every time the assistant prepares its tools and returns a list of
+        :class:`..assistant.plugin_tools.PluginTool` (``spec`` a :class:`..assistant.providers.ToolSpec`,
+        ``run(arguments) -> dict``, ``local_frame``, ``rounds``); the model sees their names as ``<plugin>_<name>``.
+        The filter of the results knows coordinates by their keys: a tool must not return absolute ones under others.
+        ``provider`` and ``run`` are called from the assistant's thread, not the interface thread: no widgets and no
+        Qt calls there (use :meth:`call_in_gui`); ``run`` must time out on its own, since *Stop* is checked only
+        between rounds of tool calls. A provider that fails is logged and left out. Taken out when the plugin is
+        disabled. A plugin finds the hook with ``getattr(context, "assistant_hook", 0)``."""
+        from ..assistant import plugin_tools
+
+        self.contributions.assistant.append(plugin_tools.register(provider, owner=self.name))
+
     ifc_hook = 1  # the form of add_ifc_contributions (absent before 2.2.0: the program has no hook)
 
     def add_ifc_contributions(self, provider: Callable, stage: str = "elements") -> None:
@@ -860,6 +879,12 @@ class Context:
             for entry in self.contributions.site:
                 site_plugins.unregister(entry)
             self.contributions.site.clear()
+        if self.contributions.assistant:
+            from ..assistant import plugin_tools
+
+            for entry in self.contributions.assistant:
+                plugin_tools.unregister(entry)
+            self.contributions.assistant.clear()
         if self.contributions.ifc:
             from ..bim import project
 
