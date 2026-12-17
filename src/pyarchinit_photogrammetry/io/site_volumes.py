@@ -293,10 +293,12 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
     Heights less ``shift.dz``. ``scrub``: what removes the paths of the computer from a text; ``record_of(entry)``:
     the key of the record of a volume, None: no record (None: the site has no records, no ``record`` is written);
     ``groups``: the unit groups a plugin gives (:func:`apply_groups`; None: each volume the colour of the program by
-    its index). The ``sito`` of an entry, its file and its ids are never written."""
+    its index). The ``sito`` of an entry, its file and its ids are never written. A reconstructive hypothesis
+    (:func:`..archaeo.proxies.is_virtual`) has ``virtual: true``, the colour of the virtual units of the Extended
+    Matrix and an ``opacity`` of its own, whatever its group."""
     import json
 
-    from ..archaeo.proxies import PROXY_COLOURS
+    from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_virtual
     from .site import DECIMALS, TITLES
 
     if not prepared:
@@ -321,6 +323,9 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
                 v["record"] = record
         volumes.append(v)
     legend = apply_groups(volumes, groups)
+    for (e, _mesh), v in zip(kept, volumes):
+        if is_virtual(e):
+            v.update(virtual=True, colour=VIRTUAL_COLOUR, opacity=VIRTUAL_OPACITY)
     (data / "proxies.glb").write_bytes(prepared["blob"])
     (data / "proxies.json").write_text(json.dumps({"title": TITLES["volumes"], "volumes": volumes,
                                                    "groups": legend},

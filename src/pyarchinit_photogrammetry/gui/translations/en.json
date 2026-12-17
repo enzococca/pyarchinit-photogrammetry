@@ -1,5 +1,6 @@
 {
  "texts": {
+  "ipotesi ricostruttiva: fuori dal volume misurato": "reconstructive hypothesis: out of the measured volume",
   "Livella il tono delle foto su qualche metro (mosaico)": "Level the tone of the photos over a few metres (mosaic)",
   "Le foto che restano più chiare o più scure delle vicine si raccordano su una larghezza di 128 pixel invece che lungo la sola cucitura: nessun bordo netto nell'ortofoto vista da lontano": "Photos left brighter or darker than their neighbours are joined over a width of 128 pixels instead of along the seam alone: no sharp edge in the orthophoto seen from afar",
   "Schede US non lette: PyArchInit non è collegato (le US hanno id stabili propri)": "US forms not read: PyArchInit is not connected (the units get stable ids of their own)",
@@ -4982,8 +4983,10 @@
   "{0} poligoni US caricati dal sito {1}": "{0} US polygons loaded from the site {1}",
   "{0} problemi impediscono il funzionamento.": "{0} problems prevent it from working.",
   "{0} proxy creati, volume {1:.3f} m3": "{0} proxies created, volume {1:.3f} m3",
+  "{0} proxy creati, volume misurato {1:.3f} m3 ({2} misurati); {3} ipotesi ricostruttive ({4:.3f} m3), fuori dal volume": "{0} proxies created, measured volume {1:.3f} m3 ({2} measured); {3} reconstructive hypotheses ({4:.3f} m3), outside the volume",
   "{0} proxy creati, volume {1} m3": "{0} proxies created, volume {1} m3",
   "{0} proxy pubblicati come modelli 3D": "{0} proxies published as 3D models",
+  "{0} proxy misurati, volume totale {1:.3f} m3; {2} ipotesi ricostruttive ({3:.3f} m3), fuori dal totale": "{0} measured proxies, total volume {1:.3f} m3; {2} reconstructive hypotheses ({3:.3f} m3), out of the total",
   "{0} proxy, volume totale {1:.3f} m3": "{0} proxies, total volume {1:.3f} m3",
   "{0} proxy, volume totale {1} m3": "{0} proxies, total volume {1} m3",
   "{0} punti": "{0} points",

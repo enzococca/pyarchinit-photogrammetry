@@ -11,8 +11,8 @@
 //
 // The unit volumes of a chunk (layer "volumes") are one glTF file (proxies.glb: a mesh and a node a volume, the
 // node named by the key of the volume, Y up as the tiles) and what the page shows of each (proxies.json). They are
-// drawn translucent, each in its colour; a click on a volume gives that unit, even behind the surface of the model
-// (the volumes usually lie under it).
+// drawn translucent, each in its colour (a reconstructive hypothesis, ``virtual``, in the opacity it gives); a click on
+// a volume gives that unit, even behind the surface of the model (the volumes usually lie under it).
 
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -24,6 +24,11 @@ const POINT_SIZE = 2; // pixels of a point of a cloud
 const PICK_PIXELS = 6; // how near to the pointer a point of a cloud is picked
 const VOLUME_OPACITY = 0.45;
 const SELECTED_OPACITY = 0.8;
+
+// the opacity of a volume not marked: its own (a reconstructive hypothesis has one), else that of every volume
+function restingOpacity(volume) {
+  return typeof volume.opacity === 'number' ? volume.opacity : VOLUME_OPACITY;
+}
 
 // The area vector of a closed polygon (Newell): its length is the area on the mean plane, its z the plan area.
 export function areaVector(points) {
@@ -103,7 +108,7 @@ function volumesOf(gltf, data) {
       return;
     }
     object.material = new THREE.MeshBasicMaterial({color: new THREE.Color(volume.colour || '#888888'),
-      transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide});
+      transparent: true, opacity: restingOpacity(volume), depthWrite: false, side: THREE.DoubleSide});
     object.renderOrder = 1;
     found.set(name, {mesh: object, data: volume, outline: null});
   });
@@ -290,6 +295,7 @@ export async function createView(container, models) {
       const d = volume.item.data;
       const properties = {label: d.label, us: d.us, area: d.area, tipo: d.tipo, volume_m3: d.volume_m3};
       if (d.record) properties.record = d.record;
+      if (d.virtual === true) properties.virtual = true;
       return {x: p.x + centre.x, y: p.y + centre.y, z: p.z + centre.z, chunk: volume.model.chunk,
         feature: {properties, chunk: volume.model.chunk}, volume: volume.item};
     }
@@ -368,7 +374,7 @@ export async function createView(container, models) {
       if (!m.volumes) continue;
       for (const v of m.volumes.values()) {
         const on = items.includes(v);
-        v.mesh.material.opacity = on ? SELECTED_OPACITY : VOLUME_OPACITY;
+        v.mesh.material.opacity = on ? SELECTED_OPACITY : restingOpacity(v.data);
         if (on && !v.outline) {
           v.outline = new THREE.LineSegments(new THREE.EdgesGeometry(v.mesh.geometry, 30), edgeMaterial);
           v.outline.renderOrder = 2;

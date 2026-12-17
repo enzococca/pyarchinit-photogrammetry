@@ -310,7 +310,10 @@ class _Shift:
 
 def _unit_features(chunk, shift: _Shift, roots, people: bool = False, record_of=None) -> list[dict]:
     """The unit polygons of the plan as features; ``record_of(unit)``: the key of the record of a unit
-    (:class:`.site_records.ChunkRecords`), None when it has none, written as ``record``."""
+    (:class:`.site_records.ChunkRecords`), None when it has none, written as ``record``. A reconstructive hypothesis
+    (:func:`..archaeo.proxies.is_virtual`) has ``virtual: true`` and a look of its own: the colour of the virtual
+    units of the Extended Matrix, filled translucent (``fill_opacity``)."""
+    from ..archaeo.proxies import VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_virtual
     from ..archaeo.stratigraphy import UnitPolygon
 
     feats = []
@@ -326,6 +329,8 @@ def _unit_features(chunk, shift: _Shift, roots, people: bool = False, record_of=
                  "tipo": tipo, "area_m2": round(float(u.geometry.area), 3)}
         props.update(_attributes(u.attributes, roots, people))
         props = _attributes(props, roots, people)
+        if is_virtual(u):
+            props.update(virtual=True, colour=VIRTUAL_COLOUR, fill_opacity=VIRTUAL_OPACITY)
         key = record_of(u) if record_of is not None else None
         if key:
             props["record"] = key

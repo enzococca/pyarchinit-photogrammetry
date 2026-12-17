@@ -596,17 +596,23 @@ _DOCUMENT_TOOLS: dict[str, Callable] = {"project_summary": project_summary, "gui
 
 
 def run_tool(name: str, arguments: dict | None, document, index: Index | None,
-             act: Callable[[str, dict], dict] | None = None) -> dict:
+             act: Callable[[str, dict], dict] | None = None, plugins: dict | None = None) -> dict:
     """Run the tool ``name`` with its JSON ``arguments`` over ``document`` (None: no project open). An action tool
     (``act_<action>``) is ``act(action, arguments)``: its answer as it is (``{"ran": True, ...}``,
     ``{"declined": True}``, ``{"stopped": True}`` or ``{"error": ...}``); without ``act``
-    ``{"error": "actions need the window"}``. Never raises."""
+    ``{"error": "actions need the window"}``. ``plugins``: the tools of the plugins offered in this turn, by name
+    (:class:`.plugin_tools.PluginTool`), run here with ``run(arguments)``; one not offered is an unknown tool.
+    Never raises."""
     if arguments is None:
         arguments = {}
     if not isinstance(arguments, dict):
         return {"error": f"arguments must be a JSON object, not {type(arguments).__name__}"}
     try:
         arguments = dict(arguments)
+        if plugins and name in plugins:
+            result = plugins[name].run(arguments)
+            return result if isinstance(result, dict) else \
+                {"error": f"the tool {name} returned {type(result).__name__}, not an object"}
         action = action_name(name)
         if action is not None:
             if act is None:

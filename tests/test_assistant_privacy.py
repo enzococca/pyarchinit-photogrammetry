@@ -623,3 +623,92 @@ def test_a_tool_result_leaves_without_accounts_and_with_people_as_placeholders(t
     assert out == {"note": "scheda di Persona 2, rivista da Persona 3",
                    "units": [{"us": 3, "Compilatore": "Persona 2", "scheda": {"responsabi": ["Persona 3"]}}]}
     assert f.incoming(out["note"]) == "scheda di Luca Bianchi, rivista da Anna Verdi"
+
+
+def test_local_frame_keeps_shifted_coordinates_and_drops_the_shift(tmp_path):
+    """A plugin tool in the local shifted frame (Blender's scene): its coordinates may reach the model, the shift
+    that would turn them into absolute ones never does; names, paths and WKT keep their rules."""
+    f = Filter(make_document(tmp_path))
+    data = {"location": [1.2, 3.4, 0.5], "ppg_shift": [486298, 2577982, 197], "name": "Tell Sultan wall"}
+    out = f.facts(data, local_frame=True)
+    assert out["location"] == [1.2, 3.4, 0.5]
+    assert "ppg_shift" not in out
+    assert out["name"] == "Sito A wall"
+    assert "location" not in f.facts(data, local_frame=False)
+    nested = {"objects": [{"name": "US 12", "dimensions": [2.0, 0.6, 1.1], "BL_X_SHIFT": 486298.0,
+                           "bl_y_shift": 2577982.0, "BL_z_shift": 197.0, "Geo_Position": [486298, 2577982, 197],
+                           "CRS": "EPSG:32637", "epsg": 32637, "outline": "POLYGON ((0 0, 1 0, 1 1, 0 0))",
+                           "file": str(tmp_path / "Scavi privati" / "scena.blend")}],
+              "scene": {"ppg_shift": {"x": 1, "y": 2}, "extent": [4.0, 5.0]}}
+    out = f.facts(nested, local_frame=True)
+    obj = out["objects"][0]
+    assert obj["dimensions"] == [2.0, 0.6, 1.1]
+    assert set(obj) == {"name", "dimensions", "file"}  # shift, position, system and WKT gone
+    assert "/" not in obj["file"] and "Scavi" not in obj["file"]  # a path keeps its rule
+    assert out["scene"] == {"extent": [4.0, 5.0]}
+    # the shift never leaves, not even outside the local frame
+    assert "ppg_shift" not in f.facts({"ppg_shift": [486298, 2577982, 197], "n": 3})
+
+
+def test_local_frame_still_drops_what_is_absolute_by_itself(tmp_path):
+    """Geodetic keys are absolute whatever the frame; a scene imported without a shift holds UTM-sized numbers:
+    a coordinate key with a number beyond 1e5 is dropped even in the local frame."""
+    f = Filter(make_document(tmp_path))
+    out = f.facts({"latitude": 31.87, "lon": 35.44, "easting": 486298.1, "gps": [35.4, 31.8],
+                   "camera_northing": 2577982.0, "gnss_position": [1, 2], "name": "US 12"}, local_frame=True)
+    assert out == {"name": "US 12"}
+    out = f.facts({"location": [486299.2, 2577983.4, 198.5], "z_min": 197.2, "bounds": {"min": [-120000.0, 0, 0]},
+                   "dimensions": [2.0, 0.6, 1.1]}, local_frame=True)
+    assert out == {"z_min": 197.2, "dimensions": [2.0, 0.6, 1.1]}  # 197.2 is a local height, not an absolute one
+    out = f.facts({"location": [1.2, 3.4, 0.5], "z_min": -0.4, "bounds": {"min": [-3.0, -2.0, 0.0]}}, local_frame=True)
+    assert out == {"location": [1.2, 3.4, 0.5], "z_min": -0.4, "bounds": {"min": [-3.0, -2.0, 0.0]}}
+
+
+def test_any_shift_with_numbers_is_dropped_in_both_modes(tmp_path):
+    f = Filter(make_document(tmp_path))
+    data = {"shift": [486298, 2577982, 197], "ppg-shift": [1, 2, 3], "BL x shift": 486298.0,
+            "offset_shift": {"x": 10.0}, "shift_note": "the scene was moved to the origin", "n": 3}
+    for local in (False, True):
+        assert f.facts(data, local_frame=local) == {"shift_note": "the scene was moved to the origin", "n": 3}
+
+
+def test_local_frame_drops_any_list_of_projected_numbers_whatever_its_key(tmp_path):
+    """Blender's own keys (``matrix_world``, ``bound_box``, ``co``, ``verts``, ``offset``) of a scene imported
+    without a shift hold UTM-sized numbers: a list or a matrix with a value beyond 1e5 goes, whatever the key; a
+    single number under another key stays (a face count); numpy scalars inside lists are read too."""
+    f = Filter(make_document(tmp_path))
+    data = {"matrix_world": [[1, 0, 0, 512345.1], [0, 1, 0, 4123456.2], [0, 0, 1, 120.0], [0, 0, 0, 1]],
+            "bound_box": [[512340.0, 4123450.0, 118.0], [512350.0, 4123460.0, 125.0]],
+            "co": (512345.0, 4123456.0, 120.0), "verts": [[np.float32(512345.0), np.float32(4123456.0), 1.0]],
+            "offset": [np.int64(512000), np.int64(4123000)], "origin_guess": [512000.0, None],
+            "mesh": {"faces": 250000, "verts": [[0.5, 1.0, 2.0]]},
+            "matrix_local": [[1, 0, 0, 2.5], [0, 1, 0, -1.0], [0, 0, 1, 0.0], [0, 0, 0, 1]]}
+    out = f.facts(data, local_frame=True)
+    assert out == {"mesh": {"faces": 250000, "verts": [[0.5, 1.0, 2.0]]},
+                   "matrix_local": [[1, 0, 0, 2.5], [0, 1, 0, -1.0], [0, 0, 1, 0.0], [0, 0, 0, 1]]}
+    assert "offset" not in f.facts({"offset": np.array([512000, 4123000])}, local_frame=True)
+
+
+def test_local_frame_drops_mixed_and_ragged_lists_with_projected_numbers(tmp_path):
+    """A list or a set holding a number beyond 1e5 goes whatever stands beside it (an empty list, a name, a flag);
+    a list of records keeps them, each filtered on its own."""
+    f = Filter(make_document(tmp_path))
+    e, n = 512345.1, 4123456.2
+    shapes = {"ragged": [[e, n, 0], []], "empty_first": [[], [e, n, 0]], "named": [["wall", [e, n]]],
+              "flat_named": ["wall", e, n], "flagged": [e, n, True], "a_set": {e, n}, "frozen": frozenset({e, n}),
+              "tuples": [("wall", (e, n))], "beside_record": [{"name": "wall"}, e, n],
+              "arrays": [["wall", np.array([e, n])]], "negative": ["wall", -e]}
+    for key, value in shapes.items():
+        assert f.facts({key: value, "faces": 250000}, local_frame=True) == {"faces": 250000}, key
+        records = {"items": [{"name": "wall", key: value}]}
+        assert f.facts(records, local_frame=True) == {"items": [{"name": "wall"}]}, key
+    # the same shapes with local numbers stay
+    small = {"ragged": [[1.5, 2.5, 0], []], "named": [["wall", [1.5, 2.5]]], "flat_named": ["wall", 1.5],
+             "flagged": [1.5, True], "nothing": []}
+    assert f.facts(small, local_frame=True) == small
+    # records, also in nested lists: only what is absolute in each one goes
+    records = {"items": [{"name": "wall", "faces": 250000, "co": [e, n, 0]}, {"name": "floor", "co": [1.0, 2.0, 0.0]}],
+               "groups": [[{"faces": 250000}], []]}
+    assert f.facts(records, local_frame=True) == {
+        "items": [{"name": "wall", "faces": 250000}, {"name": "floor", "co": [1.0, 2.0, 0.0]}],
+        "groups": [[{"faces": 250000}], []]}

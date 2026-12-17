@@ -120,6 +120,7 @@ il resoconto le elenca con "aggiorna il plugin".
 | `IfcGeographicElement` (`USERDEFINED`, ObjectType `US` / `USM`...), nome `US12` / `USM3` | `IfcTriangulatedFaceSet` chiuso (watertight), colore per unità |
 | `PyArchInit_US` | sito, area, US, tipo e i campi della scheda US di PyArchInit (descrizione, interpretazione, periodo, fase, formazione, ...) |
 | `IfcElementQuantity` `PyArchInit_US_Quantities` | `NetVolume` (m³), `GrossArea` (area in pianta, m²), `Height`, `TopElevationMax`, `TopElevationMin`, `BottomElevationMin` |
+| un'ipotesi ricostruttiva | dalla 2.4.0, un proxy segnato `"virtual": true` o un'unità di tipo `USVs`, `USVn`, `VSF` (e le loro serie): `Virtual` = True in `PyArchInit_US`, il metodo di misura delle sue quantità "ipotesi ricostruttiva (non misurata)", uno stile traslucido nel blu delle unità virtuali (vedi [Proxy 3D delle US](gui/archaeology.md#proxy-3d-delle-us)) |
 | `IfcMaterial` | la formazione (`formazione`) o la definizione stratigrafica dell'unità |
 | `IfcGroup` | `Periodo X - Fase Y`, uno per ogni fase cronologica |
 | `IfcRelConnectsElements` | uno per ogni rapporto stratigrafico, con il suo nome (*Copre*, *Taglia*, *Si appoggia a*...) e descritto dal suo arco dell'Extended Matrix (vedi sotto) |

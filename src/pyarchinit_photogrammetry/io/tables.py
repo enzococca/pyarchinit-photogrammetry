@@ -227,6 +227,7 @@ TEXT: dict[str, tuple[str, str]] = {  # key: (Italian, English)
     "s_units": ("US", "Units"),
     "s_stones": ("Pietre", "Stones"),
     "s_proxies": ("Proxy US", "Unit proxies"),
+    "s_virtual": ("Ipotesi ricostruttive", "Reconstructive hypotheses"),
     "s_sections": ("Sezioni", "Sections"),
     "s_free": ("Disegni 3D", "3D drawings"),
     "free_id": ("ID", "ID"),
@@ -344,6 +345,8 @@ TEXT: dict[str, tuple[str, str]] = {  # key: (Italian, English)
     "bottom_min": ("Base: quota minima", "Bottom: lowest"),
     "bottom_max": ("Base: quota massima", "Bottom: highest"),
     "linked": ("Collegato a PyArchInit", "Linked to PyArchInit"),
+    "nature": ("Natura", "Nature"),
+    "hypothesis": ("ipotesi ricostruttiva", "reconstructive hypothesis"),
     "section": ("Sezione", "Section"),
     "kind": ("Tipo", "Kind"),
     "length": ("Lunghezza (m)", "Length (m)"),
@@ -819,8 +822,13 @@ def _stones(chunk, h: Labels) -> Sheet | None:
                   h("y_centroid")], rows, [None, 0, 4, 3, 3, 3, 3])
 
 
-def _proxies(chunk, h: Labels) -> Sheet | None:
-    entries = chunk.meta.get("proxies") or []
+def _proxies(chunk, h: Labels, virtual: bool = False) -> Sheet | None:
+    """The measured unit proxies of ``chunk`` (``virtual``: the reconstructive hypotheses, apart, with their
+    nature in the last column): a hypothesis is never among the measured ones."""
+    from ..archaeo.proxies import split_virtual
+
+    measured, hypotheses = split_virtual(chunk.meta.get("proxies") or [])
+    entries = hypotheses if virtual else measured
     if not entries:
         return None
 
@@ -833,8 +841,18 @@ def _proxies(chunk, h: Labels) -> Sheet | None:
     rows = [[e.get("name"), e.get("us"), e.get("area"), e.get("volume_m3"), e.get("area_m2"), pair(e.get("z_top"), 0),
              pair(e.get("z_top"), 1), pair(e.get("z_bottom"), 0), pair(e.get("z_bottom"), 1), bool(e.get("id_media"))]
             for e in entries]
-    return Sheet([h("proxy"), h("us"), h("area"), h("volume"), h("plan_area"), h("top_min"), h("top_max"),
-                  h("bottom_min"), h("bottom_max"), h("linked")], rows, [None, None, None, 4, 3, 3, 3, 3, 3, None])
+    headers = [h("proxy"), h("us"), h("area"), h("volume"), h("plan_area"), h("top_min"), h("top_max"),
+               h("bottom_min"), h("bottom_max"), h("linked")]
+    decimals = [None, None, None, 4, 3, 3, 3, 3, 3, None]
+    if virtual:
+        rows = [r + [h("hypothesis")] for r in rows]
+        headers, decimals = headers + [h("nature")], decimals + [None]
+    return Sheet(headers, rows, decimals)
+
+
+def _virtual_proxies(chunk, h: Labels) -> Sheet | None:
+    """The reconstructive hypotheses among the unit proxies (:func:`..archaeo.proxies.is_virtual`), apart."""
+    return _proxies(chunk, h, virtual=True)
 
 
 def _sections(chunk, h: Labels) -> Sheet | None:
@@ -906,7 +924,8 @@ def project_tables(chunk, language: str | None = None, progress=None) -> dict[st
                      ("s_thermal", lambda: _thermal(chunk, h))]
     builders += [("s_points", lambda: _points(chunk, h)), ("s_quote", lambda: _quote(chunk, h)),
                  ("s_units", lambda: _units(chunk, h)), ("s_stones", lambda: _stones(chunk, h)),
-                 ("s_proxies", lambda: _proxies(chunk, h)), ("s_sections", lambda: _sections(chunk, h)),
+                 ("s_proxies", lambda: _proxies(chunk, h)), ("s_virtual", lambda: _virtual_proxies(chunk, h)),
+                 ("s_sections", lambda: _sections(chunk, h)),
                  ("s_free", lambda: _free(chunk, h))]
     out: dict[str, Sheet] = {}
     for i, (key, build) in enumerate(builders):
