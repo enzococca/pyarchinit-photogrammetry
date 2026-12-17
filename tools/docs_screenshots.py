@@ -1189,7 +1189,9 @@ def _menu_picture(w, path, pump, QImage, QPainter, QColor, QPen, QPoint, QRect):
         bar = None
     width = max(title.right() + pad if bar is not None else 0, max(lx + img.width() for img, lx, _ in layers) + pad)
     height = max(ly + img.height() for img, _lx, ly in layers) + pad
-    width = min(max(width, 480), mb.width()) if bar is not None else width
+    if bar is not None:  # as wide as the titles of the bar: none of them cut
+        titles = mb.actionGeometry([a for a in mb.actions() if a.isVisible()][-1]).right() + pad
+        width = min(max(width, titles), mb.width())
     pic = QImage(width, height, QImage.Format.Format_RGB32)
     pic.fill(QColor("#ffffff"))
     p = QPainter(pic)
