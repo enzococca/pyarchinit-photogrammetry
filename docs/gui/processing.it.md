@@ -5,7 +5,7 @@ lavoro* nel loro ordine, poi ciò che si può fare dopo con i prodotti. Un esemp
 [tutorial](../tutorials/tell.md).
 
 !!! note "Salvataggio e foto che non si leggono"
-    Il progetto viene salvato dopo ogni passo, una volta che ha un file. I passi che leggono le foto (mappe di
+    Il progetto viene salvato dopo ogni passo, una volta che ha un file, con tutto ciò che il passo vi ha scritto. I passi che leggono le foto (mappe di
     profondità, texture, ortofoto, *Elabora tutto*) elencano prima le foto che non si leggono - file vuoti
     tenuti solo online da Dropbox, iCloud o OneDrive - e propongono *Ricollega a un'altra cartella...*,
     *Continua senza queste foto* o *Annulla*.

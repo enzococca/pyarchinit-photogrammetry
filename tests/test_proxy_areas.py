@@ -816,3 +816,22 @@ def test_a_link_removed_is_said_in_the_log(published, monkeypatch):
     publish(0)
     (line,) = [t for t in said if "ollegamento" in t]
     assert "US1.obj" in line and "US 1" in line and "area 1" in line and "2.US1.obj" in line
+
+
+# ------------------------------------------------------------------------------------------------ saved by the step
+def test_new_proxies_are_in_the_saved_project(trench, monkeypatch):
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w.doc.save()
+    w.setWindowModified(False)
+    _build(w, app, mw, monkeypatch)
+    assert _reopened(w) == {("1", "1"): 0.5} and not w.isWindowModified()
+
+
+def test_what_publishing_writes_in_the_entry_is_saved(published):
+    import pyarchinit_photogrammetry as ppg
+
+    w, publish, _pa, rows = published
+    publish(0)
+    (e, _other) = ppg.Document.open(w.doc.path).chunks[0].meta["proxies"]
+    assert e["id_us"] == rows["1"] and e["linked"] and e["id_media"] == w.chunk.meta["proxies"][0]["id_media"]

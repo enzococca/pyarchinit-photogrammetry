@@ -7,6 +7,7 @@ the session ends (see :mod:`.removal`).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shutil
@@ -46,6 +47,7 @@ class Document:
         self.chunks: list[Chunk] = []
         self.meta: dict = {}
         self.removals: list = []  # removals of this session that can still be undone (core.removal)
+        self._written: str | None = None  # what the last save of this session wrote
         self.saves = 0  # how many times it was saved in this session
         self.script_removals: list | None = None  # while a script runs: its chunk removals, to be undone
         self._path: Path | None = None
@@ -251,15 +253,25 @@ class Document:
         if self._path is None:
             raise ValueError("save() needs a path for a new document")
         self._settle_ties()
-        payload = {"format": "pyarchinit-photogrammetry", "version": FORMAT_VERSION, "meta": self.meta,
-                   "chunks": [c.to_dict() for c in self.chunks]}
+        text = self._text()
         tmp = self._path.with_suffix(".ppg.tmp")
-        tmp.write_text(json.dumps(payload, indent=1))
+        tmp.write_text(text)
         tmp.replace(self._path)
+        self._written = hashlib.sha256(text.encode()).hexdigest()
         for r in self.removals:  # what the file now says: the end of the session settles the files on it
             r.mark_saved()
         self.saves += 1
         return self._path
+
+    def _text(self) -> str:
+        """The project as its file says it."""
+        payload = {"format": "pyarchinit-photogrammetry", "version": FORMAT_VERSION, "meta": self.meta,
+                   "chunks": [c.to_dict() for c in self.chunks]}
+        return json.dumps(payload, indent=1)
+
+    def unsaved(self) -> bool:
+        """Whether the project has changed since it was last saved in this session (True when it was not)."""
+        return self._written != hashlib.sha256(self._text().encode()).hexdigest()
 
     def _repoint(self, old: Path, new: Path) -> None:
         """After *save as*: the photos kept inside the project folder (developed raw files, reference bands) are

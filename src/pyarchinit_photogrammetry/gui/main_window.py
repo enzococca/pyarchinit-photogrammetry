@@ -604,6 +604,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._sam_obj: dict | None = None  # SAM mask being edited (prompts, bounds, preview)
         self.last_report: dict | None = None
         self._started = document is not None
+        self._step_saved = None  # the project a step has just saved, while what follows the step runs
         self._task_done = False  # a processing step just ended: its changes are not an edit
         self._script_running = False  # a script runs: its changes are its own entry of Modifica > Annulla
         self.history: UndoHistory | None = None
@@ -2986,7 +2987,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def run_task(self, label: str, fn, on_done=None, refresh: bool = True, save: bool = True,
                  undo: bool = False, on_failed=None) -> bool:
-        """``fn(progress)`` in the background, then the project saved and the views refreshed.
+        """``fn(progress)`` in the background, then the project saved and the views refreshed; saved again after
+        ``on_done(result)`` when that changed it too (:meth:`_save_after_step`).
         ``undo``: the step is an edit (refined markers, a patch) that Modifica > Annulla takes back;
         so is a step announced with ``history.backup`` (points, faces); a processing step is not.
         A step that stops for want of the grid of a geoid (:class:`..gnss.heights.GridMissing`, also as
@@ -3008,13 +3010,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
         def done(result):
             self._task_done = True
+            saved = None  # the project written by this step
             try:
                 if save and self.doc.path:
-                    try:
-                        self._store_drawings()
-                        self.doc.save()
-                    except Exception as exc:
-                        log.error("Salvataggio non riuscito: %s\n%s", exc, traceback.format_exc())
+                    if self._save_step():
+                        saved = self.doc
                 elif not self.doc.path:
                     self._dirty(True)
                 if refresh:
@@ -3026,8 +3026,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     self.history.record(label)
                 else:
                     self.history.rebase()
-            if on_done is not None:
+            if on_done is None:
+                return
+            self._step_saved = saved
+            try:
                 on_done(result)
+            finally:  # also what it wrote before an error
+                self._step_saved = saved  # another step may have run meanwhile, under a dialog of this one
+                self._save_after_step()
+                self._step_saved = None
 
         def failed(*args):
             if self.history is not None:
@@ -3040,7 +3047,34 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 return
             self._error(*args)
 
+        self._save_after_step()  # started by the end of another step: what that wrote, before this one works on it
         return self.runner.run(label, guarded, done, failed)
+
+    def _save_step(self) -> bool:
+        """The project written at the end of a step; when it cannot be, the window says there is something to save."""
+        try:
+            self._store_drawings()
+            self.doc.save()
+            return True
+        except Exception as exc:  # noqa: BLE001 - the step is made: the project stays to be saved
+            log.error("Salvataggio non riuscito: %s\n%s", exc, traceback.format_exc())
+            self.setWindowModified(True)
+            return False
+
+    def _save_after_step(self) -> None:
+        """What the ``on_done`` of the step just ended wrote in the project (the proxies built, the media they were
+        published on) goes into the file too: :meth:`run_task` saves before it. Nothing when it wrote nothing, when the
+        step does not save, when the project is another one now or another step works on it."""
+        if self._step_saved is None or self._step_saved is not self.doc or self.runner.busy:
+            return
+        clean = self.history is not None and self.history.unchanged()
+        try:
+            self._store_drawings()
+            changed = self.doc.unsaved()
+        except Exception:  # noqa: BLE001 - the save says what is wrong
+            changed = True
+        if changed and self._save_step() and clean:  # saving writes the ties back as they are read: not an edit
+            self.history.rebase()
 
     # ---------------------------------------------------------------- file
     def new_document(self) -> None:
