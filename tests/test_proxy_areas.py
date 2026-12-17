@@ -346,3 +346,26 @@ def test_forms_of_every_area_reach_the_ifc_of_the_window_and_of_the_command_line
     pa.create_us("Saggio", "2", "1", "US", d_stratigrafica="cenere")
     recs = Records(pa.us_forms("Saggio"))
     assert recs.get("1", "1")["d_stratigrafica"] == "Strato 1" and recs.get("1", "2")["d_stratigrafica"] == "cenere"
+
+
+def test_an_outline_changed_twice_while_busy_is_one_proxy(trench, monkeypatch):
+    """Two changes waiting for the same proxy: built once, with its short name."""
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    (e,) = _build(w, app, mw, monkeypatch)
+    w._rebuild_proxies([(e[ID_FIELD], "US1", {"base": 99.0, "thickness": None})] * 2)
+    _settle(w, app)
+    assert _said(w.chunk.meta["proxies"]) == [("US1", "1", "1")]
+    assert [p.name for p in (w.chunk.data_dir / "proxies").iterdir()] == ["US1.ply"]
+
+
+def test_the_pieces_of_a_unit_renumbered_together_are_one_proxy(trench, monkeypatch):
+    """An entry of an earlier version, without the identity of its polygon, is found by both pieces of its unit."""
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w._add_unit(_unit("1", "1", 2.0, 1.0))
+    (e,) = _build(w, app, mw, monkeypatch)
+    del e[ID_FIELD]
+    _renumber(w, (0, "7", "1"), (1, "7", "1"))
+    assert _said(w.chunk.meta["proxies"]) == [("US7", "7", "1")]
+    assert [p.name for p in (w.chunk.data_dir / "proxies").iterdir()] == ["US7.ply"]

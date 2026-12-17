@@ -12797,9 +12797,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                    + (tr("; schede mancanti: {0}", ', '.join(missing)) if missing else ""))
 
     def delete_proxies(self, rows: list) -> None:
-        entries = self.chunk.meta.get("proxies", [])
         from ..archaeo.proxies import drop_files
 
+        entries = self.chunk.meta.get("proxies", [])
         keep = [e for i, e in enumerate(entries) if i not in set(rows)]
         drop_files(self.chunk.data_dir, [entries[i].get("file") for i in rows if i < len(entries)], keep)
         self.chunk.meta["proxies"] = keep
@@ -14247,6 +14247,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         from ..archaeo.proxies import proxy_file, proxy_names
 
         entries, folder = self.chunk.meta["proxies"], self.chunk.data_dir
+        items = list({id(e): (e, u) for e, u in items}.values())  # the pieces of a unit have one proxy
         names = proxy_names(entries, [(e, u.tipo, u.us, u.area) for e, u in items])
         moves = []
         for k, ((e, u), new) in enumerate(zip(items, names)):
@@ -14316,7 +14317,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         work = [(pid, name, params, UnitPolygon(by_id[pid].geometry, us=by_id[pid].us, area=by_id[pid].area,
                                                 tipo=by_id[pid].tipo, attributes=dict(by_id[pid].attributes),
                                                 sito=by_id[pid].sito))
-                for pid, name, params in items if pid in by_id]
+                # waiting twice for the same proxy (its outline changed again meanwhile): built once
+                for (pid, name), params in {(pid, name): params for pid, name, params in items}.items()
+                if pid in by_id]
         if not work:
             return
         dem, folder = ch.dem_path, ch.data_dir / "proxies"
