@@ -231,6 +231,39 @@ def _geo_tags_with(path, code: int) -> list[int]:
     return found
 
 
+def _outside_the_cells(path) -> bytes:
+    """The bytes of a TIFF without its tiles or strips (every IFD, masks included): headers, tags and texts. In the
+    compressed cells any short word turns up by chance."""
+    from PIL import Image
+
+    data = bytearray(Path(path).read_bytes())
+    Image.MAX_IMAGE_PIXELS = None
+    with Image.open(path) as im:
+        for k in range(im.n_frames):
+            im.seek(k)
+            for at, size in ((324, 325), (273, 279)):  # offsets and byte counts of the tiles, of the strips
+                for o, n in zip(im.tag_v2.get(at) or (), im.tag_v2.get(size) or ()):
+                    data[o:o + n] = bytes(n)
+    return bytes(data)
+
+
+def test_words_are_looked_for_outside_the_cells_only(tmp_path):
+    """A word in a tag is found, one that turns up in the cells is not: also in an overview."""
+    import rasterio
+
+    cells = np.zeros((1, 64, 64), np.uint8)
+    cells[0, 0, :6] = cells[0, 32, :6] = np.frombuffer(b".vrtXX", np.uint8)
+    path = tmp_path / "a.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=64, height=64, count=1, dtype="uint8", tiled=True,
+                       blockxsize=16, blockysize=16) as dst:
+        dst.write(cells)
+        dst.build_overviews([2], rasterio.enums.Resampling.nearest)
+    assert b".vrt" in path.read_bytes() and b".vrt" not in _outside_the_cells(path)
+    with rasterio.open(path, "r+") as dst:
+        dst.update_tags(source="/somewhere/mosaic.vrt")
+    assert b".vrt" in _outside_the_cells(path)
+
+
 def test_geo_tags_of_a_projected_tiff_name_its_code(tmp_path):
     from pyarchinit_photogrammetry.engine.dem import write_geotiff
 
@@ -254,8 +287,7 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
         with rasterio.open(site / "data" / name) as src:
             assert src.crs is None and not src.tags()
             assert max(abs(v) for v in src.bounds) < 100  # around the origin, not in Gauss-Boaga
-        data = (site / "data" / name).read_bytes()
-        # long words only: a short number such as the code 3004 turns up by chance in the compressed cells
+        data = _outside_the_cells(site / "data" / name)
         for word in (b"EPSG", b"Monte Mario", b"PROJCS", b".vrt", b"chunk_0"):
             assert word not in data, f"{name} holds {word!r}"
         assert not _geo_tags_with(site / "data" / name, 3004), f"{name} names the code 3004 in its tags"
