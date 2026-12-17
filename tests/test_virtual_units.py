@@ -79,6 +79,15 @@ def test_pane_total_leaves_out_hypotheses(qapp):
     assert pane.total.text() == "2 proxy, volume totale 5.000 m3"
 
 
+def test_log_line_of_new_proxies_sums_measured_units_only(qapp):
+    from pyarchinit_photogrammetry.gui.panels import proxies_created_line
+
+    line = proxies_created_line(ENTRIES)
+    assert line.startswith("5 proxy creati, volume misurato 5.000 m3 (2 misurati)")
+    assert "3 ipotesi ricostruttive (23.000 m3)" in line
+    assert proxies_created_line(ENTRIES[:2]) == "2 proxy creati, volume 5.000 m3"
+
+
 @pytest.fixture(scope="module")
 def qapp():
     import os

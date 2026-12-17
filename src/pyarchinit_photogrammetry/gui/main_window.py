@@ -46,7 +46,7 @@ from .icons import app_icon, icon
 from .image_views import RASTER_TITLES, RELIEF_KINDS, US_COLORS, PhotoView, RasterView
 from .model_view import ModelView
 from .panels import (ConsolePane, LayersPane, LogPane, PhotosPane, PhotosPanel, ProxiesPane, PyArchInitPane, ReferencePane,
-                     SectionsPane, WorkspaceTree, axis_text)
+                     SectionsPane, WorkspaceTree, axis_text, proxies_created_line)
 from .ppk_dialog import PpkDialog
 from .start_page import StartPage
 from .undo import ScriptChanged, UndoHistory
@@ -13045,8 +13045,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self.proxies_pane.set_proxies(self.chunk.meta["proxies"])
             self._show_pane(self.left_tabs, self.proxies_pane)
             self._show_model("proxies")
-            self.log_pane.info(tr("{0} proxy creati, volume {1:.3f} m3",
-                                  len(entries), sum(e['volume_m3'] for e in entries)))
+            self.log_pane.info(proxies_created_line(entries))
 
         self.run_task("Proxy delle US", job, done)
 

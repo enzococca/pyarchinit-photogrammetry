@@ -3010,6 +3010,19 @@ def svg_preview(path: Path, max_width: int = 1400, min_line_px: float = 1.6, min
     return text.encode("utf-8"), shown
 
 
+def proxies_created_line(entries: list[dict]) -> str:
+    """The log line after *Crea proxy*: how many proxies and the volume of the measured ones only; reconstructive
+    hypotheses (:func:`..archaeo.proxies.is_virtual`) are counted apart, outside the volume."""
+    from ..archaeo.proxies import volume_totals
+
+    t = volume_totals(entries)
+    if t["virtual"]:
+        return tr("{0} proxy creati, volume misurato {1:.3f} m3 ({2} misurati); {3} ipotesi ricostruttive "
+                  "({4:.3f} m3), fuori dal volume", len(entries), t["measured_m3"], t["measured"], t["virtual"],
+                  t["virtual_m3"])
+    return tr("{0} proxy creati, volume {1:.3f} m3", len(entries), t["measured_m3"])
+
+
 class ProxiesPane(QWidget):
     """3D proxies of the stratigraphic units: list, 3D view, export, link to PyArchInit."""
 
