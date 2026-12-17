@@ -164,6 +164,28 @@ def test_odm_camera_id_as_odm_makes_it(chunk, tmp_path):
     assert set(cams) == {"all", "v2   4000 3000 brown 0.85"} and cams["all"] == cams["v2   4000 3000 brown 0.85"]
 
 
+def test_export_again_into_the_same_folder_leaves_nothing_stale(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape, export_webodm
+
+    out = tmp_path / "odm"
+    out.mkdir()
+    (out / "mine.txt").write_text("not ours")
+    export_webodm(chunk, out, photos="copy")
+    assert (out / "gcp_list.txt").exists() and len(list((out / "images").iterdir())) == 8
+    for m in chunk.markers:  # the GCPs taken away, a photo disabled
+        m.reference.location = None
+    chunk.cameras[0].enabled = False
+    r = export_webodm(chunk, out, photos="list")
+    assert not (out / "gcp_list.txt").exists() and not (out / "check_points.txt").exists()
+    assert not list((out / "images").iterdir()) and (out / "mine.txt").read_text() == "not ours"
+    assert "gcp_list.txt" not in r["files"]
+    ms = tmp_path / "ms"
+    export_metashape(chunk, ms, products=False)
+    (ms / "dem.tif").write_bytes(b"old")  # a product of an earlier export the chunk no longer has
+    export_metashape(chunk, ms, products=False)
+    assert not (ms / "dem.tif").exists() and (ms / "cameras.out").exists()
+
+
 def test_webodm_photos_copied_or_linked(chunk, tmp_path):
     from pyarchinit_photogrammetry.io.exchange import export_webodm
 

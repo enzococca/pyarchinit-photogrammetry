@@ -131,6 +131,53 @@ def _measured(marker):
     return [(k, p) for k, p in marker.projections.items() if p.measured]
 
 
+# files an export writes: an export into the same folder first takes away those of the export before (and the
+# photos and products it listed in MANIFEST), never anything else in the folder
+MANIFEST = ".ppg_export.json"
+WEBODM_FILES = ("images.txt", "gcp_list.txt", "check_points.txt", "geo.txt", "cameras.json", "README.txt")
+METASHAPE_FILES = ("cameras.out", "list.txt", "transform.txt", "reference_cameras.csv", "reference_markers.csv",
+                   "marker_projections.csv", "crs.txt", "dense_cloud.laz", "dense_cloud.las", "model.obj", "model.mtl",
+                   "dem.tif", "dem_interpolata.tif", "orthomosaic.tif", "README.txt")
+
+
+def _files_in(out: Path) -> set[str]:
+    found = set()
+    for root, _dirs, names in os.walk(out):
+        for n in names:
+            found.add(Path(os.path.relpath(Path(root) / n, out)).as_posix())
+    found.discard(MANIFEST)
+    return found
+
+
+def _clear_previous(out: Path, fixed) -> set[str]:
+    """Take away the files of an earlier export into ``out``: the names this exporter always writes and those its
+    manifest lists. Returns the files left in the folder (not ours)."""
+    import json
+
+    listed = []
+    try:
+        listed = json.loads((out / MANIFEST).read_text(encoding="utf-8")).get("files", [])
+    except (OSError, ValueError):
+        pass
+    root = out.resolve()
+    for rel in {*fixed, *listed}:
+        p = out / rel
+        try:
+            inside = p.parent.resolve() == root or root in p.parent.resolve().parents
+        except OSError:
+            continue
+        if inside and (p.is_symlink() or p.is_file()):
+            p.unlink()
+    return _files_in(out)
+
+
+def _write_manifest(out: Path, before: set[str], kind: str) -> None:
+    import json
+
+    files = sorted(_files_in(out) - before)
+    (out / MANIFEST).write_text(json.dumps({"export": kind, "files": files}, indent=1), encoding="utf-8")
+
+
 # ------------------------------------------------------------------ WebODM / ODM
 def opensfm_camera(sensor) -> tuple[dict, list[str]]:
     """An OpenSfM camera of ``cameras.json`` for a sensor and the warnings: ``brown`` for frame cameras
@@ -207,6 +254,7 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     cams = [c for c in chunk.cameras if c.enabled]
+    before = _clear_previous(out, WEBODM_FILES)
     if not cams:
         raise RuntimeError(f"no enabled photo in chunk {chunk.label}")
     names = _image_names(cams)
@@ -320,6 +368,7 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
     lens = sorted({c["projection_type"] for c in cameras_json.values()})
     (out / "README.txt").write_text(_webodm_readme(photos, files, lens, chunk.label), encoding="utf-8")
     files.append("README.txt")
+    _write_manifest(out, before, "webodm")
     progress(1.0, "Cartella per WebODM pronta")
     return {"folder": out, "files": files, "photos": len(cams), "geolocated": n_geo, "markers": n_markers,
             "projections": n_proj, "warnings": warns}
@@ -539,6 +588,7 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
     out.mkdir(parents=True, exist_ok=True)
     if not chunk.aligned_cameras:
         raise RuntimeError(f"chunk {chunk.label} is not aligned")
+    before = _clear_previous(out, METASHAPE_FILES)
     warns: list[str] = []
     files: list[str] = []
     progress(0.05, "Camere e punti di legame (Bundler)")
@@ -643,6 +693,7 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
         files += made
     (out / "README.txt").write_text(_metashape_readme(chunk, b, made), encoding="utf-8")
     files.append("README.txt")
+    _write_manifest(out, before, "metashape")
     progress(1.0, "Cartella per Metashape pronta")
     return {"folder": out, "files": files, "cameras": b["cameras"], "points": b["points"],
             "observations": b["observations"], "markers": n_markers, "sensors": len(used), "offset": off,
