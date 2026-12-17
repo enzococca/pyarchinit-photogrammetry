@@ -181,10 +181,65 @@ def test_export_again_into_the_same_folder_leaves_nothing_stale(chunk, tmp_path)
     assert not list((out / "images").iterdir()) and (out / "mine.txt").read_text() == "not ours"
     assert "gcp_list.txt" not in r["files"]
     ms = tmp_path / "ms"
-    export_metashape(chunk, ms, products=False)
-    (ms / "dem.tif").write_bytes(b"old")  # a product of an earlier export the chunk no longer has
-    export_metashape(chunk, ms, products=False)
-    assert not (ms / "dem.tif").exists() and (ms / "cameras.out").exists()
+    ortho = tmp_path / "ortho.tif"
+    ortho.write_bytes(b"ortho")
+    chunk._set_product("orthomosaic", ortho)
+    export_metashape(chunk, ms)
+    assert (ms / "orthomosaic.tif").read_bytes() == b"ortho"
+    chunk.products.pop("orthomosaic")  # a product the chunk no longer has: its old copy goes
+    export_metashape(chunk, ms)
+    assert not (ms / "orthomosaic.tif").exists() and (ms / "cameras.out").exists()
+
+
+def test_files_of_the_user_survive_an_export(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape
+
+    out = tmp_path / "ms"
+    out.mkdir()
+    mine = {"dem.tif": b"my dem", "orthomosaic.tif": b"my ortho", "model.mtl": b"my mtl", "notes.txt": b"n"}
+    for name, data in mine.items():
+        (out / name).write_bytes(data)
+    export_metashape(chunk, out, products=False)
+    export_metashape(chunk, out, products=False)  # and again: still not ours
+    assert all((out / n).read_bytes() == d for n, d in mine.items())
+
+
+def test_photos_already_in_images_are_never_deleted(tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    ch = _chunk(tmp_path)
+    out = tmp_path / "task"
+    (out / "images").mkdir(parents=True)
+    for c in ch.cameras:  # ODM's layout: the photos of the project live in <out>/images
+        dst = out / "images" / Path(c.path).name
+        dst.write_bytes(b"photo " + c.label.encode())
+        c.path = str(dst)
+    for mode in ("copy", "link", "copy"):
+        export_webodm(ch, out, photos=mode)
+        for c in ch.cameras:
+            p = Path(c.path)
+            assert p.is_file() and not p.is_symlink() and p.read_bytes() == b"photo " + c.label.encode(), mode
+    # a different file of the user under the name of a photo: left alone, with a warning
+    ch2 = _chunk(tmp_path / "second")
+    out2 = tmp_path / "task2"
+    (out2 / "images").mkdir(parents=True)
+    (out2 / "images" / "IMG_003.JPG").write_bytes(b"someone else's")
+    r = export_webodm(ch2, out2, photos="copy")
+    assert (out2 / "images" / "IMG_003.JPG").read_bytes() == b"someone else's"
+    assert any("same name" in w for w in r["warnings"])
+
+
+def test_an_export_of_the_other_kind_is_left_alone(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_metashape, export_webodm
+
+    out = tmp_path / "both"
+    export_metashape(chunk, out, products=False)
+    export_webodm(chunk, out)
+    export_webodm(chunk, out)  # its own earlier files go, the Metashape ones stay
+    assert (out / "cameras.out").exists() and (out / "reference_markers.csv").exists()
+    assert (out / "gcp_list.txt").exists()
+    export_metashape(chunk, out, products=False)
+    assert (out / "gcp_list.txt").exists() and (out / "cameras.json").exists()
 
 
 def test_webodm_photos_copied_or_linked(chunk, tmp_path):

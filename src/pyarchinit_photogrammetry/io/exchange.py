@@ -31,6 +31,9 @@ Metashape (:func:`export_metashape`), a folder for *File > Import*:
 * ``marker_projections.csv``: where every marker was measured in the photos (Bundler cannot carry it);
 * the products (dense cloud LAZ/LAS, model OBJ, DEM and orthomosaic GeoTIFF) in the chunk CRS;
 * ``README.txt`` with the steps in Metashape.
+
+Exporting again into the same folder: the exporter only ever removes files that its own previous export of the same
+kind wrote into that folder (``.ppg_export_<kind>.json``), and never the photo a camera of the chunk reads.
 """
 from __future__ import annotations
 
@@ -140,51 +143,80 @@ def _measured(marker):
     return [(k, p) for k, p in marker.projections.items() if p.measured]
 
 
-# files an export writes: an export into the same folder first takes away those of the export before (and the
-# photos and products it listed in MANIFEST), never anything else in the folder
-MANIFEST = ".ppg_export.json"
-WEBODM_FILES = ("images.txt", "gcp_list.txt", "check_points.txt", "geo.txt", "cameras.json", "README.txt")
-METASHAPE_FILES = ("cameras.out", "list.txt", "transform.txt", "reference_cameras.csv", "reference_markers.csv",
-                   "marker_projections.csv", "crs.txt", "dense_cloud.laz", "dense_cloud.las", "model.obj", "model.mtl",
-                   "dem.tif", "dem_interpolata.tif", "orthomosaic.tif", "README.txt")
+# An export into a folder that holds an earlier export of the same kind first removes the files that earlier export
+# wrote, as its manifest (one per kind) lists them. The exporter only ever removes files that its own previous export
+# of the same kind wrote into that folder, and never the photo a camera of the chunk reads: no manifest, nothing
+# removed. Files of the user are overwritten only when this export writes a file of that very name.
 
 
-def _files_in(out: Path) -> set[str]:
-    found = set()
+REMOVAL_RULE = ("Exporting again into this folder removes only the files the previous export of the same kind wrote "
+                "here (listed in its .ppg_export_<kind>.json), never a photo and never other files.")
+
+
+def _manifest(kind: str) -> str:
+    return f".ppg_export_{kind}.json"
+
+
+def _state(out: Path) -> dict[str, tuple[int, int]]:
+    """Every file under ``out`` (links included, not followed) with its modification time and size."""
+    found = {}
     for root, _dirs, names in os.walk(out):
         for n in names:
-            found.add(Path(os.path.relpath(Path(root) / n, out)).as_posix())
-    found.discard(MANIFEST)
+            p = Path(root) / n
+            try:
+                st = p.lstat()
+            except OSError:
+                continue
+            found[Path(os.path.relpath(p, out)).as_posix()] = (st.st_mtime_ns, st.st_size)
+    for kind in ("webodm", "metashape"):
+        found.pop(_manifest(kind), None)
     return found
 
 
-def _clear_previous(out: Path, fixed) -> set[str]:
-    """Take away the files of an earlier export into ``out``: the names this exporter always writes and those its
-    manifest lists. Returns the files left in the folder (not ours)."""
+def _same(a, b) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def _clear_previous(out: Path, kind: str, sources) -> tuple[dict, set[str]]:
+    """Remove the files the previous export of ``kind`` wrote into ``out`` (its manifest), never one of ``sources``
+    (the photos of the chunk; a link is removed, not what it points to). Returns the state of the folder after
+    and the files of that manifest (gone now, or kept because they are a photo)."""
     import json
 
-    listed = []
+    listed: list[str] = []
     try:
-        listed = json.loads((out / MANIFEST).read_text(encoding="utf-8")).get("files", [])
-    except (OSError, ValueError):
+        data = json.loads((out / _manifest(kind)).read_text(encoding="utf-8"))
+        if data.get("export") == kind:
+            listed = [str(f) for f in data.get("files", [])]
+    except (OSError, ValueError, AttributeError):
         pass
     root = out.resolve()
-    for rel in {*fixed, *listed}:
+    for rel in listed:
         p = out / rel
         try:
-            inside = p.parent.resolve() == root or root in p.parent.resolve().parents
+            parent = p.parent.resolve()
         except OSError:
             continue
-        if inside and (p.is_symlink() or p.is_file()):
+        if not (parent == root or root in parent.parents):
+            continue
+        if p.is_symlink():
             p.unlink()
-    return _files_in(out)
+        elif p.is_file() and not any(_same(p, src) for src in sources):
+            p.unlink()
+    return _state(out), set(listed)
 
 
-def _write_manifest(out: Path, before: set[str], kind: str) -> None:
+def _write_manifest(out: Path, before: dict, kind: str, keep=()) -> None:
+    """The manifest of this export: the files it made or changed under ``out`` (and ``keep``: photos it found in
+    place are not among them)."""
     import json
 
-    files = sorted(_files_in(out) - before)
-    (out / MANIFEST).write_text(json.dumps({"export": kind, "files": files}, indent=1), encoding="utf-8")
+    after = _state(out)
+    files = sorted({f for f, st in after.items() if before.get(f) != st} | set(keep))
+    (out / _manifest(kind)).write_text(json.dumps({"export": kind, "files": files}, indent=1), encoding="utf-8")
 
 
 # ------------------------------------------------------------------ WebODM / ODM
@@ -263,7 +295,8 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     cams = [c for c in chunk.cameras if c.enabled]
-    before = _clear_previous(out, WEBODM_FILES)
+    sources = [c.path for c in chunk.cameras]
+    before, _previous = _clear_previous(out, "webodm", sources)
     if not cams:
         raise RuntimeError(f"no enabled photo in chunk {chunk.label}")
     names = _image_names(cams)
@@ -286,12 +319,18 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
         img = out / "images"
         img.mkdir(exist_ok=True)
         copied = 0
+        blocked: list[str] = []
         for i, c in enumerate(cams):
             if c.key in missing_keys:
                 continue
             dst = img / names[c.key]
-            if dst.exists() or dst.is_symlink():
+            if _same(dst, c.path):  # the photo is already there (it may be the photo itself): left as it is
+                continue
+            if dst.is_symlink():  # a link of an earlier export or of the user: pointing elsewhere, replaced
                 dst.unlink()
+            elif dst.exists():  # a different file of the user under that name: never overwritten
+                blocked.append(names[c.key])
+                continue
             if photos == "copy":
                 shutil.copy2(c.path, dst)
             else:
@@ -305,6 +344,9 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
         files.append("images/")
         if copied:
             warns.append(f"{copied} photos copied: links could not be made on this computer")
+        if blocked:
+            warns.append(f"{len(blocked)} photos not written: images/ holds another file of the same name "
+                         f"(first: {blocked[0]})")
     georef = not crs_mod.is_local(chunk.crs)
     by_key = {c.key: c for c in cams}
     n_geo = n_markers = n_proj = 0
@@ -410,6 +452,7 @@ def _webodm_readme(photos: str, files: list[str], lens: list[str], label: str) -
               "Add --use-fixed-camera-params to keep the calibrations as they are."]
     if photos == "list":
         lines += ["", "The photos were not copied: images.txt lists them."]
+    lines += ["", REMOVAL_RULE]
     return "\n".join(lines) + "\n"
 
 
@@ -602,7 +645,7 @@ def export_metashape(chunk, out, products: bool = True, max_points: int | None =
     out.mkdir(parents=True, exist_ok=True)
     if not chunk.aligned_cameras:
         raise RuntimeError(f"chunk {chunk.label} is not aligned")
-    before = _clear_previous(out, METASHAPE_FILES)
+    before, _previous = _clear_previous(out, "metashape", [c.path for c in chunk.cameras])
     warns: list[str] = []
     files: list[str] = []
     progress(0.05, "Camere e punti di legame (Bundler)")
@@ -748,7 +791,8 @@ def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
              "(dense_cloud.las)", "model.obj": "Import Model (model.obj)", "dem.tif": "Import DEM (dem.tif)",
              "orthomosaic.tif": "Import Orthomosaic (orthomosaic.tif)"}[m] for m in made)
                   + ": they are in the coordinates of crs.txt, so after step 4."]
-    steps += ["", "Without the reference (step 4) the project stays in the local frame of cameras.out."]
+    steps += ["", "Without the reference (step 4) the project stays in the local frame of cameras.out.", "",
+              REMOVAL_RULE]
     if not b["measured"]:
         steps += ["", "The chunk had no COLMAP model of its alignment: the observations of the tie points in cameras.out "
                   "are the tie points projected in the photos that see them, not image measurements."]
