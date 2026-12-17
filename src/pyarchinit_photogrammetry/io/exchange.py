@@ -16,8 +16,8 @@ WebODM / ODM (:func:`export_webodm`), a folder to upload as a task or to give to
   accuracies are what it uses;
 * ``cameras.json``: the calibrations as OpenSfM cameras (``--cameras``), normalised by the longer side of
   the photo, the inverse of :func:`..integrations.webodm.sensor_from_opensfm`; keyed by the camera id
-  OpenSfM derives from the EXIF of the photos (``v2 make model width height projection focal_ratio``),
-  which is how ODM matches a calibration to its photos;
+  ODM derives from the EXIF of the photos (``v2 make model width height projection focal_ratio``), which is
+  how ODM matches a calibration to its photos, and with one sensor also by ``all`` (every camera);
 * ``README.txt`` with the ODM options.
 
 Metashape (:func:`export_metashape`), a folder for *File > Import*:
@@ -154,18 +154,31 @@ def opensfm_camera(sensor) -> tuple[dict, list[str]]:
     return cam, warns
 
 
-def opensfm_camera_id(sensor, exif: dict | None, projection: str) -> str:
-    """The id OpenSfM (and so ODM) gives the camera of a photo: ``v2 <make> <model> <width> <height>
-    <projection> <focal ratio>``, lower case, the focal ratio the 35 mm equivalent over 36 (0 without it)."""
+def odm_focal_ratio(exif: dict | None, width: int) -> tuple[float, bool]:
+    """The focal ratio ODM gives a photo (``opendm/photo.py``, ``extract_focal``): the 35 mm equivalent over 36,
+    else the focal length over the sensor width from FocalPlaneXResolution, else 0.85. The flag is True for
+    that last guess, where ODM looks the camera up in OpenSfM's sensor database first (not available here)."""
     exif = exif or {}
-    make = str(exif.get("make") or "unknown").strip()
-    model = str(exif.get("model") or "unknown").strip()
-    if make.lower() != "unknown":
-        model = model.replace(make, "").strip()
-    f35 = exif.get("focal_length_35mm") or 0.0
-    focal = float(f35) / 36.0 if f35 else 0.0
+    f35 = exif.get("focal_length_35mm")
+    if f35 and float(f35) > 0:
+        return float(f35) / 36.0, False
+    focal, pitch = exif.get("focal_length_mm"), exif.get("focal_plane_mm_per_px")
+    if focal and pitch:
+        return float(focal) / (int(width) * float(pitch)), False
+    return 0.85, True
+
+
+def opensfm_camera_id(sensor, exif: dict | None, projection: str) -> str:
+    """The camera id ODM gives the photos of a sensor, as ``Photo.camera_id`` of ``opendm/photo.py`` makes it:
+    ``v2 <make> <model> <width> <height> <projection> <focal ratio>`` in lower case, make and model as the EXIF
+    has them (empty when missing; the make is not taken out of the model), the focal ratio of
+    :func:`odm_focal_ratio` cut to six characters."""
+    exif = exif or {}
+    make = str(exif.get("make") or "").strip()
+    model = str(exif.get("model") or "").strip()
+    ratio, _guess = odm_focal_ratio(exif, sensor.width)
     return " ".join(["v2", make, model, str(int(sensor.width)), str(int(sensor.height)), projection,
-                     str(float(focal))[:6]]).lower()
+                     str(float(ratio))[:6]]).lower()
 
 
 def _sensor_exif(chunk, sensor_key: int) -> dict | None:
@@ -293,7 +306,13 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
         s = chunk.sensors[key]
         cam, w = opensfm_camera(s)
         warns += w
-        cameras_json[opensfm_camera_id(s, _sensor_exif(chunk, key), cam["projection_type"])] = cam
+        exif = _sensor_exif(chunk, key)
+        if odm_focal_ratio(exif, s.width)[1] and len(used) > 1:
+            warns.append(f"{s.label}: no focal length in the EXIF to make ODM's camera id; ODM may take it from "
+                         f"its sensor database and then not apply this calibration")
+        cameras_json[opensfm_camera_id(s, exif, cam["projection_type"])] = cam
+    if len(used) == 1:  # one camera: ODM applies the "all" entry to every camera model, whatever its id
+        cameras_json["all"] = dict(next(iter(cameras_json.values())))
     import json
 
     (out / "cameras.json").write_text(json.dumps(cameras_json, indent=2), encoding="utf-8")
@@ -322,7 +341,8 @@ def _webodm_readme(photos: str, files: list[str], lens: list[str], label: str) -
     lines += [f"  {f:18} {desc[f]}" for f in files if f in desc]
     lines += ["", "ODM options:",
               "  --cameras cameras.json   use these calibrations (applied to the photos whose camera id matches the "
-              "key of the file, made from their EXIF)",
+              "key of the file, made from their EXIF; the key 'all', written for a single camera, applies to every "
+              "photo)",
               f"  --camera-lens {lens[0] if len(lens) == 1 else 'auto'}"
               "      the lens model of cameras.json",
               "  --geo geo.txt            the positions of the photos (instead of their GPS)",

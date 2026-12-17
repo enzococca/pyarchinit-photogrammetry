@@ -462,7 +462,7 @@ folder with public, documented formats only, and a `README.txt` with the steps t
 | `cameras.json` | the calibrations as OpenSfM cameras (`brown`, or `fisheye_opencv` for fisheye lenses), for ODM's `--cameras` |
 
 ODM applies a calibration of `cameras.json` to the photos whose camera id - made from their EXIF: make, model, size,
-lens model and focal length - is its key; the README lists the options (`--cameras cameras.json`, `--camera-lens`,
+lens model and focal length, as ODM makes it - is its key (with a single camera the key `all` is written too, which ODM applies to every photo); the README lists the options (`--cameras cameras.json`, `--camera-lens`,
 `--geo geo.txt`, `--use-fixed-camera-params`). Without a coordinate system (a local frame) `gcp_list.txt` and
 `geo.txt` are left out, with a warning.
 

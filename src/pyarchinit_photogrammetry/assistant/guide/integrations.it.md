@@ -478,7 +478,7 @@ una cartella con formati pubblici e documentati, e un `README.txt` con i passi d
 | `cameras.json` | le calibrazioni come camere OpenSfM (`brown`, o `fisheye_opencv` per gli obiettivi fisheye), per `--cameras` di ODM |
 
 ODM applica una calibrazione di `cameras.json` alle foto il cui identificativo di camera - fatto dai loro EXIF: marca,
-modello, dimensioni, modello di obiettivo e focale - è la sua chiave; il README elenca le opzioni (`--cameras
+modello, dimensioni, modello di obiettivo e focale, come lo fa ODM - è la sua chiave (con una sola camera si scrive anche la chiave `all`, che ODM applica a tutte le foto); il README elenca le opzioni (`--cameras
 cameras.json`, `--camera-lens`, `--geo geo.txt`, `--use-fixed-camera-params`). Senza sistema di coordinate (un sistema
 locale) `gcp_list.txt` e `geo.txt` non vengono scritti, con un avviso.
 

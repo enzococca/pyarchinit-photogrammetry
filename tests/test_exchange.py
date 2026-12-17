@@ -120,7 +120,7 @@ def test_webodm_geo_txt_and_cameras_json(chunk, tmp_path):
         assert np.isnan(r[3:6]).all() and r[6:] == [0.1, 0.1]
         assert len(r) == 8
     cams = json.loads((tmp_path / "odm" / "cameras.json").read_text())
-    assert len(cams) == 2 and all(k.startswith("v2 unknown unknown ") for k in cams)
+    assert len(cams) == 2 and all(k.startswith("v2   ") for k in cams)  # no EXIF: empty make and model, as ODM
     for s in chunk.sensors.values():
         key = next(k for k, v in cams.items() if v["width"] == s.width)
         model, params = sensor_from_opensfm(cams[key])
@@ -144,6 +144,24 @@ def test_webodm_geo_txt_photo_not_aligned_has_no_angles(chunk, tmp_path):
     row = next(ln.split() for ln in (tmp_path / "odm" / "geo.txt").read_text().splitlines()
                if ln.startswith(Path(cam.path).name))
     assert row[4:7] == ["nan", "nan", "nan"] and [float(v) for v in row[7:]] == [0.03, 0.05]
+
+
+def test_odm_camera_id_as_odm_makes_it(chunk, tmp_path):
+    from pyarchinit_photogrammetry.core.camera import Sensor
+    from pyarchinit_photogrammetry.io.exchange import export_webodm, odm_focal_ratio, opensfm_camera_id
+
+    s = Sensor(key=0, label="R5", width=8192, height=5464, model="OPENCV")
+    canon = {"make": "Canon", "model": "Canon EOS R5", "focal_length_mm": 24.0, "focal_plane_mm_per_px": 0.0045}
+    # no 35 mm focal: the focal length over the sensor width (8192 px x 0.0045 mm); the make stays in the model
+    assert opensfm_camera_id(s, canon, "brown") == "v2 canon canon eos r5 8192 5464 brown 0.6510"
+    assert opensfm_camera_id(s, {**canon, "focal_length_35mm": 24}, "brown").endswith(" brown 0.6666")
+    assert odm_focal_ratio({"make": "Canon"}, 8192) == (0.85, True)
+    assert opensfm_camera_id(s, None, "brown") == "v2   8192 5464 brown 0.85"
+    for c in chunk.cameras:  # one sensor: also the key "all"
+        c.sensor_key = 0
+    export_webodm(chunk, tmp_path / "odm")
+    cams = json.loads((tmp_path / "odm" / "cameras.json").read_text())
+    assert set(cams) == {"all", "v2   4000 3000 brown 0.85"} and cams["all"] == cams["v2   4000 3000 brown 0.85"]
 
 
 def test_webodm_photos_copied_or_linked(chunk, tmp_path):
