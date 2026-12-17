@@ -474,7 +474,7 @@ una cartella con formati pubblici e documentati, e un `README.txt` con i passi d
 | `images/` o `images.txt` | le foto, copiate o collegate (`--copy-photos`, `--link-photos`), oppure, in modo predefinito, solo il loro elenco |
 | `gcp_list.txt` | il file dei punti di controllo di ODM: il CRS sulla prima riga, poi ogni misura di un marker con coordinate di riferimento (`geo_x geo_y geo_z im_x im_y nome_foto nome_gcp`); i pixel di ODM partono da (0, 0) al centro del primo pixel, quelli di questo programma da (0,5, 0,5): lo spostamento è applicato |
 | `check_points.txt` | i punti di verifica nello stesso formato (ODM non li ha: servono per controllare il suo risultato) |
-| `geo.txt` | posizione e orientamento (omega, phi, kappa) di ogni foto allineata nel CRS del chunk, con la sua accuratezza (opzione `--geo` di ODM) |
+| `geo.txt` | la posizione di ogni foto allineata nel CRS del chunk, con la sua accuratezza (opzione `--geo` di ODM); gli angoli sono scritti `nan`, che ODM legge come "nessun angolo": i suoi yaw, pitch e roll sono quelli del corpo di un drone, senza una conversione esatta da una rotazione della camera |
 | `cameras.json` | le calibrazioni come camere OpenSfM (`brown`, o `fisheye_opencv` per gli obiettivi fisheye), per `--cameras` di ODM |
 
 ODM applica una calibrazione di `cameras.json` alle foto il cui identificativo di camera - fatto dai loro EXIF: marca,

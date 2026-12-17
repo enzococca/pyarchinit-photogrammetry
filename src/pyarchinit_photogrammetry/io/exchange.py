@@ -9,8 +9,11 @@ WebODM / ODM (:func:`export_webodm`), a folder to upload as a task or to give to
 * ``gcp_list.txt``: ODM's ground control file - the CRS on the first line, then
   ``geo_x geo_y geo_z im_x im_y image_name gcp_name`` for every measurement of a referenced marker. ODM's
   pixels have the centre of the first pixel at (0, 0) (OpenSfM), this program's at (0.5, 0.5) (COLMAP);
-* ``geo.txt``: ODM's image geolocation file, ``image_name x y z omega phi kappa horz_accuracy vert_accuracy``
-  for the aligned photos in the chunk CRS;
+* ``geo.txt``: ODM's image geolocation file, ``image_name x y z yaw pitch roll horz_accuracy vert_accuracy``
+  for the aligned photos in the chunk CRS. The angles are written ``nan``: ODM reads them as the yaw, pitch
+  and roll of a drone body (``opendm/photo.py``, ``compute_opk``) through an ECEF construction that has no
+  exact inverse from a camera rotation, and NaN is what ODM takes for "no angles"; the positions and their
+  accuracies are what it uses;
 * ``cameras.json``: the calibrations as OpenSfM cameras (``--cameras``), normalised by the longer side of
   the photo, the inverse of :func:`..integrations.webodm.sensor_from_opensfm`; keyed by the camera id
   OpenSfM derives from the EXIF of the photos (``v2 make model width height projection focal_ratio``),
@@ -45,6 +48,8 @@ from .exports import opk_from_rotation
 
 DEFAULT_ACCURACY = 0.1  # metres: the accuracy given to the positions of photos without a reference of their own
 FISHEYE_MODELS = {"SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE", "OPENCV_FISHEYE"}
+# geo.txt: yaw pitch roll left out (ODM's GeoFile takes NaN for "no angles"; see the module docstring)
+NO_ANGLES = "nan nan nan"
 _FLIP = np.diag([1.0, -1.0, -1.0])  # OpenCV camera axes (y down, z forward) <-> Bundler's (y up, looking down -z)
 
 
@@ -237,19 +242,18 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
         warns.append("the chunk has no coordinate system (local frame): gcp_list.txt and geo.txt not written")
     else:
         header = _odm_crs_line(chunk.crs) + "\n"
-        # -- geo.txt: the aligned photos where the alignment put them, the others at their reference
+        # -- geo.txt: the aligned photos where the alignment put them, the others at their reference; no angles
         lines = []
         for c in cams:
             if c.aligned:
                 centre, rot = _world_pose(chunk, c)
-                o, p, k = opk_from_rotation(rot)
                 h, v = _accuracy(c.reference, accuracy) if c.reference.enabled else (accuracy, accuracy)
                 lines.append(f"{names[c.key]} {_fmt(centre[0])} {_fmt(centre[1])} {_fmt(centre[2])} "
-                             f"{_fmt(o)} {_fmt(p)} {_fmt(k)} {_fmt(h, 4)} {_fmt(v, 4)}\n")
+                             f"{NO_ANGLES} {_fmt(h, 4)} {_fmt(v, 4)}\n")
             elif c.reference.location and c.reference.enabled and len(c.reference.location) >= 3:
                 x, y, z = (float(t) for t in c.reference.location[:3])
                 h, v = _accuracy(c.reference, accuracy)
-                lines.append(f"{names[c.key]} {_fmt(x)} {_fmt(y)} {_fmt(z)} 0 0 0 {_fmt(h, 4)} {_fmt(v, 4)}\n")
+                lines.append(f"{names[c.key]} {_fmt(x)} {_fmt(y)} {_fmt(z)} {NO_ANGLES} {_fmt(h, 4)} {_fmt(v, 4)}\n")
         if lines:
             (out / "geo.txt").write_text(header + "".join(lines), encoding="utf-8")
             files.append("geo.txt")
@@ -311,7 +315,7 @@ def _webodm_readme(photos: str, files: list[str], lens: list[str], label: str) -
         "gcp_list.txt": "ground control points measured in the photos (ODM's GCP file; WebODM: add it to the "
                         "photos of the task, ODM picks it up from the project folder or with --gcp)",
         "check_points.txt": "check points in the same format: ODM has none, keep them to verify the result",
-        "geo.txt": "the positions and orientations (omega, phi, kappa) of the photos with their accuracy "
+        "geo.txt": "the positions of the photos with their accuracy, angles left out (nan) "
                    "(ODM option --geo geo.txt; WebODM: add it to the photos of the task)",
         "cameras.json": "the calibrations of the cameras (ODM option --cameras cameras.json)",
     }

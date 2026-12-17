@@ -458,7 +458,7 @@ folder with public, documented formats only, and a `README.txt` with the steps t
 | `images/` or `images.txt` | the photos, copied or linked (`--copy-photos`, `--link-photos`), or by default only their list |
 | `gcp_list.txt` | ODM's ground control file: the CRS on the first line, then every measurement of a marker with reference coordinates (`geo_x geo_y geo_z im_x im_y image_name gcp_name`); ODM's pixels start at (0, 0) at the centre of the first pixel, this program's at (0.5, 0.5): the shift is applied |
 | `check_points.txt` | the check points in the same format (ODM has none: keep them to verify its result) |
-| `geo.txt` | the position and orientation (omega, phi, kappa) of every aligned photo in the CRS of the chunk, with its accuracy (ODM option `--geo`) |
+| `geo.txt` | the position of every aligned photo in the CRS of the chunk, with its accuracy (ODM option `--geo`); the angles are written `nan`, which ODM reads as "no angles": its yaw, pitch and roll are those of a drone body, with no exact conversion from a camera rotation |
 | `cameras.json` | the calibrations as OpenSfM cameras (`brown`, or `fisheye_opencv` for fisheye lenses), for ODM's `--cameras` |
 
 ODM applies a calibration of `cameras.json` to the photos whose camera id - made from their EXIF: make, model, size,

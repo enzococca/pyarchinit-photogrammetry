@@ -109,17 +109,15 @@ def test_webodm_gcp_list_round_trip(chunk, tmp_path):
 def test_webodm_geo_txt_and_cameras_json(chunk, tmp_path):
     from pyarchinit_photogrammetry.integrations.webodm import sensor_from_opensfm
     from pyarchinit_photogrammetry.io.exchange import export_webodm
-    from pyarchinit_photogrammetry.io.exports import opk_from_rotation
-
     export_webodm(chunk, tmp_path / "odm")
     lines = (tmp_path / "odm" / "geo.txt").read_text().splitlines()
     assert lines[0] == "EPSG:32633"
     rows = {ln.split()[0]: [float(v) for v in ln.split()[1:]] for ln in lines[1:]}
-    _s, rot, _t = geometry.decompose_similarity(chunk.transform)
     for c in chunk.aligned_cameras:
         r = rows[Path(c.path).name]
         assert np.allclose(r[:3], chunk.to_world(c.center[None])[0], atol=1e-5)
-        assert np.allclose(r[3:6], opk_from_rotation(rot @ c.transform[:3, :3]), atol=1e-5)
+        # ODM reads columns 4-6 as a drone's yaw, pitch, roll (pitch 0 = looking at the horizon): no angles
+        assert np.isnan(r[3:6]).all() and r[6:] == [0.1, 0.1]
         assert len(r) == 8
     cams = json.loads((tmp_path / "odm" / "cameras.json").read_text())
     assert len(cams) == 2 and all(k.startswith("v2 unknown unknown ") for k in cams)
@@ -133,6 +131,19 @@ def test_webodm_geo_txt_and_cameras_json(chunk, tmp_path):
         dirs = s.unproject(np.column_stack([gx.ravel(), gy.ravel()]))
         rays = np.column_stack([dirs, np.ones(len(dirs))])
         assert np.abs(back.project(rays) - s.project(rays)).max() < 1e-6
+
+
+def test_webodm_geo_txt_photo_not_aligned_has_no_angles(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    cam = chunk.cameras[0]
+    cam.reference.location = chunk.to_world(cam.center[None])[0].tolist()
+    cam.reference.accuracy = [0.03, 0.03, 0.05]
+    cam.transform = None  # not aligned: its reference, never "0 0 0" angles (a pitch of 0 looks at the horizon)
+    export_webodm(chunk, tmp_path / "odm")
+    row = next(ln.split() for ln in (tmp_path / "odm" / "geo.txt").read_text().splitlines()
+               if ln.startswith(Path(cam.path).name))
+    assert row[4:7] == ["nan", "nan", "nan"] and [float(v) for v in row[7:]] == [0.03, 0.05]
 
 
 def test_webodm_photos_copied_or_linked(chunk, tmp_path):
