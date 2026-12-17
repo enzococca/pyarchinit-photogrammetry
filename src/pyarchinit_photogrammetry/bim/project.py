@@ -47,6 +47,7 @@ from typing import Callable
 
 import numpy as np
 
+from ..archaeo.proxies import number_text as _text
 from ..core import crs as crs_mod
 
 log = logging.getLogger("pyarchinit_photogrammetry")
@@ -722,9 +723,14 @@ class ProjectIfc:
             hit = same[0] if len(same) == 1 else None
         return hit[0] if hit else None
 
-    def _unit_by_number(self, us):
-        same = [v[0] for (t, u, a), v in self._units.items() if u == str(us)]
-        return same[0] if len(same) == 1 else None
+    def _unit_by_number(self, key: str):
+        """The unit a relation points at (:meth:`_Areas.key`), if it is the only one: of that number and, when both are
+        known, of that area."""
+        us, _, area = str(key).partition("@")
+        same = [(_text(a), v[0]) for (_t, u, a), v in self._units.items() if u == us]
+        if area:
+            same = [x for x in same if x[0] == area] or [x for x in same if x[0] is None]
+        return same[0][1] if len(same) == 1 else None
 
     # ------------------------------------------------------------------ properties, styles, groups
     def pset(self, entity, name: str, properties: dict, drop_empty: bool = False):
@@ -1260,44 +1266,43 @@ def _record_of(us_records, us, area=None, tipo=None) -> dict:
 
 
 class _Areas:
-    """The numbers that units of several areas of a file share (``units``: their ``(us, area)``): their forms and
-    their relations are told apart by the area; every other number is read as it always was, whatever its area."""
+    """The areas of the units of a part of the file (``units``: their ``(us, area)``). A unit is called by its number
+    and area in the relations (:meth:`key`), and neither a form nor a relation of another area is its own; where one
+    of the two areas is not known the number alone decides, as it always did."""
 
     def __init__(self, units):
-        found: dict[str, set] = {}
+        self.areas: dict[str, set] = {}
         for us, area in units:
             if us:
-                found.setdefault(str(us), set()).add(_text(area))
-        self.shared = {us for us, areas in found.items() if len(areas) > 1}
+                self.areas.setdefault(str(us).strip(), set()).add(_text(area))
 
     def key(self, us, area) -> str:
-        us = str(us).strip()
-        return f"{_text(area) or ''}.{us}" if us in self.shared else us
+        """``1@2`` for US 1 of area 2, ``1`` when the area is not known, of the relation or of the unit itself."""
+        us, area = str(us).strip(), _text(area)
+        here = self.areas.get(us, set())
+        if here == {None}:
+            return us
+        if area is None and len(here) == 1:
+            (area,) = here
+        return us if area is None else f"{us}@{area}"
 
     def form(self, us_records, unit) -> dict:
         rec = _record_of(us_records, unit.us, unit.area, unit.tipo)
+        # the only form of the number in the site is found whatever its area: not when it is of another one
         other = _text(rec.get("area")), _text(unit.area)
-        # the only form of the number in the site, but of the other unit
-        return {} if str(unit.us) in self.shared and None not in other and other[0] != other[1] else rec
+        return {} if None not in other and other[0] != other[1] else rec
 
     def relations(self, unit, rec: dict) -> tuple[str, list]:
         """The relations of the form ``rec`` of ``unit``, to the keys of their units (a relation without an area: in
-        the area of the unit)."""
+        the area of the unit, when several here have the number)."""
         from ..pyarchinit.bridge import parse_relationships
 
+        def key(us, area=None):
+            shared = len(self.areas.get(str(us).strip(), ())) > 1
+            return self.key(us, area if _text(area) or not shared else unit.area)
+
         rels = parse_relationships(rec.get("rapporti"))
-        if self.shared:
-            rels = [[r[0], self.key(r[1], r[2] if len(r) > 2 and _text(r[2]) else unit.area), *r[2:]]
-                    if len(r) > 1 else r for r in rels]
-        return self.key(unit.us, unit.area), rels
-
-
-def _text(v) -> str | None:
-    """A number of a form as text: stripped, without leading zeros ("01" is "1"); None when empty."""
-    if v is None or str(v).strip() == "":
-        return None
-    t = str(v).strip()
-    return (t.lstrip("0") or "0") if t.isdigit() else t
+        return self.key(unit.us, unit.area), [[r[0], key(*r[1:3]), *r[2:]] if len(r) > 1 else r for r in rels]
 
 
 class Records:
@@ -1391,7 +1396,8 @@ def proxy_elements(proxies, ckey: str, us_records: dict | None = None, site: str
                                 color=_virtual_colour() if virtual else PALETTE[i % len(PALETTE)], quantities=qty,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,
-                                key=areas.key(p.us, p.area) if p.us else None, global_id=node_global_id(rec.get("node_uuid")),
+                                key=areas.key(p.us, p.area) if p.us else None,
+                                global_id=node_global_id(rec.get("node_uuid")),
                                 stable_key=(ckey, "unit", tipo, p.area, p.us if p.us else f"#{i}"),
                                 unit=(tipo, str(p.us), p.area) if p.us else None, area=p.area))
         if p.us:
@@ -1434,7 +1440,8 @@ def surface_elements(mesh_world, units, ckey: str, us_records: dict | None = Non
                                 color=colour,
                                 material=str(material) if material else None,
                                 group=f"Periodo {per} - Fase {fase}" if per else None,
-                                key=areas.key(u.us, u.area) if u.us else None, global_id=node_global_id(rec.get("node_uuid")),
+                                key=areas.key(u.us, u.area) if u.us else None,
+                                global_id=node_global_id(rec.get("node_uuid")),
                                 stable_key=(ckey, "unit", tipo, u.area, u.us if u.us else f"#{i}"),
                                 unit=(tipo, str(u.us), u.area) if u.us else None, area=u.area))
         if u.us:

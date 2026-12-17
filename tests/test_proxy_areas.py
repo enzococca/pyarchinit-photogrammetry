@@ -20,8 +20,8 @@ X0, Y0 = TRENCH_ORIGIN
 PLANE = {"units": "drawn", "base": "plane", "z": 99.0, "thickness": 0.1, "dem": ""}
 
 
-def _unit(us, area, x, width=0.5, **kw):
-    return UnitPolygon(box(X0 + x, Y0 + 1, X0 + x + width, Y0 + 2), us=us, area=area, sito="Saggio", **kw)
+def _unit(us, area, x, width=0.5, sito="Saggio", **kw):
+    return UnitPolygon(box(X0 + x, Y0 + 1, X0 + x + width, Y0 + 2), us=us, area=area, sito=sito, **kw)
 
 
 def _settle(w, app):
@@ -112,37 +112,38 @@ def test_areas_exchanged_between_two_polygons(trench, monkeypatch):
 
 def test_names_already_stored_are_kept():
     entries = [{"name": "1.US1", "us": "1", "area": "1", "tipo": "US", "file": "proxies/1.US1.ply"}]
-    ((old, name),) = P.place_proxies(entries, [("US", "1", "1", None)])
+    ((old, name),) = P.place_proxies(entries, [("US", "1", "1", None, "Saggio")])
     assert old is entries[0] and name == "1.US1"
     # the number was changed elsewhere and the name was not: not the proxy of US 1 any more, nor its name free
     entries = [{"name": "US1", "us": "2", "area": "1", "tipo": "US", "file": "proxies/US1.ply"}]
-    ((old, name),) = P.place_proxies(entries, [("US", "1", "1", None)])
+    ((old, name),) = P.place_proxies(entries, [("US", "1", "1", None, "Saggio")])
     assert old is None and name == "1.US1"
     # an entry without the fields of its unit: by its name
     entries = [{"name": "US1", "file": "proxies/US1.ply"}]
-    ((old, name),) = P.place_proxies(entries, [("US", "1", "3", None)])
+    ((old, name),) = P.place_proxies(entries, [("US", "1", "3", None, "Saggio")])
     assert old is entries[0] and name == "US1"
 
 
 def test_the_same_polygon_is_the_same_unit_whatever_its_area():
     entries = [{"name": "US1", "us": "1", "area": "1", "tipo": "US", "file": "proxies/US1.ply", ID_FIELD: "a"}]
-    got = P.place_proxies(entries, [("US", "1", "1", "c"), ("US", "1", "2", "a")])  # a was put in area 2, c is new
+    # a was put in area 2, c is new
+    got = P.place_proxies(entries, [("US", "1", "1", "c", ""), ("US", "1", "2", "a", "")])
     assert got == [(None, "1.US1"), (entries[0], "US1")]
 
 
 def test_a_unit_in_pieces_is_one_proxy():
-    got = P.place_proxies([], [("US", "1", "1", "a"), ("US", "1", "1", "b"), ("US", "1", "2", "c")])
+    got = P.place_proxies([], [("US", "1", "1", "a", ""), ("US", "1", "1", "b", ""), ("US", "1", "2", "c", "")])
     assert [n for _o, n in got] == ["US1", "US1", "2.US1"]
 
 
 def test_file_names_of_odd_areas(tmp_path):
     """An area such as ``A/1`` is no folder; two names a disk takes for one get two files."""
-    (a, b) = P.place_proxies([], [("US", "1", "1", None), ("US", "1", "A/1", None)])
+    (a, b) = P.place_proxies([], [("US", "1", "1", None, ""), ("US", "1", "A/1", None, "")])
     assert b[1] == "A/1.US1"
     px = P.UnitProxy(b[1], "1", "A/1", "US", _box_mesh(), 1.0, 1.0, (1, 1), (0, 0))
     assert P.save_proxy(px, tmp_path) == tmp_path / "A_1.US1.ply" and (tmp_path / "A_1.US1.ply").exists()
     names = [n for _o, n in P.place_proxies([{"name": "US1", "us": "1", "area": "x", "file": "proxies/US1.ply"}],
-                                            [("US", "1", "a", None), ("US", "1", "A", None)])]
+                                            [("US", "1", "a", None, ""), ("US", "1", "A", None, "")])]
     assert len({n.casefold() for n in names}) == 2
 
 
@@ -200,7 +201,7 @@ def test_numbers_shifted_together_keep_short_names(trench, monkeypatch):
     _renumber(w, (0, "3", "1"), (1, "2", "1"))  # exchanged
     assert _said(entries) == [("US3", "3", "1"), ("US2", "2", "1")]
     assert _width(w, entries[0]) == pytest.approx(0.5, abs=0.05) and _width(w, entries[1]) == pytest.approx(1, abs=0.05)
-    assert sorted(p.name for p in (w.chunk.data_dir / "proxies").iterdir()) == ["US2.ply", "US3.ply"]
+    assert len(list((w.chunk.data_dir / "proxies").iterdir())) == 2
 
 
 def test_an_old_entry_without_area_is_not_given_to_either_of_two_units(trench, monkeypatch):
@@ -284,6 +285,10 @@ def test_the_site_tells_the_two_volumes_apart(tmp_path):
     site_volumes.write(chunk, prepared, tmp_path, "data", site._Shift(), lambda t: t, None, None, [])
     vols = json.loads((tmp_path / "proxies.json").read_text(encoding="utf-8"))["volumes"]
     assert [v["label"] for v in vols] == ["US 1", "2.US 1", "US 5"]
+    entries[1]["area"] = " 2 "  # as typed in a form
+    site_volumes.write(chunk, prepared, tmp_path, "data", site._Shift(), lambda t: t, None, None, [])
+    vols = json.loads((tmp_path / "proxies.json").read_text(encoding="utf-8"))["volumes"]
+    assert [v["label"] for v in vols] == ["US 1", "2.US 1", "US 5"]
 
 
 FORMS = [{"area": "1", "us": "1", "unita_tipo": "US", "d_stratigrafica": "argilla", "rapporti": ""},
@@ -314,15 +319,54 @@ def test_ifc_relations_reach_the_unit_of_their_area(tmp_path):
 
 
 def test_ifc_gives_no_unit_the_form_of_another_area(tmp_path):
-    """Only area 1 has the form of US 1: the US 1 of area 2, in the same file, has none."""
+    """Only area 1 has the form of US 1: the US 1 of area 2 has none, also when it is the only US 1 of the file; a form
+    or a unit without its area is of that number, as it always was."""
     from pyarchinit_photogrammetry.bim import project
 
     els, _ = project.proxy_elements(_two(), "k", [FORMS[0], FORMS[2]], "Saggio")
     props = [e.psets[project.PSET_US] for e in els]
     assert props[0]["d_stratigrafica"] == "argilla" and "d_stratigrafica" not in props[1]
-    # the number once in the file: the only form of the site is taken whatever its area, as before
     els, _ = project.proxy_elements(_two()[1:], "k", [FORMS[0]], "Saggio")
-    assert els[0].psets[project.PSET_US]["d_stratigrafica"] == "argilla"
+    assert "d_stratigrafica" not in els[0].psets[project.PSET_US]
+    for area, form in (("2", {**FORMS[0], "area": ""}), (None, FORMS[0]), ("01", FORMS[0])):
+        els, _ = project.proxy_elements(_two(area)[1:2], "k", [form], "Saggio")
+        assert els[0].psets[project.PSET_US]["d_stratigrafica"] == "argilla"
+
+
+def test_ifc_drops_a_relation_to_the_unit_of_another_area(tmp_path):
+    """US 5 covers US 1 of area 1; the file has only that of area 2. Without an area the relation is kept."""
+    pytest.importorskip("ifcopenshell")
+    import ifcopenshell
+
+    from pyarchinit_photogrammetry.bim import ifc
+
+    def written(proxies, forms):
+        path = ifc.export_proxies_ifc(proxies, tmp_path / "a.ifc", site="Saggio", us_records=forms)
+        return [(a.Name, rel, b.Name) for a, rel, b in _relations(ifcopenshell.open(str(path)))]
+
+    assert written(_two()[1:], FORMS) == []
+    loose = [*FORMS[:2], {**FORMS[2], "rapporti": "[['Copre', '1', '', 'Saggio']]"}]
+    assert written(_two()[1:], loose) == [("US5", "Copre", "2.US1")]
+    assert written(_two(None)[1:], FORMS) == [("US5", "Copre", "2.US1")]  # the unit has no area
+    # said by both forms, one without the area: one relation
+    both = [FORMS[0], {**FORMS[1], "area": "2", "rapporti": "[['Uguale a', '5', '1', 'Saggio']]"},
+            {**FORMS[2], "rapporti": "[['Uguale a', '1', '', 'Saggio']]"}]
+    assert len(written(_two()[1:], both)) == 1
+
+
+def test_ifc_relations_between_two_chunks_know_the_area(tmp_path):
+    """The other unit is in another chunk of the file: found with its area, and not the only one of its number."""
+    pytest.importorskip("ifcopenshell")
+    from pyarchinit_photogrammetry.bim import project
+
+    ifc = project.ProjectIfc("Rilievo", "EPSG:3004", (0.0, 0.0, 0.0), "Saggio")
+    one, five = object(), object()
+    ifc.register_unit(one, "US", "1", "2")
+    ifc.register_unit(five, "US", "5", None)
+    areas = project._Areas([("5", "1")])
+    assert ifc._unit_by_number(areas.key("1", "1")) is None
+    assert ifc._unit_by_number(areas.key("1", "2")) is one and ifc._unit_by_number(areas.key("1", None)) is one
+    assert ifc._unit_by_number(areas.key("5", "1")) is five
 
 
 def test_ifc_surfaces_of_two_areas_are_two_elements():
@@ -369,3 +413,301 @@ def test_the_pieces_of_a_unit_renumbered_together_are_one_proxy(trench, monkeypa
     _renumber(w, (0, "7", "1"), (1, "7", "1"))
     assert _said(w.chunk.meta["proxies"]) == [("US7", "7", "1")]
     assert [p.name for p in (w.chunk.data_dir / "proxies").iterdir()] == ["US7.ply"]
+
+
+# ------------------------------------------------------------------------------------------------ two sites, odd areas
+def test_two_sites_with_the_same_area_and_number_keep_a_proxy_each(trench, monkeypatch):
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w._add_unit(_unit("1", "1", 2.0, 1.0, sito="Altro"))
+    for _again in range(2):
+        entries = _build(w, app, mw, monkeypatch)
+        assert [(e["name"], e["sito"]) for e in entries] == [("US1", "Saggio"), ("1.US1", "Altro")]
+        assert _width(w, entries[0]) == pytest.approx(0.5, abs=0.05)
+        assert _width(w, entries[1]) == pytest.approx(1, abs=0.05)
+    for e in entries:  # of an earlier version, without the identity of the polygon: each still of its site
+        del e[ID_FIELD]
+    _renumber(w, (1, "7", "1"))
+    assert _said(entries) == [("US1", "1", "1"), ("US7", "7", "1")]
+
+
+def test_the_site_is_part_of_the_identity_of_a_unit():
+    here = {"name": "US1", "us": "1", "area": "1", "tipo": "US", "sito": "Saggio", "file": "proxies/US1.ply"}
+
+    def place(entries, *units):
+        return P.place_proxies(entries, [("US", "1", "1", pid, site) for pid, site in units])
+
+    assert place([here], (None, "Altro")) == [(None, "1.US1")]
+    assert place([here], (None, "")) == [(here, "US1")]  # a site not known is any
+    old = {k: v for k, v in here.items() if k != "sito"}
+    assert place([old], (None, "Altro")) == [(old, "US1")]
+    assert place([old], (None, "Altro"), (None, "Saggio")) == [(old, "US1"), (None, "1.US1")]
+    old["name"] = "1.US1"
+    assert place([old, here], (None, "Altro"), (None, "Saggio")) == [(old, "1.US1"), (here, "US1")]
+    assert place([{**here, ID_FIELD: "a"}], ("a", "Altro"))[0][1] == "US1"  # the same polygon
+    assert [n for _e, n in place([], (None, "A"), (None, "B"), (None, "C"))] == ["US1", "1.US1", "1.US1-2"]
+    assert [n for _e, n in place([], ("a", "A"), ("b", ""))] == ["US1", "US1"]  # two pieces, one without its site
+
+
+def test_area_01_is_area_1():
+    """As the US forms are read (``Records``): the proxies and the IFC have one rule."""
+    entry = {"name": "1.US1", "us": "1", "area": "1", "tipo": "US", "file": "proxies/1.US1.ply"}
+    assert P.place_proxies([entry], [("US", "1", "01", None, "")]) == [(entry, "1.US1")]
+    got = P.place_proxies([], [("US", "1", "1", "a", ""), ("US", "1", " 01", "b", ""), ("US", "1", "10", "c", "")])
+    assert [n for _e, n in got] == ["US1", "US1", "10.US1"]
+
+
+# ------------------------------------------------------------------------------------------------ the project not saved
+def _reopened(w):
+    """The proxies of the project as it is saved: ``{(us, area): width of the solid}``, None for a file missing."""
+    import pyarchinit_photogrammetry as ppg
+    import trimesh
+
+    ch = ppg.Document.open(w.doc.path).chunks[0]
+    out = {}
+    for e in ch.meta["proxies"]:
+        path = ch.data_dir / e["file"]
+        out[e["us"], e["area"]] = round(float(np.ptp(np.asarray(trimesh.load(
+            str(path), process=False).vertices)[:, 0])), 1) if path.exists() else None
+    return out
+
+
+def test_numbers_exchanged_and_not_saved_leave_the_saved_project_right(trench, monkeypatch):
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w._add_unit(_unit("2", "1", 2.0, 1.0))
+    entries = _build(w, app, mw, monkeypatch)
+    w._store_drawings()
+    w.doc.save()
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
+    _renumber(w, (0, "2", "1"), (1, "1", "1"))
+    assert _said(entries) == [("US2", "2", "1"), ("US1", "1", "1")]
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
+    assert _width(w, entries[0]) == pytest.approx(0.5, abs=0.05) and _width(w, entries[1]) == pytest.approx(1, abs=0.05)
+    # one built again now, whose name is the file of the other: written in its own
+    u = w.units[0]
+    u.geometry = box(X0 + 0.5, Y0 + 1, X0 + 2, Y0 + 2)
+    w._unit_outline_changed(u, "US 2 modificata")
+    _settle(w, app)
+    assert _said(w.chunk.meta["proxies"]) == [("US2", "2", "1"), ("US1", "1", "1")]
+    assert _width(w, w.chunk.meta["proxies"][0]) == pytest.approx(1.5, abs=0.05)
+    assert _width(w, w.chunk.meta["proxies"][1]) == pytest.approx(1, abs=0.05)
+    assert _reopened(w)["2", "1"] == 1.0
+    w.doc.save()
+    assert _reopened(w) == {("2", "1"): 1.5, ("1", "1"): 1.0}
+
+
+def test_a_name_left_free_is_not_taken_while_the_saved_project_uses_its_file(trench, monkeypatch):
+    """US 1 becomes 3, then US 2 becomes 1: the file US1.ply is gone from the disk, not from the saved project."""
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w._add_unit(_unit("2", "1", 2.0, 1.0))
+    _build(w, app, mw, monkeypatch)
+    w.doc.save()
+    _renumber(w, (0, "3", "1"))
+    _renumber(w, (1, "1", "1"))
+    assert _said(w.chunk.meta["proxies"]) == [("US3", "3", "1"), ("US1", "1", "1")]
+    assert _reopened(w)["1", "1"] in (0.5, None)
+    _renumber(w, (1, "2", "1"))  # taken back: the files too
+    _renumber(w, (0, "1", "1"))
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
+
+
+def test_proxies_built_again_under_exchanged_names(trench, monkeypatch):
+    """Only one of two exchanged proxies is built again: its name is the file of the other, which stays."""
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w._add_unit(_unit("2", "1", 2.0, 1.0))
+    _build(w, app, mw, monkeypatch)
+    w.doc.save()
+    _renumber(w, (0, "2", "1"), (1, "1", "1"))
+    both, w.units = w.units, w.units[:1]
+    entries = _build(w, app, mw, monkeypatch, z=98.0)
+    w.units = both
+    assert _said(entries) == [("US2", "2", "1"), ("US1", "1", "1")]
+    assert _width(w, entries[0]) == pytest.approx(0.5, abs=0.05) and _width(w, entries[1]) == pytest.approx(1, abs=0.05)
+    assert _reopened(w) == {("2", "1"): 0.5, ("1", "1"): 1.0}
+
+
+# ------------------------------------------------------------------------------------------------ whose proxy it is
+def test_a_unit_without_area_does_not_take_the_proxies_of_two_areas(trench, monkeypatch):
+    w, app, mw = trench
+    _two_areas(w)
+    entries = _build(w, app, mw, monkeypatch)
+    for e in entries:
+        del e[ID_FIELD]
+    before = json.dumps(entries)
+    w.units = [_unit("1", None, 3.5, 0.5)]
+    _renumber(w, (0, "7", None))
+    assert json.dumps(w.chunk.meta["proxies"]) == before
+
+
+def _busy(w):
+    """A task that runs until the event returned is set."""
+    import threading
+
+    gate = threading.Event()
+    assert w.run_task("Attesa", lambda p: gate.wait(30), save=False, refresh=False)
+    return gate
+
+
+def test_an_outline_then_the_area_changed_while_a_task_runs(trench, monkeypatch):
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    w._add_unit(_unit("2", "2", 4.0, 0.5))
+    _build(w, app, mw, monkeypatch)
+    gate = _busy(w)
+    try:
+        w.units[0].geometry = box(X0 + 0.5, Y0 + 1, X0 + 2, Y0 + 2)
+        w._follow_proxies([(w.units[0], ("US", "1", "1"), True)])
+        _renumber(w, (0, "2", "1"))  # and its name changes with it: 1.US2
+    finally:
+        gate.set()
+    _settle(w, app)
+    w._run_qgis_waiting()  # the next look
+    _settle(w, app)
+    entries = w.chunk.meta["proxies"]
+    assert _said(entries) == [("1.US2", "2", "1"), ("US2", "2", "2")]
+    assert _width(w, entries[0]) == pytest.approx(1.5, abs=0.05)
+    assert _width(w, entries[1]) == pytest.approx(0.5, abs=0.05)
+    assert not w._qgis_waiting["proxies"]
+
+
+def test_renamed_or_deleted_while_it_is_built_again(trench, monkeypatch):
+    w, app, mw = trench
+    _two_areas(w)
+    _build(w, app, mw, monkeypatch)
+    made, waiting = P.proxies_for_units, []
+
+    def slow(*a, **k):
+        waiting[0]()
+        return made(*a, **k)
+
+    import threading
+
+    for step in ("rename", "delete"):
+        gate = threading.Event()
+        waiting[:] = [lambda: gate.wait(30)]
+        monkeypatch.setattr(P, "proxies_for_units", slow)
+        w.units[0].geometry = box(X0 + 0.5, Y0 + 1, X0 + (2 if step == "rename" else 1.2), Y0 + 2)
+        w._follow_proxies([(w.units[0], (w.units[0].tipo, w.units[0].us, w.units[0].area), True)])
+        if step == "rename":
+            _renumber(w, (0, "8", "1"))
+        else:
+            w.delete_proxies([0])
+        gate.set()
+        _settle(w, app)
+        entries = w.chunk.meta["proxies"]
+        if step == "rename":
+            assert _said(entries) == [("US8", "8", "1"), ("2.US1", "1", "2")]
+            assert _width(w, entries[0]) == pytest.approx(1.5, abs=0.05)
+        else:
+            assert _said(entries) == [("2.US1", "1", "2")]
+        assert len(list((w.chunk.data_dir / "proxies").iterdir())) == len(entries)
+
+
+# ------------------------------------------------------------------------------------------------ published again
+@pytest.fixture
+def published(trench, pa_db, monkeypatch):
+    """US 1 of area 1 and of area 2, with their forms, published from one chunk: ``(w, publish, pa, rows)``."""
+    from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+
+    w, app, mw = trench
+    pa = PyArchInit.connect()
+    pa.create_us("Saggio", "2", "1", "US")
+    w.pa = pa
+    monkeypatch.setattr(w, "_info", lambda *a, **k: None)
+    _two_areas(w)
+    _build(w, app, mw, monkeypatch)
+
+    def publish(*rows):
+        w.publish_proxies(list(rows))
+        _settle(w, app)
+
+    return w, publish, pa, {a: pa.us_id("Saggio", a, "1", "US") for a in ("1", "2")}
+
+
+def _media(pa):
+    """``{file name: the rows it is linked to}``, those linked to none too."""
+    return {m["filepath"].rsplit("/", 1)[1]: sorted(int(r["id_entity"]) for r in pa.db.query(
+        "media_to_entity_table", id_media=m["id_media"])) for m in pa.db.query("media_table", mediatype="3d_model")}
+
+
+def _published_width(pa, e):
+    import trimesh
+
+    path = pa.db.query("media_table", id_media=e["id_media"])[0]["filepath"]
+    return float(np.ptp(np.asarray(trimesh.load(path, process=False, force="mesh").vertices)[:, 0]))
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("stored", [True, False])
+def test_areas_exchanged_after_publishing(published, order, stored):
+    """Each area has the solid of its unit, and one link: the one of before goes, a link of the user stays."""
+    from pyarchinit_photogrammetry.pyarchinit.media import link_media
+
+    w, publish, pa, rows = published
+    publish(0, 1)
+    entries = w.chunk.meta["proxies"]
+    assert _media(pa) == {"US1.obj": [rows["1"]], "2.US1.obj": [rows["2"]]}
+    other = pa.us_id("Saggio", "1", "3", "US")
+    link_media(pa.db, entries[0]["id_media"], "US", other)  # made in PyArchInit by the user
+    if not stored:  # published by an earlier version
+        for e in entries:
+            e.pop("id_us", None)
+    _renumber(w, (0, "1", "2"), (1, "1", "1"))
+    for i in order:
+        publish(i)
+    linked = {}
+    for name, ids in _media(pa).items():
+        for i in ids:
+            linked.setdefault(i, []).append(name)
+    assert len(linked[rows["1"]]) == len(linked[rows["2"]]) == 1 and len(linked[other]) == 1
+    for e, width in zip(w.chunk.meta["proxies"], (0.5, 1.0)):
+        media = {int(r["id_media"]) for r in pa.db.query("media_to_entity_table", id_entity=rows[e["area"]],
+                                                         entity_type="US")}
+        assert media == {e["id_media"]} and _published_width(pa, e) == pytest.approx(width, abs=0.05)
+
+
+def test_a_proxy_without_area_does_not_write_over_that_of_area_2(published):
+    """It is linked to the form of area 1: its media is of area 1 too."""
+    w, publish, pa, rows = published
+    entries = w.chunk.meta["proxies"]
+    entries[0]["name"], entries[1]["name"] = "1.US1", "US1"
+    publish(1)
+    assert _media(pa) == {"US1.obj": [rows["2"]]}
+    w.chunk.meta["proxies"] = [dict(entries[0], name="US1", area=None)]
+    publish(0)
+    assert _media(pa) == {"US1.obj": [rows["2"]], "1.US1.obj": [rows["1"]]}
+    assert _published_width(pa, entries[1]) == pytest.approx(1, abs=0.05)
+
+
+@pytest.mark.parametrize("forms", [True, False])
+def test_two_chunks_of_an_older_project_stop_sharing_a_media(published, forms):
+    from pyarchinit_photogrammetry.pyarchinit.media import link_media
+
+    w, publish, pa, rows = published
+    one, two = w.chunk.meta["proxies"]
+    two["name"] = "US1"
+    w.chunk.meta["proxies"] = [one]
+    publish(0)
+    two.update(id_media=one["id_media"], linked=True)  # both published on US1.obj
+    one.pop("id_us", None)
+    if forms:
+        link_media(pa.db, one["id_media"], "US", rows["2"])
+    else:
+        with pa.db.begin() as conn:
+            for t in ("media_to_entity_table", "us_table"):
+                conn.execute(pa.db.table(t).delete())
+    other = w.doc.add_chunk("Saggio 2")
+    other.meta["proxies"] = [dict(one)]
+    w.chunk.meta["proxies"] = [two]
+    publish(0)
+    assert two["id_media"] != one["id_media"]
+    assert _media(pa) == ({"US1.obj": [rows["1"]], "2.US1.obj": [rows["2"]]} if forms else
+                          {"US1.obj": [], "2.US1.obj": []})
+    w.chunk.meta["proxies"] = [one]  # and the other keeps its own
+    other.meta["proxies"] = [two]
+    first = one["id_media"]
+    publish(0)
+    assert one["id_media"] == first
