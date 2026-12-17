@@ -118,6 +118,7 @@ with "update the plugin".
 | `PyArchInit_US` | site, area, US, type and the fields of the PyArchInit US form (description, interpretation, period, phase, formation, ...) |
 | `IfcElementQuantity` `PyArchInit_US_Quantities` | `NetVolume` (m³), `GrossArea` (plan area, m²), `Height`, `TopElevationMax`, `TopElevationMin`, `BottomElevationMin` |
 | a reconstructive hypothesis | since 2.4.0, a proxy marked `"virtual": true` or a unit of type `USVs`, `USVn`, `VSF` (and their series): `Virtual` = True in `PyArchInit_US`, the method of measurement of its quantities "ipotesi ricostruttiva (non misurata)", a translucent style in the blue of the virtual units (see [US proxies](gui/archaeology.md#us-proxies)) |
+| an approximate volume | a proxy marked `"approximate": true` (modelled in Blender, its parts overlap): `ApproximateVolume` = True in `PyArchInit_US`, beside a `NetVolume` that is an estimate |
 | `IfcMaterial` | the formation (`formazione`) or the stratigraphic definition of the unit |
 | `IfcGroup` | `Periodo X - Fase Y`, one per chronological phase |
 | `IfcRelConnectsElements` | one per stratigraphic relationship, named after it (*Copre*, *Taglia*, *Si appoggia a*...) and described by its edge of the Extended Matrix (see below) |

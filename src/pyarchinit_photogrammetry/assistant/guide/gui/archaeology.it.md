@@ -131,6 +131,18 @@ collegamento dal vivo - il proxy viene ricostruito da solo allo stesso modo, e q
 prende il nuovo nome (`US7`); per un proxy fatto da una versione precedente il valore mancante viene chiesto una volta.
 Vedi anche il plugin [Blender ed EMtools](../plugins/blender-em.md).
 
+**Lo stesso numero in due aree.** L'area fa parte dell'identità di un'unità: la US 1 dell'area 1 e la US 1 dell'area 2
+hanno un proxy ciascuna. Il primo si chiama `US1`, il secondo, poiché il nome è preso, `2.US1` (area e poi nome), nel
+pannello, nei file, nell'OBJ, nell'IFC e sul sito web; un nome che non è conteso resta corto. Un proxy di una versione
+precedente che non riporta la sua area è preso come l'unità di quel numero; i nomi già presenti in un progetto non
+cambiano quando lo si apre.
+
+**Volumi approssimati.** I proxy costruiti dal programma hanno il volume esatto del loro solido. Uno modellato in
+Blender le cui parti si sovrappongono, o la cui superficie attraversa sé stessa, ha una stima: il pannello scrive
+*circa* prima del numero, e prima di un totale che lo comprende, con il motivo in una colonna *Nota*; le tabelle Excel
+tengono il numero e lo dicono nella colonna *Nota sul volume*; il sito web lo dice nel riquadro del volume, l'IFC con
+`ApproximateVolume = True`.
+
 **Ipotesi ricostruttive.** Dalla 2.4.0 un proxy la cui voce dice `"virtual": true`, o la cui unità ha un tipo virtuale
 dell'Extended Matrix (`USVs`, `USVn`, `VSF` e le loro serie), è un'ipotesi ricostruttiva, non un'unità misurata: il suo
 volume resta fuori dai totali misurati (il pannello lo dà a parte), le tabelle lo mettono in un foglio suo (*Ipotesi
