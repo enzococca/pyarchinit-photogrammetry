@@ -74,6 +74,7 @@ ACTION_LABELS = {"it": {"ran": "eseguita", "declined": "rifiutata", "stopped": "
 
 TOOL_RESULT_CHARS = 4000  # of one tool result sent back to the model
 TOOL_NAME_LIMIT = 64  # characters of the name of a tool the services accept (Claude, OpenAI)
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_-]+")  # the characters of the name of a tool the services accept
 KEEP_TOOL_RESULTS = 12  # a local model gets the last ones in full, the older ones as OMITTED
 LOCAL_CONTEXT_CHARS = 80_000  # the default budget of a request to a local model
 ACTIONS_ROOM = 8000  # characters the context must leave free beyond the prompt for the actions to be offered
@@ -432,13 +433,16 @@ class Assistant:
 
     def _plugin_tools(self, document: Any) -> list:
         """The tools the plugins offer for ``document`` that may reach the model: a name longer than
-        TOOL_NAME_LIMIT characters (what the services accept) or one of the program's own tools is left out."""
+        TOOL_NAME_LIMIT characters or with other characters than letters, digits, ``_`` and ``-`` (what the services
+        accept), or one of the program's own tools, is left out."""
         program = {t.name for t in TOOLS}
         out = []
         for tool in _plugin_tools.tools(document):
             name = tool.spec.name
             if len(name) > TOOL_NAME_LIMIT:
                 log.warning("assistant tool %s left out: its name is longer than %d characters", name, TOOL_NAME_LIMIT)
+            elif not _TOOL_NAME.fullmatch(name):
+                log.warning("assistant tool %r left out: a name holds only letters, digits, _ and -", name)
             elif name in program:
                 log.warning("assistant tool %s left out: the program has a tool of that name", name)
             else:

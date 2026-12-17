@@ -670,3 +670,20 @@ def test_any_shift_with_numbers_is_dropped_in_both_modes(tmp_path):
             "offset_shift": {"x": 10.0}, "shift_note": "the scene was moved to the origin", "n": 3}
     for local in (False, True):
         assert f.facts(data, local_frame=local) == {"shift_note": "the scene was moved to the origin", "n": 3}
+
+
+def test_local_frame_drops_any_list_of_projected_numbers_whatever_its_key(tmp_path):
+    """Blender's own keys (``matrix_world``, ``bound_box``, ``co``, ``verts``, ``offset``) of a scene imported
+    without a shift hold UTM-sized numbers: a list or a matrix with a value beyond 1e5 goes, whatever the key; a
+    single number under another key stays (a face count); numpy scalars inside lists are read too."""
+    f = Filter(make_document(tmp_path))
+    data = {"matrix_world": [[1, 0, 0, 512345.1], [0, 1, 0, 4123456.2], [0, 0, 1, 120.0], [0, 0, 0, 1]],
+            "bound_box": [[512340.0, 4123450.0, 118.0], [512350.0, 4123460.0, 125.0]],
+            "co": (512345.0, 4123456.0, 120.0), "verts": [[np.float32(512345.0), np.float32(4123456.0), 1.0]],
+            "offset": [np.int64(512000), np.int64(4123000)], "origin_guess": [512000.0, None],
+            "mesh": {"faces": 250000, "verts": [[0.5, 1.0, 2.0]]},
+            "matrix_local": [[1, 0, 0, 2.5], [0, 1, 0, -1.0], [0, 0, 1, 0.0], [0, 0, 0, 1]]}
+    out = f.facts(data, local_frame=True)
+    assert out == {"mesh": {"faces": 250000, "verts": [[0.5, 1.0, 2.0]]},
+                   "matrix_local": [[1, 0, 0, 2.5], [0, 1, 0, -1.0], [0, 0, 1, 0.0], [0, 0, 0, 1]]}
+    assert "offset" not in f.facts({"offset": np.array([512000, 4123000])}, local_frame=True)

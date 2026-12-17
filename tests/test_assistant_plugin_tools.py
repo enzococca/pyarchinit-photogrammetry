@@ -240,3 +240,18 @@ def test_a_plugin_tool_raises_the_round_cap(tmp_path):
         assert len(fake.calls) == 9
     finally:
         context.release()
+
+
+def test_names_with_other_characters_are_not_offered(tmp_path, caplog):
+    context = Context("c", tmp_path)
+    context.add_assistant_tools(lambda document: [_tool("scene read"), _tool("scène"), _tool("a.b"), _tool("ok-dash")])
+    try:
+        assistant, fake = _session([_text("done")])
+        with caplog.at_level(logging.WARNING):
+            assistant.ask("?", act=lambda name, arguments: {"ran": True})
+        names = [t.name for t in fake.calls[0][1]]
+        assert "c_ok-dash" in names
+        assert not {"c_scene read", "c_scène", "c_a.b"} & set(names)
+        assert "only letters, digits" in caplog.text and "c_a.b" in caplog.text
+    finally:
+        context.release()

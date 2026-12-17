@@ -333,13 +333,33 @@ def _largest(v: Any) -> float:
     """The largest absolute number ``v`` holds, at any depth (0 when none)."""
     if isinstance(v, bool):
         return 0.0
+    if hasattr(v, "item") and getattr(v, "shape", None) == ():
+        v = v.item()  # a numpy scalar (np.float32, np.int64) inside a list
+        if isinstance(v, bool):
+            return 0.0
     if isinstance(v, (int, float)):
         return abs(float(v))
+    if hasattr(v, "tolist") and not isinstance(v, (str, bytes, bytearray)):
+        v = v.tolist()  # an array inside a list
     if isinstance(v, Mapping):
         v = list(v.values())
     if isinstance(v, (list, tuple, set, frozenset)):
         return max((_largest(x) for x in v), default=0.0)
     return 0.0
+
+
+def _number_array(v: Any) -> bool:
+    """Whether ``v`` is a list of numbers, or of such lists (a vector, a matrix, vertices): not a list of records."""
+    if not isinstance(v, (list, tuple)) or not v:
+        return False
+    for x in v:
+        if hasattr(x, "item") and getattr(x, "shape", None) == ():
+            x = x.item()
+        if x is None:  # a missing value does not make it a record
+            continue
+        if isinstance(x, bool) or not (isinstance(x, (int, float)) or _number_array(x)):
+            return False
+    return True
 
 
 def _is_wkt(v: Any) -> bool:
@@ -752,8 +772,9 @@ class Filter:
 
         ``local_frame``: the result is in a shifted local frame (a plugin's tool over Blender's scene): its
         coordinates, extents and heights stay, since without the shift they place nothing on the Earth; the shift, the
-        system (``crs``, ``epsg``), WKT geometries, the geodetic keys (lat, lon, easting, gps...) and a coordinate
-        beyond :data:`LOCAL_FRAME_LIMIT` go, names and paths keep their rules. Any key with a ``shift`` token holding
+        system (``crs``, ``epsg``), WKT geometries, the geodetic keys (lat, lon, easting, gps...), a coordinate key
+        and any list of numbers holding a value beyond :data:`LOCAL_FRAME_LIMIT` go, names and paths keep their
+        rules. Any key with a ``shift`` token holding
         numbers goes in both modes."""
         if not self.active:
             return data
@@ -777,15 +798,20 @@ class Filter:
 
     def _never(self, key: Any, value: Any, toks: set, local_frame: bool) -> bool:
         """Whether the entry never leaves in this mode: a shift (:data:`SHIFT_KEYS`, any key with a ``shift`` token
-        holding numbers) always; in a ``local_frame`` also the system, WKT, the geodetic keys and a coordinate key
-        holding a number beyond :data:`LOCAL_FRAME_LIMIT`."""
+        holding numbers) always; in a ``local_frame`` also the system, WKT, the geodetic keys, a coordinate key
+        holding a number beyond :data:`LOCAL_FRAME_LIMIT` and, whatever the key, a list of numbers (a vector, a
+        matrix, vertices) holding one: Blender's ``matrix_world``, ``bound_box``, ``co`` of a scene imported without a
+        shift. A single number under another key stays (a count of faces may pass the limit)."""
         bare = str(key).strip().lower()
         if bare in SHIFT_KEYS or "shift" in toks and _holds_numbers(value):
             return True
         if not local_frame:
             return False
-        return (bare in _LOCAL_FRAME_KEYS or _is_wkt(value) or bool(toks & _GEODETIC_TOKENS)
-                or self._drops(key, value) and _largest(value) > LOCAL_FRAME_LIMIT)
+        if bare in _LOCAL_FRAME_KEYS or _is_wkt(value) or toks & _GEODETIC_TOKENS:
+            return True
+        if _number_array(value) or self._drops(key, value):
+            return _largest(value) > LOCAL_FRAME_LIMIT
+        return False
 
     def _drops(self, key: Any, value: Any, local_frame: bool = False) -> bool:
         """Whether a key says the value is a raw coordinate, extent, absolute height or geometry (never in a
