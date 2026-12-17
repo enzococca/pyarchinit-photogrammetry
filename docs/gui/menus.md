@@ -30,7 +30,7 @@ order they appear.
 | **New project** ++ctrl+n++ | an empty project with one chunk |
 | **Open...** ++ctrl+o++ | opens a `.ppg` project |
 | **Recent projects** | the projects opened last |
-| **Save** ++ctrl+s++ · **Save as...** ++ctrl+shift+s++ | saves the project; after every processing step the program saves it by itself, once it has a file |
+| **Save** ++ctrl+s++ · **Save as...** ++ctrl+shift+s++ | saves the project; after every processing step the program saves it by itself, once it has a file. If the same project is open in two windows at once, the one that saves last wins: the changes saved by the other are lost |
 | **Export** | the products in other formats: [see below](#file-export) |
 | **Import** | projects and data of other programs: [see below](#file-import) |
 | **Append projects...** | other projects - `.ppg`, Metashape `.psx`, WebODM `all.zip` or task folder - into the open one, each of their chunks a new chunk, as Metashape's *File > Append* ([Appending projects](../integrations.md#appending-projects)) |

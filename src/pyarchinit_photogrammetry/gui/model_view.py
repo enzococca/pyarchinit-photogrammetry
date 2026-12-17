@@ -1060,6 +1060,10 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                                             render_points_as_spheres=False, show_scalar_bar=False,
                                             lighting=False)  # points keep their own colours
         if sd.mesh_vertices is not None:
+            shading = {"smooth_shading": True}
+            if sd.kind == "proxies":  # solids with edges: a normal per side there, or a plain wall looks swollen (not the
+                # meshes of the photos: they would look faceted, and the split costs time and memory)
+                shading.update(split_sharp_edges=True, feature_angle=30.0)
             faces = np.hstack([np.full((len(sd.mesh_faces), 1), 3), sd.mesh_faces]).astype(np.int64).ravel()
             mesh = pv.PolyData(sd.mesh_vertices, faces)
             if sd.mesh_uv is not None and sd.texture is not None:
@@ -1071,10 +1075,10 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                 face_alpha = sd.mesh_opacity[sd.mesh_faces[:, 0]]
                 for alpha in np.unique(face_alpha):
                     part = mesh.extract_cells(np.flatnonzero(face_alpha == alpha))
-                    pl.add_mesh(part, scalars="rgb", rgb=True, smooth_shading=True, opacity=float(alpha))
+                    pl.add_mesh(part, scalars="rgb", rgb=True, opacity=float(alpha), **shading)
             elif sd.mesh_colors is not None:
                 mesh["rgb"] = sd.mesh_colors
-                pl.add_mesh(mesh, scalars="rgb", rgb=True, smooth_shading=True)
+                pl.add_mesh(mesh, scalars="rgb", rgb=True, **shading)
             else:
                 pl.add_mesh(mesh, color="#d6d0c4", smooth_shading=True, specular=0.2)
         self._other_actors = []
