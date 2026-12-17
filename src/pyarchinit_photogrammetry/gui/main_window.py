@@ -604,6 +604,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._sam_obj: dict | None = None  # SAM mask being edited (prompts, bounds, preview)
         self.last_report: dict | None = None
         self._started = document is not None
+        self._step_marked = False  # the window marked as modified by :meth:`_save_after_step`
         self._step_saved = None  # the project a step has just saved, while what follows the step runs
         self._task_done = False  # a processing step just ended: its changes are not an edit
         self._script_running = False  # a script runs: its changes are its own entry of Modifica > Annulla
@@ -3055,6 +3056,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         try:
             self._store_drawings()
             self.doc.save()
+            if self._step_marked:
+                self._step_marked = False
+                self.setWindowModified(False)
             return True
         except Exception as exc:  # noqa: BLE001 - the step is made: the project stays to be saved
             log.error("Salvataggio non riuscito: %s\n%s", exc, traceback.format_exc())
@@ -3064,8 +3068,18 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _save_after_step(self) -> None:
         """What the ``on_done`` of the step just ended wrote in the project (the proxies built, the media they were
         published on) goes into the file too: :meth:`run_task` saves before it. Nothing when it wrote nothing, when the
-        step does not save, when the project is another one now or another step works on it."""
-        if self._step_saved is None or self._step_saved is not self.doc or self.runner.busy:
+        step does not save or the project is another one now. When another step, started by ``on_done``, works on the
+        project already, it is not written under it: the window says there is something to save, until a step that
+        saves ends."""
+        if self._step_saved is None or self._step_saved is not self.doc:
+            return
+        if self.runner.busy:
+            if not self.isWindowModified():
+                try:
+                    self._step_marked = self.doc.unsaved()
+                except RuntimeError:  # a dictionary the other step is writing in
+                    self._step_marked = True
+                self.setWindowModified(self._step_marked)
             return
         clean = self.history is not None and self.history.unchanged()
         try:

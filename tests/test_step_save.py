@@ -88,6 +88,36 @@ def test_a_step_started_by_the_end_of_another(window):
     assert _saved(w)["prova"] == 1
 
 
+@pytest.mark.parametrize("saves", [False, True])
+@pytest.mark.parametrize("writes", [False, True])
+def test_what_is_written_after_starting_another_step(window, saves, writes):
+    """The first step cannot save while the second runs: the window says so, until a step that saves ends."""
+    import threading
+    import time
+
+    w, app = window
+    gate, ended = threading.Event(), []
+
+    def done(r):
+        assert w.run_task("Seconda", lambda p: gate.wait(30), lambda r: None, save=saves, refresh=False)
+        if writes:
+            w.chunk.meta["prova"] = 1
+        ended.append(1)
+
+    assert w.run_task("Prova", lambda p: 1, done)
+    until = time.monotonic() + 30
+    while not ended and time.monotonic() < until:
+        app.processEvents()
+        time.sleep(0.01)
+    assert ended and w.runner.busy
+    assert w.isWindowModified() is writes
+    gate.set()
+    w.runner.wait()
+    app.processEvents()
+    assert w.isWindowModified() is (writes and not saves)
+    assert ("prova" in _saved(w)) is (writes and saves)
+
+
 def test_another_project_opened_at_the_end_is_not_written(window, tmp_path):
     w, app = window
     other = ppg.Document()
