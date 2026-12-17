@@ -518,6 +518,7 @@ class Context:
         project every time the assistant prepares its tools and returns a list of
         :class:`..assistant.plugin_tools.PluginTool` (``spec`` a :class:`..assistant.providers.ToolSpec`,
         ``run(arguments) -> dict``, ``local_frame``, ``rounds``); the model sees their names as ``<plugin>_<name>``.
+        The filter of the results knows coordinates by their keys: a tool must not return absolute ones under others.
         ``provider`` and ``run`` are called from the assistant's thread, not the interface thread: no widgets and no
         Qt calls there (use :meth:`call_in_gui`); ``run`` must time out on its own, since *Stop* is checked only
         between rounds of tool calls. A provider that fails is logged and left out. Taken out when the plugin is

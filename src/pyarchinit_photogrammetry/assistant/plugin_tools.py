@@ -29,8 +29,10 @@ _providers: list[tuple[str, Callable]] = []
 class PluginTool:
     """A tool of a plugin: ``spec`` what the model sees, ``run(arguments)`` -> a JSON-able dict, the result;
     ``local_frame``: the result is in the shifted local frame of the project, its coordinates can reach the model
-    (the shift itself never does); ``rounds``: the rounds of tool calls a request may need when this tool is
-    offered (0: the assistant's own limit)."""
+    (what :data:`.privacy.SHIFT_KEYS` and any key with ``shift`` hold does not). The filter knows a coordinate by its
+    key (``bounds``, ``location``, ``x``...) and, with ``local_frame``, a list by its numbers beyond 1e5: a tool must
+    not return absolute coordinates counting on it (:meth:`.privacy.Filter.facts`); ``rounds``: the rounds of tool
+    calls a request may need when this tool is offered (0: the assistant's own limit)."""
     spec: ToolSpec
     run: Callable[[dict], dict]
     local_frame: bool = False

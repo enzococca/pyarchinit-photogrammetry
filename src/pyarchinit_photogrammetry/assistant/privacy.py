@@ -329,8 +329,9 @@ def _holds_numbers(v: Any) -> bool:
     return False
 
 
-def _largest(v: Any) -> float:
-    """The largest absolute number ``v`` holds, at any depth (0 when none)."""
+def _largest(v: Any, records: bool = True) -> float:
+    """The largest absolute number ``v`` holds, at any depth (0 when none); without ``records`` those in a dict are
+    not read."""
     if isinstance(v, bool):
         return 0.0
     if hasattr(v, "item") and getattr(v, "shape", None) == ():
@@ -342,24 +343,10 @@ def _largest(v: Any) -> float:
     if hasattr(v, "tolist") and not isinstance(v, (str, bytes, bytearray)):
         v = v.tolist()  # an array inside a list
     if isinstance(v, Mapping):
-        v = list(v.values())
+        v = list(v.values()) if records else ()
     if isinstance(v, (list, tuple, set, frozenset)):
-        return max((_largest(x) for x in v), default=0.0)
+        return max((_largest(x, records) for x in v), default=0.0)
     return 0.0
-
-
-def _number_array(v: Any) -> bool:
-    """Whether ``v`` is a list of numbers, or of such lists (a vector, a matrix, vertices): not a list of records."""
-    if not isinstance(v, (list, tuple)) or not v:
-        return False
-    for x in v:
-        if hasattr(x, "item") and getattr(x, "shape", None) == ():
-            x = x.item()
-        if x is None:  # a missing value does not make it a record
-            continue
-        if isinstance(x, bool) or not (isinstance(x, (int, float)) or _number_array(x)):
-            return False
-    return True
 
 
 def _is_wkt(v: Any) -> bool:
@@ -764,7 +751,8 @@ class Filter:
 
     # ------------------------------------------------------------------ tool results
     def facts(self, data: Any, local_frame: bool = False) -> Any:
-        """A copy of a tool result that is safe to send: no absolute coordinates, the system named by its kind,
+        """A copy of a tool result to send: without the coordinates its keys name (``bounds``, ``x``, ``location``...:
+        outside ``local_frame`` numbers under another key are not recognised) nor WKT, the system named by its kind,
         the names as placeholders, the paths as file names, no account of whoever wrote a record
         (:data:`ACCOUNT_FIELDS`), never the shift of a local frame (:data:`SHIFT_KEYS`).  The people the result itself
         names in an attribute of :data:`PEOPLE_FIELDS` are learned first: they leave as placeholders wherever the
@@ -773,7 +761,7 @@ class Filter:
         ``local_frame``: the result is in a shifted local frame (a plugin's tool over Blender's scene): its
         coordinates, extents and heights stay, since without the shift they place nothing on the Earth; the shift, the
         system (``crs``, ``epsg``), WKT geometries, the geodetic keys (lat, lon, easting, gps...), a coordinate key
-        and any list of numbers holding a value beyond :data:`LOCAL_FRAME_LIMIT` go, names and paths keep their
+        and any list or set holding a number beyond :data:`LOCAL_FRAME_LIMIT` go, names and paths keep their
         rules. Any key with a ``shift`` token holding
         numbers goes in both modes."""
         if not self.active:
@@ -799,9 +787,10 @@ class Filter:
     def _never(self, key: Any, value: Any, toks: set, local_frame: bool) -> bool:
         """Whether the entry never leaves in this mode: a shift (:data:`SHIFT_KEYS`, any key with a ``shift`` token
         holding numbers) always; in a ``local_frame`` also the system, WKT, the geodetic keys, a coordinate key
-        holding a number beyond :data:`LOCAL_FRAME_LIMIT` and, whatever the key, a list of numbers (a vector, a
-        matrix, vertices) holding one: Blender's ``matrix_world``, ``bound_box``, ``co`` of a scene imported without a
-        shift. A single number under another key stays (a count of faces may pass the limit)."""
+        holding a number beyond :data:`LOCAL_FRAME_LIMIT` and, whatever the key, a list or a set holding one, also
+        in a list inside it and whatever stands beside it (a vector, a matrix, vertices, a name with its place; the
+        records in a list are filtered one by one): Blender's ``matrix_world``, ``bound_box``, ``co`` of a scene
+        imported without a shift. A single number under another key stays (a count of faces may pass the limit)."""
         bare = str(key).strip().lower()
         if bare in SHIFT_KEYS or "shift" in toks and _holds_numbers(value):
             return True
@@ -809,9 +798,9 @@ class Filter:
             return False
         if bare in _LOCAL_FRAME_KEYS or _is_wkt(value) or toks & _GEODETIC_TOKENS:
             return True
-        if _number_array(value) or self._drops(key, value):
-            return _largest(value) > LOCAL_FRAME_LIMIT
-        return False
+        if isinstance(value, (list, tuple, set, frozenset)) and _largest(value, records=False) > LOCAL_FRAME_LIMIT:
+            return True
+        return self._drops(key, value) and _largest(value) > LOCAL_FRAME_LIMIT
 
     def _drops(self, key: Any, value: Any, local_frame: bool = False) -> bool:
         """Whether a key says the value is a raw coordinate, extent, absolute height or geometry (never in a

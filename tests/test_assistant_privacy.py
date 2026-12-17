@@ -687,3 +687,28 @@ def test_local_frame_drops_any_list_of_projected_numbers_whatever_its_key(tmp_pa
     assert out == {"mesh": {"faces": 250000, "verts": [[0.5, 1.0, 2.0]]},
                    "matrix_local": [[1, 0, 0, 2.5], [0, 1, 0, -1.0], [0, 0, 1, 0.0], [0, 0, 0, 1]]}
     assert "offset" not in f.facts({"offset": np.array([512000, 4123000])}, local_frame=True)
+
+
+def test_local_frame_drops_mixed_and_ragged_lists_with_projected_numbers(tmp_path):
+    """A list or a set holding a number beyond 1e5 goes whatever stands beside it (an empty list, a name, a flag);
+    a list of records keeps them, each filtered on its own."""
+    f = Filter(make_document(tmp_path))
+    e, n = 512345.1, 4123456.2
+    shapes = {"ragged": [[e, n, 0], []], "empty_first": [[], [e, n, 0]], "named": [["wall", [e, n]]],
+              "flat_named": ["wall", e, n], "flagged": [e, n, True], "a_set": {e, n}, "frozen": frozenset({e, n}),
+              "tuples": [("wall", (e, n))], "beside_record": [{"name": "wall"}, e, n],
+              "arrays": [["wall", np.array([e, n])]], "negative": ["wall", -e]}
+    for key, value in shapes.items():
+        assert f.facts({key: value, "faces": 250000}, local_frame=True) == {"faces": 250000}, key
+        records = {"items": [{"name": "wall", key: value}]}
+        assert f.facts(records, local_frame=True) == {"items": [{"name": "wall"}]}, key
+    # the same shapes with local numbers stay
+    small = {"ragged": [[1.5, 2.5, 0], []], "named": [["wall", [1.5, 2.5]]], "flat_named": ["wall", 1.5],
+             "flagged": [1.5, True], "nothing": []}
+    assert f.facts(small, local_frame=True) == small
+    # records, also in nested lists: only what is absolute in each one goes
+    records = {"items": [{"name": "wall", "faces": 250000, "co": [e, n, 0]}, {"name": "floor", "co": [1.0, 2.0, 0.0]}],
+               "groups": [[{"faces": 250000}], []]}
+    assert f.facts(records, local_frame=True) == {
+        "items": [{"name": "wall", "faces": 250000}, {"name": "floor", "co": [1.0, 2.0, 0.0]}],
+        "groups": [[{"faces": 250000}], []]}
