@@ -1,15 +1,19 @@
 # Benchmark
 
-pyarchinit-photogrammetry, Agisoft Metashape Pro e ODM (il motore di WebODM) sulle stesse foto di un
-tell, sullo stesso computer, con le stesse risoluzioni: il tempo di ogni passo e la qualità dei
-risultati.
+pyarchinit-photogrammetry (ppg nelle tabelle), Agisoft Metashape Pro e ODM (il motore di WebODM) sulle
+stesse foto di un tell, sullo stesso computer, con le stesse risoluzioni: il tempo di ogni passo e la
+qualità dei risultati.
 
 ## Come
 
 * **Computer**: Apple M4 Pro (8 core ad alte prestazioni e 4 ad alta efficienza), 24 GB, macOS 27.
-  **Metashape usa la GPU (Metal) oltre alla CPU; pyarchinit-photogrammetry e ODM usano solo la
-  CPU**: pyarchinit-photogrammetry nativo, con il suo nucleo nativo, ODM in Docker (una macchina
-  virtuale Linux con 11 core e 8 GB).
+  **pyarchinit-photogrammetry usa la GPU (tramite wgpu, qui su Metal) oltre alla CPU, come Metashape
+  (Metal); ODM usa solo la CPU**, in Docker (una macchina virtuale Linux con 11 core e 16 GB; 8 GB nella
+  sua prima prova).
+* **Versioni**: pyarchinit-photogrammetry 2.3.5, provato a dicembre 2026. La versione 1.1, di ottobre
+  2026, usava solo la CPU: resta nelle tabelle come colonna precedente, per mostrare i progressi. Le prove
+  di Metashape sono quelle di ottobre 2026, con la versione 2.1.3. ODM 3.6.2 è stato provato a ottobre e
+  di nuovo a dicembre.
 * **Dati**: Tell Sultan (Siria), drone DJI con fotocamera FC8482 (4032 × 2268 pixel):
   le 57 foto del [tutorial](tutorials/tell.md) (circa 110 m dal suolo, 3,6 cm per pixel) e l'intero
   rilievo di 425 foto (voli verticali a circa 40, 65 e 110 m, e foto oblique).
@@ -28,68 +32,83 @@ risultati.
 Gli script sono nel repository (`benchmark/`): puoi rifarlo sui tuoi dati e sul tuo computer.
 
 !!! note "GPU e CPU"
-    Sul Mac Metashape esegue i passi più pesanti - l'abbinamento delle foto e le mappe di profondità -
-    sulla GPU con Metal, oltre che sulla CPU; pyarchinit-photogrammetry e ODM fanno tutto sulla CPU.
-    I tempi confrontano i programmi come girano su questo computer, non gli algoritmi sullo stesso
-    hardware. La versione 1.2 di pyarchinit-photogrammetry usa anche la GPU: vedi *Con la GPU* più sotto.
+    Su questo Mac pyarchinit-photogrammetry e Metashape eseguono i passi più pesanti - l'abbinamento delle
+    foto e le mappe di profondità - sulla GPU, oltre che sulla CPU; ODM fa tutto sulla CPU, in una macchina
+    virtuale. I tempi confrontano i programmi come girano su questo computer, non gli algoritmi sullo
+    stesso hardware. Le prime parti di pyarchinit-photogrammetry sulla GPU sono arrivate con la versione
+    1.2: vedi *Con la GPU* più sotto.
 
 ## 57 foto (il tutorial)
 
 Tempi in secondi:
 
-| Passo | pyarchinit-photogrammetry 1.1 (CPU) | Metashape Pro 2.1.3 (GPU + CPU) | ODM 3.6.2 (CPU) |
-|---|---:|---:|---:|
-| Allineamento | 190 | 18 | 119 |
-| Mappe di profondità e nuvola densa | 158 | 79 | 170 |
-| Mesh | 32 | 32 | 51 ¹ |
-| Texture | 8 ⁶ | 19 | 54 |
-| DEM | 8 | 4 | 3 |
-| Ortofoto | 20 | 26 | 7 |
-| **Totale** | **416** | **179** | **418** ² |
+| Passo | ppg 2.3.5 (GPU + CPU) | ppg 1.1 (CPU) | Metashape Pro 2.1.3 (GPU + CPU) | ODM 3.6.2 (CPU) |
+|---|---:|---:|---:|---:|
+| Allineamento | 36 | 190 | 18 | 119 |
+| Mappe di profondità e nuvola densa | 44 | 158 | 79 | 170 |
+| Mesh | 48 | 32 | 32 | 51 ¹ |
+| Texture | 7 ² | 8 ² | 19 | 54 |
+| DEM | 5 | 8 | 4 | 3 |
+| Ortofoto | 21 | 20 | 26 | 7 |
+| **Totale** | **161** | **416** | **179** | **418** ³ |
 
 Risultati:
 
-| | pyarchinit-photogrammetry | Metashape | ODM |
-|---|---:|---:|---:|
-| Foto allineate | 57 / 57 | 57 / 57 | 57 / 57 |
-| Punti di legame | 316.000 | 65.000 | 55.000 |
-| Errore di riproiezione (RMS) | 0,97 px | 1,05 px | - |
-| Nuvola densa | 3,1 M punti | 4,2 M | 6,1 M |
-| DEM | 19 cm | 15 cm | 15 cm |
-| DEM rispetto a quello di Metashape: NMAD / 95° percentile | 14,4 / 52 cm | - | 14,2 / 75 cm |
-| Terreno coperto dal DEM ³ | 95 % | 100 % | 99 % |
-| Ortofoto | 3,6 cm | 3,8 cm | 3,8 cm |
-| Nitidezza dell'ortofoto ⁴ | 58,3 | 52,8 | 35,0 |
-| Terreno coperto dall'ortofoto ⁵ | 64 % | 79 % | 90 % |
+| | ppg 2.3.5 | ppg 1.1 | Metashape | ODM ⁴ |
+|---|---:|---:|---:|---:|
+| Foto allineate | 57 / 57 | 57 / 57 | 57 / 57 | 57 / 57 |
+| Punti di legame | 243.000 | 316.000 | 65.000 | 55.000 |
+| Errore di riproiezione (RMS) | 0,88 px | 0,97 px | 1,05 px | - |
+| Nuvola densa | 3,7 M punti | 3,1 M | 4,2 M | 6,1 M |
+| DEM | 17 cm | 19 cm | 15 cm | 15 cm |
+| DEM rispetto a quello di Metashape: NMAD / 95° percentile | 12,8 / 48 cm | 14,4 / 52 cm | - | 14,2 / 75 cm, poi 21,4 / 116 cm |
+| Terreno coperto dal DEM ⁵ | 94 % | 95 % | 100 % | 93 % |
+| Ortofoto | 3,6 cm | 3,6 cm | 3,8 cm | 3,8 cm |
+| Nitidezza dell'ortofoto ⁶ | 60,1 | 58,3 | 51,7 | 32,4 |
+| Terreno coperto dall'ortofoto ⁷ | 73 % | 64 % | 93 % | 83 % |
 
 ¹ la mesh 2,5D ha esaurito la memoria una volta ed è stata rifatta con meno processi.
-² con la georeferenziazione e il rapporto.
-³ celle della griglia comune con una quota, DEM di Metashape = 100 %.
-⁴ varianza del laplaciano dell'immagine in grigi a 2 cm, mediana dei tasselli coperti da tutti.
-⁵ quota dei tasselli dell'impronta comune; ODM riempie fino ai bordi del volo.
-⁶ senza la correzione del colore delle foto, come Metashape senza la sua calibrazione dei colori (con,
-come nella finestra: 27 s).
+² senza la correzione del colore delle foto, come Metashape senza la sua calibrazione dei colori.
+³ prima prova, a ottobre, con la georeferenziazione e il rapporto; la seconda prova, a dicembre con le
+stesse impostazioni, ha richiesto 443 s.
+⁴ due prove con le stesse impostazioni: le differenze di quota sono date per entrambe, prima e seconda; il
+terreno coperto e la nitidezza sono quelli della seconda prova.
+⁵ celle della griglia comune con una quota, DEM di Metashape = 100 %.
+⁶ varianza del laplaciano dell'immagine in grigi a 2 cm, mediana dei tasselli coperti da tutti.
+⁷ quota dei tasselli dell'impronta comune; ODM riempie fino ai bordi del volo.
 
-![Ombreggiature dei tre DEM, 57 foto](img/benchmark/sultan57-hillshades.png)
+Le quote di terreno coperto e la nitidezza si misurano sul terreno comune ai prodotti confrontati, quindi
+anche i valori di Metashape cambiano un po' da un confronto all'altro. Le colonne di Metashape e di ODM
+vengono dal confronto con ppg 2.3.5. In quello con ppg 1.1 l'ortofoto di Metashape aveva una nitidezza di
+52,8 e copriva il 79 % del terreno, e la prima prova di ODM aveva il 99 % del terreno nel DEM, una
+nitidezza di 35,0 e il 90 % del terreno nell'ortofoto. Allo stesso modo la nitidezza di Metashape era 347
+sulle 425 foto e 780 su Tell Tuqan quando è stato confrontato con ppg 1.1.
+
+![Ombreggiature dei tre DEM, 57 foto: Metashape, ppg 2.3.5, seconda prova di ODM](img/benchmark/sultan57-hillshades.png)
 
 Note:
 
-* Metashape cerca i punti e allinea sulla GPU: 18 s, contro 119 s di ODM e 190 s di ppg sulla
-  CPU.
+* L'intera catena richiede 161 s con ppg e 179 s con Metashape. Metashape è più veloce nell'allineamento
+  (18 s contro 36 s) e nella mesh, ppg nelle mappe di profondità con la nuvola densa, nella texture e
+  nell'ortofoto.
+* Metashape copre più terreno: il 93 % contro il 73 % nell'ortofoto, il 100 % contro il 94 % nel DEM.
+* La seconda prova di ODM ha dato un DEM peggiore della prima con le stesse impostazioni: 21,4 cm (NMAD) e
+  1,16 m (95° percentile) contro 14,2 cm e 75 cm. Il suo risultato cambia da una prova all'altra, quindi
+  una prova sola non basta per giudicarlo.
 * ppg calcola le mappe di profondità di un rilievo aereo con il PatchMatch del suo nucleo nativo:
   niente gradini a forma di curve di livello e bande, che lo stereo a coppie disegnava su questo tell.
 * L'ortofoto di ODM è la più morbida: è proiettata su una mesh 2,5D semplificata a 400.000 facce; il suo
   DSM riempie i vuoti con toppe a lati dritti (visibili a nord).
 * La linea che attraversa il nord-ovest dell'ombreggiatura di ppg è il bordo del terreno visto da tre o
-  più foto: oltre, dove il terreno lo vedono due foto, la superficie di ppg sta circa 20 cm più in alto.
-  La nuvola densa di ppg tiene i punti visti da almeno tre foto, e ogni piano delle sue mappe di
-  profondità deve essere visto da due foto (prima di questo benchmark quel margine era bucherellato da
-  pochi punti sbagliati).
+  più foto; oltre, il terreno lo vedono due foto. La nuvola densa di ppg tiene i punti visti da almeno tre
+  foto. Nella versione 1.1 la superficie oltre la linea stava circa 20 cm più in alto; non è stato
+  misurato di nuovo. Le ombreggiature mostrano anche una zona ruvida a ovest del tell nel DEM di ppg, e
+  una a nord del tell in quello di Metashape.
 * Un blocco volato a una sola quota e collocato con il solo GPS del drone non fissa la scala delle sue
-  quote: rispetto al DEM di Metashape dell'intero rilievo (425 foto, tre quote di volo), le quote dei
-  rilievi a 57 foto di *entrambi* i programmi sono stirate di circa il 3 % (una scala delle quote di
-  0,97 le riporta, con una cupola residua di 23 cm NMAD per Metashape e 34 cm per ppg). Il confronto
-  qui sopra, fra i prodotti delle stesse 57 foto, non la vede.
+  quote. Questo è stato misurato con la versione 1.1: rispetto al DEM di Metashape dell'intero rilievo
+  (425 foto, tre quote di volo), le quote dei rilievi a 57 foto di *entrambi* i programmi erano stirate di
+  circa il 3 % (una scala delle quote di 0,97 le riportava, con una cupola residua di 23 cm NMAD per
+  Metashape e 34 cm per ppg). Il confronto qui sopra, fra i prodotti delle stesse 57 foto, non la vede.
 * L'ortofoto di ppg è la più nitida: per ogni punto prende la foto che lo vede alla risoluzione più
   alta.
 
@@ -97,53 +116,57 @@ Note:
 
 Tempi in secondi:
 
-| Passo | pyarchinit-photogrammetry 1.1 (CPU) | Metashape Pro 2.1.3 (GPU + CPU) | ODM 3.6.2 (CPU) |
-|---|---:|---:|---:|
-| Allineamento | 1.775 | 205 | 903 |
-| Mappe di profondità e nuvola densa | 1.111 | 872 | ⁷ |
-| Mesh | 216 | 278 | |
-| Texture | 122 | 131 | |
-| DEM | 71 | 16 | |
-| Ortofoto | 112 | 146 | |
-| **Totale** | **3.407** (57 min) | **1.648** (27 min) | non completato ⁷ |
+| Passo | ppg 2.3.5 (GPU + CPU) | ppg 1.1 (CPU) | Metashape Pro 2.1.3 (GPU + CPU) | ODM 3.6.2 (CPU) |
+|---|---:|---:|---:|---:|
+| Allineamento | 362 | 1.775 | 205 | 903 |
+| Mappe di profondità e nuvola densa | 327 | 1.111 | 872 | ⁸ |
+| Mesh | 56 | 216 | 278 | |
+| Texture | 30 | 122 | 131 | |
+| DEM | 55 | 71 | 16 | |
+| Ortofoto | 111 | 112 | 146 | |
+| **Totale** | **941** (16 min) | **3.407** (57 min) | **1.648** (27 min) | non completato ⁸ |
 
-⁷ nella sua macchina virtuale da 8 GB ODM ha esaurito la memoria mentre univa le mappe di profondità
-delle 425 foto, anche a tasselli, e si è fermato senza nuvola densa.
+⁸ ODM si è fermato per mancanza di memoria in entrambe le prove, mentre univa le mappe di profondità
+delle 425 foto: a ottobre con 8 GB, anche a tasselli; a dicembre con 16 GB, dopo 45 minuti e al 71 % della
+fusione. Non ha lasciato una nuvola densa. Il tempo dell'allineamento è quello di ottobre. ODM non è stato
+provato su un computer con più memoria.
 
 Risultati:
 
-| | pyarchinit-photogrammetry | Metashape |
-|---|---:|---:|
-| Foto allineate | 425 / 425 | 425 / 425 |
-| Coppie di foto abbinate | 6.060 | - |
-| Punti di legame | 1.985.000 | 556.000 |
-| Errore di riproiezione (RMS) | 1,22 px | 1,34 px |
-| Nuvola densa | 22,2 M punti | 15,5 M |
-| Mesh | 1,48 M facce | 1,24 M |
-| DEM | 7,1 cm | 8,2 cm |
-| DEM rispetto a quello di Metashape: NMAD / 95° percentile | 12,0 / 39 cm | - |
-| Terreno coperto dal DEM ³ | 98 % | 100 % |
-| Ortofoto | 2,0 cm | 2,0 cm |
-| Nitidezza dell'ortofoto ⁴ | 636 | 347 |
+| | ppg 2.3.5 | ppg 1.1 | Metashape |
+|---|---:|---:|---:|
+| Foto allineate | 425 / 425 | 425 / 425 | 425 / 425 |
+| Coppie di foto abbinate | 6.056 | 6.060 | - |
+| Punti di legame | 1.468.000 | 1.985.000 | 556.000 |
+| Errore di riproiezione (RMS) | 1,04 px | 1,22 px | 1,34 px |
+| Nuvola densa | 28,1 M punti | 22,2 M | 15,5 M |
+| Mesh | 1,87 M facce | 1,48 M | 1,24 M |
+| DEM | 6,2 cm | 7,1 cm | 8,2 cm |
+| DEM rispetto a quello di Metashape: NMAD / 95° percentile | 9,3 / 38 cm | 12,0 / 39 cm | - |
+| Terreno coperto dal DEM ⁵ | 95 % | 98 % | 100 % |
+| Ortofoto | 2,0 cm | 2,0 cm | 2,0 cm |
+| Nitidezza dell'ortofoto ⁶ | 616 | 636 | 343 |
 
-![Ombreggiature dei DEM, 425 foto](img/benchmark/sultan425-hillshades.png)
+![Ombreggiature dei DEM, 425 foto: Metashape e ppg 2.3.5](img/benchmark/sultan425-hillshades.png)
 
 Note:
 
-* L'allineamento è dove ppg resta molto indietro: 6.060 coppie di foto abbinate sulla CPU con
-  40.000 punti per foto, poi tutte le camere collocate insieme; Metashape abbina sulla GPU. Dopo
-  l'allineamento i due sono vicini: 1.632 s per ppg, 1.443 s per Metashape.
+* ppg richiede 16 minuti, Metashape 27. Metashape resta più veloce nell'allineamento (205 s contro 362 s) e
+  nel DEM (16 s contro 55 s); dopo l'allineamento a ppg servono 579 s, a Metashape 1.443 s.
 * La nuvola densa di ppg tiene i punti visti da almeno tre foto: ai margini dei voli è rada e lì il DEM
   è interpolato (più liscio di quello di Metashape), mentre è molto più densa dove si sovrappongono
-  decine di foto (i voli bassi sopra il centro).
-* Collocato ogni rilievo sull'altro, i due DEM concordano entro 12 cm (NMAD). Le differenze più ampie -
-  un anello 15-25 cm più basso di Metashape intorno al centro del tell, i bordi più alti - sono una
-  differenza di autocalibrazione: ppg affina due coefficienti radiali con il punto principale fisso,
-  Metashape tre radiali, due tangenziali e il punto principale; collocati con il solo GPS del drone,
-  nessuno dei due rilievi si può dire giusto. Le mappe di profondità non c'entrano: calcolate
-  dall'allineamento di Metashape, quelle di ppg concordano con i punti di legame di Metashape entro 2 cm
-  per foto. Il benchmark su Tell Tuqan, qui sotto, con i punti di controllo a terra, misura
-  l'accuratezza assoluta dei due programmi.
+  decine di foto (i voli bassi sopra il centro). Il suo DEM copre un po' meno terreno di quello di
+  Metashape, e di quello della versione 1.1.
+* Collocato ogni rilievo sull'altro, i due DEM concordano entro 9,3 cm (NMAD). Resta una differenza
+  ampia: un anello intorno al centro del tell fino a circa 10 cm più basso di Metashape, i bordi più
+  alti. Con la versione 1.1 l'anello era 15-25 cm più basso, e la causa trovata era una differenza di
+  autocalibrazione: ppg affinava due coefficienti radiali con il punto principale fisso, Metashape tre
+  radiali, due tangenziali e il punto principale. La versione 2.3.5 affina anche il punto principale e due
+  coefficienti tangenziali, e sempre due radiali. Le mappe di profondità non c'entravano: calcolate
+  dall'allineamento di Metashape, quelle della versione 1.1 concordavano con i punti di legame di
+  Metashape entro 2 cm per foto. Collocati con il solo GPS del drone, nessuno dei due rilievi si può dire
+  giusto. Il benchmark su Tell Tuqan, qui sotto, con i punti di controllo a terra, misura l'accuratezza
+  assoluta dei due programmi.
 
 ## 997 foto con punti di controllo a terra (Tell Tuqan)
 
@@ -153,47 +176,48 @@ in verticale - con le stesse proiezioni dei marker (misurate in Metashape dal to
 programmi. Impostazioni come sopra, scalate alle foto da 48 Mpx: punti cercati sulle foto a un quarto
 (2016 px: Metashape *Low*, ppg *Medium*), mappe di profondità a un ottavo (1008 px), filtro moderato, mesh
 con numero medio di facce, texture 4096, DEM dalla nuvola densa, ortofoto sul DEM. ODM non è stato
-lanciato (vedi le 425 foto).
+lanciato: sono molti più dati delle 425 foto, che non ha potuto completare con la memoria di questo
+computer.
 
 Tempi in secondi:
 
-| Passo | pyarchinit-photogrammetry 1.1 (CPU) | Metashape Pro 2.1.3 (GPU + CPU) |
-|---|---:|---:|
-| Abbinamento | 3.391 | 972 |
-| Allineamento | 23.110 ⁸ | 455 |
-| Ottimizzazione sui punti di controllo | 2.231 | 25 |
-| Mappe di profondità e nuvola densa | 2.884 | 4.218 |
-| Mesh | 244 | 2.579 |
-| Texture | 3.076 | 2.621 |
-| DEM | 166 | 85 |
-| Ortofoto | 10.903 ⁹ | 2.401 |
-| **Totale** | **46.007** (12 h 47 min) | **13.355** (3 h 43 min) |
+| Passo | ppg 2.3.5 (GPU + CPU) | ppg 1.1 (CPU) | Metashape Pro 2.1.3 (GPU + CPU) |
+|---|---:|---:|---:|
+| Abbinamento | 603 | 3.391 | 972 |
+| Allineamento | 555 | 23.110 ⁹ | 455 |
+| Ottimizzazione sui punti di controllo | 1.646 | 2.231 | 25 |
+| Mappe di profondità e nuvola densa | 600 | 2.884 | 4.218 |
+| Mesh | 45 | 244 | 2.579 |
+| Texture | 209 | 3.076 | 2.621 |
+| DEM | 98 | 166 | 85 |
+| Ortofoto | 908 | 10.903 ¹⁰ | 2.401 |
+| **Totale** | **4.665** (1 h 18 min) | **46.007** (12 h 47 min) | **13.355** (3 h 43 min) |
 
-⁸ allineamento incrementale: quello globale, usato per le 425 foto, ha piegato questo anello (vedi le note).
-⁹ tre ore in cui il passo l'ha dettato il disco, non il programma (vedi le note).
+⁹ con l'allineamento incrementale; la versione 2.3.5 ha usato quello globale, come sulle 425 foto.
+¹⁰ durante questo passo il disco con le foto era condiviso con altro lavoro.
 
 Risultati:
 
-| | pyarchinit-photogrammetry | Metashape |
-|---|---:|---:|
-| Foto allineate | 988 / 997 | 995 / 997 |
-| Punti di legame | 4.681.000 | 1.244.000 |
-| Punti di controllo: RMSE (orizzontale / verticale) | 2,7 cm (0,3 / 2,7) | 2,7 cm (2,3 / 1,6) |
-| Punti di verifica: RMSE (orizzontale / verticale) | 66,3 cm (51,4 / 42,0) | 28,6 cm (13,4 / 25,2) |
-| Nuvola densa | 37,6 M punti | 78,7 M punti |
-| Mesh | 2,51 M facce | 4,61 M facce |
-| DEM | 5,5 cm | 4,1 cm |
-| DEM rispetto a quello di Metashape: NMAD / 95° percentile ¹⁰ | 50 cm / 1,36 m | - |
-| Terreno coperto dal DEM ³ | 91 % | 100 % |
-| Ortofoto | 8,0 mm | 5,1 mm |
-| Nitidezza dell'ortofoto ⁴ | 915 | 780 |
+| | ppg 2.3.5 | ppg 1.1 | Metashape |
+|---|---:|---:|---:|
+| Foto allineate | 993 / 997 | 988 / 997 | 995 / 997 |
+| Punti di legame | 3.838.000 | 4.681.000 | 1.244.000 |
+| Punti di controllo: RMSE (orizzontale / verticale) | 4,5 cm (0,4 / 4,5) | 2,7 cm (0,3 / 2,7) | 2,7 cm (2,3 / 1,6) |
+| Punti di verifica: RMSE (orizzontale / verticale) | 30,6 cm (11,6 / 28,4) | 66,3 cm (51,4 / 42,0) | 28,6 cm (13,4 / 25,2) |
+| Nuvola densa | 41,6 M punti | 37,6 M | 78,7 M |
+| Mesh | 2,28 M facce | 2,51 M | 4,61 M |
+| DEM | 7,3 cm | 5,5 cm | 4,1 cm |
+| DEM rispetto a quello di Metashape: NMAD / 95° percentile ¹¹ | 42 cm / 1,13 m | 50 cm / 1,36 m | - |
+| Terreno coperto dal DEM ⁵ | 91 % | 91 % | 100 % |
+| Ortofoto | 7,8 mm | 8,0 mm | 5,1 mm |
+| Nitidezza dell'ortofoto ⁶ | 930 | 915 | 699 |
 
-¹⁰ confrontati così come sono, senza la registrazione usata su Tell Sultan: i due rilievi stanno sugli
-stessi punti di controllo.
+¹¹ confrontati così come sono, senza la registrazione usata su Tell Sultan: i due rilievi stanno sugli
+stessi punti di controllo. Le due figure qui sotto sono fatte allo stesso modo.
 
-![Ombreggiature dei DEM, 997 foto](img/benchmark/tuqan-hillshades.png)
+![Ombreggiature dei DEM, 997 foto: Metashape e ppg 2.3.5](img/benchmark/tuqan-hillshades.png)
 
-![Differenze di quota, ppg meno Metashape, in metri](img/benchmark/tuqan-dem-differences.png)
+![Differenze di quota, ppg 2.3.5 meno Metashape, in metri](img/benchmark/tuqan-dem-differences.png)
 
 Note:
 
@@ -201,37 +225,29 @@ Note:
   la camera sui target e senza RTK (il GPS delle foto è preciso a 5 m in orizzontale e 10 m in
   verticale). Quello che i due programmi ricostruiscono è la fascia di terreno sotto l'anello: il tell
   al centro non è coperto, come mostrano le ombreggiature.
-* L'allineamento è tutta la storia di questo rilievo. L'allineamento globale di ppg, che sulle 425 foto
-  era andato bene, ha collocato tutte le foto dell'anello ma lo ha piegato: coerente in locale (i target
-  riproiettati entro 1-3 pixel) ma con la scala che cambia da una parte all'altra dell'anello, e i
-  target finiti a circa 90 m dalle loro coordinate. L'allineamento incrementale ha ricostruito l'anello
-  giusto al prezzo di 6,4 ore, e il suo blocco restava comunque piegato di qualche metro prima dei
-  punti di controllo (RMSE di 2,6 m sui target di controllo, un gruppo di 25 foto spostato di 14 m): un
-  anello libero di mille foto oblique, senza strisciate che lo attraversino, deriva. Metashape usa il
-  GPS delle foto dentro l'allineamento e non deriva. Aggiungere a posteriori il GPS delle foto alla
-  compensazione di ppg ha portato l'errore sui punti di controllo solo da 2,6 a 1,8 m: i punti di legame
-  tengono la piega.
-* L'ottimizzazione sui punti di controllo ha dovuto raggiungere target lontani metri dal blocco: i target
-  entrano come punti fissi a passi, su un sottoinsieme delle tracce più forti, poi tutto il blocco viene
-  ritriangolato e compensato (37 min). Porta i punti di controllo a 2,7 cm, come Metashape, ma quelli di
-  verifica a 66 cm contro i 29 di Metashape: tre dei quattro target di verifica restano fuori da 25 cm a
-  1,3 m (il quarto 2 cm), il peggiore nel gruppo di 25 foto che resta a un metro dalle camere di
-  Metashape.
-* I due DEM, confrontati così come sono, differiscono di 50 cm (NMAD): non rumore, ma onde di ±0,3-1 m
-  lungo l'anello nella mappa delle differenze - la piega residua del blocco di ppg - con accordo dove
-  l'anello passa sui target di controllo. I dieci punti RTK misurati a terra cadono fuori dalla fascia:
-  il DEM di ppg non ha una cella su nessuno di essi (da 3 a 80 m dalla più vicina), quello di Metashape
-  ne raggiunge tre, due entro 0,6 m e uno a 2 m in una zona che ha interpolato attraverso un buco (le
-  punte nella sua ombreggiatura).
-* Dopo l'allineamento, mappe di profondità, nuvola densa, mesh, texture e DEM di ppg prendono 6.370 s
-  sulla CPU contro i 9.503 s di Metashape con la GPU, e la sua ortofoto è la più nitida. Il tempo
-  dell'ortofoto non è del programma: i 28 GB di foto da 48 megapixel non stanno nei 24 GB del Mac, ppg
-  li rilegge a ogni tassello, e il SSD esterno su cui stanno è stato condiviso con altro lavoro per
-  quasi tutte quelle tre ore (da solo, l'ultimo tratto è andato cinque volte più veloce). Una cache
-  delle foto dimensionata sulla memoria invece che sui thread è la correzione da fare.
-* ODM non è stato lanciato (vedi le 425 foto).
+* Sui punti di verifica, che i programmi non usano, ppg è vicino a Metashape: 30,6 cm contro 28,6 cm.
+  Target per target, gli errori di ppg sono 5, 25, 18 e 53 cm, quelli di Metashape 5, 44, 22 e 29 cm.
+* Sui punti di controllo ppg è peggiore: 4,5 cm contro 2,7 cm, quasi tutti in verticale. I due errori più
+  grandi sono 9,2 e 6,8 cm, contro 4,8 e 4,2 cm di Metashape sugli stessi target. La versione 1.1 qui
+  aveva 2,7 cm, ma 66,3 cm sui punti di verifica.
+* I due DEM, confrontati così come sono, differiscono ancora di 42 cm (NMAD). La differenza non è rumore:
+  lungo gran parte dell'anello ppg è più alto di Metashape sul lato esterno della fascia e più basso su
+  quello interno, e a est è più alto su quasi tutta la fascia. I colori della mappa si fermano a ±30 cm; un
+  ventesimo delle celle differisce di più di 1,13 m. Con errori di circa 30 cm sui punti di verifica di
+  entrambi i programmi, nessuno dei due DEM si può prendere come quello vero.
+* I dieci punti RTK misurati a terra cadono fuori dalla fascia: il DEM di ppg non ha una cella su nessuno
+  di essi, quello di Metashape ne raggiunge tre, due entro 0,6 m e uno a 2 m in una zona che ha interpolato
+  attraverso un buco (le punte nella sua ombreggiatura).
+* ppg richiede 1 h 18 min, Metashape 3 h 43 min. L'ottimizzazione sui punti di controllo è ora il passo più
+  lungo di ppg, 27 minuti contro i 25 secondi di Metashape, e anche l'allineamento è più veloce in
+  Metashape. I prodotti non sono ugualmente fini: con le stesse impostazioni Metashape ha fatto una nuvola
+  densa e una mesh con circa il doppio dei punti e delle facce, e un DEM e un'ortofoto con pixel più
+  piccoli.
 
 ## Con la GPU (versione 1.2)
+
+Le misure di questa sezione sono quelle della versione 1.2 e del lavoro che l'ha seguita, tenute come
+storia: i tempi della versione 2.3.5 sono nelle tabelle qui sopra.
 
 Dalla versione 1.2 pyarchinit-photogrammetry esegue due dei suoi passi più pesanti su qualsiasi GPU
 tramite wgpu (Metal sul Mac, Vulkan e DirectX 12 altrove) insieme alla CPU: l'abbinamento dei
@@ -252,7 +268,7 @@ discreta il rapporto si ribalta. Le mappe di profondità guadagnano di più: sul
 prova 26 mappe PatchMatch richiedono 1,9 s sulla GPU contro 12,2 s sulla CPU, con le stesse quote entro
 un decimo di millimetro.
 
-Dopo la 1.2.2 altri due passi sono passati alla GPU (nella prossima versione), con gli stessi
+Dopo la 1.2.2 altri due passi sono passati alla GPU, con gli stessi
 risultati del codice di COLMAP: i punti SIFT - le foto lette e ridotte esattamente come le legge
 COLMAP, così la GPU trova il 99 % dei punti del suo estrattore con gli stessi descrittori - e la
 fusione delle mappe di profondità nella nuvola densa, un thread per pixel confrontato con le mappe
@@ -260,8 +276,8 @@ covisibili, con la confidenza di ogni punto contata nello stesso passaggio. Sull
 richiedono 11 s contro 19 s sui 12 core (0,19 s per foto sulla GPU, 3,2 s su un core), la fusione
 1,8 s contro 4,5 s della fusione di COLMAP più la confidenza; la nuvola fusa non assorbe più i pixel
 intorno a un punto, quindi è densa quanto le mappe (sulla scena sintetica 2,7 volte i punti, il 90°
-percentile degli errori in quota 2,4 mm contro 3,0, il DEM 3,5 mm contro 5,7). La prova di Tell
-Tuqan con tutte le parti GPU è in corso.
+percentile degli errori in quota 2,4 mm contro 3,0, il DEM 3,5 mm contro 5,7). Le prove
+della versione 2.3.5 qui sopra, Tell Tuqan compreso, usano tutte queste parti GPU.
 
 ## Stereo satellitare contro il lidar (WorldView-3)
 
@@ -354,9 +370,10 @@ hardware di VTK (`vtkWorldPointPicker`, `vtkPropPicker`) vanno in crash fuori sc
 li usa, i suoi clic si calcolano dalle matrici della camera. Tempo per mostrare una nuvola di 50 M punti: 9,7 s, la
 nuvola intera letta nel thread dell'interfaccia per campionarla (non cambiato qui).
 
-## Cosa è cambiato in pyarchinit-photogrammetry
+## Cosa è cambiato in pyarchinit-photogrammetry 1.1
 
-Queste prove hanno cambiato il programma; i numeri qui sopra sono quelli della versione con le modifiche:
+Le prime prove, a ottobre 2026, hanno cambiato il programma. Questo elenco descrive la versione 1.1, e i
+suoi numeri sono quelli di allora, non della versione 2.3.5:
 
 * allineamento di molte foto: le coppie che si sovrappongono trovate prima su foto ridotte a 1024
   pixel, le 20 più forti di ogni foto abbinate per intero, tutte le camere collocate insieme

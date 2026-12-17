@@ -3,8 +3,8 @@
 Tell Sultan is a settlement mound in Syria, about 25 m high and 300 m across. On 25 September 2026
 it was photographed by a small DJI drone (camera FC8482, 4032 × 2268 pixels, 24 mm
 equivalent). This tutorial uses the 57 photos of its last flight, taken about 110 m above the
-ground: 50 looking straight down and 7 oblique ones at the end. From them you will make, in about
-7 minutes on a laptop:
+ground: 50 looking straight down and 7 oblique ones at the end. From them you will make, in a few
+minutes on a laptop:
 
 * a dense cloud of 3.3 million points and a textured model of the tell;
 * a DEM at 19 cm and an orthophoto at 3.6 cm;
@@ -57,7 +57,8 @@ later to an alignment there already is. The program computes where every photo w
 lens bends the image and, since the photos carry GPS positions, places the block in the UTM zone of
 the site.
 
-Here: 57 photos of 57 aligned in about three minutes, 316,000 tie points. The *Model* view
+Here: 57 photos of 57 aligned, 316,000 tie points (with version 1.1, in about three minutes; version
+2.3.5 takes 36 seconds and finds 243,000). The *Model* view
 shows the tie points and the camera positions over the mound: the long strips of the flight and the
 oblique photos around it.
 
@@ -241,7 +242,8 @@ export_tables(chunk, "tabelle.xlsx")
 
 ## Times
 
-On an Apple M4 Pro (8 performance and 4 efficiency cores, 24 GB), with the desktop application:
+On an Apple M4 Pro (8 performance and 4 efficiency cores, 24 GB), with the desktop application of version 1.1,
+from which the numbers of this page come:
 
 | Step | Time |
 |---|---:|
@@ -253,4 +255,5 @@ On an Apple M4 Pro (8 performance and 4 efficiency cores, 24 GB), with the deskt
 | Orthophoto | 28 s |
 | Contour lines, relief, section | 8 s |
 
-The same photos with Metashape Pro and ODM: see the [benchmark](../benchmark.md).
+Version 2.3.5, run from a script, takes 2 min 41 s from the alignment to the orthophoto, without the
+colour correction of the photos. Its times step by step, and the same photos with Metashape Pro and ODM: see the [benchmark](../benchmark.md).
