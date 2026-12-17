@@ -1065,6 +1065,13 @@ class VtkCanvas(_TrackballCanvas, QWidget):
             if sd.mesh_uv is not None and sd.texture is not None:
                 mesh.active_texture_coordinates = sd.mesh_uv
                 pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=False)
+            elif sd.mesh_colors is not None and sd.mesh_opacity is not None:
+                # translucent faces (reconstructive hypotheses) apart, in their opacity
+                mesh["rgb"] = sd.mesh_colors
+                face_alpha = sd.mesh_opacity[sd.mesh_faces[:, 0]]
+                for alpha in np.unique(face_alpha):
+                    part = mesh.extract_cells(np.flatnonzero(face_alpha == alpha))
+                    pl.add_mesh(part, scalars="rgb", rgb=True, smooth_shading=True, opacity=float(alpha))
             elif sd.mesh_colors is not None:
                 mesh["rgb"] = sd.mesh_colors
                 pl.add_mesh(mesh, scalars="rgb", rgb=True, smooth_shading=True)

@@ -18,6 +18,9 @@ class SceneData:
     mesh_vertices: np.ndarray | None = None  # (V,3)
     mesh_faces: np.ndarray | None = None  # (F,3)
     mesh_colors: np.ndarray | None = None  # (V,3) uint8 (per vertex) when not textured
+    # (V,) opacity 0-1 per vertex when part of the mesh is translucent (reconstructive hypotheses among the proxies);
+    # None: all opaque
+    mesh_opacity: np.ndarray | None = None
     mesh_uv: np.ndarray | None = None  # (V,2) when textured (vertices unrolled per corner)
     texture: Path | None = None
     cameras: list[np.ndarray] = field(default_factory=list)  # 5x3: centre + 4 frustum corners
@@ -260,6 +263,15 @@ def _proxy_colors() -> np.ndarray:
 PROXY_COLORS = _proxy_colors()
 
 
+def _virtual_rgb() -> np.ndarray:
+    from ..archaeo.proxies import VIRTUAL_COLOUR
+
+    return np.array([int(VIRTUAL_COLOUR[i:i + 2], 16) for i in (1, 3, 5)], np.uint8)
+
+
+VIRTUAL_RGB = _virtual_rgb()  # the reconstructive hypotheses among the proxies
+
+
 def best_view(chunk) -> str:
     v = available_views(chunk)
     for k in ("model_textured", "model", "point_cloud", "tie_points"):
@@ -420,18 +432,25 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
     elif kind == "proxies":
         import trimesh
 
-        V, F, C, n = [], [], [], 0
+        from ..archaeo.proxies import VIRTUAL_OPACITY, is_virtual
+
+        V, F, C, A, n = [], [], [], [], 0
         for i, entry in enumerate(chunk.meta.get("proxies", [])):
             path = chunk.data_dir / entry["file"]
             if not path.exists():
                 continue
             m = trimesh.load(str(path), process=False, force="mesh")
+            virtual = is_virtual(entry)  # a reconstructive hypothesis: the USV colour, translucent
             V.append((np.asarray(m.vertices, float) - off).astype(np.float32))
             F.append(np.asarray(m.faces) + n)
-            C.append(np.repeat(PROXY_COLORS[i % len(PROXY_COLORS)][None], len(m.vertices), 0))
+            colour = VIRTUAL_RGB if virtual else PROXY_COLORS[i % len(PROXY_COLORS)]
+            C.append(np.repeat(colour[None], len(m.vertices), 0))
+            A.append(np.full(len(m.vertices), VIRTUAL_OPACITY if virtual else 1.0, np.float32))
             n += len(m.vertices)
         if V:
             sd.mesh_vertices, sd.mesh_faces, sd.mesh_colors = np.vstack(V), np.vstack(F), np.vstack(C)
+            alpha = np.concatenate(A)
+            sd.mesh_opacity = alpha if (alpha < 1.0).any() else None
     elif kind == "tin":  # the TIN (engine.tin) as a mesh coloured by height
         from ..engine.tin import chunk_tin
 
@@ -580,6 +599,9 @@ def sample_mesh_colors(sd: SceneData, n: int = 350_000, light=(0.3, -0.4, 0.85))
         col = col * lam[:, None]
     else:
         col = np.outer(lam, [205, 200, 190])
+    if sd.mesh_opacity is not None:  # translucent faces: as many splats as their opacity, what lies behind shows
+        keep = rng.random(n) < sd.mesh_opacity[f[fi, 0]]
+        pts, col = pts[keep], col[keep]
     return pts, np.clip(col, 0, 255).astype(np.uint8)
 
 

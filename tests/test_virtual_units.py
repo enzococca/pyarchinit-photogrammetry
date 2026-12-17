@@ -160,3 +160,73 @@ def test_ifc_of_a_chunk_reads_the_flag(tmp_path):
                             data_dir=tmp_path, label="C")
     got = project._chunk_proxies(chunk)
     assert [P.is_virtual(p) for p in got] == [False, True]
+
+
+def test_ifc_quantities_of_a_hypothesis_are_not_measured(tmp_path):
+    pytest.importorskip("ifcopenshell")
+    import ifcopenshell
+    import ifcopenshell.util.element as ue
+
+    from pyarchinit_photogrammetry.bim import ifc
+    from pyarchinit_photogrammetry.bim.project import QTO_US, VIRTUAL_METHOD
+
+    pxs = [P.UnitProxy("US1", "1", "1", "US", _box_mesh(), 1.0, 1.0, (1.0, 1.0), (0.0, 0.0)),
+           P.UnitProxy("USVs101", "101", "1", "USVs", _box_mesh(2.0), 2.5, 1.0, (1.0, 1.0), (0.0, 0.0))]
+    f = ifcopenshell.open(str(ifc.export_proxies_ifc(pxs, tmp_path / "q.ifc", site="Saggio")))
+
+    def qto(name):
+        el = next(e for e in f.by_type("IfcGeographicElement") if e.Name == name)
+        return next(r.RelatingPropertyDefinition for r in el.IsDefinedBy
+                    if r.is_a("IfcRelDefinesByProperties") and r.RelatingPropertyDefinition.Name == QTO_US)
+
+    assert qto("US1").MethodOfMeasurement == "pyarchinit-photogrammetry: proxy solido dal DEM"
+    assert qto("USVs101").MethodOfMeasurement == VIRTUAL_METHOD
+    assert "ipotesi ricostruttiva" in VIRTUAL_METHOD
+    by = {e.Name: e for e in f.by_type("IfcGeographicElement")}
+    assert ue.get_psets(by["USVs101"])[QTO_US]["NetVolume"] == pytest.approx(2.5)  # the volume is kept
+
+
+def _chunk_with_proxies(tmp_path):
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.io.mesh_ply import write_mesh_ply
+
+    doc = ppg.Document()
+    doc.save(tmp_path / "v.ppg")
+    ch = doc.add_chunk("C")
+    folder = ch.data_dir / "proxies"
+    folder.mkdir(parents=True, exist_ok=True)
+    entries = []
+    for k, (name, extra) in enumerate((("US1", {}), ("USVs101", {"tipo": "USVs", "virtual": True}))):
+        m = _box_mesh(2.0 * k)
+        write_mesh_ply(folder / f"{name}.ply", np.asarray(m.vertices), np.asarray(m.faces), double=True)
+        entries.append(_entry(name, name[-1], 1.0, **extra))
+    ch.meta["proxies"] = entries
+    return ch
+
+
+def test_3d_view_draws_hypotheses_translucent(tmp_path):
+    from pyarchinit_photogrammetry.gui import scene
+
+    ch = _chunk_with_proxies(tmp_path)
+    sd = scene.build_scene(ch, "proxies")
+    n = len(sd.mesh_vertices) // 2  # two boxes of the same size, in order
+    assert (sd.mesh_colors[:n] == scene.PROXY_COLORS[0]).all()
+    assert (sd.mesh_colors[n:] == scene.VIRTUAL_RGB).all()
+    assert "#%02x%02x%02x" % tuple(int(c) for c in scene.VIRTUAL_RGB) == P.VIRTUAL_COLOUR
+    assert (sd.mesh_opacity[:n] == 1.0).all() and np.allclose(sd.mesh_opacity[n:], P.VIRTUAL_OPACITY)
+    # the software view: fewer splats on the translucent box, in proportion
+    pts, _cols = scene.sample_mesh_colors(sd, n=20_000)
+    on_virtual = (pts[:, 0] > sd.mesh_vertices[n:, 0].min() - 1e-6).sum()
+    assert 0.25 < on_virtual / (len(pts) - on_virtual) < 0.45
+    # no hypothesis: everything opaque, as before
+    ch.meta["proxies"] = ch.meta["proxies"][:1]
+    assert scene.build_scene(ch, "proxies").mesh_opacity is None
+
+
+def test_proxy_objects_keep_the_flag(tmp_path):
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    ch = _chunk_with_proxies(tmp_path)
+    got = MainWindow._proxy_objects(SimpleNamespace(chunk=ch))
+    assert [P.is_virtual(o[2]) for o in got] == [False, True]
+    assert [o[2].attributes for o in got] == [{}, {"virtual": True}]

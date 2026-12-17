@@ -65,6 +65,7 @@ UNIT_MODES = ("auto", "proxies", "surfaces", "none")
 KNOWN_IFC_PLUGINS = frozenset({"architecture", "conservation", "masonry", "shipwreck"})
 
 PSET_US = "PyArchInit_US"
+VIRTUAL_METHOD = "pyarchinit-photogrammetry: ipotesi ricostruttiva (non misurata)"  # quantities of a hypothesis
 QTO_US = "PyArchInit_US_Quantities"
 PSET_SURVEY = "PyArchInit_Photogrammetry"
 PSET_QUOTA = "PyArchInit_Quota"
@@ -1037,7 +1038,9 @@ def _write_element(ifc: ProjectIfc, el: Element, index: int, part: Part):
     for pset_name, props in el.psets.items():
         ifc.pset(e, pset_name, props)
     if el.quantities:
-        ifc.quantities(e, QTO_US, el.quantities, "pyarchinit-photogrammetry: proxy solido dal DEM")
+        virtual = (el.psets.get(PSET_US) or {}).get("Virtual") is True  # a reconstructive hypothesis: not measured
+        ifc.quantities(e, QTO_US, el.quantities, VIRTUAL_METHOD if virtual else "pyarchinit-photogrammetry: proxy "
+                       "solido dal DEM")
     if el.material:
         ifc.material(e, el.material)
     if el.group:
