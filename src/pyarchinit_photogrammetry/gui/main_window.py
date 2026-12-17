@@ -12760,26 +12760,85 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._info("Proxy esportati", tr("{0} oggetti in {1}\nOffset delle coordinate in {2}.offset.txt",
                                          len(objs), out, out.name))
 
-    def _proxy_media_name(self, folder: Path, px, entry: dict, links: list) -> str:
-        """The name the proxy ``px`` is published with in ``folder``, shared by the chunks and the projects of the
-        site: its own, or with its area when that media is of a unit of another area with the same number."""
-        from ..archaeo.proxies import proxy_file
+    def _proxy_media_name(self, folder: Path, px, entry: dict, rows: list, published: dict) -> str:
+        """The name the proxy ``px`` of ``entry`` is published with in ``folder``, shared by the chunks and the projects
+        of the site: its own, or with its area when that media is of a unit of another area with the same number: the
+        form it is linked to says whose it is; when it is linked to none, the entries published on it.
 
-        db, area = self.pa.db, str(px.area or "").strip()
-        found = db.query("media_table", filepath=str(folder / f"{proxy_file(px.name)}.obj"))
-        if not found or not area or px.name.startswith(f"{area}."):
-            return px.name
-        media = int(found[0]["id_media"])
-        if entry.get("id_media") == media:
-            return px.name
-        linked = [int(r["id_entity"]) for r in db.query("media_to_entity_table", id_media=media)
-                  if r.get("entity_type") == "US"]
-        if any(i in linked for _t, i in links):
-            return px.name
-        areas = {str(r.get("area") or "").strip() for i in linked for r in db.query("us_table", id_us=i)}
-        areas |= {str(e.get("area") or "").strip() for c in self.doc.chunks for e in c.meta.get("proxies") or []
-                  if e.get("id_media") == media}
-        return f"{area}.{px.name}" if areas - {"", area} else px.name
+        ``rows``: the forms of the unit (``id_us``); ``published``: what this step has published already
+        (``{id(entry): (id_media, id_us)}``)."""
+        from ..archaeo.proxies import proxy_file, proxy_name
+
+        area = str(px.area or "").strip() or "1"  # as the form it is linked to
+        others = [e for c in self.doc.chunks for e in c.meta.get("proxies") or [] if e is not entry]
+        taken = {str(e.get("name")).casefold() for e in self.chunk.meta.get("proxies") or [] if e is not entry}
+        unit, mine = self._form_unit, self._form_unit({"tipo": px.tipo, "us": px.us, "area": area})
+
+        def free(name: str) -> bool:
+            found = self.pa.db.query("media_table", filepath=str(folder / f"{proxy_file(name)}.obj"))
+            if not found:
+                return True
+            media = int(found[0]["id_media"])
+            holders = [unit(e) for e in others if published.get(id(e), (e.get("id_media"),))[0] == media]
+            linked = self._media_units(media)
+            if not linked:
+                return all(h == mine for h in holders)
+            if any(i in rows for i in linked):  # shared, by an earlier version, with a unit that is on it still
+                return not any(h != mine and h in [unit(r) for r in linked.values()] for h in holders)
+            return not any(unit(r)[:2] == mine[:2] for r in linked.values())
+
+        name, k = px.name, 1
+        longer = f"{area}.{proxy_name(px.tipo, px.us)}"
+        while not free(name) or (name != px.name and name.casefold() in taken):
+            name, k = (longer if k == 1 else f"{longer}-{k}"), k + 1
+        return name
+
+    @staticmethod
+    def _form_unit(row: dict) -> tuple[str, str, str]:
+        """``(type, number, area)`` of a US form or of a proxy entry; without an area it is published as of area 1."""
+        from ..archaeo.proxies import number_text
+
+        return (str(row.get("unita_tipo") or row.get("tipo") or "US").strip(), str(row.get("us") or "").strip(),
+                number_text(row.get("area")) or "1")
+
+    def _media_units(self, media: int) -> dict[int, dict]:
+        """The US forms a media is linked to: ``{id_us: row}``."""
+        db = self.pa.db
+        ids = [int(r["id_entity"]) for r in db.query("media_to_entity_table", id_media=media, entity_type="US")]
+        return {i: row for i in ids for row in db.query("us_table", id_us=i)}
+
+    def _drop_old_proxy_link(self, entry: dict, published: dict) -> None:
+        """A proxy now published on another media, or for another form: its link of before goes, unless that is now of
+        another proxy. The media, and the links made by hand in PyArchInit, stay."""
+        from ..archaeo.proxies import named_with_area, proxy_name
+        from ..pyarchinit.media import unlink_media
+
+        media, row = published[id(entry)]
+        old, was = entry.get("id_media"), entry.get("id_us")
+        if old is None or (old, was) == (media, row) or (old == media and was is None):
+            return
+        found = self.pa.db.query("media_table", id_media=old)
+        if not found or Path(str(found[0].get("filepath"))).parent.parent.name != "proxy_us":
+            return  # of another database
+        linked = self._media_units(old)
+        held = set()  # the forms other proxies have on that media
+        for c in self.doc.chunks:
+            for e in c.meta.get("proxies") or []:
+                if e is entry:
+                    continue
+                m, r = published.get(id(e), (e.get("id_media"), e.get("id_us")))
+                if m == old:
+                    held |= {r} if r is not None else {i for i, x in linked.items()
+                                                       if self._form_unit(x) == self._form_unit(e)}
+        if was is None:  # published by an earlier version: the only form of its number there, and the file named so
+            label = proxy_name(entry.get("tipo"), entry.get("us"))
+            stem = re.sub(r"-\d+$", "", Path(found[0]["filepath"]).stem)
+            same = self._form_unit(entry)[:2]
+            named = [i for i, x in linked.items() if i not in held and self._form_unit(x)[:2] == same
+                     and (stem == label or named_with_area(stem, label, x.get("area")))]
+            was = row if row in named else named[0] if len(named) == 1 else None
+        if was is not None and was not in held:
+            unlink_media(self.pa.db, old, "US", was)
 
     def publish_proxies(self, rows: list) -> None:
         if not self._need_pa():
@@ -12790,7 +12849,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         items = self._proxy_objects(set(rows))
 
         def job(p):
-            done_ = []
+            done_, published = [], {}
             for k, (i, e, px) in enumerate(items):
                 p(k / max(len(items), 1), tr("Pubblicazione {0}", px.name))
                 site = e.get("sito") or self.pa_pane.current_site()
@@ -12800,21 +12859,28 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 links = []
                 if px.us and self.pa.us_record(site, px.area or "1", px.us, px.tipo) is not None:
                     links = self.pa._links(site, [(px.area or "1", px.us, px.tipo)])
-                px.name = self._proxy_media_name(folder, px, e, links)
+                form = int(links[0][1]) if links else None
+                px.name = self._proxy_media_name(folder, px, e, [form] if links else [], published)
                 obj = save_proxy(px, folder, "obj")
                 rid = register_media(self.pa.db, obj, mediatype="3d_model", descrizione=f"Proxy 3D {px.name}",
                                      tags="['proxy', 'extended matrix']", links=links, overwrite=True,
                                      **self.pa._media_dirs())
-                done_.append((i, rid, bool(links)))
+                published[id(e)] = (int(rid), form)
+                done_.append((e, rid, form))
+            for _i, e, _px in items:  # when all of them are in place: two may have changed places
+                self._drop_old_proxy_link(e, published)
             return done_
 
         def done(res):
-            entries = self.chunk.meta["proxies"]
-            for i, rid, linked in res:
-                entries[i]["id_media"] = rid
-                entries[i]["linked"] = linked
-            self.proxies_pane.set_proxies(entries)
-            missing = [entries[i]["name"] for i, _r, linked in res if not linked]
+            for e, rid, form in res:
+                e["id_media"] = rid
+                e["linked"] = form is not None
+                if form is not None:
+                    e["id_us"] = form
+                else:
+                    e.pop("id_us", None)
+            self.proxies_pane.set_proxies(self.chunk.meta["proxies"])
+            missing = [e["name"] for e, _r, form in res if form is None]
             self._info("PyArchInit", tr("{0} proxy pubblicati come modelli 3D", len(res))
                        + (tr("; senza scheda US (crea la scheda e ripubblica): {0}",
                              ', '.join(missing)) if missing else ""))

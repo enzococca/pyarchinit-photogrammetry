@@ -197,3 +197,11 @@ def link_media(db, id_media: int, entity_type: str, id_entity: int) -> None:
         db.insert(conn, "media_to_entity_table", {
             "id_entity": int(id_entity), "entity_type": entity_type, "table_name": table, "id_media": id_media,
             "filepath": rec[0]["filepath"], "media_name": rec[0]["filename"]}, id_column="id_mediaToEntity")
+
+
+def unlink_media(db, id_media: int, entity_type: str, id_entity: int) -> int:
+    """Take away the link of a media to an entity (the media and its files stay). Returns the links removed."""
+    t = db.table("media_to_entity_table")
+    with db.begin() as conn:
+        return conn.execute(t.delete().where(t.c.id_media == int(id_media), t.c.entity_type == entity_type,
+                                             t.c.id_entity == int(id_entity))).rowcount
