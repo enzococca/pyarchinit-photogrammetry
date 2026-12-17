@@ -137,11 +137,12 @@ pannello, nei file, nell'OBJ, nell'IFC e sul sito web; un nome che non è contes
 precedente che non riporta la sua area è preso come l'unità di quel numero; i nomi già presenti in un progetto non
 cambiano quando lo si apre. Il *sito* conta allo stesso modo: la US 1 dell'area 1 di due siti sono due proxy, `US1` e
 `1.US1`. Le aree `1` e `01` sono la stessa, come nelle schede US. Quando si scambiano dei numeri i nomi seguono subito;
-un file tiene il nome di prima finché quello che prenderebbe è di un altro proxy, anche del progetto com'è salvato.
+un file del progetto com'è salvato resta dov'è, con il nome di prima: chiudendo senza salvare non si perde nulla.
 
 **Pubblicare di nuovo.** Il media in PyArchInit è quello della scheda a cui è collegato: un proxy la cui unità è passata
-a un'altra area va nel media di quell'area (`2.US1`), e il suo collegamento di prima viene tolto. I collegamenti fatti a
-mano, e i media, restano.
+a un'altra area va nel media di quell'area (`2.US1`), e il suo collegamento di prima viene tolto; il log dice
+quale media e quale unità. I collegamenti fatti a mano, quelli di un altro database e i media restano; nel dubbio il
+collegamento resta.
 
 **Volumi approssimati.** I proxy costruiti dal programma hanno il volume esatto del loro solido. Uno modellato in
 Blender le cui parti si sovrappongono, o la cui superficie attraversa sé stessa, ha una stima: il pannello scrive

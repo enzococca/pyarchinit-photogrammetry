@@ -261,16 +261,18 @@ def file_stem(entry: dict) -> str:
 
 
 def free_stem(name: str, own: str, entries, saved=frozenset()) -> str:
-    """The file name for a proxy called ``name`` whose solid is in the file ``own`` (``""``: in none yet): the name;
-    ``own`` when that is a file of one of the other ``entries`` or of the project as it is saved (``saved``: the file
-    names it may not use); then ``US1-2``... A solid never takes the place of another that can still be read."""
+    """The file name for a proxy called ``name`` whose solid is, or was, in the file ``own`` (``""``: in none yet).
+    ``saved``: the files of the project as it is saved, in lower case. One of those is neither moved away nor taken by
+    another proxy: ``own`` stays when it is there. Else the name, or ``own`` when the name is that of a file of the
+    other ``entries`` or of ``saved``, or ``US1-2``..."""
     used = {file_stem(e).casefold() for e in entries}
-    taken = used | (set(saved) - {own.casefold()})
+    if own.casefold() in saved and own.casefold() not in used:
+        return own
     stem, k = proxy_file(name), 2
     for s in (stem, own):
-        if s and s.casefold() not in taken:
+        if s and s.casefold() not in used | set(saved):
             return s
-    while f"{stem}-{k}".casefold() in taken:
+    while f"{stem}-{k}".casefold() in used | set(saved):
         k += 1
     return f"{stem}-{k}"
 

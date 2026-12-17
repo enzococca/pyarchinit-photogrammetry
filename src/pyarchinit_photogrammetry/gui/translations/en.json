@@ -4735,6 +4735,7 @@
   "Proxy di {0}": "Proxy of {0}",
   "Proxy solidi delle US ({0}): volumi e quantità per il computo": "Solid proxies of the US ({0}): volumes and quantities for the bill of quantities",
   "Proxy {0}": "Proxy {0}",
+  "PyArchInit: tolto il collegamento del media {0} ({1}) alla scheda {2} {3} dell'area {4}: il proxy ora è pubblicato in {5}": "PyArchInit: link of media {0} ({1}) to the form of {2} {3}, area {4}, removed: the proxy is now published in {5}",
   "Proxy {0} ricostruito sul nuovo poligono: {1} m3": "Proxy {0} built again on the new polygon: {1} m3",
   "Pubblicazione {0}": "Publishing {0}",
   "Punti corretti a mano ({0:,} punti)": "Points corrected by hand ({0:,} points)",

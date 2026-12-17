@@ -158,6 +158,17 @@ def postgres_driver() -> str:
         return "psycopg2"
 
 
+def database_mark(url) -> str:
+    """Which database a SQLAlchemy ``url`` is, as a mark to keep in a project: the same for the same database whoever
+    opens it, and nothing of its address, user or password can be read in it."""
+    import hashlib
+
+    sqlite = str(url.drivername).startswith("sqlite")
+    place = ("sqlite", str(Path(url.database or "").resolve())) if sqlite else (
+        "postgresql", str(url.host or ""), str(url.port or 5432), str(url.database or ""))
+    return hashlib.sha256("\n".join(place).encode()).hexdigest()[:16]
+
+
 class PyArchInitDB:
     def __init__(self, url: str | None = None, config: PyArchInitConfig | None = None, echo: bool = False):
         if config is None:

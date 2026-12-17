@@ -187,7 +187,7 @@ def test_a_rename_takes_the_area_only_when_the_name_is_taken(trench, monkeypatch
     assert _said(entries) == [("US1", "1", "1"), ("2.US1", "1", "2")]
     assert _width(w, entries[0]) == pytest.approx(0.5, abs=0.05) and _width(w, entries[1]) == pytest.approx(1, abs=0.05)
     _renumber(w, (1, "3", "2"))  # no clash any more: short again
-    assert _said(entries) == [("US1", "1", "1"), ("US3", "3", "2")] and entries[1]["file"].endswith("US3.ply")
+    assert _said(entries) == [("US1", "1", "1"), ("US3", "3", "2")]
 
 
 def test_numbers_shifted_together_keep_short_names(trench, monkeypatch):
@@ -412,7 +412,7 @@ def test_the_pieces_of_a_unit_renumbered_together_are_one_proxy(trench, monkeypa
     del e[ID_FIELD]
     _renumber(w, (0, "7", "1"), (1, "7", "1"))
     assert _said(w.chunk.meta["proxies"]) == [("US7", "7", "1")]
-    assert [p.name for p in (w.chunk.data_dir / "proxies").iterdir()] == ["US7.ply"]
+    assert [p.name for p in (w.chunk.data_dir / "proxies").iterdir()] == ["US1.ply"]  # of the saved project too
 
 
 # ------------------------------------------------------------------------------------------------ two sites, odd areas
@@ -497,17 +497,26 @@ def test_numbers_exchanged_and_not_saved_leave_the_saved_project_right(trench, m
     assert _reopened(w) == {("2", "1"): 1.5, ("1", "1"): 1.0}
 
 
-def test_a_name_left_free_is_not_taken_while_the_saved_project_uses_its_file(trench, monkeypatch):
-    """US 1 becomes 3, then US 2 becomes 1: the file US1.ply is gone from the disk, not from the saved project."""
+def test_numbers_changed_one_after_the_other_and_not_saved(trench, monkeypatch):
+    """US 1 becomes 3, then US 2 becomes 1: no file of the saved project is taken, or moved away."""
     w, app, mw = trench
     w._add_unit(_unit("1", "1", 0.5, 0.5))
     w._add_unit(_unit("2", "1", 2.0, 1.0))
     _build(w, app, mw, monkeypatch)
     w.doc.save()
     _renumber(w, (0, "3", "1"))
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
     _renumber(w, (1, "1", "1"))
     assert _said(w.chunk.meta["proxies"]) == [("US3", "3", "1"), ("US1", "1", "1")]
-    assert _reopened(w)["1", "1"] in (0.5, None)
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
+    u = w.units[0]  # built again under its new number: in its file
+    u.geometry = box(X0 + 0.5, Y0 + 1, X0 + 2, Y0 + 2)
+    w._unit_outline_changed(u, "US 3 modificata")
+    _settle(w, app)
+    assert _reopened(w) == {("1", "1"): 1.5, ("2", "1"): 1.0}
+    u.geometry = box(X0 + 0.5, Y0 + 1, X0 + 1, Y0 + 2)
+    w._unit_outline_changed(u, "US 3 modificata")
+    _settle(w, app)
     _renumber(w, (1, "2", "1"))  # taken back: the files too
     _renumber(w, (0, "1", "1"))
     assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
@@ -633,6 +642,13 @@ def _media(pa):
         "media_to_entity_table", id_media=m["id_media"])) for m in pa.db.query("media_table", mediatype="3d_model")}
 
 
+def _as_before(*entries):
+    """Entries as an earlier version left them when publishing."""
+    for e in entries:
+        for k in ("id_us", "media_file", "media_db"):
+            e.pop(k, None)
+
+
 def _published_width(pa, e):
     import trimesh
 
@@ -641,7 +657,7 @@ def _published_width(pa, e):
 
 
 @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
-@pytest.mark.parametrize("stored", [True, False])
+@pytest.mark.parametrize("stored", [True, False])  # False: published by an earlier version
 def test_areas_exchanged_after_publishing(published, order, stored):
     """Each area has the solid of its unit, and one link: the one of before goes, a link of the user stays."""
     from pyarchinit_photogrammetry.pyarchinit.media import link_media
@@ -652,9 +668,8 @@ def test_areas_exchanged_after_publishing(published, order, stored):
     assert _media(pa) == {"US1.obj": [rows["1"]], "2.US1.obj": [rows["2"]]}
     other = pa.us_id("Saggio", "1", "3", "US")
     link_media(pa.db, entries[0]["id_media"], "US", other)  # made in PyArchInit by the user
-    if not stored:  # published by an earlier version
-        for e in entries:
-            e.pop("id_us", None)
+    if not stored:
+        _as_before(*entries)
     _renumber(w, (0, "1", "2"), (1, "1", "1"))
     for i in order:
         publish(i)
@@ -692,7 +707,7 @@ def test_two_chunks_of_an_older_project_stop_sharing_a_media(published, forms):
     w.chunk.meta["proxies"] = [one]
     publish(0)
     two.update(id_media=one["id_media"], linked=True)  # both published on US1.obj
-    one.pop("id_us", None)
+    _as_before(one, two)
     if forms:
         link_media(pa.db, one["id_media"], "US", rows["2"])
     else:
@@ -711,3 +726,93 @@ def test_two_chunks_of_an_older_project_stop_sharing_a_media(published, forms):
     first = one["id_media"]
     publish(0)
     assert one["id_media"] == first
+
+
+@pytest.mark.parametrize("earlier, again", [(False, False), (True, False), (False, True)])
+def test_a_link_made_by_hand_is_never_removed(published, earlier, again):
+    """Published without a form, then the form made and linked by hand in PyArchInit, then the area changed."""
+    from pyarchinit_photogrammetry.pyarchinit.media import link_media
+
+    w, publish, pa, rows = published
+    with pa.db.begin() as conn:
+        conn.execute(pa.db.table("us_table").delete().where(pa.db.table("us_table").c.id_us == rows["1"]))
+    publish(0)
+    e = w.chunk.meta["proxies"][0]
+    assert e["linked"] is False and _media(pa)["US1.obj"] == []
+    if earlier:
+        _as_before(e)
+    hand = pa.create_us("Saggio", "1", "1", "US")
+    link_media(pa.db, e["id_media"], "US", hand)
+    if again:  # on the form linked by hand: the link is still not of the program
+        publish(0)
+        assert e["linked"] is True
+    w.units[1].area = "3"
+    w._follow_proxies([(w.units[1], ("US", "1", "2"), False)])
+    _renumber(w, (0, "1", "2"))
+    publish(0)
+    assert _media(pa) == {"US1.obj": [hand], "2.US1.obj": [rows["2"]]}
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+def test_the_links_of_another_database_stay(published, tmp_path, monkeypatch, earlier):
+    """The numbers of the media and of the form of one database exist in the other, for another proxy."""
+    from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+    from pyarchinit_photogrammetry.pyarchinit.demo_db import create_demo_database
+    from pyarchinit_photogrammetry.pyarchinit.media import register_media
+
+    w, publish, pa, rows = published
+    publish(0)
+    e = w.chunk.meta["proxies"][0]
+    if earlier:
+        _as_before(e)
+    cfg = create_demo_database(tmp_path / "other", site="Altro", name="altro.sqlite", demo_content=False, us_list=tuple(
+        (a, us, "US", "", "", "I", "1", "") for a, us in (("1", "1"), ("1", "2"), ("2", "1"))))
+    cfg.write_text(cfg.read_text().replace("scavo.sqlite", "altro.sqlite"))
+    monkeypatch.setenv("PYARCHINIT_HOME", str(tmp_path / "other"))
+    there = PyArchInit.connect()
+    there.create_us("Saggio", "2", "1", "US")
+    while True:  # media there up to the number of ours, on the form with the number of ours
+        obj = P.save_proxy(P.UnitProxy("US1", "1", "1", "US", _box_mesh(), 1.0, 1.0, (1, 1), (0, 0)),
+                           tmp_path / "proxy_us" / "Altro", "obj", stem=f"US1-{len(there.db.query('media_table')) + 2}")
+        n = register_media(there.db, obj, mediatype="3d_model", links=[("US", rows["1"])], **there._media_dirs())
+        if n >= e["id_media"]:
+            break
+    assert n == e["id_media"]
+    before = there.db.query("media_to_entity_table", id_media=n)
+    assert [int(r["id_entity"]) for r in before] == [rows["1"]]
+    w.pa = there
+    w.chunk.meta["proxies"] = [e]
+    _renumber(w, (0, "1", "2"))
+    publish(0)
+    assert there.db.query("media_to_entity_table", id_media=n) == before
+
+
+def test_what_is_kept_of_the_database_says_nothing_of_it(published):
+    """The entry goes into the project file: no password, no address, no path of the database."""
+    w, publish, pa, _rows = published
+    publish(0)
+    e = w.chunk.meta["proxies"][0]
+    assert e["media_file"].endswith("US1.obj") and len(e["media_db"]) == 16
+    url = pa.db.engine.url
+    assert str(url.database) not in json.dumps(e)
+    from pyarchinit_photogrammetry.pyarchinit.database import database_mark
+
+    class Url:
+        def __init__(self, password):
+            self.drivername, self.host, self.port, self.database = "postgresql", "10.0.0.5", 5432, "scavo"
+            self.username, self.password = "enzo", password
+
+    assert database_mark(Url("a")) == database_mark(Url("b")) != database_mark(url)
+
+
+def test_a_link_removed_is_said_in_the_log(published, monkeypatch):
+    w, publish, pa, _rows = published
+    publish(0, 1)
+    said = []
+    monkeypatch.setattr(w.log_pane, "info", said.append)
+    w.units[1].area = "3"
+    w._follow_proxies([(w.units[1], ("US", "1", "2"), False)])
+    _renumber(w, (0, "1", "2"))
+    publish(0)
+    (line,) = [t for t in said if "ollegamento" in t]
+    assert "US1.obj" in line and "US 1" in line and "area 1" in line and "2.US1.obj" in line
