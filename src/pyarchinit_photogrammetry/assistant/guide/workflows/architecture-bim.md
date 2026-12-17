@@ -30,8 +30,8 @@ side in the BIM program.
 ### 1. The model, the elevations and the sections
 
 *Workflow > Align photos...*, *Build dense cloud...*, *Build model...*, *Build orthophoto...*; the elevations of
-the faces and the sections across the openings and the vaults with *Workflow > Elevation or cylindrical
-development...* or the *Elevation* button ([Elevations](../gui/processing.md#elevations)).
+the faces and the sections across the openings and the vaults with *Workflow > Elevations and developments > Elevation
+or cylindrical development...* or the *Elevation* button ([Elevations](../gui/processing.md#elevations)).
 
 ### 2. The architectural elements
 
@@ -47,7 +47,8 @@ In the *Architectural elements* pane, after *Install CadQuery* ([In short](../pl
 
 Read the **fit** of each one: the median, the 90th percentile and the maximum distance of the model from the solid
 ([Reading the fit](../plugins/architecture.md#reading-the-fit)). Then *Export IFC...* (or *File > Export >
-Architectural elements (IFC)*), *Export STEP...* or *DXF...* ([Files and formats](../plugins/architecture.md#files-and-formats)).
+From the plugins > Architectural elements (IFC)*), *Export STEP...* or *DXF...* ([Files and
+formats](../plugins/architecture.md#files-and-formats)).
 
 ### 3. The walls
 
@@ -64,8 +65,8 @@ Masonry plugin is installed ([IFC 4.3](../plugins/conservation.md#ifc-43)).
 
 ### 5. The units
 
-*Tools > Export IFC (BIM)...*: the units drawn, those of a PyArchInit site, or their proxy solids, with or without
-the whole survey ([BIM and IFC](../gui/archaeology.md#bim-and-ifc), [What the IFC export contains](../bim.md)).
+*File > Export > Export IFC (BIM)...*: the units drawn, those of a PyArchInit site, or their proxy solids, with or
+without the whole survey ([BIM and IFC](../gui/archaeology.md#bim-and-ifc), [What the IFC export contains](../bim.md)).
 
 ### 6. Put them together
 

@@ -44,7 +44,7 @@ successiva. README e codice sorgente sono nel
 
 ## In breve
 
-1. Costruisci i proxy delle unità: *Strumenti > Proxy 3D delle US...* (le US disegnate, o quelle di un
+1. Costruisci i proxy delle unità: *Strumenti > Archeologia > Proxy 3D delle US...* (le US disegnate, o quelle di un
    sito PyArchInit, tra il DEM e una base).
 2. In PyArchInit (QGIS) esporta la matrice del sito: *Extended Matrix → Esporta progetto EM per
    EMStudio…* scrive `<sito>.em.json` nella cartella `EM` di un progetto EM, l'albero in cui il plugin
@@ -81,12 +81,12 @@ successiva. README e codice sorgente sono nel
 
 Che cosa resta altrove: la matrice si modifica in EMStudio, in EMtools o nelle schede di PyArchInit; le
 ricostruzioni si modellano in Blender; i proxy delle unità scavate li costruisce il programma
-(*Strumenti > Proxy 3D delle US...*), come solidi tra due superfici con il loro volume.
+(*Strumenti > Archeologia > Proxy 3D delle US...*), come solidi tra due superfici con il loro volume.
 
 ## Che cosa serve prima { #before }
 
 * **Il plugin**, installato dal programma: vedi [Guide ai plugin](guides.md#install).
-* **I proxy delle unità nel chunk**, fatti con *Strumenti > Proxy 3D delle US...* (vedi
+* **I proxy delle unità nel chunk**, fatti con *Strumenti > Archeologia > Proxy 3D delle US...* (vedi
   [Proxy 3D delle US](../gui/archaeology.md#proxy-3d-delle-us)), e/o **un modello**. Senza nessuno dei due non c'è niente da mandare.
 * **L'em.json del sito**, consigliato. Lo scrive PyArchInit (*Extended Matrix → Esporta sito in em.json…*, s3dgraphy 1.6), come
   EMStudio ed EMtools 1.6; il plugin lo crea dal database PyArchInit collegato
@@ -321,7 +321,7 @@ Ciò che si modella in Blender torna nel chunk come proxy della sua unità:
 3. Nel programma, **Importa da Blender** (il pannello, o *Plugin > Blender ed EMtools > Importa i proxy
    da Blender*); con *Aggiornamento dal vivo* acceso avviene da solo entro due secondi.
 
-Ogni oggetto diventa un proxy del chunk, come li fa *Strumenti > Proxy 3D delle US...*: un PLY nelle
+Ogni oggetto diventa un proxy del chunk, come li fa *Strumenti > Archeologia > Proxy 3D delle US...*: un PLY nelle
 coordinate del chunk, accanto agli altri, con
 
 * l'**unità**: dall'id del suo nodo, altrimenti dal nome (anche con il codice del grafo che EMtools gli

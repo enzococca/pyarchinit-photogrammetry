@@ -42,7 +42,7 @@ Its README and source code are in the
 
 ## In short
 
-1. Build the proxies of the units: *Tools > 3D proxies of the units...* (the units drawn, or those of a
+1. Build the proxies of the units: *Tools > Archaeology > 3D proxies of the units...* (the units drawn, or those of a
    PyArchInit site, between the DEM and a base).
 2. In PyArchInit (QGIS), export the matrix of the site: *Extended Matrix → Esporta progetto EM per
    EMStudio…* writes `<site>.em.json` into the `EM` folder of an EM project, the tree the plugin
@@ -79,12 +79,12 @@ Its README and source code are in the
 
 What stays elsewhere: the matrix is edited in EMStudio, in EMtools or in PyArchInit's forms; the
 reconstructions are modelled in Blender; the proxies of the units dug are built by the program
-(*Tools > 3D proxies of the units...*), as solids between two surfaces with their volume.
+(*Tools > Archaeology > 3D proxies of the units...*), as solids between two surfaces with their volume.
 
 ## What you need first { #before }
 
 * **The plugin**, installed from the program: see [Plugin guides](guides.md#install).
-* **Proxies of the units in the chunk**, made with *Tools > 3D proxies of the units...* (see
+* **Proxies of the units in the chunk**, made with *Tools > Archaeology > 3D proxies of the units...* (see
   [US proxies](../gui/archaeology.md#us-proxies)), and/or **a model**. Without either there is nothing to send.
 * **The em.json of the site** - recommended. PyArchInit writes it (*Extended Matrix → Esporta sito in em.json…*, s3dgraphy 1.6),
   as EMStudio and EMtools 1.6 do; the plugin builds it from the PyArchInit database connected
@@ -317,7 +317,7 @@ What is modelled in Blender comes back into the chunk as the proxy of its unit:
 3. In the program, **Import from Blender** (the pane, or *Plugins > Blender and EMtools > Import the
    proxies from Blender*); with *Live update* on, this happens by itself within two seconds.
 
-Each object becomes a proxy of the chunk, as *Tools > 3D proxies of the units...* makes them: a PLY in
+Each object becomes a proxy of the chunk, as *Tools > Archaeology > 3D proxies of the units...* makes them: a PLY in
 the coordinates of the chunk, beside the others, with
 
 * the **unit**: by the id of its node, else by its name (also with the code of the graph EMtools puts

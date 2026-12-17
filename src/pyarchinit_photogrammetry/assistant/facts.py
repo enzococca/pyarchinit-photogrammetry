@@ -575,7 +575,7 @@ def tin_info(chunk, arguments: dict, index: Index) -> dict:
     meta = chunk.meta.get("tin") or {}
     path = chunk.product_path("tin")
     if not meta or path is None or not path.exists():
-        return {"none": "il chunk non ha un TIN (Strumenti > TIN...)"}
+        return {"none": "il chunk non ha un TIN (Strumenti > DEM e terreno > TIN e linee di rottura > TIN...)"}
     return {"source": meta.get("source"), "vertices": meta.get("n_vertices"), "triangles": meta.get("n_triangles"),
             "constrained_edges": meta.get("n_constrained"), "spot_heights": meta.get("n_spots"),
             "breaklines": meta.get("n_breaklines"), "tolerance_m": _num(meta.get("max_error")),

@@ -176,7 +176,8 @@ colours, confidence and texture (the model in use is kept as a version).
 
 ### Laser scans
 
-*File > Import > Laser scans (E57, PTX)*: one or more scans become the dense cloud of a new chunk. *Workflow > Align
+*File > Import > Laser scans (E57, PTX)*: one or more scans become the dense cloud of a new chunk. *Workflow > Combine
+several chunks > Align
 chunks* (points, without scale) brings them onto the chunk of the photos when they are not in its CRS, *Colours from the
 photos (scans)* colours them from its photos, *Merge chunks* merges them; DEM, sections and measures work on them as on
 any dense cloud.

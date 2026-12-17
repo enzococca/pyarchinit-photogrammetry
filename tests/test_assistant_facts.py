@@ -164,7 +164,8 @@ def test_tin_info_says_the_counts_and_never_a_height(tmp_path):
     ch = doc.add_chunk("Saggio")
     ch.crs = "EPSG:32633"
     doc.save(tmp_path / "p.ppg")
-    assert _run("tin_info", doc) == {"none": "il chunk non ha un TIN (Strumenti > TIN...)"}
+    assert _run("tin_info", doc) == {
+        "none": "il chunk non ha un TIN (Strumenti > DEM e terreno > TIN e linee di rottura > TIN...)"}
     yy, xx = np.mgrid[0:100, 0:100]
     z = (120.0 + 0.02 * xx + 0.3 * np.sin(yy / 8.0)).astype(np.float32)
     ch._set_product("dem", write_geotiff(ch.data_dir / "dem.tif", z, (500000.0, 4500002.0), 0.02, ch.crs))

@@ -30,8 +30,8 @@ and Spirula Studio (it was tried with release 2026.10.16). Its README and source
    first time, the plugin offers to download and install Spirula Studio.
 3. Wait: minutes to hours on the graphics card; the progress bar counts the steps; if you like, follow
    the training in the browser.
-4. *Plugins > Spirula > Open the splat in Spirula Studio* to look at it, *File > Export > Splat (PLY 3D
-   Gaussian Splatting)...* to give it, in the coordinates of the survey, to another viewer.
+4. *Plugins > Spirula > Open the splat in Spirula Studio* to look at it, *File > Export > From the plugins > Splat (PLY
+   3D Gaussian Splatting)...* to give it, in the coordinates of the survey, to another viewer.
 5. *Plugins > Spirula > Mesh from the splat...*: PLY, OBJ, glTF, GLB or STL; the PLY also among the
    versions of the model.
 
@@ -67,7 +67,8 @@ program.
   line and the training itself stop with *The photos of the chunk ... are not aligned: align them first
   (Workflow > Align photos, or ppg align).*
 * **The photos where the project expects them**: Spirula reads the original files (it removes their lens
-  distortion by itself). If they moved, link them again (*Workflow > Relink photos (another folder)...*).
+  distortion by itself). If they moved, link them again (*Workflow > Photos and chunks > Relink photos (another
+  folder)...*).
 * **Better, a dense cloud** (*Workflow > Build dense cloud...*): the splats start from its points.
 * **Disk space**: a run takes from a hundred megabytes to a few gigabytes, by the number of splats.
 
@@ -83,7 +84,7 @@ program.
 * **Light.** Light that changes between the photos - clouds, hours of the day, flights on different
   days - gives patches and floating colours: the *in-the-wild* preset is made for it.
 * **Moving things.** People, vehicles, shadows that move between the photos leave ghosts: mask them in
-  the photos (*Tools > Masks of the photos*), or pass Spirula's own option
+  the photos (*Tools > Photos and masks > Masks of the photos*), or pass Spirula's own option
   `--distraction-robustness strong` from the [command line](#cli).
 * **Points of view.** A splat looks right near the places the photos were taken from: a nadir flight
   gives a good view from above and poor ones from the side; walk around what you want to see from the
@@ -99,8 +100,8 @@ program.
 ## Step by step in the program { #program }
 
 The *Plugins > Spirula* menu has *Train Gaussian splatting...*, *Mesh from the splat...*, *Open the
-splat in Spirula Studio*, *Install Spirula Studio...* and *Where Spirula Studio is...*; *File > Export*
-has *Splat (PLY 3D Gaussian Splatting)...* and *Splat (PLY, frame of the training)...*. The plugin has no
+splat in Spirula Studio*, *Install Spirula Studio...* and *Where Spirula Studio is...*; *File > Export > From the
+plugins* has *Splat (PLY 3D Gaussian Splatting)...* and *Splat (PLY, frame of the training)...*. The plugin has no
 pane.
 
 ### 1. Spirula Studio { #spirula-studio }
@@ -165,10 +166,10 @@ the product; every training keeps its own folder.
 ### 3. Look at the splat { #view }
 
 * *Open the splat in Spirula Studio*: the native window of Spirula Studio, with its own controls.
-* *File > Export > Splat (PLY 3D Gaussian Splatting)...*: the splat in the coordinates of the survey -
-  the reference system of the chunk, or its local frame - for other splat viewers and editors, beside
+* *File > Export > From the plugins > Splat (PLY 3D Gaussian Splatting)...*: the splat in the coordinates of the
+  survey - the reference system of the chunk, or its local frame - for other splat viewers and editors, beside
   the other products of the chunk.
-* *File > Export > Splat (PLY, frame of the training)...*: `splat.ply` as Spirula wrote it.
+* *File > Export > From the plugins > Splat (PLY, frame of the training)...*: `splat.ply` as Spirula wrote it.
 
 Spirula moves, turns and scales the scene before training it: `splat.ply` is in that frame, centred on
 the scene. The project keeps the matrix (`world_from_train`, from the `scene_transform.json` of the run)

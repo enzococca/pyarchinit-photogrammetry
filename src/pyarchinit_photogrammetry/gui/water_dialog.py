@@ -1,4 +1,4 @@
-"""*Strumenti > Livello dell'acqua e rifrazione...*: the level of the water over a flooded trench or a wreck
+"""*Strumenti > Acqua > Livello dell'acqua e rifrazione...*: the level of the water over a flooded trench or a wreck
 (:mod:`..engine.water`) and the correction of the dense cloud for the refraction.
 
 The level comes *Dal bordo dell'acqua* - a layer of polygons of free drawings (a colour mask of *Maschera dal colore*,

@@ -64,8 +64,8 @@ which layer of another - stays the archaeologist's job: it is written in the uni
   orthophoto (*Workflow > Build orthophoto...*). The plugin takes the ground from the DEM: the top of
   the first unit, the elevation of the collars that have none, the surface that depths hang from. It
   uses the DEM the chunk shows, its active version: if trees or buildings are in it, classify the dense
-  cloud (*Tools > Classification of the cloud*), build a DEM from the *Terrain* class only and make that
-  version active (right click on it in the *Workspace*, *Make active (the other tools use it)*).
+  cloud (*Tools > Cloud and model > Classification of the cloud*), build a DEM from the *Terrain* class only and make
+  that version active (right click on it in the *Workspace*, *Make active (the other tools use it)*).
   Without a DEM the plugin still works - the ground is interpolated between the elevations of the
   collars, which should then all have one - but without a DEM or an orthophoto there is nothing to draw
   a section on: only sections through the boreholes can be made.
@@ -648,8 +648,8 @@ chosen: it is not the volume of a deposit.
 *Open as the model of a new chunk* (also in *Plugins > Geoarchaeology*) puts the units into a new chunk of
 the project, *Geoarchaeological units - <chunk>*, as its model, in the reference system of the chunk of the
 boreholes (the program imports `unita.obj`, the offset of its header added back). The new chunk becomes
-the active one and its model appears in the 3D view, where the *Cut* button - or *Workflow > Cleaning and
-confidence > Cut the model with a plane* - cuts it horizontally, vertically along a section or through
+the active one and its model appears in the 3D view, where the *Cut* button - or *Workflow > Cleaning and cropping >
+Cut the model with a plane* - cuts it horizontally, vertically along a section or through
 three points: every unit, a closed solid, is closed on the cut in its colour, so the faces of the cut show
 the stratigraphy. The project shows as modified: save it to keep the new chunk. To go back to the
 boreholes, make their chunk the active one again in the workspace: the pane follows the active chunk.
@@ -665,7 +665,7 @@ boreholes, make their chunk the active one again in the workspace: the pane foll
 * *Export...*: on the *Surfaces* tab with a row selected, that surface or thickness as a GeoTIFF;
   otherwise everything as a GeoPackage - boreholes (points), intervals (table), section traces (lines) -
   with a GeoTIFF for every surface and thickness and the CSV of the volumes beside it. The same
-  GeoPackage comes from *File > Export > Boreholes and geoarchaeological surfaces (GeoPackage)...*.
+  GeoPackage comes from *File > Export > From the plugins > Boreholes and geoarchaeological surfaces (GeoPackage)...*.
 * *Open in QGIS*: the program's QGIS project ([QGIS](../integrations.md)) with the surfaces - hidden at
   first, elevations in greys and thicknesses in a warm ramp - and the layers of the boreholes and of
   the sections; for a chunk in a local system too, in a project without a reference system.

@@ -29,8 +29,8 @@ programma BIM.
 ### 1. Il modello, i prospetti e le sezioni
 
 *Flusso di lavoro > Allinea foto...*, *Costruisci nuvola densa...*, *Costruisci modello...*, *Costruisci ortofoto...*;
-i prospetti delle facce e le sezioni attraverso aperture e volte con *Flusso di lavoro > Prospetto o sviluppo
-cilindrico...* o con il pulsante *Prospetto* ([Prospetti](../gui/processing.md#prospetti)).
+i prospetti delle facce e le sezioni attraverso aperture e volte con *Flusso di lavoro > Prospetti e sviluppi >
+Prospetto o sviluppo cilindrico...* o con il pulsante *Prospetto* ([Prospetti](../gui/processing.md#prospetti)).
 
 ### 2. Gli elementi architettonici
 
@@ -45,7 +45,8 @@ Nel pannello *Elementi architettonici*, dopo *Installa CadQuery* ([In breve](../
 
 Leggi lo **scarto** di ciascuno: la mediana, il 90° percentile e il massimo della distanza del modello dal solido
 ([Come si legge lo scarto](../plugins/architecture.md#come-si-legge-lo-scarto)). Poi *Esporta IFC...* (o *File >
-Esporta > Elementi architettonici (IFC)*), *Esporta STEP...* o *DXF...* ([File e formati](../plugins/architecture.md#file-e-formati)).
+Esporta > Dai plugin > Elementi architettonici (IFC)*), *Esporta STEP...* o *DXF...* ([File e
+formati](../plugins/architecture.md#file-e-formati)).
 
 ### 3. I muri
 
@@ -62,7 +63,8 @@ Murature è installato ([IFC 4.3](../plugins/conservation.md#ifc-43)).
 
 ### 5. Le unità
 
-*Strumenti > Esporta IFC (BIM)...*: le unità disegnate, quelle di un sito PyArchInit, o i loro solidi proxy, con o senza
+*File > Esporta > Esporta IFC (BIM)...*: le unità disegnate, quelle di un sito PyArchInit, o i loro solidi proxy, con o
+senza
 il rilievo intero ([BIM e IFC](../gui/archaeology.md#bim-e-ifc), [Che cosa contiene l'esportazione IFC](../bim.md)).
 
 ### 6. Metterli insieme

@@ -275,14 +275,15 @@ def test_window_menu_export_and_dialog(tmp_path, monkeypatch, qapp):
         assert sub.text() == "Plugin di prova"
         sub.menu().actions()[0].trigger()
         assert w.plugins.get("finestra").plugin.calls == ["action"]
-        exports = [a.text() for a in w.export_menu.actions()]
-        assert "Elenco di prova..." in exports
+        last = w.export_menu.actions()[-1]  # the formats of the plugins in a submenu of their own, at the bottom
+        assert last.text() == "Dai plugin" and last.menu() is w.plugin_export_menu
+        assert [a.text() for a in w.plugin_export_menu.actions()] == ["Elenco di prova..."]
         # an export of a plugin runs in the background and writes the file chosen; what the window
         # shows is in the project before it starts
         out = tmp_path / "elenco.txt"
         w.quote.append({"x": 1.0, "y": 2.0, "quota_q": 3.0})
         monkeypatch.setattr(mw.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
-        next(a for a in w.export_menu.actions() if a.text() == "Elenco di prova...").trigger()
+        w.plugin_export_menu.actions()[0].trigger()
         w.runner.wait()
         qapp.processEvents()
         assert out.read_text() == w.chunk.label

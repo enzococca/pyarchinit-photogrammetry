@@ -103,7 +103,7 @@ markers in too few photos.
   no native kernel was needed).
 * Excavation over time: phases (chunks by date) aligned together, volume removed for each US,
   timeline in the views, stratigraphic relations suggested from the order of removal. *Done*
-  (*Strumenti > Fasi dello scavo*, `ppg timeline`; the drawings now stay with the chunk they were
+  (*Strumenti > Archeologia > Fasi dello scavo*, `ppg timeline`; the drawings now stay with the chunk they were
   drawn on).
 * Stone-by-stone drawing with SAM on orthomosaics and elevations. *Done* (SAM tool *Pietre*,
   `ppg stones`).
@@ -114,10 +114,10 @@ markers in too few photos.
 * Machine-readable paradata (provenance of every product) linked to the PyArchInit media. *Done*
   (W3C PROV in JSON-LD beside exports and published media, `ppg paradata`).
 * Pottery: rim diameter from a sherd, profile-based typology search against `pottery_table`. *Done*
-  (*Strumenti > Profilo ceramico da mesh*: rim diameter and arc kept from the circle of the lip,
+  (*Strumenti > Archeologia > Profilo ceramico da mesh*: rim diameter and arc kept from the circle of the lip,
   *Cerca forme simili*, *Salva in PyArchInit*; `ppg pyarchinit pottery-search`, `pottery-save`).
 * Automatic US proposal from SAM masks + stratigraphic relations for the Extended Matrix. *Done*
-  (*Strumenti > Proponi US e rapporti*: numbers, kinds and measurements, relations from the contacts
+  (*Strumenti > Archeologia > Proponi US e rapporti*: numbers, kinds and measurements, relations from the contacts
   and the DEM, cuts of the fills; written into the US forms from which PyArchInit and EMStudio build
   the matrix; `ppg us-proposal`).
 * IFC with stratigraphic relations and s3dgraphy/StratiGraph identifiers (`node_uuid`). *Done*
@@ -202,8 +202,8 @@ on the public WorldView-3 datasets.
   thermal band within 0.3 thermal pixels; panel + sun sensor by default.
 * **Network nodes** (1.4.0): the tiles of the orthomosaic and of the orthophoto of a terrain texture, and the
   rows of cells of the texture, on the nodes too; the pixels are the same as alone.
-* **Raster calculator** (1.4.0): *Strumenti > Calcolatore raster*, `ppg calc`: formulas as in QGIS on every
-  raster of a chunk, those of the plugins too.
+* **Raster calculator** (1.4.0): *Strumenti > DEM e terreno > Calcolatore raster*, `ppg calc`: formulas as in QGIS on
+  every raster of a chunk, those of the plugins too.
 * **QGIS both ways** (1.4.0): what is saved in QGIS in the layers of the units, the spot heights and the
   sections comes back into the window within a second (changed, drawn there, deleted), one *Annulla* per
   save.

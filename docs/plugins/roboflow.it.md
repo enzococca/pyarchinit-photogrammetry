@@ -39,7 +39,7 @@ da installare. Il README e il codice sono nel
 | Invia a Roboflow | i tasselli della ricerca in un progetto Roboflow, in un batch con il nome della ricerca, da etichettare per addestrare la versione successiva del modello |
 
 Le US fatte dal plugin sono US come quelle che disegni: sono nel collegamento dal vivo con QGIS, *Strumenti >
-Proponi US e rapporti (Extended Matrix)...* le numera, e vanno nelle schede US di PyArchInit.
+Archeologia > Proponi US e rapporti (Extended Matrix)...* le numera, e vanno nelle schede US di PyArchInit.
 
 ## Cosa serve prima { #before }
 
@@ -116,7 +116,8 @@ rifare con un altro modello, soglia o risoluzione: ognuna è un layer a sé (`co
 ### US { #units }
 
 *US...* chiede quali proposte - quelle selezionate nella vista, quelle non ancora US, o tutte - di quale classe,
-e il tipo (US, USM, USR, USD, USV). Le US sono create senza numero: *Strumenti > Proponi US e rapporti (Extended
+e il tipo (US, USM, USR, USD, USV). Le US sono create senza numero: *Strumenti > Archeologia > Proponi US e rapporti
+(Extended
 Matrix)...* le numera, e **Layer > Identifica / raggruppa...** assegna identificativi e nomi in blocco, come per
 quelle di [Samgeo](samgeo.md#units). Un solo **Modifica > Annulla** le toglie tutte. Le proposte già diventate
 US restano nel layer con il solo contorno; quando lo sono tutte, il layer viene nascosto.

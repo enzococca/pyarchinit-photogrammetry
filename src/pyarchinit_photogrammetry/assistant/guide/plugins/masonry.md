@@ -351,7 +351,8 @@ In the example the two units, the coursed wall and the rubble lying on its whole
 - **Open the face in QGIS**: a QGIS project in the face's coordinates (unfolded). It holds the orthophoto, the bulge
   with a diverging ramp, the drawings and the stones with their measures. The QGIS project of the plan also gets the
   stones' measures in 3D on the face's plane.
-- *File > Export*: **Wall (IFC)** and **Plate of the face (PDF)**. The IFC exporter cannot ask a thickness: a wall
+- *File > Export > From the plugins*: **Wall (IFC)** and **Plate of the face (PDF)**. The IFC exporter cannot ask a
+  thickness: a wall
   whose thickness is not measured between two faces is refused there, and *Wall IFC...* in the pane asks it.
 
 The plugin writes only under `<chunk data>/masonry/<wall>/<face>/` and in the folders you choose. The program's

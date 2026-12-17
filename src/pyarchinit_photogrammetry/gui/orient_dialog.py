@@ -1,4 +1,5 @@
-"""*Flusso di lavoro > Orienta il sistema locale*: the frame of a chunk in a local system set from three points (A
+"""*Flusso di lavoro > Marker e riferimenti > Orienta il sistema locale*: the frame of a chunk in a local system set
+from three points (A
 origin, B on the x axis, C on the horizontal plane) or from a plane fitted to an area of the model, the points picked
 in the 3D view, clicked on the orthophoto (the height from the DEM) or taken from the markers; the new axes previewed in
 the 3D view and the motion said in words at every change; *Applica* hands the arguments of

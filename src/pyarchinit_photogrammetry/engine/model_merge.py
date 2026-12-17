@@ -1,4 +1,5 @@
-"""The models of several chunks joined into one textured model (*Strumenti > Unisci i modelli*, ``ppg merge-models``).
+"""The models of several chunks joined into one textured model (*Flusso di lavoro > Unire più chunk > Unisci i modelli*,
+``ppg merge-models``).
 
 :func:`merge_models` takes the model of every chosen chunk, brings it into the frame of the first one (each chunk's
 transform: the chunks must share the world frame, aligned or georeferenced, as for :func:`.chunks.merge_chunks`)

@@ -92,7 +92,8 @@ has no level of its own: the state of the step says so ("the water level of the 
 level becomes the plugin's own when you confirm the form. A level of the plugin always wins.
 
 !!! warning "Do not correct the refraction twice"
-    The program can correct the dense cloud itself (*Tools > Water level and refraction*, *Correct the cloud*). A model
+    The program can correct the dense cloud itself (*Tools > Water > Water level and refraction*, *Correct the cloud*).
+    A model
     built from that corrected cloud already has the bottom at its true depth: leave the correction of the plugin **off**.
     Switch it on only for a model built from an uncorrected cloud. When the active cloud of the chunk is a corrected
     version, the window asks before switching the correction on, and `water --on` on the command line prints a warning.
@@ -162,7 +163,7 @@ Heights are good to about one edge of the mesh. Under water lengths along a line
 works, with lengths in plan and no heights. The room and space of the frames comes from their x, side by side, in the second sheet of
 the Excel file. When the side of a record disagrees with the sign of its y, the pane, the table and the exports say so (`warning`): after
 *The bow is the other end*, for instance. Timbers are a layer of the raster view: deleting one there takes it out of the catalogue.
-*Export...* writes CSV, XLSX or GeoPackage; so do the entries in *File > Export*.
+*Export...* writes CSV, XLSX or GeoPackage; so do the entries in *File > Export > From the plugins*.
 
 ## Clinker strakes
 
@@ -542,7 +543,8 @@ edited by hand: deleting them there is refused with a word on how to remove them
 ### Several chunks of the same wreck
 
 Other campaigns or other parts of the wreck in other chunks feed the reconstruction of the active chunk when they are
-compatible: aligned to it (*Workflow > Align chunks*) with the same ship frame (*Use the ship frame of...* copies it),
+compatible: aligned to it (*Workflow > Combine several chunks > Align chunks*) with the same ship frame (*Use the ship
+frame of...* copies it),
 or with a ship frame taken from markers of the same names. Each needs its own relief and its traced timbers; the frames
 must carry the field's numbers (*Names from a table...*). The records of the same kind, side and name are merged in
 the ship plan, the better-measured chunk's outline kept where both surveyed; frames numbered differently are merged by

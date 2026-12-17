@@ -46,8 +46,8 @@ the pilot's job.
 
 ### 2. The photos and their positions
 
-After the flight, *Workflow > Add folder...* (or *Add photos...*) brings the photos into the chunk. Their
-positions come from the GPS of the EXIF; for a drone with RTK or a base, give them better ones in the
+After the flight, *Workflow > Photos and chunks > Add folder...* (or *Add photos...*) brings the photos into the chunk.
+Their positions come from the GPS of the EXIF; for a drone with RTK or a base, give them better ones in the
 *GNSS* pane (*Tools > GNSS > GNSS pane*): *DJI MRK file...*, *PPK corrections...* or *Positions file...*
 ([GNSS positions of the photos](../gui/photos-markers.md#gnss-positions-of-the-photos)).
 
@@ -58,23 +58,23 @@ missing (the red layer *Piano di volo: scatti mancanti*), the offsets
 ### 3. Align, check, georeference
 
 *Workflow > Align photos...* ([Aligning the photos](../gui/processing.md#aligning-the-photos)). The
-targets: *Workflow > Detect coded markers...* for printed coded targets, or the markers placed in the
-photos ([Markers](../gui/photos-markers.md#markers)); then *Import references...* with their
-coordinates and *Optimise cameras*. *Workflow > Check before leaving the site* lists the areas seen by few
-photos, the blurred photos and the markers in few photos
+targets: *Workflow > Markers and references > Detect coded markers...* for printed coded targets, or the markers placed
+in the photos ([Markers](../gui/photos-markers.md#markers)); then *Import references...* with their
+coordinates and *Optimise cameras*. *Workflow > Alignment checks > Check before leaving the site* lists the areas seen
+by few photos, the blurred photos and the markers in few photos
 ([Check before leaving the site](../gui/processing.md#check-before-leaving-the-site)).
 
 ### 4. Dense cloud, DEM, orthophoto
 
 *Workflow > Build dense cloud...*, *Build DEM...*, *Build orthophoto...*
 ([The products](../gui/processing.md#the-products)). For water, hollows and mounds of the bare ground,
-classify the cloud (*Tools > Classification of the cloud*) and build a second DEM from the *Ground* class
-only; make it the active version (right click in the *Workspace*, *Make active (the other tools use it)*)
+classify the cloud (*Tools > Cloud and model > Classification of the cloud*) and build a second DEM from the *Ground*
+class only; make it the active version (right click in the *Workspace*, *Make active (the other tools use it)*)
 before the Terrain analyses ([Surface or ground](../plugins/terrain.md#dsm-dtm)).
 
 ### 5. Read the relief
 
-* *Tools > Relief visualisations...*: sky-view factor, openness, local and multi-scale relief and the
+* *Tools > DEM and terrain > Relief visualisations...*: sky-view factor, openness, local and multi-scale relief and the
   *Multi-directional hillshade* ([Relief visualisations](../gui/archaeology.md#relief-visualisations)).
 * *Plugins > Terrain > Terrain analysis...* opens the *Terrain* pane: *Hydrology...* for the stream network
   and the basins ([Hydrology](../plugins/terrain.md#hydrology)), *Geomorphometry...* for the topographic

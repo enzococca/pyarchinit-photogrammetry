@@ -31,9 +31,9 @@ Matrix of the site, in an IFC model and on the web site.
 
 ### 1. Draw and review the units
 
-*Tools > Drawing on the orthophoto > Draw stratigraphic unit* (or *Freehand*), with the fields of
+*Tools > Drawing > Draw stratigraphic unit* (or *Freehand*), with the fields of
 `pyunitastratigrafiche` in its form ([Stratigraphic units](../gui/drawing.md#stratigraphic-units)). The SAM
-tools of the program (*Tools > Segment Anything 2.1*) draw a unit with a click or a box
+tools of the program (*Tools > Drawing > Segment Anything (SAM)*) draw a unit with a click or a box
 ([Segment Anything](../gui/drawing.md#segment-anything)). Check every outline: GeoAI learns from them.
 
 ### 2. Teach GeoAI from the reviewed drawings
@@ -55,16 +55,17 @@ GeoAI pane: the orthophoto must have the resolution of the training. The proposa
 
 ### 4. Numbers and relationships
 
-*Tools > Propose US and relationships (Extended Matrix)...*: the units without a number get one, after the last
-US of the site; relationships come from the contacts in plan and the step of the DEM across them. *Apply and
+*Tools > Archaeology > Propose US and relationships (Extended Matrix)...*: the units without a number get one, after
+the last US of the site; relationships come from the contacts in plan and the step of the DEM across them. *Apply and
 write into PyArchInit* creates the US forms and writes the relationships both ways
-([US proposal](../gui/archaeology.md#us-proposal)). With one survey per phase, *Tools > Excavation phases
+([US proposal](../gui/archaeology.md#us-proposal)). With one survey per phase, *Tools > Archaeology > Excavation phases
 (volumes and relationships)...* adds the volumes between phases and the *covers* proposed from the order of
 the surveys ([Excavation phases](../gui/archaeology.md#excavation-phases)).
 
 ### 5. The 3D proxies
 
-*Tools > 3D proxies of the units...*: each unit becomes a closed solid between the DEM and a base - a plane, the
+*Tools > Archaeology > 3D proxies of the units...*: each unit becomes a closed solid between the DEM and a base - a
+plane, the
 DEM recorded after the unit was removed, a thickness, the lowest point ([US proxies](../gui/archaeology.md#us-proxies)).
 In the *US proxies* pane, *Heights in the US form* writes the elevations into the forms and *Publish in
 PyArchInit* registers each proxy as a 3D media of its US.
@@ -98,7 +99,7 @@ alone; repeat it when the forms change ([In short](../plugins/blender-em.md#in-s
 
 ### 8. The IFC model
 
-*Tools > Export IFC (BIM)...* with the proxy solids: one element per unit with `Pset_PyArchInit_US`, its volume,
+*File > Export > Export IFC (BIM)...* with the proxy solids: one element per unit with `Pset_PyArchInit_US`, its volume,
 area and elevations, groups by period and phase, and the relationships as connections; the `GlobalId` of a unit
 is the `node_uuid` of its US form, so the unit has one identifier in PyArchInit, in the matrix and in the IFC
 ([BIM and IFC](../bim.md)).

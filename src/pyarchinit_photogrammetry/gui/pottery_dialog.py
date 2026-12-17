@@ -1,4 +1,4 @@
-"""Strumenti > Profilo ceramico da mesh: the drawing of a vessel or of a sherd with its
+"""Strumenti > Archeologia > Profilo ceramico da mesh: the drawing of a vessel or of a sherd with its
 measurements (:func:`archaeo.pottery.measure`), the forms of PyArchInit's ``pottery_table`` most
 like it (:meth:`PyArchInit.search_pottery`) and the save of the measurements and of the drawing
 in a form (:meth:`PyArchInit.save_pottery`). A window that stays open beside the main one: the

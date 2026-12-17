@@ -34,12 +34,14 @@ elettriche* trova le linee aeree nella nuvola, così che DEM e modello si possan
 
 ### 2. Sulla fotogrammetria
 
-* *Flusso di lavoro > Allinea chunk...* porta il nuovo chunk nel sistema di quello fotogrammetrico quando non è già nel
+* *Flusso di lavoro > Unire più chunk > Allinea chunk...* porta il nuovo chunk nel sistema di quello fotogrammetrico
+  quando non è già nel
   suo sistema di riferimento; spunta i chunk nell'*Area di lavoro* per vederli insieme nella vista 3D prima e dopo
   ([Più chunk insieme](../gui/view3d.md#piu-chunk-insieme)).
-* *Flusso di lavoro > Colori dalle foto (scansioni)...* colora la scansione con le foto allineate dell'altro chunk.
-* *Flusso di lavoro > Unisci chunk...* fa un nuovo chunk con le nuvole di entrambi, quando ne vuoi uno solo
-  ([Menu: Flusso di lavoro](../gui/menus.md#flusso-di-lavoro)).
+* *Strumenti > Nuvola e modello > Colori dalle foto (scansioni)...* colora la scansione con le foto allineate
+  dell'altro chunk.
+* *Flusso di lavoro > Unire più chunk > Unisci chunk...* fa un nuovo chunk con le nuvole di entrambi, quando ne vuoi
+  uno solo ([Menu: Flusso di lavoro](../gui/menus.md#flusso-di-lavoro)).
 
 ### 3. Il terreno e le quote
 
@@ -65,9 +67,9 @@ di lavoro > Costruisci DEM...* o *Costruisci modello...* per costruirli senza i 
 
 ### 5. Esportazioni
 
-* *File > Esporta > Nuvola di punti E57 (terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles (terrio)...*,
-  *Ortofoto MBTiles (terrio)...* ([Esportazioni](../plugins/terrio.md#exports));
-* *File > Esporta > Linee elettriche (GeoPackage)...*, *(DXF)...*, *(CSV)...*
+* *File > Esporta > Dai plugin > Nuvola di punti E57 (terrio)...*, *Nuvola di punti EPT (terrio)...*, *Ortofoto PMTiles
+  (terrio)...*, *Ortofoto MBTiles (terrio)...* ([Esportazioni](../plugins/terrio.md#exports));
+* *File > Esporta > Dai plugin > Linee elettriche (GeoPackage)...*, *(DXF)...*, *(CSV)...*
   ([Esportazioni](../plugins/powerlines.md#export)).
 
 ## Alla fine

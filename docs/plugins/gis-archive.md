@@ -196,7 +196,7 @@ project kept.
 
 ### 2. Everything into a GeoPackage { #export }
 
-*File > Export > GIS archive (GeoPackage)...* writes everything of the active chunk into a GeoPackage
+*File > Export > From the plugins > GIS archive (GeoPackage)...* writes everything of the active chunk into a GeoPackage
 in one step: all the tables, the contour interval suggested from the DEM, the rasters copied at full
 resolution, the rows of the project replaced.
 

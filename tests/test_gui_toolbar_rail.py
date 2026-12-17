@@ -71,7 +71,7 @@ def test_one_top_bar_and_every_drawing_tool_in_the_rail(window, qapp):
     reachable = w.raster_rail.all_actions()
     missing = [a.text() for a in old_bar if a not in reachable]
     assert not missing, missing
-    assert list(w.raster_rail.groups) == ["navigate", "draw", "measure", "analysis", "auto", "edit", "layers"]
+    assert list(w.raster_rail.groups) == ["navigate", "draw", "measure", "analysis", "auto", "layers"]
     assert w.a_sections_pane in w.raster_rail.actions_of("analysis")  # Sezioni in the menu of Sezione
 
 

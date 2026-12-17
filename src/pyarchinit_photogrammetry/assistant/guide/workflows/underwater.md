@@ -26,7 +26,8 @@ colours and levels and scales the survey with the depth log; the program aligns 
 
 ### 1. Photos and frames
 
-*Plugins > Underwater > Underwater pane*. Bring in the photos with *Workflow > Add photos...*, or the frames
+*Plugins > Underwater > Underwater pane*. Bring in the photos with *Workflow > Photos and chunks > Add photos...*, or
+the frames
 with *Frames from a video...* and *Frames from an image sequence...* ([Photos and frames](../plugins/underwater.md#photos)).
 *Score the photos*, look at those flagged, *Exclude the flagged* ([Score the photos](../plugins/underwater.md#1-score-the-photos)).
 

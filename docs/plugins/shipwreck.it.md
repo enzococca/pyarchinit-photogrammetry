@@ -92,7 +92,8 @@ livello suo: lo stato del passo lo dice ("livello dell'acqua del chunk"), la cor
 plugin quando confermi la finestra. Un livello del plugin vince sempre.
 
 !!! warning "Non correggere la rifrazione due volte"
-    Il programma può correggere da sé la nuvola densa (*Strumenti > Livello dell'acqua e rifrazione*, *Correggi la
+    Il programma può correggere da sé la nuvola densa (*Strumenti > Acqua > Livello dell'acqua e rifrazione*, *Correggi
+    la
     nuvola*). Un modello costruito da quella nuvola corretta ha già il fondo alla sua profondità vera: lascia **spenta**
     la correzione del plugin. Accendila solo per un modello costruito da una nuvola non corretta. Quando la nuvola attiva
     del chunk è una versione corretta, la finestra chiede prima di accendere la correzione, e `water --on` dalla riga di
@@ -163,7 +164,7 @@ Le quote valgono circa un lato della mesh. Sott'acqua le lunghezze lungo una lin
 lo stesso, con lunghezze in pianta e senza quote. La maglia delle ordinate viene dalle loro x, lato per lato, nel secondo foglio del file
 Excel. Quando il lato di un record non concorda col segno della sua y, il pannello, la tabella e gli export lo dicono (`warning`): dopo
 *La prua è l'altro capo*, per esempio. I legni sono un layer della vista raster: cancellarne uno lì lo toglie dal catalogo. *Esporta...*
-scrive CSV, XLSX o GeoPackage; lo stesso le voci di *File > Esporta*.
+scrive CSV, XLSX o GeoPackage; lo stesso le voci di *File > Esporta > Dai plugin*.
 
 ## Fasce a clinker
 
@@ -552,7 +553,8 @@ mentre il rilievo è mostrato, il layer *Ricostruzione (ipotesi)* disegna sopra 
 ### Più chunk dello stesso relitto
 
 Altre campagne o altre parti del relitto in altri chunk entrano nella ricostruzione del chunk attivo quando sono
-compatibili: allineati a lui (*Flusso di lavoro > Allinea chunk*) con lo stesso sistema della nave (*Usa il sistema
+compatibili: allineati a lui (*Flusso di lavoro > Unire più chunk > Allinea chunk*) con lo stesso sistema della nave
+(*Usa il sistema
 nave di...* lo copia), oppure con un sistema della nave preso da marker degli stessi nomi. Ognuno ha bisogno del suo
 rilievo e dei suoi legni ricalcati; le ordinate devono avere i numeri del cantiere (*Nomi da tabella...*). I record
 dello stesso tipo, lato e nome sono uniti nella pianta della nave, con il contorno del chunk misurato meglio dove

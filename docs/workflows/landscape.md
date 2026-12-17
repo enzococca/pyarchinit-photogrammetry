@@ -32,8 +32,8 @@ the 2D and 3D views, in the versions of the DEM and in the QGIS project of the p
 
 ### 1. The ground model
 
-Build the dense cloud and classify it - *Tools > Classification of the cloud*, or *Plugins > terrio > Classify
-the ground (SMRF, CSF, PMF)...* ([Classify the ground](../plugins/terrio.md#ground)) - then *Workflow > Build
+Build the dense cloud and classify it - *Tools > Cloud and model > Classification of the cloud*, or *Plugins > terrio >
+Classify the ground (SMRF, CSF, PMF)...* ([Classify the ground](../plugins/terrio.md#ground)) - then *Workflow > Build
 DEM...* from the *Ground* class only. Make it the active version (right click in the *Workspace*, *Make active
 (the other tools use it)*): Terrain and Landscape work on the active DEM
 ([Surface or ground](../plugins/terrain.md#dsm-dtm)).
@@ -58,7 +58,7 @@ the origin and azimuth, or with typed pairs of coordinates ([Georeference](../pl
 
 *Plugins > Terrain > Terrain analysis...*: *Geomorphometry...* for the topographic position and the landforms,
 *Depressions and mounds...* for the nested hollows and mounds with their volume, *Hydrology...* for the water
-([Terrain](../plugins/terrain.md#program)). The program adds *Tools > Relief visualisations...*
+([Terrain](../plugins/terrain.md#program)). The program adds *Tools > DEM and terrain > Relief visualisations...*
 ([Relief visualisations](../gui/archaeology.md#relief-visualisations)).
 
 ### 5. The boreholes
@@ -104,7 +104,7 @@ Compare there a crop mark, an anomaly and a hollow on the same ground.
 * the ground model and its versions (simulated surfaces among them);
 * the Sentinel-2 products, the georeferenced grids and the anomalies, the Terrain products, the borehole
   surfaces and the 3D units, the Landscape runs - in the project, in the Workspace and in the QGIS project;
-* GeoTIFF and GeoPackage exports of each, from their *Export...* buttons and from *File > Export*.
+* GeoTIFF and GeoPackage exports of each, from their *Export...* buttons and from *File > Export > From the plugins*.
 
 ## Pitfalls and time
 

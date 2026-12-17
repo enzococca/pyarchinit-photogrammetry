@@ -31,10 +31,10 @@ sito web.
 
 ### 1. Disegnare e controllare le unità
 
-*Strumenti > Disegno su ortofoto > Disegna unita' stratigrafica* (o *Mano libera*), con i campi di
+*Strumenti > Disegno > Disegna unità stratigrafica* (o *Mano libera*), con i campi di
 `pyunitastratigrafiche` nella sua scheda ([Unità stratigrafiche](../gui/drawing.md#unita-stratigrafiche)). Gli
-strumenti SAM del programma (*Strumenti > Segment Anything 2.1*) disegnano un'unità con un clic o un riquadro
-([Segment Anything](../gui/drawing.md#segment-anything)). Controlla ogni contorno: GeoAI impara da quelli.
+strumenti SAM del programma (*Strumenti > Disegno > Segment Anything (SAM)*) disegnano un'unità con un clic o un
+riquadro ([Segment Anything](../gui/drawing.md#segment-anything)). Controlla ogni contorno: GeoAI impara da quelli.
 
 ### 2. Insegnare a GeoAI dai disegni controllati
 
@@ -56,15 +56,17 @@ aspetto, non rapporti.
 
 ### 4. Numeri e rapporti
 
-*Strumenti > Proponi US e rapporti (Extended Matrix)...*: le unità senza numero ne ricevono uno, dopo l'ultima US del
+*Strumenti > Archeologia > Proponi US e rapporti (Extended Matrix)...*: le unità senza numero ne ricevono uno, dopo
+l'ultima US del
 sito; i rapporti vengono dai contatti in pianta e dal gradino del DEM fra le unità. *Applica e scrivi in PyArchInit*
 crea le schede US e scrive i rapporti nei due versi ([Proposta di US e rapporti](../gui/archaeology.md#proposta-di-us-e-rapporti)).
-Con un rilievo per fase, *Strumenti > Fasi dello scavo (volumi e rapporti)...* aggiunge i volumi fra le fasi e i
-*copre* proposti dall'ordine dei rilievi ([Fasi dello scavo](../gui/archaeology.md#fasi-dello-scavo)).
+Con un rilievo per fase, *Strumenti > Archeologia > Fasi dello scavo (volumi e rapporti)...* aggiunge i volumi fra le
+fasi e i *copre* proposti dall'ordine dei rilievi ([Fasi dello scavo](../gui/archaeology.md#fasi-dello-scavo)).
 
 ### 5. I proxy 3D
 
-*Strumenti > Proxy 3D delle US...*: ogni unità diventa un solido chiuso fra il DEM e una base - un piano, il DEM
+*Strumenti > Archeologia > Proxy 3D delle US...*: ogni unità diventa un solido chiuso fra il DEM e una base - un piano,
+il DEM
 rilevato dopo l'asportazione dell'unità, uno spessore, il punto più basso ([Proxy 3D delle US](../gui/archaeology.md#proxy-3d-delle-us)).
 Nel pannello *Proxy US*, *Quote nella scheda US* scrive le quote nelle schede e *Pubblica in PyArchInit* registra ogni
 proxy come media 3D della sua US.
@@ -98,7 +100,7 @@ schede cambiano ([In breve](../plugins/blender-em.md#in-breve)).
 
 ### 8. Il modello IFC
 
-*Strumenti > Esporta IFC (BIM)...* con i solidi dei proxy: un elemento per unità con `Pset_PyArchInit_US`, volume,
+*File > Esporta > Esporta IFC (BIM)...* con i solidi dei proxy: un elemento per unità con `Pset_PyArchInit_US`, volume,
 area e quote, gruppi per periodo e fase, e i rapporti come connessioni; il `GlobalId` di un'unità è il `node_uuid` della
 sua scheda US, così l'unità ha un solo identificatore in PyArchInit, nella matrice e nell'IFC ([BIM e IFC](../bim.md)).
 

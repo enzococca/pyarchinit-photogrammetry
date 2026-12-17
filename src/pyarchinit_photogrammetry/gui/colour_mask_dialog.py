@@ -1,4 +1,5 @@
-"""*Strumenti > Maschera dal colore...*: the cells of the orthophoto within a colour range (:mod:`..engine.colour_mask`)
+"""*Strumenti > Ortofoto > Maschera dal colore...*: the cells of the orthophoto within a colour range
+(:mod:`..engine.colour_mask`)
 as polygons of a layer of free drawings - the water of a flooded trench, a tarpaulin, the sand around a wreck - for the
 crop of the products (*Ritaglia con questa maschera* in the Layer pane), the stable height of the ties and every
 export of the free drawings.

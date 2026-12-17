@@ -26,8 +26,8 @@ modello per un visualizzatore o una presentazione.
 
 ### 1. Foto e fotogrammi
 
-*Plugin > Subacqueo > Pannello Subacqueo*. Porta dentro le foto con *Flusso di lavoro > Aggiungi foto...*, oppure i
-fotogrammi con *Fotogrammi da un video...* e *Fotogrammi da una sequenza di immagini...*
+*Plugin > Subacqueo > Pannello Subacqueo*. Porta dentro le foto con *Flusso di lavoro > Foto e chunk > Aggiungi
+foto...*, oppure i fotogrammi con *Fotogrammi da un video...* e *Fotogrammi da una sequenza di immagini...*
 ([Foto e fotogrammi](../plugins/underwater.md#photos)). *Valuta le foto*, guarda quelle segnate, *Escludi le segnate*
 ([Valutare le foto](../plugins/underwater.md#1-valutare-le-foto)).
 

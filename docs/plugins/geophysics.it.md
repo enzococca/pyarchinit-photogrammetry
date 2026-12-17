@@ -37,7 +37,7 @@ georesistivimetro, invertite con pyGIMLi, diventano una sezione di resistività 
 4. *Filtri...*: destripe, despike, passa-alto, ognuno in una copia.
 5. *Sovrapponi alla vista* sopra l'ortofoto o il DEM, con banda, palette e opacità.
 6. *Disegna anomalia*: i poligoni di ciò che leggi sulla griglia, con una nota.
-7. *Esporta...* in GeoTIFF o Surfer GRD, *File > Esporta* in GeoPackage, oppure *Apri in QGIS*.
+7. *Esporta...* in GeoTIFF o Surfer GRD, *File > Esporta > Dai plugin* in GeoPackage, oppure *Apri in QGIS*.
 
 Per il profilo di un georesistivimetro, invece di una griglia: la [scheda ERT](#ert) - importa le letture, posa la linea,
 filtra, inverti, guarda la sezione in 2D e in 3D, esporta.
@@ -371,7 +371,7 @@ esce dalla vista e dal progetto. Il layer torna ogni volta che la vista mostra u
 dalla vista nel pannello *Layer* lascia le anomalie nel progetto. Lo strumento poligono del programma
 disegna unità stratigrafiche, non anomalie.
 
-*File > Esporta > Griglie e anomalie geofisiche (GeoPackage)...* scrive le anomalie nella tabella
+*File > Esporta > Dai plugin > Griglie e anomalie geofisiche (GeoPackage)...* scrive le anomalie nella tabella
 `anomalie`. Con il collegamento dal vivo del programma con QGIS compaiono anche fra i disegni del
 programma, nella tabella *Poligoni (ppg)* (dal programma 1.3.1; prima, nella tabella delle unità), con
 *Anomalie geofisiche* nella colonna `layer`.
@@ -382,7 +382,7 @@ programma, nella tabella *Poligoni (ppg)* (dal programma 1.3.1; prima, nella tab
   compresa) o come Surfer GRD (la banda mostrata nel pannello). Una griglia Surfer non ha rotazione: una
   griglia ruotata viene ricampionata su una griglia con il nord in alto e la stessa cella che la
   contiene, vuota fuori dalla griglia, e la finestra lo dice; il GeoTIFF tiene la griglia com'è.
-* *File > Esporta > Griglie e anomalie geofisiche (GeoPackage)...*: un GeoPackage con i contorni delle
+* *File > Esporta > Dai plugin > Griglie e anomalie geofisiche (GeoPackage)...*: un GeoPackage con i contorni delle
   griglie georeferenziate (tabella `griglie`: nome, tipo, unità, cella, righe, colonne, bande, filtri,
   file), un GeoTIFF di ciascuna accanto e le anomalie disegnate (tabella `anomalie`: etichetta, griglia,
   banda, nota, area in m²). Le altre tabelle di un GeoPackage esistente restano.
@@ -855,7 +855,7 @@ stanno nel progetto stesso.
   (l'etichetta della slice come descrizione della banda), con il suo sistema di riferimento una volta
   georeferenziata; l'id è fatto con data e ora dell'importazione (`g20261023163609...`).
 * I GeoTIFF e i GRD esportati con *Esporta...* o `export`, dove scegli.
-* Il GeoPackage di *File > Esporta*, con accanto `<nome>_<griglia>.tif` per ogni griglia
+* Il GeoPackage di *File > Esporta > Dai plugin*, con accanto `<nome>_<griglia>.tif` per ogni griglia
   georeferenziata.
 * Per la tomografia, sempre nella cartella del chunk: `geophysics/ert/<id>/` con le letture di ogni profilo
   come lette (`profile.npz`, scritto una volta all'importazione) e, dopo l'inversione, il risultato di pyGIMLi

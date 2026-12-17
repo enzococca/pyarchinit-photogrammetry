@@ -7,11 +7,11 @@ scala tra i marker.
 
 | Comando | Cosa aggiunge |
 | --- | --- |
-| *Flusso di lavoro > Aggiungi foto...* / *Aggiungi cartella...* | le foto nel chunk attivo; un volo diviso in più cartelle (i rullini di una camera, `100MEDIA` e `101MEDIA`, la cui numerazione ricomincia) si aggiunge cartella dopo cartella o come cartella madre in una volta: i nomi che si ripetono prendono la loro cartella come prefisso, i file già nel chunk restano fuori |
-| *Flusso di lavoro > Aggiungi video...* | i fotogrammi scelti quando la vista si è spostata di una parte della sua larghezza (il più nitido attorno a quel momento) o uno ogni pochi secondi, scritti in una cartella accanto al video; con il `.SRT` di un drone DJI accanto al video ogni fotogramma ha la sua posizione GPS |
-| *Flusso di lavoro > Aggiungi foto 360°...* | ogni foto equirettangolare diventa le sei facce di un cubo (le facce da tenere - *Sotto* spesso mostra solo il treppiede - la loro ampiezza in gradi e la dimensione), scritte in `facce_360` accanto alle foto; nell'allineamento le facce di una foto restano insieme come un rig |
-| *Flusso di lavoro > Ricollega foto (altra cartella)...* | le foto con lo stesso nome in un'altra cartella e nelle sue sottocartelle: una copia su disco esterno di una cartella Dropbox tenuta solo online, una cartella spostata |
-| *Cambia percorso...* (clic destro nel pannello *Foto*) · *Flusso di lavoro > Cambia percorso delle foto selezionate...* | le foto selezionate lette da altri file: una foto dal file che scegli (con qualsiasi nome), più foto dai file con lo stesso nome nella cartella che scegli e nelle sue sottocartelle; *Modifica > Annulla* lo toglie |
+| *Flusso di lavoro > Foto e chunk > Aggiungi foto...* / *Aggiungi cartella...* | le foto nel chunk attivo; un volo diviso in più cartelle (i rullini di una camera, `100MEDIA` e `101MEDIA`, la cui numerazione ricomincia) si aggiunge cartella dopo cartella o come cartella madre in una volta: i nomi che si ripetono prendono la loro cartella come prefisso, i file già nel chunk restano fuori |
+| *Flusso di lavoro > Foto e chunk > Aggiungi video...* | i fotogrammi scelti quando la vista si è spostata di una parte della sua larghezza (il più nitido attorno a quel momento) o uno ogni pochi secondi, scritti in una cartella accanto al video; con il `.SRT` di un drone DJI accanto al video ogni fotogramma ha la sua posizione GPS |
+| *Flusso di lavoro > Foto e chunk > Aggiungi foto 360°...* | ogni foto equirettangolare diventa le sei facce di un cubo (le facce da tenere - *Sotto* spesso mostra solo il treppiede - la loro ampiezza in gradi e la dimensione), scritte in `facce_360` accanto alle foto; nell'allineamento le facce di una foto restano insieme come un rig |
+| *Flusso di lavoro > Foto e chunk > Ricollega foto (altra cartella)...* | le foto con lo stesso nome in un'altra cartella e nelle sue sottocartelle: una copia su disco esterno di una cartella Dropbox tenuta solo online, una cartella spostata |
+| *Cambia percorso...* (clic destro nel pannello *Foto*) · *Flusso di lavoro > Foto e chunk > Cambia percorso delle foto selezionate...* | le foto selezionate lette da altri file: una foto dal file che scegli (con qualsiasi nome), più foto dai file con lo stesso nome nella cartella che scegli e nelle sue sottocartelle; *Modifica > Annulla* lo toglie |
 
 I file di una **camera multispettrale** vengono riconosciuti quando si aggiungono le foto: la finestra propone di
 aggiungerli come riprese e apre il pannello *Multispettrale*, così le bande non vengono allineate come se fossero
@@ -635,7 +635,7 @@ ppg gnss positions rilievo.ppg camere.csv --crs EPSG:9989 --epoch 2026.82   # po
 ## Maschere
 
 Le parti mascherate di una foto (in rosso) non si usano per allineare, nelle mappe di profondità, nell'ortofoto
-o nella texture. *Strumenti > Maschere delle foto*:
+o nella texture. *Strumenti > Foto e maschere > Maschere delle foto*:
 
 * **disegna** una maschera sulla foto mostrata: clic sui vertici, doppio clic o ++enter++ chiude, ++esc++
   annulla; *Togli la maschera* o ++shift++ + doppio clic restituisce l'area; *Mostra le maschere* nasconde il
@@ -651,13 +651,13 @@ o nella texture. *Strumenti > Maschere delle foto*:
 
 ![Una foto con i suoi marker](../img/gui/view-photo.png)
 
-I marker sono i target e i punti misurati nelle foto; *Flusso di lavoro > Rileva marker codificati...* trova da
-solo i target codificati stampati.
+I marker sono i target e i punti misurati nelle foto; *Flusso di lavoro > Marker e riferimenti > Rileva marker
+codificati...* trova da solo i target codificati stampati.
 
 ### Target codificati
 
-*Flusso di lavoro > Rileva marker codificati...* trova due tipi di target stampati; ognuno diventa un marker
-`target <codice>` con il suo centro in ogni foto che lo vede:
+*Flusso di lavoro > Marker e riferimenti > Rileva marker codificati...* trova due tipi di target stampati; ognuno
+diventa un marker `target <codice>` con il suo centro in ogni foto che lo vede:
 
 * **Quadrati ArUco e AprilTag** (`aruco_4x4_50` e gli altri dizionari): il punto del marker è il centro del
   quadrato; i codici partono da 0.
@@ -671,7 +671,8 @@ I cerchi si leggono in qualsiasi rotazione, in prospettiva e sfocati, fino a cir
 punto di 3,5 pixel di raggio); l'anello viene confrontato con tutti i target della famiglia, quindi un numero
 viene dato solo quando un target corrisponde chiaramente.
 
-**Stamparli**: *Strumenti > Target > Stampa fogli di target...* scrive fogli di qualsiasi tipo in **PDF o SVG
+**Stamparli**: *Flusso di lavoro > Marker e riferimenti > Stampa fogli di target...* scrive fogli di qualsiasi tipo in
+**PDF o SVG
 (vettoriali)** o PNG: scegli il tipo, i codici (`1-12`, `1,5,7`; vuoto = i primi dodici), la dimensione (il lato
 del quadrato, o il diametro esterno dell'anello di un cerchio codificato), A4 o A3, e *Un target per pagina* per
 target grandi (il più grande che sta nella pagina, con il numero stampato sotto). *Barra di scala stampabile...*
@@ -732,8 +733,8 @@ Ogni conferma posiziona di nuovo il marker (due bandierine verdi: triangolato) e
 altre foto dove ora si trova. Le bandierine blu sono stime, non misure: non spostano mai un marker che ne ha una
 verde, né entrano nell'ottimizzazione delle camere.
 
-*Affina le bandierine blu* (clic destro in *Riferimenti*, per i marker selezionati o tutti, oppure *Flusso di
-lavoro > Affina le bandierine blu dei marker*) cerca il punto di ogni bandierina blu nella sua foto per
+*Affina le bandierine blu* (clic destro in *Riferimenti*, per i marker selezionati o tutti, oppure *Flusso di lavoro >
+Marker e riferimenti > Affina le bandierine blu dei marker*) cerca il punto di ogni bandierina blu nella sua foto per
 correlazione d'immagine, sulla superficie attorno al marker: le bandierine trovate diventano misure
 (automatiche, come i target rilevati), le altre restano blu da confermare a mano.
 
@@ -782,11 +783,12 @@ arancio, con la loro lunghezza e l'errore; l'area di lavoro le elenca sotto il c
 
 ### Importare e stampare le barre
 
-* *Importa barre...* (oppure *Flusso di lavoro > Importa barre di scala (CSV)*): un file di testo con
-  `marker_a, marker_b, distance[, accuracy[, check]]` per riga, separati da virgole, punti e virgola,
+* *Importa barre...* (oppure *Flusso di lavoro > Marker e riferimenti > Importa barre di scala (CSV)*): un file di
+  testo con `marker_a, marker_b, distance[, accuracy[, check]]` per riga, separati da virgole, punti e virgola,
   tabulazioni o spazi; i marker per nome (`target 12`) o codice del target (`12`); una riga di intestazione viene
   saltata e le coppie i cui marker non sono nel chunk sono elencate nel log.
-* *Strumenti > Target > Barra di scala stampabile...*: una pagina per barra con due target codificati a distanza
+* *Flusso di lavoro > Marker e riferimenti > Barra di scala stampabile...*: una pagina per barra con due target
+  codificati a distanza
   nota (gli ultimi codici del dizionario, 48-49 per `aruco_4x4_50`, così non si confondono con i fogli di target
   e i tappetini), un righello di 10 cm per controllare che la stampa sia al 100 %, e il CSV delle barre accanto
   al PDF. Incolla la pagina su qualcosa di rigido, fotografala con l'oggetto, rileva i marker e importa il CSV.

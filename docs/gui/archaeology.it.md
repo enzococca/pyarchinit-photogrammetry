@@ -114,7 +114,8 @@ QField apre direttamente il GeoPackage).
 
 ![La finestra Proxy 3D delle US](../img/gui/dialog-proxies.png)
 
-*Strumenti > Proxy 3D delle US*: ogni poligono di unità (disegnato, o da un sito PyArchInit) diventa un solido chiuso
+*Strumenti > Archeologia > Proxy 3D delle US*: ogni poligono di unità (disegnato, o da un sito PyArchInit) diventa un
+solido chiuso
 tra il DEM del progetto (sopra) e una **base**: un piano a una quota data, il DEM rilevato dopo che l'unità è stata
 asportata, uno spessore costante o il punto più basso. Il suo volume è uguale al volume di scavo/riporto sulle stesse
 celle.
@@ -141,7 +142,8 @@ ricostruttive*), il sito web e la vista 3D lo disegnano traslucido nel blu delle
 
 ## Proposta di US e rapporti
 
-*Strumenti > Proponi US e rapporti (Extended Matrix)...*, anche nel menu dello strumento SAM: le unità del chunk senza
+*Strumenti > Archeologia > Proponi US e rapporti (Extended Matrix)...*, anche nel menu dello strumento SAM: le unità
+del chunk senza
 numero - quelle che SAM ha trovato su tutta l'ortofoto, o disegnate - ricevono un numero di US, prima le unità più alte,
 dopo l'ultima US del sito in PyArchInit e del progetto.
 
@@ -174,7 +176,8 @@ che PyArchInit ed EMStudio costruiscono dalle schede ha allora questi nodi e arc
 
 ## Fasi dello scavo
 
-*Strumenti > Fasi dello scavo (volumi e rapporti)...*: ogni chunk con un DEM è un rilievo dello scavo - un giorno, la
+*Strumenti > Archeologia > Fasi dello scavo (volumi e rapporti)...*: ogni chunk con un DEM è un rilievo dello scavo -
+un giorno, la
 fine di una US - in un solo sistema (una georeferenziazione comune, o *Allinea chunk*), nell'ordine della sua data
 (l'EXIF delle foto, o scritta nella finestra).
 
@@ -199,7 +202,8 @@ scelta. Vedi [Coregistrazione dei DEM](processing.md#coregistrazione-dei-dem).
 
 ## Profili ceramici
 
-*Strumenti > Profilo ceramico da mesh...*: scegli la mesh di un vaso o di un frammento (OBJ, PLY, STL), la scala, le
+*Strumenti > Archeologia > Profilo ceramico da mesh...*: scegli la mesh di un vaso o di un frammento (OBJ, PLY, STL),
+la scala, le
 unità e l'asse (stimato dalle normali della superficie, oppure la Z della mesh con l'orlo in alto, come su un turntable,
 o in basso, un frammento appoggiato sull'orlo). L'asse stimato è verificato sulla forma: fra gli assi che le normali
 suggeriscono (un'ansa ha il suo) si tiene quello attorno al quale la superficie cade sul profilo più sottile, e sui vasi
@@ -235,7 +239,8 @@ circa 40 gradi di orlo) danno un asse non sicuro, ancor più con un'ansa: appogg
 interno - la mediana dei suoi pixel senza il decimo più scuro e quello più chiaro (ombre, ciottoli, riflessi) - come
 notazione Munsell e tessera più vicina di una tavola dei suoli (`10YR 5/4`).
 
-Fotografa una ColorChecker Classic (24 tasselli) nello scavo e usa *Strumenti > Calibra il colore con la tabella
+Fotografa una ColorChecker Classic (24 tasselli) nello scavo e usa *Strumenti > Ortofoto > Calibra il colore con la
+tabella
 colori...* (un riquadro attorno a essa sull'ortofoto): la correzione 3 x 3 di quel rilievo (adattata in luce lineare
 sui tasselli di riferimento, residuo riportato come CIEDE2000) viene tenuta nel chunk, e i colori di giorni e camere
 diversi diventano confrontabili. Serve colour-science (in `[gui]`, `[all]` o `[munsell]`).
@@ -244,7 +249,7 @@ diversi diventano confrontabili. Serve colour-science (in `[gui]`, `[all]` o `[m
 
 ![La finestra Visualizzazioni del rilievo](../img/gui/dialog-relief.png)
 
-*Strumenti > Visualizzazioni del rilievo...*:
+*Strumenti > DEM e terreno > Visualizzazioni del rilievo...*:
 
 | Visualizzazione | Cosa mostra |
 | --- | --- |
@@ -265,7 +270,8 @@ Su un tell la griglia degli edifici, i muri e le vecchie trincee escono da un DS
 
 ![La finestra Calcolatore raster](../img/gui/dialog-raster-calculator.png)
 
-*Strumenti > Calcolatore raster...*: formule scritte come nel calcolatore raster di QGIS su tutti i raster del chunk -
+*Strumenti > DEM e terreno > Calcolatore raster...*: formule scritte come nel calcolatore raster di QGIS su tutti i
+raster del chunk -
 DEM, ortofoto e le loro versioni, pendenza, esposizione e raster del rilievo, le bande della riflettanza, gli indici,
 l'ortofoto termica, le scene satellitari, i GeoTIFF dei plugin (con la cartella e il file, `terrain_twi`, o col nome che
 dà loro il plugin) e i risultati precedenti.
@@ -295,7 +301,7 @@ Una cella dove un raster non ha dati resta senza dati nel risultato. Tutto sulle
 
 ## Classificazione della nuvola
 
-*Strumenti > Classificazione della nuvola*:
+*Strumenti > Nuvola e modello > Classificazione della nuvola*:
 
 * **Classificazione automatica** con regole: terreno, vegetazione, murature e strutture, rumore (le classi ASPRS più le
   classi archeologiche 64-71), scritta nella nuvola densa (l'esportazione LAS la tiene).
@@ -330,7 +336,8 @@ Una cella dove un raster non ha dati resta senza dati nel risultato. Tutto sulle
 
 ## BIM e IFC
 
-*Strumenti > Esporta IFC (BIM)...*: scegli le unità (disegnate qui, i poligoni US di un sito PyArchInit, o i solidi dei
+*File > Esporta > Esporta IFC (BIM)...*: scegli le unità (disegnate qui, i poligoni US di un sito PyArchInit, o i
+solidi dei
 proxy) e se includere tutto il rilievo. L'esportazione mostra il suo avanzamento e, alla fine, una finestra con gli
 elementi, i loro attributi (`PyArchInit_US`) e una vista 3D di ciò che è stato scritto. IFC 4.3 in metri con
 `IfcMapConversion`; con i proxy il file porta quantità, materiali, gruppi e relazioni: vedi [BIM e IFC](../bim.md).

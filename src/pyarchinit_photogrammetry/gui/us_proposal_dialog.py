@@ -1,4 +1,4 @@
-"""Strumenti > Proponi US e rapporti: the units without a number (found by SAM, or drawn) with the
+"""Strumenti > Archeologia > Proponi US e rapporti: the units without a number (found by SAM, or drawn) with the
 US proposed for each - number, kind, stratigraphic definition, what the survey measures - and the
 stratigraphic relations their contacts suggest, each with its reason (:mod:`archaeo.us_proposal`).
 Numbers, kinds and definitions can be corrected in the table; the ticked units and relations go

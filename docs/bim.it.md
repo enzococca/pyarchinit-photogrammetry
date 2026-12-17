@@ -6,7 +6,7 @@ georeferenziato con `IfcMapConversion` e `IfcProjectedCRS` (EPSG del chunk), e c
 Revit, Archicad, Solibri, BIMcollab Zoom, usBIM o in qualsiasi visualizzatore IFC. Le esportazioni sono
 tre, scritte da un solo scrittore (`bim/project.py`):
 
-* *Strumenti > Esporta IFC (BIM)* (`ppg ifc`): il modello di un chunk, con le sue unità;
+* *File > Esporta > Esporta IFC (BIM)* (`ppg ifc`): il modello di un chunk, con le sue unità;
 * i proxy delle unità (*Proxy solidi delle US* nella stessa finestra);
 * **l'IFC del progetto**, *File > Esporta > IFC del progetto (IFC 4.3)* (`ppg ifc-project`): tutti i
   chunk in un file, con quello che aggiungono i plugin (vedi [L'IFC del progetto](#lifc-del-progetto)).
@@ -110,7 +110,7 @@ il resoconto le elenca con "aggiorna il plugin".
   un `IfcGeographicElement` (`TERRAIN`) con un `IfcTriangulatedFaceSet`. Vanno bene per il
   contesto e per controllare la geometria, non per le quantità (una superficie non ha volume).
 * **Proxy delle US** (*Proxy solidi delle US*) — un solido chiuso per ogni unità stratigrafica,
-  costruito tra la superficie superiore dell'unità (DEM) e la sua base (vedi *Strumenti > Proxy 3D
+  costruito tra la superficie superiore dell'unità (DEM) e la sua base (vedi *Strumenti > Archeologia > Proxy 3D
   delle US*). Rendono il file utilizzabile per il computo metrico.
 
 ## Cosa porta con sé un elemento proxy

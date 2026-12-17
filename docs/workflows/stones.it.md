@@ -13,7 +13,7 @@ impostazioni della finestra usate.
 
 ## Che cosa serve
 
-* SAM 2.1, installato dal programma (*Strumenti > Segment Anything 2.1 > Installa / aggiorna SAM 2.1...*).
+* SAM 2.1, installato dal programma (*Strumenti > Disegno > Segment Anything (SAM) > Installa / aggiorna SAM 2.1...*).
 * Un'ortofoto in metri: un'ortofoto da drone, un'ortofoto ravvicinata di un dettaglio, o il prospetto di un muro
   ([Prospetti](../gui/processing.md#prospetti)).
 * Le aree da disegnare, come poligoni: unità o poligoni disegnati nel programma, oppure un GeoJSON o un GeoPackage

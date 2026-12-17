@@ -115,7 +115,8 @@ installed; without it QField opens the GeoPackage directly).
 
 ![The 3D proxies of the units window](../img/gui/dialog-proxies.png)
 
-*Tools > 3D proxies of the units*: each unit polygon (drawn, or from a PyArchInit site) becomes a closed solid between
+*Tools > Archaeology > 3D proxies of the units*: each unit polygon (drawn, or from a PyArchInit site) becomes a closed
+solid between
 the DEM of the project (top) and a **base**: a plane at a given elevation, the DEM recorded after the unit was
 removed, a constant thickness or the lowest point. Its volume equals the cut/fill volume on the same cells.
 
@@ -141,7 +142,8 @@ in the IFC it carries `Virtual = True` with the method of measurement "ipotesi r
 
 ## US proposal
 
-*Tools > Propose US and relationships (Extended Matrix)...*, also in the menu of the SAM tool: the units of the chunk
+*Tools > Archaeology > Propose US and relationships (Extended Matrix)...*, also in the menu of the SAM tool: the units
+of the chunk
 without a number - those SAM found on the whole orthophoto, or drawn - get a US number, the highest units first,
 after the last US of the site in PyArchInit and of the project.
 
@@ -174,7 +176,8 @@ and edges.
 
 ## Excavation phases
 
-*Tools > Excavation phases (volumes and relationships)...*: every chunk with a DEM is a survey of the excavation - a
+*Tools > Archaeology > Excavation phases (volumes and relationships)...*: every chunk with a DEM is a survey of the
+excavation - a
 day, the end of a US - in one frame (a common georeference, or *Align chunks*), in the order of its date (the EXIF of
 the photos, or written in the window).
 
@@ -198,7 +201,8 @@ a new choice. See [DEM coregistration](processing.md#dem-coregistration).
 
 ## Pottery profiles
 
-*Tools > Pottery profile from a mesh...*: choose the mesh of a vessel or a sherd (OBJ, PLY, STL), the scale, the units
+*Tools > Archaeology > Pottery profile from a mesh...*: choose the mesh of a vessel or a sherd (OBJ, PLY, STL), the
+scale, the units
 and the axis (estimated from the normals of the surface, or the Z of the mesh with the rim up, as on a turntable, or
 down, a sherd resting on its rim). The estimated axis is checked against the shape: of the axes the normals suggest (a
 handle has one of its own) the one around which the surface falls on the thinnest profile is kept, and on whole vessels
@@ -234,7 +238,8 @@ rim) give an axis that is not certain, more so with a handle: lay them on the ri
 the median of its pixels without the darkest and the brightest tenth (shadows, pebbles, glare) - as Munsell notation and
 nearest chip of a soil chart (`10YR 5/4`).
 
-Photograph a ColorChecker Classic (24 patches) in the trench and use *Tools > Calibrate the colour with the colour
+Photograph a ColorChecker Classic (24 patches) in the trench and use *Tools > Orthophoto > Calibrate the colour with
+the colour
 chart...* (a box around it on the orthophoto): the 3 x 3 correction of that survey (fitted in linear light against the
 reference patches, residual reported as CIEDE2000) is kept in the chunk, and the colours of different days and cameras
 become comparable. It needs colour-science (in `[gui]`, `[all]` or `[munsell]`).
@@ -243,7 +248,7 @@ become comparable. It needs colour-science (in `[gui]`, `[all]` or `[munsell]`).
 
 ![The Relief visualisations window](../img/gui/dialog-relief.png)
 
-*Tools > Relief visualisations...*:
+*Tools > DEM and terrain > Relief visualisations...*:
 
 | Visualisation | What it shows |
 | --- | --- |
@@ -265,7 +270,8 @@ nothing.
 
 ![The Raster calculator window](../img/gui/dialog-raster-calculator.png)
 
-*Tools > Raster calculator...*: formulas written as in the raster calculator of QGIS on every raster of the chunk - DEM,
+*Tools > DEM and terrain > Raster calculator...*: formulas written as in the raster calculator of QGIS on every raster
+of the chunk - DEM,
 orthophoto and their versions, slope, aspect and relief rasters, the bands of the reflectance, the indices, the thermal
 orthophoto, the satellite scenes, the GeoTIFFs of the plugins (by their folder and file, `terrain_twi`, or by the name
 the plugin gives them) and earlier results.
@@ -296,7 +302,7 @@ A cell where an input has no data has no data in the result. Everything about th
 
 ## Classification of the cloud
 
-*Tools > Classification of the cloud*:
+*Tools > Cloud and model > Classification of the cloud*:
 
 * **Automatic classification** with rules: ground, vegetation, masonry and structures, noise (the ASPRS classes plus
   archaeological classes 64-71), written in the dense cloud (the LAS export keeps them).
@@ -331,7 +337,8 @@ A cell where an input has no data has no data in the result. Everything about th
 
 ## BIM and IFC
 
-*Tools > Export IFC (BIM)...*: choose the units (drawn here, the US polygons of a PyArchInit site, or the proxy solids)
+*File > Export > Export IFC (BIM)...*: choose the units (drawn here, the US polygons of a PyArchInit site, or the proxy
+solids)
 and whether to include the whole survey. The export shows its progress and, at the end, a window with the elements,
 their attributes (`PyArchInit_US`) and a 3D view of what was written. IFC 4.3 in metres with `IfcMapConversion`; with
 proxies the file carries quantities, materials, groups and relationships: see [BIM and IFC](../bim.md). The whole

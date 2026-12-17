@@ -51,7 +51,7 @@ repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/
 |---|---|
 | Campaign and mapping | an elevation of the program (plane, cylinder, wall traced on the plan or section) with its orthophoto; a traced wall needs the program 2.0.0 |
 | Proposals from the relief (cracks, losses) | the elevation's relief (`relief.tif`, written with every elevation): they work where it has values and say how much of the window they covered |
-| Proposals from the image (colours, SAM) | the orthophoto only; SAM 2.1 installed by the program (*Strumenti > SAM*) |
+| Proposals from the image (colours, SAM) | the orthophoto only; SAM 2.1 installed by the program (*Strumenti > Disegno > Segment Anything (SAM)*) |
 | Photos of a feature | a chunk with aligned cameras |
 | Units linked to features | US or USM drawn on the same elevation with the program's *Disegna US* |
 | QGIS | QGIS installed |
@@ -469,8 +469,8 @@ Viewers support surface features poorly: most show the shells as ordinary elemen
   of `u`. A development measured on the wall (*scala sul muro*) cannot be rebuilt the
   same way: make the second one on the cylinder, or compare campaigns of the same elevation.
 
-**The two chunks must already be in the same system.** The program does that with *Workflow > Align chunks*
-(markers, cameras or points), not the plugin. Before comparing, the plugin checks it:
+**The two chunks must already be in the same system.** The program does that with *Workflow > Combine several chunks >
+Align chunks* (markers, cameras or points), not the plugin. Before comparing, the plugin checks it:
 
 - the **markers** of the first chunk that lie on the face, matched by label with the second chunk's markers wherever
   they are (a marker moved off the face is a refusal, not a marker left out): aligned when the farthest pair is

@@ -68,7 +68,7 @@ Da provare
 Interfaccia:    ppg-gui {project}
                 poi Flusso di lavoro > Elabora tutto, oppure i singoli passi.
 Ceramica:       ppg-gui {pottery_project}
-                Elabora tutto (senza DEM e ortofoto), poi Strumenti > Profilo ceramico da mesh
+                Elabora tutto (senza DEM e ortofoto), poi Strumenti > Archeologia > Profilo ceramico da mesh
                 sul modello esportato; valori attesi: orlo 16 cm, altezza 12 cm, parete 6 mm.
 Riga di comando:
     ppg align {project}

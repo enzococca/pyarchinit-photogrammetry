@@ -32,7 +32,8 @@ DEM e nel progetto QGIS del programma.
 
 ### 1. Il modello del terreno
 
-Costruisci la nuvola densa e classificala - *Strumenti > Classificazione della nuvola*, oppure *Plugin > terrio >
+Costruisci la nuvola densa e classificala - *Strumenti > Nuvola e modello > Classificazione della nuvola*, oppure
+*Plugin > terrio >
 Classifica il terreno (SMRF, CSF, PMF)...* ([Classificare il terreno](../plugins/terrio.md#ground)) - poi *Flusso di
 lavoro > Costruisci DEM...* della sola classe *Terreno*. Rendilo la versione attiva (tasto destro nell'*Area di
 lavoro*, *Rendi attiva (la usano gli altri strumenti)*): Terreno e Paesaggio lavorano sul DEM attivo
@@ -57,8 +58,8 @@ con *Origine e azimut*, o con *Coppie di coordinate digitate* ([Georeferenziare]
 
 *Plugin > Terreno > Analisi del terreno...*: *Geomorfometria...* per la posizione topografica e le forme del rilievo,
 *Depressioni e rilievi...* per conche e rilievi annidati con il loro volume, *Idrologia...* per l'acqua
-([Terreno](../plugins/terrain.md#program)). Il programma aggiunge *Strumenti > Visualizzazioni del rilievo...*
-([Visualizzazioni del rilievo](../gui/archaeology.md#visualizzazioni-del-rilievo)).
+([Terreno](../plugins/terrain.md#program)). Il programma aggiunge *Strumenti > DEM e terreno > Visualizzazioni del
+rilievo...* ([Visualizzazioni del rilievo](../gui/archaeology.md#visualizzazioni-del-rilievo)).
 
 ### 5. I sondaggi
 
@@ -103,7 +104,7 @@ Lì confronti un crop mark, un'anomalia e una conca sullo stesso terreno.
 * il modello del terreno e le sue versioni (fra cui le superfici simulate);
 * i prodotti di Sentinel-2, le griglie georeferenziate e le anomalie, i prodotti di Terreno, le superfici dei sondaggi e
   le unità in 3D, le simulazioni di Paesaggio - nel progetto, nell'Area di lavoro e nel progetto QGIS;
-* le esportazioni GeoTIFF e GeoPackage di ciascuno, dai loro pulsanti *Esporta...* e da *File > Esporta*.
+* le esportazioni GeoTIFF e GeoPackage di ciascuno, dai loro pulsanti *Esporta...* e da *File > Esporta > Dai plugin*.
 
 ## Attenzione, e quanto ci vuole
 

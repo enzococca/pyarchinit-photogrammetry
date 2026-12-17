@@ -17,8 +17,8 @@ plugin *Blender ed EMtools* per render e presentazioni.
 ## Che cosa serve
 
 * I plugin **Spirula**, **Mesh (MeshLab)** e **Blender ed EMtools** ([Installare un plugin](../plugins/guides.md#install)).
-* SAM 2.1 per le maschere: *Strumenti > Segment Anything 2.1 > Installa / aggiorna SAM 2.1...* (si installa nel suo
-  ambiente).
+* SAM 2.1 per le maschere: *Strumenti > Disegno > Segment Anything (SAM) > Installa / aggiorna SAM 2.1...* (si installa
+  nel suo ambiente).
 * Per Spirula: Spirula Studio (il plugin propone di installarlo) e una scheda grafica con Vulkan - i chip Apple,
   NVIDIA, AMD, Intel; i Mac Intel e i computer ARM con Windows o Linux non hanno una build di Spirula Studio
   ([Che cosa serve prima](../plugins/spirula.md#before)).
@@ -29,9 +29,11 @@ plugin *Blender ed EMtools* per render e presentazioni.
 
 ### 1. Foto e maschere
 
-*Flusso di lavoro > Aggiungi foto...* con le foto fatte tutto intorno all'oggetto. Poi *Strumenti > Maschere delle
-foto > Maschere con SAM 2.1*: resta solo l'oggetto al centro di ogni foto, il resto è mascherato in rosso
-([Maschere](../gui/photos-markers.md#maschere), [Strumenti > Maschere delle foto](../gui/menus.md#strumenti-maschere-delle-foto)).
+*Flusso di lavoro > Foto e chunk > Aggiungi foto...* con le foto fatte tutto intorno all'oggetto. Poi *Strumenti > Foto
+e maschere > Maschere delle foto > Maschere con SAM 2.1*: resta solo l'oggetto al centro di ogni foto, il resto è
+mascherato in rosso
+([Maschere](../gui/photos-markers.md#maschere), [Strumenti > Foto e maschere > Maschere delle
+foto](../gui/menus.md#strumenti-foto-e-maschere-maschere-delle-foto)).
 Scorri le foto: *Disegna la maschera sulla foto* aggiunge un'area mascherata, *Togli la maschera* ne restituisce una.
 Nello stesso menu ci sono gli altri modi di farle: *Maschere dallo sfondo...*, *Maschere da un colore (fondale)...*,
 *Maschere dal modello*, oppure *Importa maschere (immagini)...* fatte con un altro programma.
@@ -61,7 +63,8 @@ Lo splat diventa il prodotto *splat* del chunk.
 
 ### 4. Guardarlo ed esportarlo
 
-*Plugin > Spirula > Apri lo splat in Spirula Studio*. *File > Esporta > Splat (PLY 3D Gaussian Splatting)...* lo
+*Plugin > Spirula > Apri lo splat in Spirula Studio*. *File > Esporta > Dai plugin > Splat (PLY 3D Gaussian
+Splatting)...* lo
 scrive nelle coordinate del rilievo, per altri visualizzatori di splat ([Guardare lo splat](../plugins/spirula.md#view)).
 
 ### 5. Una mesh dallo splat

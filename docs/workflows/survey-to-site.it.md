@@ -43,7 +43,8 @@ Lo spazio aereo, i permessi e gli ostacoli restano compito del pilota.
 
 ### 2. Le foto e le loro posizioni
 
-Dopo il volo, *Flusso di lavoro > Aggiungi cartella...* (o *Aggiungi foto...*) porta le foto nel chunk. Le posizioni
+Dopo il volo, *Flusso di lavoro > Foto e chunk > Aggiungi cartella...* (o *Aggiungi foto...*) porta le foto nel chunk.
+Le posizioni
 vengono dal GPS dell'EXIF; per un drone con RTK o una base, dagliene di migliori nel pannello *GNSS* (*Strumenti >
 GNSS > Pannello GNSS*): *File MRK di DJI...*, *Correzioni PPK...* o *File di posizioni...*
 ([Posizioni GNSS delle foto](../gui/photos-markers.md#posizioni-gnss-delle-foto)).
@@ -55,22 +56,25 @@ Fallo finché puoi ancora volare di nuovo.
 ### 3. Allineare, controllare, georeferenziare
 
 *Flusso di lavoro > Allinea foto...* ([Allineare le foto](../gui/processing.md#allineare-le-foto)). I target:
-*Flusso di lavoro > Rileva marker codificati...* per i target codificati stampati, oppure i marker messi nelle foto
+*Flusso di lavoro > Marker e riferimenti > Rileva marker codificati...* per i target codificati stampati, oppure i
+marker messi nelle foto
 ([Marker](../gui/photos-markers.md#marker)); poi *Importa riferimenti...* con le loro coordinate e *Ottimizza
-camere*. *Flusso di lavoro > Controllo prima di lasciare il sito* elenca le aree viste da poche foto, le foto sfocate
+camere*. *Flusso di lavoro > Controllo dell'allineamento > Controllo prima di lasciare il sito* elenca le aree viste da
+poche foto, le foto sfocate
 e i marker in poche foto ([Controllo prima di lasciare il sito](../gui/processing.md#controllo-prima-di-lasciare-il-sito)).
 
 ### 4. Nuvola densa, DEM, ortofoto
 
 *Flusso di lavoro > Costruisci nuvola densa...*, *Costruisci DEM...*, *Costruisci ortofoto...*
 ([I prodotti](../gui/processing.md#i-prodotti)). Per l'acqua, le conche e i rilievi del suolo nudo, classifica la
-nuvola (*Strumenti > Classificazione della nuvola*) e costruisci un secondo DEM della sola classe *Terreno*; rendilo
+nuvola (*Strumenti > Nuvola e modello > Classificazione della nuvola*) e costruisci un secondo DEM della sola classe
+*Terreno*; rendilo
 la versione attiva (tasto destro nell'*Area di lavoro*, *Rendi attiva (la usano gli altri strumenti)*) prima delle
 analisi di Terreno ([Superficie o terreno](../plugins/terrain.md#dsm-dtm)).
 
 ### 5. Leggere il rilievo
 
-* *Strumenti > Visualizzazioni del rilievo...*: sky-view factor, openness, rilievo locale e multiscala e
+* *Strumenti > DEM e terreno > Visualizzazioni del rilievo...*: sky-view factor, openness, rilievo locale e multiscala e
   l'*Ombreggiatura da più direzioni* ([Visualizzazioni del rilievo](../gui/archaeology.md#visualizzazioni-del-rilievo)).
 * *Plugin > Terreno > Analisi del terreno...* apre il pannello *Terreno*: *Idrologia...* per il reticolo e i bacini
   ([Idrologia](../plugins/terrain.md#hydrology)), *Geomorfometria...* per la posizione topografica e le forme del

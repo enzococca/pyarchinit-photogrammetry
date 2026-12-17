@@ -38,7 +38,7 @@ Its README and source code are in the
 4. *Filters...*: destripe, despike, high-pass, each into a copy.
 5. *Overlay on the view* over the orthophoto or the DEM, with band, palette and opacity.
 6. *Draw anomaly*: the polygons of what you read on the grid, with a note.
-7. *Export...* as GeoTIFF or Surfer GRD, *File > Export* as GeoPackage, or *Open in QGIS*.
+7. *Export...* as GeoTIFF or Surfer GRD, *File > Export > From the plugins* as GeoPackage, or *Open in QGIS*.
 
 For a profile of a resistivity meter, instead of a grid: the [ERT tab](#ert) - import the readings, place the line,
 filter, invert, look at the section in 2D and in 3D, export.
@@ -363,7 +363,7 @@ Delete it leaves the view and the project. The layer comes back each time the vi
 taking it out of the view in the *Layers* pane leaves the anomalies in the project.
 The program's own polygon tool draws stratigraphic units, not anomalies.
 
-*File > Export > Geophysical grids and anomalies (GeoPackage)...* writes the anomalies in the table
+*File > Export > From the plugins > Geophysical grids and anomalies (GeoPackage)...* writes the anomalies in the table
 `anomalie`. With the live link to QGIS of the program, they also appear among the program's drawings, in
 the table *Poligoni (ppg)* (from program 1.3.1; before, the table of the units), with *Anomalie geofisiche*
 in the column `layer`.
@@ -374,8 +374,8 @@ in the column `layer`.
   a Surfer GRD (the band shown in the pane). A Surfer grid has no rotation: a turned grid is resampled
   onto a north-up grid of the same cell that covers it, blank outside the grid, and the window says so;
   the GeoTIFF keeps the grid as it is.
-* *File > Export > Geophysical grids and anomalies (GeoPackage)...*: a GeoPackage with the outlines of
-  the georeferenced grids (table `griglie`: name, kind, units, cell, rows, columns, bands, filters, file),
+* *File > Export > From the plugins > Geophysical grids and anomalies (GeoPackage)...*: a GeoPackage with the outlines
+  of the georeferenced grids (table `griglie`: name, kind, units, cell, rows, columns, bands, filters, file),
   a GeoTIFF of each of them beside it, and the anomalies drawn (table `anomalie`: label, grid, band,
   note, area in m²). The other tables of an existing GeoPackage are kept.
 * *Open in QGIS*: the QGIS project of the program ([QGIS](../integrations.md)) with the georeferenced
@@ -840,7 +840,7 @@ project itself.
   label of the slice as the description of the band), with its reference system once georeferenced;
   the id is made from the date and time of the import (`g20261023163609...`).
 * The GeoTIFF and GRD exported with *Export...* or `export`, where you choose.
-* The GeoPackage of *File > Export*, with `<name>_<grid>.tif` beside it for every georeferenced grid.
+* The GeoPackage of *File > Export > From the plugins*, with `<name>_<grid>.tif` beside it for every georeferenced grid.
 * For the tomography, in the folder of the chunk too: `geophysics/ert/<id>/` with the readings of every profile
   as read (`profile.npz`, written once at the import) and, after the inversion, the result of pyGIMLi
   (`inversion-<date>.npz`: the mesh and the resistivity of its cells), the GeoTIFF of the section and the one

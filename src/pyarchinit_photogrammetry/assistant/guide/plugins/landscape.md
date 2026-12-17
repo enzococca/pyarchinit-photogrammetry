@@ -98,7 +98,7 @@ water. It is not a model of a single storm, nor of a landslide.
 
 A DEM built from all the points of the dense cloud is a surface model: bushes, trees, tents, spoil heaps
 and people are part of it, and for the simulation they are ground - a tree is a mound that creeps, a
-parked car a dam that the water goes round. Build the DEM from the *Ground* class (*Tools >
+parked car a dam that the water goes round. Build the DEM from the *Ground* class (*Tools > Cloud and model >
 Classification of the cloud*, or the [terrio](terrio.md) plugin), make it the active version or choose
 it as *Starting DEM*.
 
@@ -257,8 +257,8 @@ excavation in between, new spoil heaps) weigh on the numbers: compare on the par
 ### 5. Export and removal { #export }
 
 *Export...* writes the layer shown, or every layer of the run in one GeoTIFF with a named band each
-(`final`, `dz`, `area`, `anni_100`...). *File > Export > Landscape through time (GeoTIFF)* exports every
-layer of the latest run. *Remove* asks first, then deletes the files of the run.
+(`final`, `dz`, `area`, `anni_100`...). *File > Export > From the plugins > Landscape through time (GeoTIFF)* exports
+every layer of the latest run. *Remove* asks first, then deletes the files of the run.
 
 ## Presets and parameters { #parameters }
 

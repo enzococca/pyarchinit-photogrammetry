@@ -6,7 +6,8 @@ può ripetere in uno script, in un ciclo o su molti chunk. Uno script si lancia 
 * dalla **console Python** della finestra, un pannello in basso che si porta davanti dal menu *Vista* o con
   ++ctrl+shift+p++ ([Pannelli](gui/panes.md#console-python)): una riga alla volta; un `for` o un `def` prosegue nelle
   righe seguenti, dopo il prompt `...`, e finisce con una riga vuota;
-* da **Strumenti > Esegui script Python...** ([Menu](gui/menus.md#strumenti)): il file viene letto ed eseguito in
+* da **Strumenti > Automazione > Esegui script Python...** ([Menu](gui/menus.md#strumenti)): il file viene letto ed
+  eseguito in
   secondo piano, la finestra resta viva e *Modifica > Annulla* riprende tutto lo script in un solo passo; la console
   mostra ciò che stampa;
 * dalla riga di comando, `ppg run script.py [--project progetto.ppg] [argomenti]`, senza finestra.
@@ -172,8 +173,10 @@ finestra le stesse chiamate stanno nel menu *Flusso di lavoro*.
 I primi tre script qui sotto sono scritti per la console Python, dove `window` è la finestra stessa, gli ultimi tre
 per **Esegui script Python...** (quello delle pietre usa anche `polygon` e `progress`). I primi tre usano le funzioni che
 il programma ha dalla 1.7.0: `chunk.region_from_markers(...)` e `chunk.build_normal_map(...)` (i primi due esempi, una
-chiamata ciascuno; `ppg region-markers` e `ppg normal-map` dalla riga di comando, *Strumenti > Regione sui marker...* e
-*Strumenti > Mappa delle normali...* nella finestra), poi `doc.duplicate_chunk(...)`, `chunk.set_cameras_enabled(...)` e
+chiamata ciascuno; `ppg region-markers` e `ppg normal-map` dalla riga di comando, *Flusso di lavoro > Regione di
+ricostruzione > Regione sui marker...* e
+*Strumenti > Ortofoto > Mappa delle normali...* nella finestra), poi `doc.duplicate_chunk(...)`,
+`chunk.set_cameras_enabled(...)` e
 `window.selected_polygon()`, il nome pubblico della selezione della vista 2D (in uno script lanciato con *Esegui script
 Python...* la stessa area è il nome `polygon`) nel terzo (`ppg duplicate-chunk` e `ppg photos disable` dalla riga di
 comando; nella finestra *Duplica chunk...* nel clic destro di un chunk nell'Area di lavoro e *Disattiva le N foto

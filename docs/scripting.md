@@ -6,7 +6,8 @@ repeated, in a loop or on many chunks, in a script. A script runs in three place
 * the **Python console** of the window, a pane at the bottom brought to the front from the *View* menu or with
   ++ctrl+shift+p++ ([Panes](gui/panes.md#python-console)): one line at a time; a `for` or a `def` goes on over the
   following lines, after the `...` prompt, and ends with an empty line;
-* **Tools > Run Python script...** ([Menus](gui/menus.md#tools)): the file is read and run in the background, the
+* **Tools > Automation > Run Python script...** ([Menus](gui/menus.md#tools)): the file is read and run in the
+  background, the
   window stays alive and *Edit > Undo* takes the whole script back in one step; the console shows what it prints;
 * the command line, `ppg run script.py [--project project.ppg] [arguments]`, with no window.
 
@@ -169,8 +170,10 @@ aligned are used. In the window the same calls are in the *Workflow* menu.
 The first three scripts below are written for the Python console, where `window` is the window itself, the last
 three for **Run Python script...** (the stones one also uses `polygon` and `progress`). The first three use the
 functions the program has from 1.7.0 on: `chunk.region_from_markers(...)` and `chunk.build_normal_map(...)` (the
-first two examples, one call each; `ppg region-markers` and `ppg normal-map` on the command line, *Tools > Region on
-markers...* and *Tools > Normal map...* in the window), then `doc.duplicate_chunk(...)`, `chunk.set_cameras_enabled(...)`
+first two examples, one call each; `ppg region-markers` and `ppg normal-map` on the command line, *Workflow >
+Reconstruction region > Region on
+markers...* and *Tools > Orthophoto > Normal map...* in the window), then `doc.duplicate_chunk(...)`,
+`chunk.set_cameras_enabled(...)`
 and `window.selected_polygon()`, the public name of the selection of the 2D view (in a script run with *Run Python
 script...* the same area is the name `polygon`) in the third one (`ppg duplicate-chunk` and `ppg photos disable` on the
 command line; in the window *Duplicate chunk...* on the right click of a chunk in the Workspace and *Disable the N

@@ -1110,16 +1110,16 @@ _MENUS = [
     ("menu-file-import", ["File", "Importa"]),
     ("menu-edit", ["Modifica"]),
     ("menu-workflow", ["Flusso di lavoro"]),
-    ("menu-workflow-cleaning", ["Flusso di lavoro", "Pulizia e confidenza"]),
+    ("menu-workflow-cleaning", ["Flusso di lavoro", "Pulizia e ritaglio"]),
     ("menu-workflow-region", ["Flusso di lavoro", "Regione di ricostruzione"]),
     ("menu-tools", ["Strumenti"]),
-    ("menu-tools-target", ["Strumenti", "Target"]),
-    ("menu-tools-diagnostics", ["Strumenti", "Diagnostica dell'allineamento"]),
-    ("menu-tools-masks", ["Strumenti", "Maschere delle foto"]),
-    ("menu-tools-drawing", ["Strumenti", "Disegno su ortofoto"]),
-    ("menu-tools-patch", ["Strumenti", "Patch dell'ortofoto (assegna immagini)"]),
-    ("menu-tools-classification", ["Strumenti", "Classificazione della nuvola"]),
-    ("menu-tools-sam", ["Strumenti", "Segment Anything 2.1"]),
+    ("menu-tools-target", ["Flusso di lavoro", "Marker e riferimenti"]),
+    ("menu-tools-diagnostics", ["Flusso di lavoro", "Controllo dell'allineamento"]),
+    ("menu-tools-masks", ["Strumenti", "Foto e maschere", "Maschere delle foto"]),
+    ("menu-tools-drawing", ["Strumenti", "Disegno"]),
+    ("menu-tools-patch", ["Strumenti", "Ortofoto", "Patch dell'ortofoto (assegna immagini)"]),
+    ("menu-tools-classification", ["Strumenti", "Nuvola e modello", "Classificazione della nuvola"]),
+    ("menu-tools-sam", ["Strumenti", "Disegno", "Segment Anything (SAM)"]),
     ("menu-tools-multispectral", ["Strumenti", "Multispettrale"]),
     ("menu-tools-thermal", ["Strumenti", "Termico"]),
     ("menu-tools-satellite", ["Strumenti", "Immagini satellitari"]),
@@ -1189,7 +1189,9 @@ def _menu_picture(w, path, pump, QImage, QPainter, QColor, QPen, QPoint, QRect):
         bar = None
     width = max(title.right() + pad if bar is not None else 0, max(lx + img.width() for img, lx, _ in layers) + pad)
     height = max(ly + img.height() for img, _lx, ly in layers) + pad
-    width = min(max(width, 480), mb.width()) if bar is not None else width
+    if bar is not None:  # as wide as the titles of the bar: none of them cut
+        titles = mb.actionGeometry([a for a in mb.actions() if a.isVisible()][-1]).right() + pad
+        width = min(max(width, titles), mb.width())
     pic = QImage(width, height, QImage.Format.Format_RGB32)
     pic.fill(QColor("#ffffff"))
     p = QPainter(pic)

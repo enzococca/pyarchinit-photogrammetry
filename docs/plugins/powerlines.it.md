@@ -32,7 +32,7 @@ successiva. Il README e il codice sono nel
 3. *Plugin > Linee elettriche > Rileva linee elettriche...*
 4. Leggi il riepilogo; conduttori e pali stanno sull'ortofoto e sul DEM; *Elenco delle linee
    elettriche...* dà ogni conduttore.
-5. *File > Esporta*: GeoPackage, DXF o CSV.
+5. *File > Esporta > Dai plugin*: GeoPackage, DXF o CSV.
 
 ## Che cosa fa
 
@@ -104,7 +104,7 @@ classificato dà quote migliori.
 ## Passo per passo nel programma { #program }
 
 Il menu *Plugin > Linee elettriche* ha *Rileva linee elettriche...*, *Mostra le linee elettriche*,
-*Elenco delle linee elettriche...* e *Dimentica le linee elettriche*; *File > Esporta* ha *Linee
+*Elenco delle linee elettriche...* e *Dimentica le linee elettriche*; *File > Esporta > Dai plugin* ha *Linee
 elettriche (GeoPackage)...*, *Linee elettriche (DXF)...* e *Linee elettriche (CSV)...*. Il plugin non ha
 un pannello.
 
@@ -170,15 +170,15 @@ modello...*.
 
 ### 3. Esportazioni { #export }
 
-* *File > Esporta > Linee elettriche (GeoPackage)...*: la tabella `linee_elettriche` (linee 3D con un
+* *File > Esporta > Dai plugin > Linee elettriche (GeoPackage)...*: la tabella `linee_elettriche` (linee 3D con un
   vertice ogni metro) e la tabella `pali` (punti 3D al piede dei pali), nel sistema di riferimento del
   chunk. Un GeoPackage esistente tiene le sue altre tabelle. Un file che esiste e non è un GeoPackage non
   viene mai cancellato né scritto: l'esportazione si ferma con *... esiste e non e' un GeoPackage: il
   plugin non lo sovrascrive*.
-* *File > Esporta > Linee elettriche (DXF)...*: i conduttori come polilinee 3D sul layer
+* *File > Esporta > Dai plugin > Linee elettriche (DXF)...*: i conduttori come polilinee 3D sul layer
   `LINEE_ELETTRICHE`, i pali come linee verticali su `PALI`, le etichette `L1`, `P1`... su `ETICHETTE`;
   metri, nelle coordinate del rilievo.
-* *File > Esporta > Linee elettriche (CSV)...*: una riga per conduttore con i suoi attributi e le sue due
+* *File > Esporta > Dai plugin > Linee elettriche (CSV)...*: una riga per conduttore con i suoi attributi e le sue due
   estremità; i pali in `<nome>_pali.csv` accanto.
 
 ## Dalla riga di comando { #cli }

@@ -179,7 +179,8 @@ confidenza e texture (il modello in uso viene conservato come versione).
 ### Scansioni laser
 
 *File > Importa > Scansioni laser (E57, PTX)*: una o più scansioni diventano la nuvola densa di un nuovo chunk. *Flusso
-di lavoro > Allinea chunk* (punti, senza scala) le porta sul chunk delle foto quando non sono nel suo CRS, *Colori dalle
+di lavoro > Unire più chunk > Allinea chunk* (punti, senza scala) le porta sul chunk delle foto quando non sono nel suo
+CRS, *Colori dalle
 foto (scansioni)* le colora con le sue foto, *Unisci chunk* le unisce; DEM, sezioni e misure lavorano su di esse come su
 qualunque nuvola densa.
 

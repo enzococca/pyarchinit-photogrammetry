@@ -127,11 +127,10 @@ under their icons).
 | | Group | Tools |
 | --- | --- | --- |
 | ![](../img/gui/icons/rail-navigate.png){ width=20 } | Navigate | *Pan / query*, *Select* (*Freehand selection* and *Identify and group units* in its menu) |
-| ![](../img/gui/icons/rail-draw.png){ width=20 } | Drawing | *Draw US* (*Freehand* in its menu), *Vertices* (*Reshape* in its menu), *Reshape*, *Free drawing*, *Break lines* (the kind in its menu), *Snap* |
+| ![](../img/gui/icons/rail-draw.png){ width=20 } | Drawing | *Draw US* (*Freehand* in its menu), *Vertices* (*Reshape* in its menu), *Reshape*, *Free drawing*, *Break lines* (the kind in its menu), *Snap*, *Delete selected*, *Merge selected*, *Clear drawings* |
 | ![](../img/gui/icons/rail-measure.png){ width=20 } | Measurements | *Measure distance*, *Area and 3D surface*, *Height* (*Measuring point* in its menu), *Marker* |
 | ![](../img/gui/icons/rail-analysis.png){ width=20 } | Sections and analyses | *Section* (the options and the *Sections* pane in its menu), *Contour lines*, *Cut / fill volume*, *Plan slice* |
-| ![](../img/gui/icons/rail-auto.png){ width=20 } | Automatic | *Segment Anything (SAM)* (its ways and its model in its menu), *Orthophoto patches* |
-| ![](../img/gui/icons/rail-edit.png){ width=20 } | Edit | *Delete selected*, *Merge selected*, *Clear drawings* |
+| ![](../img/gui/icons/rail-auto.png){ width=20 } | SAM and patches | *Segment Anything (SAM)* (its ways and its model in its menu), *Orthophoto patches* |
 | ![](../img/gui/icons/rail-layers.png){ width=20 } | Layers and outputs | *Layer* (the *Sections* pane in its menu), *QGIS*, *Publish in PyArchInit* |
 | ![](../img/gui/icons/rail-plugin.png){ width=20 } | Plugin | since 1.7.4, only with plugins installed: each plugin with its actions in a menu (the same as the menu *Plugin*) |
 
@@ -251,13 +250,13 @@ then opens the project and connects the database. The screenshots of this guide 
 
 The **pottery demo** (`ceramica/ceramica.ppg`, 32 photos of the bowl on a turntable mat with 12 ArUco
 targets in a local metric frame) shows the close-range workflow: *Process everything* without DEM and
-orthophoto, then *Tools > Pottery profile from a mesh* on the exported model; with `--process` the demo
+orthophoto, then *Tools > Archaeology > Pottery profile from a mesh* on the exported model; with `--process` the demo
 already contains `ceramica/profilo.svg` (expected rim 16 cm, height 12 cm, wall 6 mm). The demo window lets
 you choose which project to open at the end.
 
 ## Console and scripts
 
 Everything the interface does is also available in the *Python console* pane (`doc`, `chunk`, `app`, `ppg`,
-`np`, `window`) and in scripts (`ppg run script.py --project scavo.ppg`, *Tools > Run Python script...*, or the
-console's *Run .py file...*, see [Python console](panes.md#python-console)).
+`np`, `window`) and in scripts (`ppg run script.py --project scavo.ppg`, *Tools > Automation > Run Python script...*,
+or the console's *Run .py file...*, see [Python console](panes.md#python-console)).
 See the [Python API](../api.md) and [PyArchInit](../pyarchinit.md).

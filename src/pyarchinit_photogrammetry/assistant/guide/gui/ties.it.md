@@ -48,8 +48,8 @@ I due estremi si combinano. La precisione di ogni legame si può cambiare a mano
 
 Ci sono quattro modi:
 
-* **Punti in comune** (*Flusso di lavoro > Punti in comune...*): due chunk affiancati, un clic in ognuno (vedi
-  [sotto](#punti-in-comune));
+* **Punti in comune** (*Flusso di lavoro > Unire più chunk > Punti in comune...*): due chunk affiancati, un clic in
+  ognuno (vedi [sotto](#punti-in-comune));
 * **Da marker omonimi**: nella finestra dei legami, due chunk; un legame per ogni nome di marker presente in tutti e
   due;
 * **Importa...**: una tabella (CSV) con un legame per riga:
@@ -63,8 +63,8 @@ chunk rispetto a un altro dove il terreno non è cambiato, [più sotto](#quota-d
 
 ## La finestra dei legami
 
-*Flusso di lavoro > Aggancia chunk con legami...* apre la finestra dei legami. Non è modale: può restare aperta mentre
-lavori nella finestra principale e in *Punti in comune*.
+*Flusso di lavoro > Unire più chunk > Aggancia chunk con legami...* apre la finestra dei legami. Non è modale: può
+restare aperta mentre lavori nella finestra principale e in *Punti in comune*.
 
 ![La finestra dei legami dopo Controlla: il legame sbagliato in rosso, una quota stabile (arancione: da rimisurare dopo Applica)](../img/gui/ties-dialog.png)
 
@@ -168,7 +168,8 @@ in *Punti in comune* - è un passo di *Annulla*, con i marker dei suoi estremi.
 
 ## Punti in comune
 
-*Flusso di lavoro > Punti in comune...* (o *Punti in comune...* nella finestra dei legami) mostra **due chunk
+*Flusso di lavoro > Unire più chunk > Punti in comune...* (o *Punti in comune...* nella finestra dei legami) mostra
+**due chunk
 affiancati**, ognuno con la sua ortofoto, il suo DEM o un rilievo (SLRM e gli altri già fatti). Le due viste sono
 **collegate**: ingrandisci e sposta in una, l'altra segue, sullo stesso punto del mondo dove lo mettono adesso le
 trasformazioni, con gli stessi metri per pixel. Il cursore di una vista si vede come una croce rossa nell'altra.
@@ -219,8 +220,8 @@ dall'altro - e non in quota: decine di centimetri, a volte metri. Dove il terren
 il campo intorno a uno scavo, una strada, un pavimento) i loro DEM devono stare alla stessa quota. Una **quota
 stabile** misura lì di quanto un chunk sta più in alto di un altro, e dà alla stima solo quella quota.
 
-*Flusso di lavoro > Misura quota stabile...* (o *Misura quota stabile...* sotto la tabella *Quote stabili* della
-finestra dei legami) chiede:
+*Flusso di lavoro > Controllo dell'allineamento > Misura quota stabile...* (o *Misura quota stabile...* sotto la
+tabella *Quote stabili* della finestra dei legami) chiede:
 
 * il **chunk** (B) e il chunk **rispetto a** cui misurarlo (A): tutti e due con un DEM;
 * l'**area**: *Automatica* (pendenze basse e celle concordi, su tutta la sovrapposizione) o un layer di poligoni dei
@@ -281,10 +282,11 @@ non lo accetti.
 
 ![Cerca picchetti: le proposte, una spostata di 40 cm in rosso, e la testa sull'ortofoto e su una foto](../img/gui/stakes-dialog.png)
 
-Si apre con **Cerca picchetti...** nel pannello [*Riferimenti*](panes.md#riferimenti) o da *Flusso di lavoro > Cerca
-picchetti...*. Non è modale.
+Si apre con **Cerca picchetti...** nel pannello [*Riferimenti*](panes.md#riferimenti) o da *Flusso di lavoro > Marker e
+riferimenti > Cerca picchetti...*. Non è modale.
 
-**Prima rileva i target codificati** (*Flusso di lavoro > Rileva marker codificati...*). La loro impronta resta fuori
+**Prima rileva i target codificati** (*Flusso di lavoro > Marker e riferimenti > Rileva marker codificati...*). La loro
+impronta resta fuori
 dalla ricerca, ma su un'ortofoto grossolana (circa 1 cm per pixel o più) le celle nere di un target non rilevato sono
 piccole come una testa e possono essere proposte.
 

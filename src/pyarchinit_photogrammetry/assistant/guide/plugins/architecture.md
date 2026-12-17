@@ -47,7 +47,7 @@ asking, even when the view was showing an elevation.
 A chunk with a **model** in metres: a projected coordinate system, or a local frame with a scale (references, a scale
 bar, a model imported in metres). A local frame without a scale is refused: the numbers would not be metres. The
 elements are measured on the model, never on the dense cloud; an orthophoto or a DEM is only needed to draw on in plan,
-and an elevation or a section of the project (*Tools > Elevations and sections*) to draw on in elevation.
+and an elevation or a section of the project (*Workflow > Elevations and developments*) to draw on in elevation.
 
 ## CadQuery and its environment
 
@@ -282,7 +282,8 @@ ideal ones, the wall faces on FACCE) and, beside it, the elevation from outside 
 
 ### IFC
 
-*Export IFC...* (also *File > Export > Architectural elements (IFC)*) writes IFC 4.3 through the program's IFC writer
+*Export IFC...* (also *File > Export > From the plugins > Architectural elements (IFC)*) writes IFC 4.3 through the
+program's IFC writer
 (the project's name and site, metres, `IfcMapConversion` and `IfcProjectedCRS` on the chunk's export origin, so the
 STEP files overlay; IFC4 with a program older than 2.2.0); the survey mesh beside the elements on request
 (`IfcGeographicElement`). The solids are **parametric**:

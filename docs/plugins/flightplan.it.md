@@ -230,7 +230,8 @@ voglia.
 ### 8. Esporta
 
 Scegli il formato e premi **Esporta...**; **Scheda Excel** e **Scheda HTML** scrivono la scheda del volo; **Apri in
-QGIS** apre il piano in QGIS. *File > Esporta* del programma ne ha cinque - il KMZ DJI, il piano QGroundControl, il CSV
+QGIS** apre il piano in QGIS. *File > Esporta > Dai plugin* del programma ne ha cinque - il KMZ DJI, il piano
+QGroundControl, il CSV
 di Litchi, il GeoPackage e la scheda Excel; gli altri formati sono qui e sulla riga di comando. I formati che contengono una
 tratta scrivono **un file per tratta** accanto al nome scelto (o uno zip); i file di un'esportazione precedente con gli
 stessi nomi vengono sostituiti, e l'esportazione dice quanti. Vedi [Esportazioni per famiglia di droni](#exports).
@@ -239,7 +240,7 @@ stessi nomi vengono sostituiti, e l'esportazione dice quanti. Vedi [Esportazioni
 
 ### 9. Dopo il volo
 
-Aggiungi al chunk le foto del volo (*Flusso di lavoro > Aggiungi foto...*), poi **Confronta**:
+Aggiungi al chunk le foto del volo (*Flusso di lavoro > Foto e chunk > Aggiungi foto...*), poi **Confronta**:
 
 - **Distanza massima**: quanto lontana dallo scatto previsto può essere la foto che lo fa; *automatica* = metà del passo
   della tratta.

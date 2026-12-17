@@ -1,4 +1,4 @@
-"""*Strumenti > Classifica un disegno...*: the lines of a drawing sorted by their orientation along an axis
+"""*Strumenti > Disegno > Classifica un disegno...*: the lines of a drawing sorted by their orientation along an axis
 (:mod:`..engine.orient_lines`) - along it, across it, pairs of parallel lines, the rest - with a check plate.
 
 The drawing is a layer of free drawings (the plan), the drawings of an elevation (its ``(u, v)``) or a file

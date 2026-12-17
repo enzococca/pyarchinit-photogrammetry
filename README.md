@@ -194,8 +194,8 @@ is installed on first use (PyTorch in a separate environment, see the same page)
 ## Cleaning, confidence and cropping
 
 * **Confidence**, as Metashape calls it: how many depth maps confirm each point of the dense
-  cloud and each vertex of the model. The fused cloud gets it at once; *Flusso di lavoro >
-  Pulizia e confidenza > Calcola la confidenza* adds it to any other cloud (cropped, merged,
+  cloud and each vertex of the model. The fused cloud gets it at once; *Flusso di lavoro > Pulizia e ritaglio > Calcola
+  la confidenza* adds it to any other cloud (cropped, merged,
   imported) and to the model. The 3D view colours by confidence with a legend whose rows hide
   a range; PLY and LAS files keep it (CloudCompare reads it as a scalar field).
 * **Clean the dense cloud**: low confidence, isolated points, points without neighbours, small
@@ -213,7 +213,7 @@ is installed on first use (PyTorch in a separate environment, see the same page)
   or cut in the project with the originals kept as versions. Files of other programs (the DEM
   and orthophoto exported by Metashape an imported project points to) are never changed.
 * **Photos kept online only** (Dropbox, iCloud, OneDrive placeholders): every step that reads
-  the photos lists them and offers to link them to another copy (*Flusso di lavoro > Ricollega
+  the photos lists them and offers to link them to another copy (*Flusso di lavoro > Foto e chunk > Ricollega
   foto*, e.g. the mission folder on an external disk) or to go on without them.
 * **Textures that can be read**: for terrain seen from the air the texture of the model is its
   orthophoto, with separate cells for walls and sections (adaptive orthophoto mapping, as
@@ -233,7 +233,8 @@ is installed on first use (PyTorch in a separate environment, see the same page)
 * **3D view tools**: sections and plan slices picked on the model or the cloud, markers moved in 3D.
 * **Trackball** in the 3D view, as in Metashape: a sphere with three rings around the centre of rotation, zoom toward
   the cursor, the centre of rotation by double click ([view3d.md](docs/gui/view3d.md)).
-* **TIN with break lines** (*Tools > TIN...*): a constrained triangulation from the DEM, the ground of the cloud or the
+* **TIN with break lines** (*Tools > DEM and terrain > TIN and break lines > TIN...*): a constrained triangulation from
+  the DEM, the ground of the cloud or the
   spot heights, with break lines drawn on the plan; contour lines, exact volumes, a DEM from the TIN, DXF and LandXML
   ([tin.md](docs/tin.md)).
 * **Laser scans**: E57 and PTX imported as point clouds, registered on the photogrammetric chunk and
@@ -272,7 +273,7 @@ is installed on first use (PyTorch in a separate environment, see the same page)
 * **Pottery**: rim diameter and percentage kept from the circle of the lip, also on a sherd
   (uncertain below 40 degrees of arc), profile and drawing; the most similar forms of PyArchInit's
   `pottery_table` by measurements and shape of the profile, and the save of measurements (cm) and
-  drawing in the pottery form (*Strumenti > Profilo ceramico da mesh*, `ppg pyarchinit
+  drawing in the pottery form (*Strumenti > Archeologia > Profilo ceramico da mesh*, `ppg pyarchinit
   pottery-search`, `ppg pyarchinit pottery-save`).
 * **Diagnostics**: matching graph, matches between two photos, residuals of the tie points in the
   photos, camera calibration with a distortion plot and a calibration that can be held, merging
@@ -305,7 +306,7 @@ is installed on first use (PyTorch in a separate environment, see the same page)
 * **No seams**: the orthomosaic takes the details of every cell from its best photo and fades the
   differences of light along the seams (two-band blending); the exposure of every photo and the
   vignetting of every lens are measured on points seen by several photos and corrected
-  (*Strumenti > Calibra i colori delle foto*, also in the texture); people and vehicles seen by a
+  (*Strumenti > Foto e maschere > Calibra i colori delle foto*, also in the texture); people and vehicles seen by a
   few photos can be left out, small holes are filled.
 
 Command line: `ppg confidence`, `ppg clean-cloud`, `ppg clean-model`, `ppg clean-tie-points`,
@@ -378,7 +379,7 @@ Command line: `ppg patch PROJECT --bbox ... --suggest` lists the photos of an ar
   its CRS, and the DEM and orthophoto are to be built again.
 * **Bars from a file** (*Importa barre...*): one bar per line, `marker_a, marker_b, distance[,
   accuracy[, check]]`, markers by name or target code, distances in metres. **Printable scale
-  bars** (*Strumenti > Target > Barra di scala stampabile...*): two coded targets at a known
+  bars** (*Flusso di lavoro > Marker e riferimenti > Barra di scala stampabile...*): two coded targets at a known
   distance on a page, a 10 cm ruler to check the print, and the CSV of the bars to import once
   the targets are detected.
 * **In the camera optimisation**, as in Metashape: with two control bars or more (or with
@@ -449,7 +450,7 @@ ppg export scavo.ppg --ortho ortho.tif --dem dem.tif --model model.obj --cloud c
 ```
 
 Scripts can work on an open project, as in the GUI: `ppg run myscript.py --project scavo.ppg`,
-then `ppg.app.document` inside the script (in the GUI: **Strumenti > Esegui script Python**).
+then `ppg.app.document` inside the script (in the GUI: **Strumenti > Automazione > Esegui script Python**).
 
 ## What it does
 
@@ -510,7 +511,7 @@ ppg pyarchinit pottery-search frammento.ply --axis down
 ppg pyarchinit pottery-save frammento.ply "Saggio 1" --us 101 --part Orlo --axis down
 ```
 
-In the GUI the same is *Strumenti > Profilo ceramico da mesh* (*Cerca forme simili*, *Salva in
+In the GUI the same is *Strumenti > Archeologia > Profilo ceramico da mesh* (*Cerca forme simili*, *Salva in
 PyArchInit...*).
 
 ## Accuracy check

@@ -70,7 +70,7 @@ localmente. Per i comandi e i passaggi completi, vedi il
 | La maschera | gli oggetti numerati in un GeoTIFF che il calcolatore raster trova da solo (`samgeo_<ricerca>_mask`) |
 
 Le US fatte dal plugin sono US come quelle che disegni: sono nel collegamento dal vivo con QGIS,
-*Strumenti > Proponi US e rapporti (Extended Matrix)...* le numera, e vanno nelle schede US di
+*Strumenti > Archeologia > Proponi US e rapporti (Extended Matrix)...* le numera, e vanno nelle schede US di
 PyArchInit.
 
 ## Cosa serve prima { #before }

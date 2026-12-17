@@ -174,8 +174,8 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
 ## Pulizia, confidenza e ritaglio
 
 * **Confidenza**, come in Metashape: quante mappe di profondità confermano ogni punto della
-  nuvola densa e ogni vertice del modello. La nuvola fusa la ha subito; *Flusso di lavoro >
-  Pulizia e confidenza > Calcola la confidenza* la aggiunge a qualsiasi altra nuvola (ritagliata,
+  nuvola densa e ogni vertice del modello. La nuvola fusa la ha subito; *Flusso di lavoro > Pulizia e ritaglio >
+  Calcola la confidenza* la aggiunge a qualsiasi altra nuvola (ritagliata,
   unita, importata) e al modello. La vista 3D colora per confidenza con una legenda le cui righe
   nascondono una fascia; i file PLY e LAS la conservano (CloudCompare la legge come campo scalare).
 * **Pulire la nuvola densa**: confidenza bassa, punti isolati, punti senza vicini, piccoli gruppi
@@ -195,7 +195,7 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
   versioni. I file di altri programmi (DEM e ortofoto esportati da Metashape a cui punta un
   progetto importato) non vengono mai modificati.
 * **Foto tenute «solo online»** (segnaposto di Dropbox, iCloud, OneDrive): ogni passo che legge
-  le foto le elenca e propone di collegarle a un'altra copia (*Flusso di lavoro > Ricollega
+  le foto le elenca e propone di collegarle a un'altra copia (*Flusso di lavoro > Foto e chunk > Ricollega
   foto*, per esempio la cartella della missione su un disco esterno) o di procedere senza.
 * **Texture leggibili**: per i rilievi dall'alto la texture del modello è la sua ortofoto, con
   spazi propri per pareti e sezioni (mappatura a ortofoto adattiva, come in Metashape; scelta da sola
@@ -218,7 +218,8 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
   spostati nel 3D.
 * **Trackball** nella vista 3D, come in Metashape: una sfera con tre anelli intorno al centro di rotazione,
   avvicinamento verso il cursore, il centro di rotazione con un doppio clic ([view3d.it.md](docs/gui/view3d.it.md)).
-* **TIN con linee di rottura** (*Strumenti > TIN...*): una triangolazione vincolata dal DEM, dal terreno della nuvola o
+* **TIN con linee di rottura** (*Strumenti > DEM e terreno > TIN e linee di rottura > TIN...*): una triangolazione
+  vincolata dal DEM, dal terreno della nuvola o
   dalle quote, con le linee di rottura disegnate sulla pianta; curve di livello, volumi esatti, un DEM dal TIN, DXF e
   LandXML ([tin.it.md](docs/tin.it.md)).
 * **Scansioni laser**: E57 e PTX importati come nuvole di punti, registrati sul chunk fotogrammetrico e
@@ -255,7 +256,7 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
 * **Ceramica**: diametro dell'orlo e percentuale conservata dal cerchio del labbro anche su un frammento
   (incerto sotto i 40 gradi di arco), profilo e disegno; ricerca delle forme piu' simili nella
   `pottery_table` di PyArchInit per misure e forma del profilo e salvataggio di misure (cm) e disegno
-  nella scheda ceramica (*Strumenti > Profilo ceramico da mesh*, `ppg pyarchinit pottery-search`,
+  nella scheda ceramica (*Strumenti > Archeologia > Profilo ceramico da mesh*, `ppg pyarchinit pottery-search`,
   `ppg pyarchinit pottery-save`).
 * **Diagnostica**: grafo delle corrispondenze, corrispondenze tra due foto, residui dei punti di
   legame nelle foto, calibrazione della camera con il grafico della distorsione e calibrazione fissa,
@@ -288,8 +289,8 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
 * **Niente cuciture**: l'ortofoto prende i dettagli di ogni cella dalla foto migliore e sfuma le
   differenze di luce lungo le cuciture (fusione a due bande); l'esposizione di ogni foto e la
   vignettatura di ogni obiettivo si misurano sui punti visti da più foto e si correggono
-  (*Strumenti > Calibra i colori delle foto*, anche nella texture); si possono togliere persone e mezzi
-  visti da poche foto e riempire i piccoli buchi.
+  (*Strumenti > Foto e maschere > Calibra i colori delle foto*, anche nella texture); si possono togliere persone e
+  mezzi visti da poche foto e riempire i piccoli buchi.
 
 Da terminale: `ppg confidence`, `ppg clean-cloud`, `ppg clean-model`, `ppg clean-tie-points`,
 `ppg calibrate-colours`, `ppg crop`, `ppg relink`, `ppg export --bbox/--wkt` (vedi `--help`).
@@ -361,7 +362,7 @@ Da terminale: `ppg patch PROGETTO --bbox ... --suggest` elenca le foto di un'are
   attorno alla barra, nel suo sistema, e DEM e ortofoto vanno poi ricostruiti.
 * **Barre da un file** (*Importa barre...*): una barra per riga, `marker_a, marker_b, distanza[,
   accuratezza[, check]]`, marker per nome o codice del target, distanze in metri. **Barre di scala
-  stampabili** (*Strumenti > Target > Barra di scala stampabile...*): due target codificati a
+  stampabili** (*Flusso di lavoro > Marker e riferimenti > Barra di scala stampabile...*): due target codificati a
   distanza nota su un foglio, un righello di 10 cm per controllare la stampa e il CSV delle barre
   da importare dopo aver rilevato i target.
 * **Nell'ottimizzazione delle camere**, come in Metashape: con due o più barre di controllo (o
@@ -396,7 +397,7 @@ barra.pdf --distance-mm 200` stampa le barre.
   *Elimina* (o Canc) cancella unità, parti, tracce di sezione, linee e punti; *Unisci* fonde le
   unità in un solo poligono o linee contigue dello stesso layer. Per i poligoni caricati da
   PyArchInit le modifiche vanno nel database con *Salva modifiche in PyArchInit*.
-* **Proxy 3D**: *Strumenti > Proxy 3D delle US* trasforma ogni poligono US in un solido chiuso
+* **Proxy 3D**: *Strumenti > Archeologia > Proxy 3D delle US* trasforma ogni poligono US in un solido chiuso
   tra il DEM e una base (piano, DEM dopo lo scavo, spessore o quota minima), con volume, area
   e quote; esportazione OBJ per l'Extended Matrix, pubblicazione come media 3D collegato alla US.
 * **BIM**: l'IFC dei proxy contiene quantità per il computo (volume, area, altezza, quote),

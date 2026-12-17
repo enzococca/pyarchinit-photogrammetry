@@ -41,6 +41,7 @@ from .elevation_drawing_actions import ElevationDrawingActions
 from .free_drawing_actions import FREE_KINDS, LAYER_PREFIX, FreeDrawingActions  # noqa: F401 - names kept here
 from .model_measure_actions import ModelMeasureActions
 from .wall_path_actions import PROPOSALS_LAYER, TRACE_PREVIEW_LAYER, WallPathActions
+from .work_menus import WorkMenus
 from .i18n import current as i18n_current, decimal_comma, engine, number, thousands_points, tr, translate
 from .icons import app_icon, icon
 from .image_views import RASTER_TITLES, RELIEF_KINDS, US_COLORS, PhotoView, RasterView
@@ -442,13 +443,6 @@ class _StatusBar(QStatusBar):
 CROP_PRODUCTS = [("dem", "DEM"), ("orthomosaic", "Ortofoto"), ("model", "Modello"), ("point_cloud", "Nuvola densa")]
 SEARCH_WIDTH = (150, 300)  # the search of the commands in the top bar: narrowest and widest, pixels
 
-SAM_TOOLS = {"tap": "Tocco: clic sull'oggetto", "box": "Riquadro: un oggetto nel riquadro",
-             "area": "Area: tutte le unità nel riquadro",
-             "stones": "Pietre: ogni pietra nel riquadro (disegno pietra per pietra)"}
-SAM_MODELS = [("tiny", "Molto veloce (tiny)"), ("small", "Veloce (small)"), ("base_plus", "Accurato (base+)"),
-              ("large", "Molto accurato (large)")]
-
-
 CLASSIFIER_FILE = "classificatore.ppgclf"  # classifier trained in a chunk, kept in its data folder
 
 
@@ -553,7 +547,8 @@ def licences_url() -> str:
                 return QUrl.fromLocalFile(str(folder)).toString()
     return "https://github.com/enzococca/pyarchinit-photogrammetry/blob/main/LICENSE"
 
-class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, WallPathActions, QMainWindow):
+class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, WallPathActions, WorkMenus,
+                 QMainWindow):
     refreshed = Signal()  # the window shows the project again (a plugin's Context.on_refresh)
     features_deleted = Signal(str, object)  # layer, attributes of the features the user deleted (on_features_deleted)
     UPDATE_WINDOW_POLL_MS = 400  # a window of the update flow held back looks this often for the open one to close
@@ -630,10 +625,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._update_timer.timeout.connect(self._open_waiting)
         self._pending_update: Path | None = None  # new application swapped in when the window closes
         self._relaunch_on_close = False  # a new copy starts when this one closes (Vista > Lingua)
-        self._timeline = None  # Strumenti > Fasi dello scavo, a window beside this one
-        self._pottery_win = None  # Strumenti > Profilo ceramico: drawing, similar forms, save in PyArchInit
+        self._timeline = None  # Strumenti > Archeologia > Fasi dello scavo, a window beside this one
+        self._pottery_win = None  # Strumenti > Archeologia > Profilo ceramico: drawing, similar forms, save in PyArchInit
         self._pottery: dict | None = None  # the last profile measured (profile, measures, id_rep once saved)
-        self._proposal_win = None  # Strumenti > Proponi US e rapporti
+        self._proposal_win = None  # Strumenti > Archeologia > Proponi US e rapporti
         self._proposal: dict | None = None
         if i18n.current() != "it":  # the menu bar of macOS is native: its menus are never shown as widgets
             i18n.translate_menus(self)
@@ -1052,6 +1047,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   tip=tr("Un solo file IFC 4.3 per tutto il progetto: i chunk nello stesso sistema, i modelli del "
                          "rilievo, le quote, le unità stratigrafiche e quello che aggiungono i plugin (muri, degradi, "
                          "aperture)"))
+        self._act(exp, tr("Esporta IFC (BIM)..."), self.export_ifc, processing=True, icon_name="ifc")
         self.a_export_free = self._act(
             exp, tr("Disegni 3D..."), self.export_free_drawings, icon_name="export",
             tip=tr("I disegni liberi (linee, poligoni, punti in 3D) in DXF 3D, GeoPackage con Z, GeoJSON o CSV dei "
@@ -1101,481 +1097,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.a_redo = self._act(m, tr("Ripeti"), self.redo, QKeySequence.StandardKey.Redo, icon_name="redo")
         self.a_undo.setEnabled(False)
         self.a_redo.setEnabled(False)
-        # ------------------------------------------------------------ Workflow
-        m = mb.addMenu(tr("Flusso di &lavoro"))
-        self._act(m, tr("Aggiungi foto..."), self.add_photos, processing=True, icon_name="photos")
-        self._act(m, tr("Aggiungi cartella..."), lambda: self.add_photos(folder=True), processing=True,
-                  icon_name="folder_photos")
-        self._act(m, tr("Aggiungi video..."), self.add_video, processing=True, icon_name="video",
-                  tip=tr("Fotogrammi scelti dal video (nitidi, con la sovrapposizione giusta), con il GPS dei droni "
-                         "DJI"))
-        self._act(m, tr("Aggiungi foto 360°..."), self.add_panoramas, processing=True, icon_name="panorama",
-                  tip=tr("Foto sferiche (equirettangolari) divise nelle sei facce di un cubo, allineate come un rig"))
-        self._act(m, tr("Ricollega foto (altra cartella)..."), lambda: self.relink_photos(), icon_name="relink",
-                  tip=tr("Collega le foto ai file con lo stesso nome in un'altra cartella (copia su un altro disco, "
-                         "cartella spostata o tenuta «solo online» da Dropbox)"))
-        self._act(m, tr("Cambia percorso delle foto selezionate..."), lambda: self.change_photo_paths(),
-                  icon_name="relink",
-                  tip=tr("Le foto selezionate nel pannello Foto lette da un altro file (una foto) o dai file con lo "
-                         "stesso nome in un'altra cartella (più foto)"))
-        self._act(m, tr("Aggiungi chunk"), self.add_chunk, processing=True, icon_name="chunk_add")
-        self._act(m, tr("Allinea chunk..."), self.align_chunks, processing=True, icon_name="chunk")
-        self._act(m, tr("Aggancia chunk con legami..."), self.tie_chunks, processing=True, icon_name="chunk",
-                  tip=tr("Più chunk stimati insieme da punti in comune (legami) e punti noti, con le incognite scelte "
-                         "per ogni chunk e un rapporto che mostra i legami sbagliati prima di applicare"))
-        self._act(m, tr("Misura quota stabile..."), self.measure_stable_height, processing=True, icon_name="chunk",
-                  tip=tr("La quota di un chunk rispetto a un altro sul terreno che non è cambiato (confronto dei DEM): "
-                         "una quota stabile nella finestra dei legami"))
-        self._act(m, tr("Cerca picchetti..."), self.find_stakes, processing=True, icon_name="markers",
-                  tip=tr("Picchetti e capisaldi cercati sull'ortofoto e sulle foto vicino a punti di coordinate note: "
-                         "proposte da accettare come legami a coordinate note"))
-        self._act(m, tr("Punti in comune..."), self.common_points, processing=True, icon_name="chunk",
-                  tip=tr("Due chunk affiancati con le viste collegate: un legame con un clic sullo stesso punto in "
-                         "ognuna, un estremo anche su una foto"))
-        self._act(m, tr("Orienta il sistema locale..."), self.orient_local, processing=True, icon_name="chunk",
-                  tip=tr("Origine, asse x e piano orizzontale di un chunk in coordinate locali da tre punti o da un "
-                         "piano adattato: tutto quello che è nelle sue coordinate lo segue"))
-        self.a_rebuild_stale = self._act(
-            m, tr("Ricostruisci i prodotti da rifare"), lambda: self.rebuild_stale(), icon_name="run",
-            tip=tr("DEM, ortofoto, prospetti, rilievi e TIN fatti prima dell'ultimo cambio del sistema del chunk, "
-                   "rifatti in ordine con i parametri con cui erano stati costruiti"))
-        self.a_rebuild_stale.setEnabled(False)
-        self.a_rebuild_keep = QAction(tr("Ricostruendo, conserva DEM e ortofoto attivi come versioni"), self,
-                                      checkable=True)
-        self.a_rebuild_keep.setToolTip(tr("Come «Conservala per confrontarla» nei dialoghi di costruzione: il DEM e "
-                                          "l'ortofoto rifatti da Ricostruisci i prodotti da rifare lasciano quelli "
-                                          "di prima fra le versioni"))
-        # off by default: kept in the system of before they cannot be compared with the rebuilt ones, and they cost
-        # disk (GBs on a large survey); Modifica > Annulla already takes a rebuild back
-        self.a_rebuild_keep.setChecked(self.settings.value("rebuild_keep_versions", "false") in ("true", True, 1, "1"))
-        self.a_rebuild_keep.toggled.connect(
-            lambda on: self.settings.setValue("rebuild_keep_versions", "true" if on else "false"))
-        m.addAction(self.a_rebuild_keep)
-        self._act(m, tr("Unisci chunk..."), self.merge_chunks, processing=True, icon_name="merge")
-        self._act(m, tr("Unisci i modelli in uno..."), self.merge_models, processing=True, icon_name="merge",
-                  tip=tr("I modelli con texture di più chunk come un solo modello di un nuovo chunk (colori "
-                         "accordati, sovrapposizioni tolte, aperture lasciate aperte)"))
-        self._act(m, tr("Colori dalle foto (scansioni)..."), self.colour_scan, processing=True, icon_name="colour",
-                  tip=tr("Colora la nuvola del chunk attivo (una scansione laser) con le foto allineate di un altro "
-                         "chunk"))
-        m.addSeparator()
-        self._act(m, tr("Rileva marker codificati..."), self.detect_markers, processing=True, icon_name="markers")
-        self._act(m, tr("Affina le bandierine blu dei marker"), lambda: self.refine_markers(), processing=True,
-                  icon_name="refine", tip=tr("Cerca nelle foto, per correlazione, il punto di ogni posizione stimata "
-                                             "(bandierina blu) dei marker misurati in almeno una foto"))
-        self._act(m, tr("Allinea foto..."), self.align_photos, processing=True, icon_name="align")
-        self._act(m, tr("Importa riferimenti..."), self.import_reference, icon_name="reference")
-        self._act(m, tr("Aggiorna georeferenziazione"), self.update_transform, processing=True, icon_name="georef")
-        self._act(m, tr("Nuova barra di scala (distanza tra due marker)..."), lambda: self.new_scalebar(),
-                  icon_name="scalebar")
-        self._act(m, tr("Importa barre di scala (CSV)..."), self.import_scalebars, icon_name="scalebar")
-        self._act(m, tr("Ottimizza camere"), self.optimize_cameras, processing=True, icon_name="optimize")
-        self._act(m, tr("Elaborazione batch..."), self.batch_process, processing=True, icon_name="batch",
-                  tip=tr("Passi in sequenza su più chunk, con salvataggio dopo ogni passo e ripresa se si interrompe"))
-        self._act(m, tr("Controllo prima di lasciare il sito"), self.field_check, processing=True,
-                  icon_name="fieldcheck", tip=tr("Subito dopo l'allineamento: aree viste da meno di tre foto, foto non "
-                                                 "allineate o sfocate, marker in troppo poche foto"))
-        self._act(m, tr("Stima la precisione"), self.estimate_precision, processing=True, icon_name="precision",
-                  tip=tr("Precisione di camere, marker e punti di legame dalla covarianza del bundle adjustment; "
-                         "mappa della precisione del DEM"))
-        m.addSeparator()
-        self._act(m, tr("Costruisci nuvola densa..."), self.build_dense, processing=True, icon_name="dense")
-        self._act(m, tr("Ritaglia nuvola densa..."), self.crop_cloud, processing=True, icon_name="eraser")
-        cl = m.addMenu(icon("clean"), tr("Pulizia e confidenza"))
-        self._act(cl, tr("Calcola la confidenza (nuvola densa, modello)..."), self.compute_confidence, processing=True,
-                  icon_name="confidence")
-        self._act(cl, tr("Mostra la confidenza nella vista 3D"), self.show_confidence, icon_name="confidence")
-        cl.addSeparator()
-        self._act(cl, tr("Pulisci la nuvola densa..."), self.clean_cloud, processing=True, icon_name="clean")
-        self._act(cl, tr("Pulisci il modello..."), self.clean_model, processing=True, icon_name="clean")
-        self._act(cl, tr("Pulisci i punti di legame (selezione graduale)..."), self.clean_tie_points, processing=True,
-                  icon_name="tie_clean")
-        cl.addSeparator()
-        self._act(cl, tr("Seleziona con il lazo nella vista 3D (elimina, tieni)"), self.lasso_edit, icon_name="select")
-        self._act(cl, tr("Ritaglia con un poligono o un riquadro..."), self.start_crop, icon_name="crop")
-        self._act(cl, tr("Taglia il modello con un piano (parti, fette)..."), lambda: self.cut_model(),
-                  processing=True, icon_name="crop",
-                  tip=tr("Un piano orizzontale, verticale, per tre punti o inclinato: tieni una parte o una fetta "
-                         "come modello, oppure salva le due parti o una serie di fette (anche dal pulsante Taglia "
-                         "della vista 3D)"))
-        self._act(m, tr("Costruisci modello..."), self.build_model, processing=True, icon_name="model")
-        self._act(m, tr("Costruisci texture..."), self.build_texture, processing=True, icon_name="texture")
-        self._act(m, tr("Costruisci DEM..."), self.build_dem, processing=True, icon_name="dem")
-        self._act(m, tr("Costruisci ortofoto..."), self.build_ortho, processing=True, icon_name="ortho")
-        rm = m.addMenu(icon("crop"), tr("Regione di ricostruzione"))
-        self._act(rm, tr("Attorno ai punti di legame"), self.region_reset, processing=True,
-                  tip=tr("Depth map, nuvola densa e modello limitati al riquadro giallo della vista 3D"))
-        self._act(rm, tr("Ruotata come la vista 3D"), self.region_rotate_to_view, processing=True)
-        self._act(rm, tr("Sul poligono selezionato (pianta)"), self.region_from_selection, processing=True)
-        self._act(rm, tr("Modifica i valori..."), self.region_edit, processing=True)
-        self._act(rm, tr("Togli la regione"), self.region_clear, processing=True)
-        self._act(m, tr("Prospetto o sviluppo cilindrico..."), self.build_elevation, processing=True,
-                  icon_name="elevation",
-                  tip=tr("Ortofoto e rilievo su un piano (muri) o su un cilindro (pozzi, torri)"))
-        self._build_wall_path_actions(m)
-        m.addSeparator()
-        self._act(m, tr("Elabora tutto..."), self.process_all, "Ctrl+R", processing=True, icon_name="process_all")
-        # ------------------------------------------------------------ Tools
-        m = mb.addMenu(tr("&Strumenti"))
-        tm = m.addMenu(icon("print"), "Target")
-        self._act(tm, tr("Stampa fogli di target..."), self.print_targets, icon_name="print")
-        self._act(tm, tr("Tappetino per turntable..."), self.print_turntable, icon_name="turntable")
-        self._act(tm, tr("Barra di scala stampabile..."), self.print_scalebar, icon_name="scalebar")
-        self._act(m, tr("Calibra i colori delle foto..."), self.calibrate_colours, processing=True, icon_name="colour",
-                  tip=tr("Esposizione di ogni foto e vignettatura degli obiettivi, corrette in ortofoto e texture"))
-        dm = m.addMenu(icon("diagnostics"), tr("Diagnostica dell'allineamento"))
-        self._act(dm, tr("Grafo delle corrispondenze..."), self.match_graph, icon_name="graph",
-                  tip=tr("Quali foto si collegano a quali: gruppi separati e foto isolate"))
-        self._act(dm, tr("Corrispondenze tra due foto..."), lambda: self.pair_matches(), icon_name="matches",
-                  tip=tr("Le due foto selezionate nel pannello Foto, con i punti che le collegano"))
-        self.a_residuals = QAction(icon("residuals"), tr("Residui dei punti di legame nella foto"), self,
-                                   checkable=True)
-        self.a_residuals.setStatusTip(tr("Nella vista Foto: dove ogni punto di legame è stato misurato e dove lo "
-                                         "rimette il modello (frecce ingrandite 20 volte)"))
-        self.a_residuals.toggled.connect(self._residuals_toggled)
-        dm.addAction(self.a_residuals)
-        self._act(dm, tr("Calibrazione della camera..."), self.camera_calibration, icon_name="lens",
-                  tip=tr("Parametri dei sensori, calibrazione fissa e grafico della distorsione"))
-        km = m.addMenu(icon("mask"), tr("Maschere delle foto"))
-        self.mask_actions: dict[str, QAction] = {}
-        mgroup = QActionGroup(self)
-        for mode, label in ((None, "Nessun disegno (marker)"),
-                            ("mask", "Disegna la maschera sulla foto (clic sui vertici, doppio clic chiude)"),
-                            ("unmask", "Togli la maschera (poligono; anche Maiusc + doppio clic)")):
-            a = QAction(label, self, checkable=True)
-            a.setChecked(mode is None)
-            a.triggered.connect(lambda _=False, md=mode: self.set_mask_mode(md))
-            mgroup.addAction(a)
-            km.addAction(a)
-            self.mask_actions[str(mode)] = a
-        self.a_show_masks = QAction(tr("Mostra le maschere"), self, checkable=True)
-        self.a_show_masks.setChecked(True)
-        self.a_show_masks.toggled.connect(self._show_masks)
-        km.addAction(self.a_show_masks)
-        km.addSeparator()
-        self._act(km, tr("Importa maschere (immagini)..."), self.masks_import, processing=True)
-        self._act(km, tr("Maschere dal canale alfa delle foto"), lambda: self.masks_import(alpha=True), processing=True)
-        self._act(km, tr("Maschere dallo sfondo (foto senza l'oggetto)..."), self.masks_from_background,
-                  processing=True)
-        self._act(km, tr("Maschere da un colore (fondale)..."), self.masks_from_colour, processing=True)
-        self._act(km, tr("Maschere dal modello (resta solo l'oggetto)"), self.masks_from_model, processing=True)
-        self._act(km, tr("Maschere con SAM 2.1 (l'oggetto al centro della foto)"), self.masks_with_sam, processing=True)
-        km.addSeparator()
-        self._act(km, tr("Esporta maschere..."), self.masks_export)
-        self._act(km, tr("Rimuovi le maschere delle foto selezionate"), lambda: self.masks_remove(selected=True))
-        self._act(km, tr("Rimuovi tutte le maschere"), lambda: self.masks_remove(selected=False))
-        dm = m.addMenu(icon("polygon"), tr("Disegno su ortofoto"))
-        self.draw_group = QActionGroup(self)
-        self.draw_group.triggered.connect(lambda _a: self._end_request(cancelled=True))
-        self.draw_actions: dict[str, QAction] = {}
-        for mode, label, ic in (("pan", "Sposta / interroga", "pan"), ("select", "Seleziona", "select"),
-                                ("polygon", "Disegna unità stratigrafica", "polygon"),
-                                ("vertices", "Modifica i vertici delle unità", "vertices"),
-                                ("reshape", "Rimodella un'unità con una linea (come in QGIS)", "reshape"),
-                                ("line", "Traccia sezione", "line"), ("measure", "Misura distanza", "measure"),
-                                ("area", "Misura area e superficie 3D", "area"),
-                                ("quota", "Quota puntuale (pyarchinit_quote)", "point"),
-                                ("breakline", "Linea di rottura (per il TIN e la modifica del DEM)", "breakline"),
-                                ("free", "Disegno libero: linee, poligoni e punti in layer propri, anche in 3D",
-                                 "freehand"),
-                                ("probe", "Punto di misura: quota, temperatura, bande e indici nel punto", "probe"),
-                                ("marker", "Marker: clic su un punto, proiettato sulle foto che lo vedono", "marker"),
-                                ("crop", "Ritaglio: riquadro o poligono (esporta o ritaglia i prodotti)", "crop"),
-                                ("patch", "Patch dell'ortofoto: assegna le immagini a un'area", "patch"),
-                                ("dem_edit", "Modifica DEM: area da riempire dal terreno attorno", "dem"),
-                                ("sam", "Segment Anything (SAM)", "sam")):
-            a = QAction(icon(ic), label, self, checkable=True)
-            a.setChecked(mode == "pan")
-            a.setStatusTip(label)
-            a.triggered.connect(lambda _=False, md=mode: self.set_draw_mode(md))
-            self.draw_group.addAction(a)
-            dm.addAction(a)
-            self.draw_actions[mode] = a
-        # the kind of the break lines drawn next: the menu of the button Linee (as in a CAD: the line type)
-        from ..archaeo import breaklines as _bl
-
-        self.breakline_menu = QMenu(tr("Tipo di linea di rottura"), self)
-        kinds = QActionGroup(self)
-        self.breakline_kind_actions: dict[str, QAction] = {}
-        current_kind = self.settings.value("draw/breakline_kind", "breakline")
-        self.breakline_kind = current_kind if current_kind in _bl.KINDS else "breakline"
-        for key in _bl.KINDS:
-            a = self.breakline_menu.addAction(tr(_bl.KIND_LABELS[key]))
-            a.setCheckable(True)
-            a.setChecked(key == self.breakline_kind)
-            a.triggered.connect(lambda _=False, k=key: self.set_breakline_kind(k))
-            kinds.addAction(a)
-            self.breakline_kind_actions[key] = a
-        dm.addMenu(self.breakline_menu)
-        self._build_free_menu()
-        dm.addMenu(self.free_menu)
-        self.a_select_freehand = QAction(icon("freehand"), tr("Selezione a mano libera (lazo)"), self, checkable=True)
-        self.a_select_freehand.setChecked(self.settings.value("draw/select_freehand", "false") in ("true", True))
-        self.a_select_freehand.toggled.connect(self._selection_shape_changed)
-        dm.addAction(self.a_select_freehand)
-        # drawing options: freehand units, snapping to vertices / segments of the visible layers
-        self.a_freehand = QAction(icon("freehand"), tr("Mano libera"), self, checkable=True)
-        self.a_freehand.setToolTip(tr("Disegno a mano libera delle unità: tieni premuto, traccia e rilascia per "
-                                      "chiudere"))
-        self.a_freehand.setChecked(self.settings.value("draw/freehand", "false") in ("true", True))
-        self.a_freehand.toggled.connect(lambda _on: self._apply_draw_options())
-        dm.addAction(self.a_freehand)
-        self.snap_menu = QMenu("Snap", self)
-        self.a_snap = QAction(icon("snap"), "Snap", self, checkable=True)
-        self.a_snap.setToolTip(tr("Aggancia i punti ai vertici e/o ai segmenti dei layer visibili (scegli dal menu)"))
-        self.a_snap.setChecked(self.settings.value("draw/snap", "false") in ("true", True))
-        self.a_snap.setMenu(self.snap_menu)
-        self.a_snap_vertex = self.snap_menu.addAction(tr("Vertici"))
-        self.a_snap_segment = self.snap_menu.addAction(tr("Segmenti"))
-        for a, key in ((self.a_snap_vertex, "draw/snap_vertex"), (self.a_snap_segment, "draw/snap_segment")):
-            a.setCheckable(True)
-            a.setChecked(self.settings.value(key, "true") in ("true", True))
-        self.snap_menu.addSeparator()
-        tol_group = QActionGroup(self)
-        self.snap_tol_actions = {}
-        for px in (6, 12, 20):
-            a = self.snap_menu.addAction(tr("Tolleranza {0} px", px))
-            a.setCheckable(True)
-            a.setChecked(int(self.settings.value("draw/snap_px", 12)) == px)
-            tol_group.addAction(a)
-            self.snap_tol_actions[px] = a
-        for a in [self.a_snap, self.a_snap_vertex, self.a_snap_segment, *self.snap_tol_actions.values()]:
-            a.toggled.connect(lambda _on: self._apply_draw_options())
-        dm.addAction(self.a_snap)
-        # SAM: how the clicks are used, model and thoroughness of the automatic scan
-        self.sam_menu = QMenu("SAM", self)
-        sam_tools = QActionGroup(self)
-        self.sam_tool_actions = {}
-        current_tool = self.settings.value("sam/tool", "tap")
-        for key, label in SAM_TOOLS.items():
-            a = self.sam_menu.addAction(tr(label))
-            a.setCheckable(True)
-            a.setChecked(key == current_tool)
-            a.triggered.connect(lambda _=False, k=key: self._set_sam_tool(k))
-            sam_tools.addAction(a)
-            self.sam_tool_actions[key] = a
-        self.sam_menu.addSeparator()
-        self._act(self.sam_menu, tr("Tutta l'ortofoto (scansione a tasselli)..."), lambda: self.sam_whole_orthomosaic(),
-                  processing=True, icon_name="sam")
-        self._act(self.sam_menu, tr("Proponi US e rapporti (Extended Matrix)..."), self.propose_units,
-                  processing=True, icon_name="timeline")
-        model_menu = self.sam_menu.addMenu(tr("Modello"))
-        model_group = QActionGroup(self)
-        self.sam_model_actions = {}
-        for key, label in SAM_MODELS:
-            a = model_menu.addAction(tr(label))
-            a.setCheckable(True)
-            a.setChecked(key == self.settings.value("sam/model", "small"))
-            a.triggered.connect(lambda _=False, k=key: self._set_sam_model(k))
-            model_group.addAction(a)
-            self.sam_model_actions[key] = a
-        self.draw_actions["sam"].setMenu(self.sam_menu)
-        # sections: what is cut (model or dense cloud) and which point classes
-        self.section_menu = QMenu(tr("Sezione"), self)
-        self._act(self.section_menu, tr("Opzioni delle sezioni (modello o nuvola, classi)..."), self.section_options,
-                  icon_name="line")
-        self.draw_actions["line"].setMenu(self.section_menu)
-        self.draw_actions["sam"].setToolTip(tr("Segment Anything 2.1: clic su un oggetto (tocco), un riquadro per un "
-                                               "oggetto o per tutte le unità di un'area; dal menu anche tutta "
-                                               "l'ortofoto"))
-        self.ortho_view.sam_tool = current_tool if current_tool in SAM_TOOLS else "tap"
-        dm.addSeparator()
-        self.a_sel_delete = self._act(dm, tr("Elimina selezionati"), lambda: self.delete_selected(), icon_name="delete")
-        self.a_sel_delete.setToolTip(tr("Elimina gli elementi selezionati (tasto Canc nella modalità Seleziona)"))
-        self.a_sel_merge = self._act(dm, tr("Unisci selezionati"), lambda: self.merge_selected(), icon_name="merge")
-        self.a_sel_merge.setToolTip(tr("Unisce le unità selezionate in un solo poligono, o linee contigue dello "
-                                       "stesso layer"))
-        for a in (self.a_sel_delete, self.a_sel_merge):
-            a.setEnabled(False)
-        self.a_identify_units = self._act(dm, tr("Identifica e raggruppa unità..."), self.identify_units, icon_name="us")
-        self.a_clear_drawings = self._act(dm, tr("Cancella disegni"), self.clear_drawings, icon_name="eraser")
-        self._act(dm, tr("Ritaglia o esporta con il poligono selezionato..."), self.crop_with_selection,
-                  icon_name="crop")
-        pm = m.addMenu(icon("patch"), tr("Patch dell'ortofoto (assegna immagini)"))
-        self._act(pm, tr("Disegna un'area e scegli le sue foto"), self.start_patch, icon_name="patch")
-        self._act(pm, tr("Assegna immagini al poligono selezionato..."), self.patch_with_selection, icon_name="patch")
-        self.a_patch_update = self._act(pm, tr("Aggiorna con le patch"), self.update_ortho_patches,
-                                        processing=True, icon_name="patch_update")
-        self._act(pm, tr("Rimuovi tutte le patch..."), self.clear_ortho_patches, processing=True,
-                  icon_name="patch_remove")
-        m.addSeparator()
-        self.a_contours = self._act(m, tr("Curve di livello..."), self.contours, processing=True, icon_name="contours")
-        self.a_volume = self._act(m, tr("Volume scavo / riporto..."), self.compute_volume, processing=True,
-                                  icon_name="volume")
-        self.a_tin = self._act(m, "TIN...", self.build_tin, processing=True, icon_name="tin",  # a word of every language
-                               tip=tr("Rete di triangoli dal DEM, dal terreno della nuvola o dalle sole quote, con le "
-                                      "linee di rottura disegnate come spigoli che i triangoli non attraversano"))
-        tm = m.addMenu(icon("tin"), tr("TIN e linee di rottura"))
-        tm.addAction(self.a_tin)
-        self._act(tm, tr("Curve di livello dal TIN..."), self.tin_contours, processing=True, icon_name="contours")
-        self._act(tm, tr("Volume dal TIN..."), self.tin_volume, processing=True, icon_name="volume")
-        self._act(tm, tr("DEM dal TIN"), self.tin_to_dem, processing=True, icon_name="dem")
-        self._act(tm, tr("Esporta TIN..."), self.export_tin, icon_name="export")
-        tm.addSeparator()
-        self._act(tm, tr("Disegna linee di rottura"), lambda: self.set_draw_mode("breakline"), icon_name="breakline")
-        self._act(tm, tr("Esporta le linee di rottura..."), self.export_breaklines, icon_name="export")
-        self._act(m, tr("Proponi US e rapporti (Extended Matrix)..."), self.propose_units, processing=True,
-                  icon_name="timeline",
-                  tip=tr("Numero di US, tipo e misure per le unità senza numero (SAM o disegnate) e i rapporti "
-                         "stratigrafici dei loro contatti, da controllare e scrivere nelle schede US"))
-        self._act(m, tr("Fasi dello scavo (volumi e rapporti)..."), self.excavation_phases, processing=True,
-                  icon_name="timeline",
-                  tip=tr("Un chunk con il DEM per ogni rilievo dello scavo: volume asportato da una fase all'altra e "
-                         "per US, rapporti stratigrafici suggeriti dall'ordine in cui le US sono state scavate"))
-        self._act(m, tr("Coregistra DEM..."), self.coregister_dem, processing=True, icon_name="dem",
-                  tip=tr("Sposta il DEM del chunk sul DEM di un altro rilievo (un altro chunk o una versione) sul "
-                         "terreno che non è cambiato: spostamento orizzontale, verticale e inclinazione, così "
-                         "volumi e differenze non hanno falso scavo sui pendii"))
-        self._act(m, tr("Interpola i vuoti del DEM..."), self.fill_dem_voids, processing=True, icon_name="dem",
-                  tip=tr("I buchi senza quote dentro il rilievo riempiti dai bordi fino a una dimensione scelta; le "
-                         "celle interpolate restano segnate"))
-        self._act(m, tr("Pendenza del DEM"), lambda: self.terrain_raster("slope"), processing=True, icon_name="slope",
-                  tip=tr("Raster della pendenza in gradi, mostrato subito (gradi sotto il cursore)"))
-        self._act(m, tr("Esposizione del DEM"), lambda: self.terrain_raster("aspect"), processing=True,
-                  icon_name="aspect",
-                  tip=tr("Raster dell'esposizione (verso dove scende il terreno), gradi dal nord"))
-        self._act(m, tr("Calibra il colore con la tabella colori..."), self.calibrate_colour_chart, processing=True,
-                  icon_name="colour",
-                  tip=tr("Un riquadro attorno a una ColorChecker fotografata nello scavo: i colori Munsell misurati "
-                         "con Misura area diventano confrontabili tra giorni e camere diversi"))
-        self._act(m, tr("Visualizzazioni del rilievo..."), lambda: self.relief_visualisation(), processing=True,
-                  icon_name="relief",
-                  tip=tr("Sky-view factor, openness, rilievo locale e multiscala, ombreggiatura da più direzioni: "
-                         "muri, fossati e terrazzamenti appena accennati nel DEM"))
-        self._act(m, tr("Calcolatore raster..."), lambda: self.raster_calculator(), processing=True,
-                  icon_name="calculator",
-                  tip=tr("Formule sui raster del progetto, anche quelli dei plugin, come nel calcolatore raster di QGIS"))
-        self._act(m, tr("Maschera dal colore..."), self.open_colour_mask, processing=True, icon_name="colour",
-                  tip=tr("Le celle dell'ortofoto in un intervallo di colori (acqua, un telo, la sabbia) come poligoni "
-                         "di un layer di disegni liberi: per ritagliare i prodotti e per la quota stabile"))
-        self._act(m, tr("Livello dell'acqua e rifrazione..."), self.open_water, processing=True, icon_name="water",
-                  tip=tr("Il livello dell'acqua di uno scavo allagato o di un relitto, dal suo bordo o a mano, e la "
-                         "nuvola densa corretta per la rifrazione sotto di esso"))
-        self._act(m, tr("Acqua: livelli e bacini..."), self.show_water_pane, processing=True, icon_name="water",
-                  tip=tr("Più livelli dell'acqua: un livello e un fattore per chunk o per data, i bacini, il fattore "
-                         "dai punti di controllo"))
-        self._act(m, tr("Ortofoto e DEM uniti..."), self.open_mosaic, processing=True, icon_name="merge",
-                  tip=tr("Le ortofoto o i DEM di più chunk agganciati uniti in un raster solo, per priorità o per "
-                         "aree, con il chunk da cui viene ogni cella"))
-        self._act(m, tr("Classifica un disegno..."), self.open_orient_lines, processing=True, icon_name="classify",
-                  tip=tr("Le linee di un disegno della pianta o di un prospetto divise per orientamento rispetto a un "
-                         "asse: lungo l'asse, di traverso, coppie di linee parallele; la tavola di controllo e i "
-                         "layer per gruppo"))
-        self._act(m, tr("Regione sui marker..."), self.region_from_markers, processing=True, icon_name="crop",
-                  tip=tr("Regione di ricostruzione sottile sul piano di tre marker (un muro, un oggetto): depth map, "
-                         "nuvola densa e modello restano dentro il suo spessore"))
-        self._act(m, tr("Mappa delle normali..."), self.build_normal_map, processing=True, icon_name="relief",
-                  tip=tr("Le normali della superficie sulla griglia dell'ortofoto (stessi pixel, stesse coordinate): "
-                         "rosso est, verde nord, blu alto"))
-        self._act(m, tr("Opzioni delle sezioni..."), self.section_options, icon_name="line")
-        self.a_slice = self._act(m, tr("Pianta a quota (slice orizzontale)..."), self.plan_slice, processing=True,
-                                 icon_name="slice")
-        self._act(m, tr("Profilo ceramico da mesh..."), self.pottery_profile, processing=True, icon_name="pottery")
-        self._act(m, tr("Proxy 3D delle US..."), self.create_proxies, processing=True, icon_name="us")
-        m.addSeparator()
-        cm = m.addMenu(icon("classify"), tr("Classificazione della nuvola"))
-        self._act(cm, tr("Classificazione automatica (regole)"), self.classify, processing=True, icon_name="classify")
-        self._act(cm, tr("Mostra la nuvola per classi"), self.show_classes, icon_name="classify")
-        self._act(cm, tr("Correggi a mano con il lazo (vista 3D)"), self.classify_with_lasso, icon_name="select")
-        self._act(cm, tr("Classi dalle US (poligoni)..."), self.units_to_classes, processing=True, icon_name="us")
-        cm.addSeparator()
-        self._act(cm, tr("Addestra il classificatore sui punti corretti..."), self.train_classifier, processing=True,
-                  icon_name="classify")
-        self._act(cm, tr("Classifica con il classificatore addestrato..."), self.apply_classifier, processing=True,
-                  icon_name="classify")
-        self._act(cm, tr("Carica un classificatore (.ppgclf)..."), self.load_classifier, icon_name="open")
-        self._act(cm, tr("Salva il classificatore..."), self.save_classifier, icon_name="save")
-        self._act(cm, tr("Dimentica le correzioni a mano"), self.clear_manual_labels, icon_name="clear")
-        sm = m.addMenu(icon("sam"), "Segment Anything 2.1")
-        for key, label in SAM_TOOLS.items():
-            self._act(sm, tr("Ortofoto - {0}", tr(label)), lambda _=False, k=key: (self._set_sam_tool(k),
-                                                                               self.set_draw_mode("sam")),
-                      icon_name="sam")
-        self._act(sm, tr("Ortofoto - tutta, scansione a tasselli..."), lambda: self.sam_whole_orthomosaic(),
-                  processing=True,
-                  icon_name="sam")
-        self._act(sm, tr("Prompt sulle foto (attiva/disattiva)"), self.toggle_photo_sam, icon_name="view_photo")
-        self._act(sm, tr("Esporta il disegno delle pietre..."), self.export_stones_drawing, icon_name="export",
-                  tip=tr("Le pietre disegnate con lo strumento SAM «Pietre» sull'immagine mostrata: DXF (layer "
-                         "PIETRE), SVG in scala o GeoJSON"))
-        sm.addSeparator()
-        self._act(sm, tr("Installa / aggiorna SAM 2.1..."), lambda: self.install_sam(), processing=True,
-                  icon_name="export")
-        self._act(sm, tr("Rimuovi SAM 2.1"), self.remove_sam, icon_name="clear")
-        m.addSeparator()
-        self._act(m, tr("Esporta IFC (BIM)..."), self.export_ifc, processing=True, icon_name="ifc")
-        self._act(m, tr("Esegui script Python..."), self.run_script, icon_name="script")
-        am = m.addMenu(icon("assistant"), tr("Assistente"))
-        self._act(am, tr("Apri l'assistente"), lambda: self._show_pane(self.bottom_tabs, self.assistant),
-                  icon_name="assistant")
-        self._act(am, tr("Impostazioni dell'assistente..."), self.assistant_settings, icon_name="settings")
-        ms_menu = m.addMenu(tr("Multispettrale"))
-        self._act(ms_menu, tr("Aggiungi riprese multispettrali..."), self.ms_add,
-                  tip=tr("Una cartella con un file per banda di ogni scatto (MicaSense, DJI, Sequoia)"))
-        self._act(ms_menu, tr("Pannello di calibrazione..."), self.ms_panel,
-                  tip=tr("La ripresa del pannello e la sua riflettanza: le bande diventano riflettanza"))
-        self._act(ms_menu, tr("Ortofoto di riflettanza..."), self.ms_reflectance, processing=True,
-                  tip=tr("Una banda per banda sulla geometria dell'ortofoto"))
-        self._act(ms_menu, tr("Indice e zonizzazione..."), self.ms_index, processing=True,
-                  tip=tr("NDVI, NDRE e gli altri; le zone come poligoni in un GeoPackage (mappa di prescrizione)"))
-        self._act(ms_menu, tr("Punto di misura"), lambda: self.set_draw_mode("probe"), icon_name="probe",
-                  tip=tr("Clic sull'ortofoto, termica o multispettrale: un punto con coordinate, quota del DEM, "
-                         "temperatura, bande e indici letti lì a piena risoluzione"))
-        self._act(ms_menu, tr("Esporta i punti di misura..."), self.export_probe_points, icon_name="export")
-        th_menu = m.addMenu(icon("thermal"), tr("Termico"))
-        self._act(th_menu, tr("Aggiungi riprese termiche..."), lambda: self.ms_add(thermal=True),
-                  tip=tr("La cartella dei fotogrammi termici e, se ci sono, quella delle foto visibili dello stesso volo"))
-        self._act(th_menu, tr("Scarica il DJI Thermal SDK..."), self.ms_thermal_sdk, icon_name="update",
-                  tip=tr("Il programma di DJI che legge le temperature delle R-JPEG: scaricato dal sito di DJI "
-                         "dopo aver accettato la sua licenza"))
-        self._act(th_menu, tr("Parametri di misura della termica..."), self.ms_thermal_params, icon_name="settings",
-                  tip=tr("Emissività, temperatura riflessa e ambiente, umidità, distanza: valgono per tutti i fotogrammi"))
-        self._act(th_menu, tr("Ortofoto termica..."), self.ms_build_thermal, processing=True, icon_name="ortho",
-                  tip=tr("Ortofoto in gradi Celsius: un GeoTIFF a virgola mobile che resta radiometrico in ogni esportazione"))
-        self._act(th_menu, tr("Mostra l'ortofoto termica"), lambda: self.ms_show("thermal"), icon_name="view")
-        self._act(th_menu, tr("Anomalie termiche"), lambda: self.ms_thermal_anomalies(float(self.thermal_pane.s_radius.value())),
-                  processing=True, icon_name="run",
-                  tip=tr("La temperatura meno quella dei dintorni: i muri e i fossati sepolti cambiano il suolo sopra di loro"))
-        ex_menu = th_menu.addMenu(icon("export"), tr("Esporta le temperature"))
-        for fmt, text in self._thermal_formats():
-            self._act(ex_menu, text + "...", lambda _c=False, f=fmt: self.ms_thermal_export(f))
-        th_menu.addSeparator()
-        self._act(th_menu, tr("Punto di misura"), lambda: self.set_draw_mode("probe"), icon_name="probe",
-                  tip=tr("Clic sull'ortofoto, termica o multispettrale: un punto con coordinate, quota del DEM, "
-                         "temperatura, bande e indici letti lì a piena risoluzione"))
-        self._act(th_menu, tr("Esporta i punti di misura..."), self.export_probe_points, icon_name="export")
-        self._act(th_menu, tr("Pannello Termico"), lambda: self._show_pane(self.left_tabs, self.thermal_pane),
-                  icon_name="thermal")
-        gnss_menu = m.addMenu(icon("reference"), "GNSS")
-        self._act(gnss_menu, tr("File MRK di DJI..."), self.gnss_apply_mrk, icon_name="load",
-                  tip=tr("Il Timestamp.MRK della scheda del drone: la posizione di ogni scatto, con il braccio "
-                         "di leva dell'antenna, il suo stato RTK e le deviazioni standard"))
-        self._act(gnss_menu, tr("File di posizioni..."), self.gnss_apply_positions, icon_name="load",
-                  tip=tr("Un file di testo con una riga per foto: nome, x, y, quota e, se ci sono, le "
-                         "deviazioni standard o l'accuratezza e lo stato (drone costruito in casa, "
-                         "soluzione PPK di un altro programma)"))
-        self._act(gnss_menu, tr("Log dell'autopilota..."), self.gnss_autopilot_log, icon_name="load",
-                  tip=tr("Il log di un autopilota ArduPilot (DataFlash .bin) o PX4 (ULog .ulg): la posizione che "
-                         "l'autopilota registra a ogni scatto della camera"))
-        from .gnss_pane import ppk_tip
-
-        self._act(gnss_menu, tr("Correzioni PPK..."), self.gnss_ppk, processing=True, icon_name="run", tip=ppk_tip())
-        self._act(gnss_menu, tr("Pannello GNSS"), lambda: self._show_pane(self.left_tabs, self.gnss_pane),
-                  icon_name="reference")
-        sat_menu = m.addMenu(tr("Immagini satellitari"))
-        self._act(sat_menu, tr("Ortorettifica una scena..."), self.sat_ortho, processing=True,
-                  tip=tr("Una scena satellitare con i suoi RPC sul DEM del rilievo, come versione dell'ortofoto"))
-        self._act(sat_menu, tr("DSM da due o più scene..."), self.sat_dsm, processing=True,
-                  tip=tr("Il modello della superficie da scene prese da direzioni diverse, come versione del DEM"))
-        self._act(sat_menu, tr("Informazioni sulla scena..."), self.sat_info,
-                  tip=tr("Dimensioni, bande, risoluzione a terra e impronta di una scena"))
-        self._act(m, tr("Nodi di rete..."), self.show_nodes, icon_name="network",
-                  tip=tr("Altri computer che lavorano a questo progetto dalla cartella condivisa"))
-        self._act(m, tr("Plugin..."), self.show_plugins, icon_name="plugin",
-                  tip=tr("I plugin installati e quelli del repository dei plugin: installa, attiva, disattiva"))
-        self._act(m, tr("Apri un terminale"), self.open_terminal, icon_name="terminal",
-                  tip=tr("Il terminale del sistema nella cartella del progetto, con i comandi del programma (ppg) "
-                         "e npx/wrangler raggiungibili"))
+        self._build_workflow_menu(mb)  # Flusso di lavoro and Strumenti: work_menus.py
+        self._build_tools_menu(mb)
         # ------------------------------------------------------------ PyArchInit
         m = mb.addMenu("&PyArchInit")
         self._act(m, tr("Connetti (config.cfg, SQLite o PostgreSQL)..."), lambda: self.pyarchinit_connect(ask=True),
@@ -1917,8 +1440,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         with_menu(self.draw_actions["quota"], self.quota_menu)
         with_menu(self.draw_actions["breakline"], self.breakline_menu)
         with_menu(self.draw_actions["free"], self.free_menu)
-        with_menu(self.draw_actions["sam"])
-        with_menu(self.draw_actions["line"])
+        with_menu(self.draw_actions["sam"], self.sam_menu)
+        with_menu(self.draw_actions["line"], self.section_menu)
         db.addAction(self.a_sel_delete)
         db.addAction(self.a_sel_merge)
         db.addAction(self.a_clear_drawings)
@@ -1954,18 +1477,17 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                         (d["vertices"], tr("Vertici"), self.vertices_menu), (d["reshape"], tr("Rimodella")),
                         (d["free"], tr("Disegno libero"), self.free_menu),
                         (d["breakline"], tr("Linee di rottura"), self.breakline_menu), None,
-                        (self.a_snap, "Snap")])
+                        (self.a_snap, "Snap"), None,
+                        (self.a_sel_delete, tr("Elimina selezionati")), (self.a_sel_merge, tr("Unisci selezionati")),
+                        (self.a_clear_drawings, tr("Cancella disegni"))])
         rail.add_group("measure", tr("Misure"), "rail_measure",
                        [(d["measure"], tr("Misura distanza")), (d["area"], tr("Area e superficie 3D")),
                         (d["quota"], tr("Quota"), self.quota_menu), (d["marker"], "Marker")])
         rail.add_group("analysis", tr("Sezioni e analisi"), "rail_analysis",
-                       [(d["line"], tr("Sezione")), None, (self.a_contours, tr("Curve di livello")),
+                       [(d["line"], tr("Sezione"), self.section_menu), None, (self.a_contours, tr("Curve di livello")),
                         (self.a_volume, tr("Volume scavo / riporto")), (self.a_slice, tr("Pianta a quota"))])
-        rail.add_group("auto", tr("Automatico"), "rail_auto",
-                       [(d["sam"], "Segment Anything (SAM)"), (d["patch"], tr("Patch dell'ortofoto"))])
-        rail.add_group("edit", tr("Modifica"), "rail_edit",
-                       [(self.a_sel_delete, tr("Elimina selezionati")), (self.a_sel_merge, tr("Unisci selezionati")),
-                        (self.a_clear_drawings, tr("Cancella disegni"))])
+        rail.add_group("auto", tr("SAM e patch"), "rail_auto",
+                       [(d["sam"], "Segment Anything (SAM)", self.sam_menu), (d["patch"], tr("Patch dell'ortofoto"))])
         rail.add_group("layers", tr("Layer e uscite"), "rail_layers",
                        [(self.a_layers_pane, "Layer", self.layer_menu), (self.a_qgis_open, "QGIS"),
                         (self.a_publish_drawings, tr("Pubblica in PyArchInit"))])
@@ -2408,11 +1930,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     # ================================================================ plugins
     def _load_plugins(self) -> None:
         """The plugins (Strumenti > Plugin): their actions in the menu Plugin and in the tool rails, their export
-        formats in File > Esporta. One that fails is written in the log; the window starts anyway."""
+        formats in File > Esporta > Dai plugin. One that fails is written in the log; the window starts anyway."""
         from ..plugins import Manager
 
         self.plugins = Manager(window=self)
         self.plugin_menu: QMenu | None = None
+        self.plugin_export_menu: QMenu | None = None  # File > Esporta > Dai plugin, when a plugin adds a format
         self._plugin_submenus: dict[str, QMenu] = {}
         self._plugin_rail_ready = False  # the plugins activated: what they add from now on is shown at once
         self._plugin_extra_contexts = weakref.WeakSet()  # contexts made by hand (not by the manager) that added
@@ -2437,8 +1960,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 log.warning(tr("Plugin {0}: l'azione {1} è esclusa: {2}", a.plugin, a.title, exc))
         if self.plugins.exporters:
             self.export_menu.addSeparator()
+            sub = self.plugin_export_menu = self.export_menu.addMenu(icon("plugin"), tr("Dai plugin"))
             for e in self.plugins.exporters:
-                self._act(self.export_menu, e.title + "...", lambda e=e: self._plugin_export(e), processing=True,
+                self._act(sub, e.title + "...", lambda e=e: self._plugin_export(e), processing=True,
                           icon_name="plugin")
         self._plugin_rail_ready = True
         try:
@@ -3359,8 +2883,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         NodesDialog(files_dir, self.settings, self).exec()
 
     def open_terminal(self) -> bool:
-        """*Strumenti > Apri un terminale* (since 1.10.1): the system terminal in the folder of the project (the home
-        folder without one), the program's tools first on the PATH (:mod:`..terminal`)."""
+        """*Strumenti > Automazione > Apri un terminale* (since 1.10.1): the system terminal in the folder of the
+        project (the home folder without one), the program's tools first on the PATH (:mod:`..terminal`)."""
         from .. import terminal
 
         folder = terminal.project_folder(self.doc)
@@ -3523,7 +3047,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         self._started = True
         self.set_document(Document())
-        self.statusBar().showMessage(tr("Nuovo progetto: aggiungi le foto (Flusso di lavoro > Aggiungi foto)"), 10000)
+        self.statusBar().showMessage(tr("Nuovo progetto: aggiungi le foto (Flusso di lavoro > Foto e chunk > Aggiungi "
+                                        "foto)"), 10000)
 
     def open_document(self, path: str | None = None) -> None:
         if path is None:
@@ -3575,7 +3100,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if not total:
             return 0
         where = ", ".join(f"{c.label} {len(g)}" for c, g in found)
-        self.log_pane.warning(tr("{0} foto non trovate o vuote ({1}): Flusso di lavoro > Ricollega foto, o Cambia "
+        self.log_pane.warning(tr("{0} foto non trovate o vuote ({1}): Flusso di lavoro > Foto e chunk > Ricollega "
+                                 "foto, o Cambia "
                                  "percorso... sulle foto del pannello Foto", total, where))
         names = [Path(c.path).name for _ch, g in found for c in g]
         listed = "\n".join(names[:5]) + ("\n..." if len(names) > 5 else "")
@@ -3883,7 +3409,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("max_points", "Punti al massimo (0 = tutti)", 0, minimum=0, maximum=2_000_000_000)],
             intro="Le scansioni diventano la nuvola densa di un nuovo chunk, ognuna nella sua posizione registrata. "
                   "Se sono nello stesso sistema di riferimento del rilievo fotogrammetrico sono già al loro posto; "
-                  "altrimenti Flusso di lavoro > Allinea chunk (metodo punti, senza scala) le porta sul chunk delle "
+                  "altrimenti Flusso di lavoro > Unire più chunk > Allinea chunk (metodo punti, senza scala) le porta "
+                  "sul chunk delle "
                   "foto. Poi Colori dalle foto le colora con le foto.")
         if not v:
             return
@@ -4415,7 +3942,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         text = "\n".join(lines)
         if added:
             text += "\n\n" + (tr("Il chunk attivo è «{0}».", active.label) if active is not None else "")
-            text += "\n" + tr("Niente è stato allineato: per metterli insieme usa Flusso di lavoro > Allinea chunk "
+            text += "\n" + tr("Niente è stato allineato: per metterli insieme usa Flusso di lavoro > Unire più chunk "
+                              "> Allinea chunk "
                                "o Unisci chunk. Modifica > Annulla li toglie tutti.")
         for w in warnings:
             self.log_pane.warning(w)
@@ -4453,7 +3981,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _two_chunks(self) -> bool:
         if len(self.doc.chunks) < 2:
-            self._warn("Servono almeno due chunk (Flusso di lavoro > Aggiungi chunk), ognuno allineato per conto suo.")
+            self._warn("Servono almeno due chunk (Flusso di lavoro > Foto e chunk > Aggiungi chunk), ognuno allineato "
+                       "per conto suo.")
             return False
         return True
 
@@ -4506,8 +4035,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     # ---------------------------------------------------------------- Aggancia chunk con legami
     def tie_chunks(self) -> None:
-        """*Flusso di lavoro > Aggancia chunk con legami*: the dialog of the ties (:class:`.ties_dialog.TiesDialog`,
-        not modal), one for the project."""
+        """*Flusso di lavoro > Unire più chunk > Aggancia chunk con legami*: the dialog of the ties
+        (:class:`.ties_dialog.TiesDialog`, not modal), one for the project."""
         from .ties_dialog import TiesDialog
 
         if not self._two_chunks():
@@ -4521,8 +4050,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._ties_dialog = TiesDialog.ask(self)
 
     def measure_stable_height(self) -> None:
-        """*Flusso di lavoro > Misura quota stabile*: the dialog of the ties opened and its *Misura quota stabile...*
-        asked (a stable height is a record of the ties: it lives in that window)."""
+        """*Flusso di lavoro > Controllo dell'allineamento > Misura quota stabile*: the dialog of the ties opened and
+        its *Misura quota stabile...* asked (a stable height is a record of the ties: it lives in that window)."""
         self.tie_chunks()
         dlg = self._live_ties_dialog()
         if dlg is not None:
@@ -4558,7 +4087,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 dlg.close()
 
     def open_colour_mask(self):
-        """*Strumenti > Maschera dal colore*: the cells of the orthophoto of the active chunk within a colour range as
+        """*Strumenti > Ortofoto > Maschera dal colore*: the cells of the orthophoto of the active chunk within a colour
+        range as
         a layer of free drawings (:class:`.colour_mask_dialog.ColourMaskDialog`, not modal), one at a time. Returns
         it."""
         from .colour_mask_dialog import ColourMaskDialog
@@ -4591,7 +4121,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 dlg.close()
 
     def open_water(self):
-        """*Strumenti > Livello dell'acqua e rifrazione*: the water level of the active chunk and the refraction
+        """*Strumenti > Acqua > Livello dell'acqua e rifrazione*: the water level of the active chunk and the refraction
         correction of its dense cloud (:class:`.water_dialog.WaterDialog`, not modal), one at a time. Returns it."""
         from .ties_dialog import alive
         from .water_dialog import WaterDialog
@@ -4624,7 +4154,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 dlg.close()
 
     def show_water_pane(self) -> None:
-        """*Strumenti > Acqua: livelli e bacini*: the pane in front, read again from the active chunk."""
+        """*Strumenti > Acqua > Acqua: livelli e bacini*: the pane in front, read again from the active chunk."""
         self.water_pane.refresh()
         self._show_pane(self.water_pane)
 
@@ -4644,7 +4174,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     # ---------------------------------------------------------------- merged products (engine.mosaic)
     def open_mosaic(self):
-        """*Strumenti > Ortofoto e DEM uniti*: the orthophotos or DEMs of several chunks merged
+        """*Strumenti > Ortofoto > Ortofoto e DEM uniti*: the orthophotos or DEMs of several chunks merged
         (:class:`.mosaic_dialog.MosaicDialog`, not modal), one at a time. Returns it."""
         from .mosaic_dialog import MosaicDialog
         from .ties_dialog import alive
@@ -4664,7 +4194,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         return self._mosaic_dialog
 
     def open_orient_lines(self):
-        """*Strumenti > Classifica un disegno*: the lines of a drawing of the active chunk sorted by orientation along
+        """*Strumenti > Disegno > Classifica un disegno*: the lines of a drawing of the active chunk sorted by
+        orientation along
         an axis (:class:`.orient_lines_dialog.OrientLinesDialog`, not modal), one at a time. Returns it."""
         from .orient_lines_dialog import OrientLinesDialog
         from .ties_dialog import alive
@@ -4891,7 +4422,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         return win
 
     def common_points(self):
-        """*Flusso di lavoro > Punti in comune*: two chunks side by side to place the ties
+        """*Flusso di lavoro > Unire più chunk > Punti in comune*: two chunks side by side to place the ties
         (:class:`.common_points.CommonPointsWindow`, not modal), one for the project. Returns it."""
         from .common_points import CommonPointsWindow
 
@@ -5076,7 +4607,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     # ---------------------------------------------------------------- Orienta il sistema locale
     def orient_local(self) -> None:
-        """*Flusso di lavoro > Orienta il sistema locale*: the dialog (:class:`.orient_dialog.OrientDialog`, not modal)
+        """*Flusso di lavoro > Marker e riferimenti > Orienta il sistema locale*: the dialog
+        (:class:`.orient_dialog.OrientDialog`, not modal)
         for the active chunk, or the refusal said when something else gives its orientation (a system of the world,
         control markers with coordinates, the chunk it is aligned to)."""
         from ..engine import orient
@@ -6680,7 +6212,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             u.geometry = shapely.transform(u.geometry, lambda xy: heights.plan(xy, source, new, ch))
 
     def add_video(self) -> None:
-        """Workflow > Aggiungi video: frames chosen for the reconstruction, GPS from DJI subtitles."""
+        """Flusso di lavoro > Foto e chunk > Aggiungi video: frames chosen for the reconstruction, GPS from DJI
+        subtitles."""
         if not self._need_chunk():
             return
         path, _ = QFileDialog.getOpenFileName(self, "Video", self._last_dir(),
@@ -6715,7 +6248,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       ("up", "Sopra (volta, cielo)"), ("down", "Sotto (pavimento, treppiede)")]
 
     def add_panoramas(self) -> None:
-        """Workflow > Aggiungi foto 360°: equirectangular photos as the faces of a cube (a rig)."""
+        """Flusso di lavoro > Foto e chunk > Aggiungi foto 360°: equirectangular photos as the faces of a cube (a
+        rig)."""
         if not self._need_chunk():
             return
         paths, _ = QFileDialog.getOpenFileNames(self, tr("Foto 360° (equirettangolari)"), self._last_dir(),
@@ -7692,7 +7226,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         ch = self.chunk
         if len(ch.markers) < 2:
-            self._warn("Servono almeno due marker: rileva i target (Flusso di lavoro > Rileva marker) o mettili "
+            self._warn("Servono almeno due marker: rileva i target (Flusso di lavoro > Marker e riferimenti > Rileva "
+                       "marker) o mettili "
                        "sulle foto.")
             return
         keys = list(keys or [])
@@ -8935,7 +8470,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                          "risolvono le foto sulla superficie del modello, fino a 32768 (16 pagine) secondo la "
                          "memoria del computer")),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
-                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)")],
+                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Foto e maschere > Calibra i "
+                      "colori)")],
             intro=thousands_points(tr("Modello di {0:,} facce. ", faces))
                   + tr("Ortofoto adattiva: la texture è l'ortofoto del modello e le pareti ripide hanno spazi propri "
                        "(come in Metashape, per i rilievi dall'alto); generica: ogni faccia ha il suo spazio "
@@ -9064,7 +8600,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   tip="Le foto che restano più chiare o più scure delle vicine si raccordano su una larghezza di "
                       "128 pixel invece che lungo la sola cucitura: nessun bordo netto nell'ortofoto vista da lontano"),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
-                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)"),
+                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Foto e maschere > Calibra i "
+                      "colori)"),
             Field("ghosting", "Togli persone e mezzi visti da poche foto", False,
                   tip="Dove almeno tre foto vedono la cella si prende la migliore che concorda con le altre (più lento)"),
             Field("fill_holes", "Riempi i piccoli buchi (fino a 100 pixel)", True,
@@ -9196,8 +8733,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.statusBar().showMessage(tr("Nessuna regione: si ricostruisce tutto ciò che le foto vedono"), 8000)
 
     def region_from_markers(self) -> None:
-        """*Strumenti > Regione sui marker...*: a thin region on the plane of three markers (a wall, an
-        object), its thickness along the normal (:meth:`Chunk.region_from_markers`)."""
+        """*Flusso di lavoro > Regione di ricostruzione > Regione sui marker...*: a thin region on the plane of three
+        markers (a wall, an object), its thickness along the normal (:meth:`Chunk.region_from_markers`)."""
         if not self._need_chunk(aligned=True):
             return
         placed = [m for m in self.chunk.markers if m.position is not None]
@@ -9226,7 +8763,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._region_changed("Regione sul piano dei marker")
 
     def build_normal_map(self) -> None:
-        """*Strumenti > Mappa delle normali...*: the normal map on the grid of the orthophoto, from the model
+        """*Strumenti > Ortofoto > Mappa delle normali...*: the normal map on the grid of the orthophoto, from the model
         or the DEM (:meth:`Chunk.build_normal_map`), shown in the 2D view when done."""
         if not self._need_chunk(product="orthomosaic"):
             return
@@ -9247,7 +8784,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         path = ch.product_path("normal_map") if ch is not None else None
         if path is None or not path.exists():
-            self._warn("Costruisci prima la mappa delle normali (Strumenti > Mappa delle normali).")
+            self._warn("Costruisci prima la mappa delle normali (Strumenti > Ortofoto > Mappa delle normali).")
             return
         self._load_raster("ortho", path, title=tr("Mappa delle normali"))
         self.show_view(self.ortho_view)
@@ -9499,7 +9036,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                 q["added"], q["changed"], q["deleted"]))
 
     def calibrate_colour_chart(self) -> None:
-        """Strumenti > Calibra il colore con la tabella colori: a box around a ColorChecker
+        """Strumenti > Ortofoto > Calibra il colore con la tabella colori: a box around a ColorChecker
         photographed in the trench, on the orthomosaic (:mod:`archaeo.munsell`)."""
         if not self._need_chunk(product="orthomosaic"):
             return
@@ -9538,7 +9075,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Calibrazione del colore", job, done, refresh=False)
 
     def terrain_raster(self, kind: str) -> None:
-        """Strumenti > Pendenza / Esposizione del DEM: a raster of degrees, shown at once."""
+        """Strumenti > DEM e terreno > Pendenza del DEM / Esposizione del DEM: a raster of degrees, shown at once."""
         ch = self.chunk
         if ch is None or ch.dem_path is None:
             self._warn("Costruisci prima il DEM.")
@@ -9584,7 +9121,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     "multi_hillshade": "Ombreggiatura da 16 direzioni: nessun elemento nascosto dalla luce"}
 
     def relief_visualisation(self, method: str | None = None) -> None:
-        """Strumenti > Visualizzazioni del rilievo (:mod:`archaeo.relief`), shown at once."""
+        """Strumenti > DEM e terreno > Visualizzazioni del rilievo (:mod:`archaeo.relief`), shown at once."""
         if not self._need_chunk(product="dem"):
             return
         import rasterio
@@ -9768,7 +9305,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def build_elevation(self, section: dict | None = None, view: dict | None = None, points=None,
                         axis_points=None) -> None:
-        """Workflow > Prospetto: on the trace of a section, on the plane of the selected markers (the
+        """Flusso di lavoro > Prospetti e sviluppi > Prospetto o sviluppo cilindrico: on the trace of a section, on the
+        plane of the selected markers (the
         axes chosen among them), on the cylinder of the selected polygon (a well, a tower), on the
         plane of the 3D view as it looks now (``view``, from :meth:`ModelView.view_frame`) or on the
         plane of three points clicked in the 3D view (``points``, internal frame). An elevation or a
@@ -10153,7 +9691,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._dirty(True)
 
     def calibrate_colours(self) -> None:
-        """*Strumenti > Calibra i colori delle foto*: gains and vignetting, then a summary."""
+        """*Strumenti > Foto e maschere > Calibra i colori delle foto*: gains and vignetting, then a summary."""
         if not self._need_chunk(aligned=True):
             return
         if not (self.chunk.product_path("point_cloud") or self.chunk.tie_points is not None):
@@ -10274,7 +9812,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     # ---------------------------------------------------------------- views and workspace
     # ---------------------------------------------------------------- raster calculator
     def raster_calculator(self, formula: str = "", name: str | None = None) -> None:
-        """*Strumenti > Calcolatore raster*: a formula on the rasters of the active chunk (those of the
+        """*Strumenti > DEM e terreno > Calcolatore raster*: a formula on the rasters of the active chunk (those of the
         plugins too), its result kept in the chunk and shown (:mod:`..engine.rastercalc`); ``formula``
         and ``name``: those the dialog starts with (a result made again)."""
         if not self._need_chunk():
@@ -10633,11 +10171,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         missing = set(self._without_us_form(site, self.shown_units))
         names = [self._unit_name(u) for i, u in enumerate(self.shown_units) if i in missing and any(u is x for x in units)]
         if names:
-            self.log_pane.info(tr("{0}: la scheda US non è ancora in PyArchInit. Strumenti > Proponi US e rapporti la "
+            self.log_pane.info(tr("{0}: la scheda US non è ancora in PyArchInit. Strumenti > Archeologia > Proponi US "
+                                  "e rapporti la "
                                   "crea, con i rapporti, per l'Extended Matrix", ", ".join(names)))
 
     def propose_units(self) -> None:
-        """Strumenti > Proponi US e rapporti: a US number, a kind and the measurements for every unit
+        """Strumenti > Archeologia > Proponi US e rapporti: a US number, a kind and the measurements for every unit
         without a number (SAM, drawn) and the relations their contacts suggest
         (:mod:`archaeo.us_proposal`), in a window where they are checked before being applied. With
         PyArchInit connected, also the units drawn with their number whose US form is not there yet
@@ -10776,7 +10315,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Proposta di US in PyArchInit", job, done, refresh=False, save=False)
 
     def excavation_phases(self) -> None:
-        """Strumenti > Fasi dello scavo (:mod:`archaeo.timeline`), in a window beside this one."""
+        """Strumenti > Archeologia > Fasi dello scavo (:mod:`archaeo.timeline`), in a window beside this one."""
         from ..archaeo import timeline
         from .timeline_dialog import TimelineDialog
 
@@ -10800,8 +10339,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       refresh=False, save=False)
 
     def coregister_dem(self) -> None:
-        """Strumenti > Coregistra DEM: the DEM of the active chunk moved onto another DEM (another chunk,
-        a kept version) over the ground that did not change (:mod:`archaeo.coreg`); the selected
+        """Strumenti > DEM e terreno > Coregistra DEM: the DEM of the active chunk moved onto another DEM (another
+        chunk, a kept version) over the ground that did not change (:mod:`archaeo.coreg`); the selected
         polygons can be left out (the excavation) or be the stable ground. The result becomes the
         active DEM, the DEM as it was stays among the versions."""
         if not self._need_chunk(product="dem"):
@@ -12000,7 +11539,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.cut_model(kind if kind != "values" else None, world)
 
     def cut_model(self, kind: str | None = None, points=None) -> None:
-        """Strumenti > Pulizia > Taglia il modello: a plane (horizontal, vertical through two points,
+        """Flusso di lavoro > Pulizia e ritaglio > Taglia il modello: a plane (horizontal, vertical through two points,
         through three points, dipping, along a section, through the selected markers) and what to
         keep (:mod:`engine.mesh_cut`)."""
         if not self._need_chunk(product="model"):
@@ -15926,11 +15465,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._exc("TIN non leggibile", exc)
             return None
         if tin is None:
-            self._warn("Costruisci prima il TIN (Strumenti > TIN...).")
+            self._warn("Costruisci prima il TIN (Strumenti > DEM e terreno > TIN e linee di rottura > TIN...).")
         return tin
 
     def build_tin(self) -> None:
-        """*Strumenti > TIN...*: the TIN of the active chunk from the DEM, the ground of the dense cloud or the spot
+        """*Strumenti > DEM e terreno > TIN e linee di rottura > TIN...*: the TIN of the active chunk from the DEM, the
+        ground of the dense cloud or the spot
         heights, with the break lines drawn on the plan and the spot heights; the polygon selected as its boundary."""
         if not self._need_chunk() or self._plan_only():
             return
@@ -16205,7 +15745,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Pianta a quota", job, done, refresh=False, save=False)
 
     def pottery_profile(self) -> None:
-        """Strumenti > Profilo ceramico da mesh: drawing and measurements of a vessel or a sherd, in a
+        """Strumenti > Archeologia > Profilo ceramico da mesh: drawing and measurements of a vessel or a sherd, in a
         window that searches the similar forms of PyArchInit and saves them in a pottery form."""
         start = self._last_dir()
         v = ParamDialog.ask(self, "Profilo ceramico", [
@@ -18066,8 +17606,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _set_sam_tool(self, key: str) -> None:
         self.settings.setValue("sam/tool", key)
         self.ortho_view.sam_tool = key
-        if key in self.sam_tool_actions:
-            self.sam_tool_actions[key].setChecked(True)
+        for actions in (self.sam_tool_actions, self.sam_start_actions):
+            if key in actions:
+                actions[key].setChecked(True)
         self._sam_cancel()
         if self.ortho_view.mode == "sam":
             self.statusBar().showMessage(self._sam_hint(), 20000)

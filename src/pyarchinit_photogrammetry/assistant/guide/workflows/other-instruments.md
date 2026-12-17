@@ -35,11 +35,13 @@ built without them.
 
 ### 2. Onto the photogrammetry
 
-* *Workflow > Align chunks...* brings the new chunk into the frame of the photogrammetric one when it is not
+* *Workflow > Combine several chunks > Align chunks...* brings the new chunk into the frame of the photogrammetric one
+  when it is not
   already in its reference system; tick the chunks in the *Workspace* to see them together in the 3D view before
   and after ([Several chunks together](../gui/view3d.md#several-chunks-together)).
-* *Workflow > Colours from the photos (scans)...* colours the scan with the aligned photos of the other chunk.
-* *Workflow > Merge chunks...* makes a new chunk with the clouds of both, when you want one
+* *Tools > Cloud and model > Colours from the photos (scans)...* colours the scan with the aligned photos of the other
+  chunk.
+* *Workflow > Combine several chunks > Merge chunks...* makes a new chunk with the clouds of both, when you want one
   ([Menus: Workflow](../gui/menus.md#workflow)).
 
 ### 3. The ground and the heights
@@ -66,9 +68,9 @@ the powerlines...* gives every conductor. Their points take the classes 14 and 1
 
 ### 5. Exports
 
-* *File > Export > Point cloud E57 (terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles (terrio)...*,
-  *Orthomosaic MBTiles (terrio)...* ([Exports](../plugins/terrio.md#exports));
-* *File > Export > Powerlines (GeoPackage)...*, *(DXF)...*, *(CSV)...*
+* *File > Export > From the plugins > Point cloud E57 (terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles
+  (terrio)...*, *Orthomosaic MBTiles (terrio)...* ([Exports](../plugins/terrio.md#exports));
+* *File > Export > From the plugins > Powerlines (GeoPackage)...*, *(DXF)...*, *(CSV)...*
   ([Exports](../plugins/powerlines.md#export)).
 
 ## At the end

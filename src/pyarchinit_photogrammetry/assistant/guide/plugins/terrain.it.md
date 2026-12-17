@@ -93,8 +93,8 @@ edifici, veicoli, persone, tende e i cumuli di terra dello scavo ne fanno parte.
 sito com'è oggi va bene; per l'acqua, le conche, i rilievi e il microrilievo del suolo no: un albero
 diventa un rilievo, un'auto parcheggiata una diga di traverso a un solco.
 
-* Classifica la nuvola densa - *Strumenti > Classificazione della nuvola*, oppure la classificazione del
-  terreno del plugin [terrio](terrio.md) - e costruisci un DEM della sola classe *Terreno* (*Flusso di
+* Classifica la nuvola densa - *Strumenti > Nuvola e modello > Classificazione della nuvola*, oppure la classificazione
+  del terreno del plugin [terrio](terrio.md) - e costruisci un DEM della sola classe *Terreno* (*Flusso di
   lavoro > Costruisci DEM...*, classi). Quel DEM è un modello del terreno (DTM): i punti sotto alberi ed
   edifici vengono interpolati.
 * Rendilo la versione attiva - tasto destro sulla versione nell'*Area di lavoro*, *Rendi attiva (la
@@ -300,7 +300,7 @@ Seleziona un prodotto nella tabella, poi:
   con l'ultimo dei due - la finestra dice quando l'altro lo usa ancora - e allora i suoi layer escono dalla
   vista.
 
-*File > Esporta > Analisi del terreno (GeoPackage)...* scrive tutte le linee e i poligoni del chunk -
+*File > Esporta > Dai plugin > Analisi del terreno (GeoPackage)...* scrive tutte le linee e i poligoni del chunk -
 reticolo, bacini, depressioni, rilievi - in un solo GeoPackage.
 
 **Il registro dei layer.** Dalla 0.2.0, con il programma 2.2.0 o successivo, ogni prodotto entra nel registro dei

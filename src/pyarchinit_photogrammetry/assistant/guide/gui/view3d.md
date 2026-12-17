@@ -56,7 +56,8 @@ The sphere is never in a picture taken from the view (screenshots, lasso, picks 
 
 ## Points and axes of the orientation
 
-While *Workflow > Orient the local system...* is open, its **In 3D** buttons wait for a click on the model or the
+While *Workflow > Markers and references > Orient the local system...* is open, its **In 3D** buttons wait for a click
+on the model or the
 cloud (the point A, B or C; Esc gives up) and *Select the area in 3D (lasso)* takes the points of an area for the
 fitted plane. The new axes are drawn in the view as they would be - x red, y green, z blue, the horizontal plane
 as a translucent blue square - and follow every change of the points; they go when the window closes
@@ -117,7 +118,8 @@ very dense cloud: `ppg chunk-distances --threshold` sets it.
 trench read one through the other. The ticks, the colours and the opacity are saved in the project; they are choices of
 the view, not steps of *Edit > Undo*. While a kept version is shown, only the active chunk is drawn.
 
-*Workflow > Align chunks...* now ends with the same check: for each chunk aligned, the share of its points within the
+*Workflow > Combine several chunks > Align chunks...* now ends with the same check: for each chunk aligned, the share
+of its points within the
 threshold and its median distance from the reference ([command line](../api.md#align-and-merge-chunks):
 `ppg align-chunks ... --check`, `ppg chunk-distances`). The DEMs and orthophotos of the chunks can be compared in the 2D
 view: see the [Layer pane](panes.md#layer). When markers, photos and clouds cannot align the chunks, tie them with

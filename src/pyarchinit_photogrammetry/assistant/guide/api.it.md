@@ -1074,7 +1074,7 @@ superficie guarda in gran parte il cielo, qualunque sia il numero di facce. CLI:
 ## Allineare e unire i chunk
 
 I chunk si allineano separatamente (ciascuno nel suo sistema arbitrario), si portano in un unico
-sistema, poi si uniscono, come con *Flusso di lavoro > Allinea chunk* e *Unisci chunk*. I chunk senza
+sistema, poi si uniscono, come con *Flusso di lavoro > Unire più chunk > Allinea chunk* e *Unisci chunk*. I chunk senza
 marker, foto o superfici in comune si legano con punti scelti a mano: [legami fra chunk](gui/ties.md) (`ppg ties` qui
 sotto).
 

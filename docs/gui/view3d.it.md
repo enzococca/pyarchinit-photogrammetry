@@ -57,7 +57,8 @@ La sfera non finisce mai in un'immagine presa dalla vista (schermate, lazo, scel
 
 ## Punti e assi dell'orientamento
 
-Mentre *Flusso di lavoro > Orienta il sistema locale...* è aperta, i suoi pulsanti **Nel 3D** aspettano un clic sul
+Mentre *Flusso di lavoro > Marker e riferimenti > Orienta il sistema locale...* è aperta, i suoi pulsanti **Nel 3D**
+aspettano un clic sul
 modello o sulla nuvola (il punto A, B o C; Esc rinuncia) e *Seleziona l'area nel 3D (lazo)* prende i punti di
 un'area per il piano adattato. I nuovi assi sono disegnati nella vista come saranno - x rosso, y verde, z blu, il
 piano orizzontale come un quadrato blu trasparente - e seguono ogni cambio dei punti; spariscono quando la finestra
@@ -118,7 +119,8 @@ nuvola molto densa: `ppg chunk-distances --threshold` la imposta.
 trincea si leggono uno attraverso l'altro. Le spunte, i colori e l'opacità si salvano nel progetto; sono scelte della
 vista, non passi di *Modifica > Annulla*. Mentre si vede una versione conservata, si disegna solo il chunk attivo.
 
-*Flusso di lavoro > Allinea chunk...* ora finisce con lo stesso controllo: per ogni chunk allineato, la quota dei suoi
+*Flusso di lavoro > Unire più chunk > Allinea chunk...* ora finisce con lo stesso controllo: per ogni chunk allineato,
+la quota dei suoi
 punti entro la soglia e la sua distanza mediana dal riferimento ([riga di comando](../api.md#allineare-e-unire-i-chunk):
 `ppg align-chunks ... --check`, `ppg chunk-distances`). I DEM e le ortofoto dei chunk si confrontano nella vista 2D:
 vedi il [pannello Layer](panes.md#layer). Quando marker, foto e nuvole non bastano ad allineare i chunk, legali con

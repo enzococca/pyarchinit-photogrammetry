@@ -56,8 +56,10 @@ descrive i menu uno per uno, nell'ordine in cui compaiono.
 | **Tabelle (Excel)...** | tutte le tabelle del chunk in un file Excel, un foglio ciascuna ([dettagli](exports.md#tabelle-excel)) |
 | **Rapporto PDF...** | il rapporto di elaborazione da stampare o consegnare ([dettagli](exports.md#rapporto-pdf)) |
 | **Pacchetto QField (tablet in trincea)...** | ortofoto, DEM, unità e quote per disegnare sul tablet ([QField](archaeology.md#qfield-in-trincea)) |
+| **Esporta IFC (BIM)...** | le unità o i loro proxy in un file IFC ([BIM e IFC](../bim.md)) |
 | **Disegni 3D...** | i disegni liberi in DXF 3D, GeoPackage con Z, GeoJSON o CSV dei vertici ([Disegni 3D](exports.md#disegni-3d)) |
 | **Ritagliati con un poligono o un riquadro...** | DEM, ortofoto, modello e nuvola tagliati su un'area ([Ritaglio](processing.md#ritaglio)) |
+| **Dai plugin** | i formati che aggiungono i plugin installati, in un sottomenu in fondo; senza plugin che esportano non c'è ([plugin](../plugins.md)) |
 
 !!! note
     Ogni esportazione di nuvola, modello, DEM e ortofoto scrive accanto al file un `<file>.prov.jsonld`
@@ -102,80 +104,74 @@ collegamento dal vivo è una voce sola.
 
 ![Il menu Flusso di lavoro](../img/gui/menu-workflow.png)
 
-I comandi sono in ordine di lavoro: prima le foto, poi l'allineamento e i riferimenti, infine i prodotti.
-La guida passo passo è nel [tutorial](../tutorials/tell.md); i dettagli di ogni passo in
-[Elaborazione](processing.md).
-
-**Foto e chunk**
+Il menu segue le fasi del lavoro: prima le foto, i marker e i riferimenti, poi l'allineamento e il suo
+controllo, i prodotti, più chunk insieme, infine i passi in fila. La guida passo passo è nel
+[tutorial](../tutorials/tell.md); i dettagli di ogni passo in [Elaborazione](processing.md).
 
 | Voce | A cosa serve |
 | --- | --- |
-| **Aggiungi foto...** · **Aggiungi cartella...** | le foto nel chunk attivo; le riprese multispettrali sono riconosciute da sole |
-| **Aggiungi video...** | i fotogrammi più nitidi di un video, con il GPS se c'è il file `.SRT` di un drone DJI |
-| **Aggiungi foto 360°...** | ogni foto sferica diventa le sei facce di un cubo, allineate insieme |
-| **Ricollega foto (altra cartella)...** | ritrova le foto con lo stesso nome in un'altra cartella (spostata, su un altro disco, «solo online» su Dropbox) |
-| **Cambia percorso delle foto selezionate...** | le foto selezionate nel pannello *Foto* lette da un altro file (una foto) o dai file con lo stesso nome in una cartella (più foto); anche *Cambia percorso...* nel menu del tasto destro del pannello |
-| **Aggiungi chunk** | un chunk vuoto |
-| **Allinea chunk...** | porta altri chunk nel sistema di uno di riferimento: marker con lo stesso nome, foto in comune o nuvole sovrapposte; il riepilogo dà, per ogni chunk, la quota dei suoi punti sul riferimento e la loro distanza mediana ([più chunk insieme](view3d.md#piu-chunk-insieme)) |
-| **Aggancia chunk con legami...** | più chunk stimati insieme da punti in comune (legami) e punti noti, con le incognite scelte per ogni chunk e un rapporto che mostra i legami sbagliati prima di applicare ([legami fra chunk](ties.md)) |
-| **Misura quota stabile...** | la quota di un chunk rispetto a un altro dove il terreno non è cambiato (confronto dei DEM): una quota stabile nella finestra dei legami, solo in z ([quota da una superficie stabile](ties.md#quota-da-una-superficie-stabile)) |
-| **Cerca picchetti...** | picchetti e capisaldi cercati sull'ortofoto e sulle foto vicino a punti di coordinate note, proposti da accettare come legami a coordinate note ([capisaldi e picchetti](ties.md#capisaldi-e-picchetti)) |
-| **Punti in comune...** | due chunk affiancati con le viste collegate: un legame con un clic sullo stesso punto in ognuna, un estremo anche su una foto ([punti in comune](ties.md#punti-in-comune)) |
-| **Orienta il sistema locale...** | origine, asse x e piano orizzontale di un chunk senza coordinate, da tre punti o da un piano adattato ([orientare](processing.md#orientare-un-sistema-locale)) |
-| **Ricostruisci i prodotti da rifare** | DEM, ortofoto, prospetti e i raster fatti in un sistema precedente del chunk, rifatti in ordine; un passo di *Modifica > Annulla* |
-| **Ricostruendo, conserva DEM e ortofoto attivi come versioni** | un interruttore (spento per impostazione predefinita): la ricostruzione lascia fra le versioni il DEM e l'ortofoto di prima |
-| **Unisci chunk...** | un nuovo chunk con foto, marker, punti, nuvole e modelli di chunk già allineati |
-| **Colori dalle foto (scansioni)...** | colora una scansione laser con le foto allineate di un altro chunk |
-
-**Allineamento e riferimenti**
-
-| Voce | A cosa serve |
-| --- | --- |
-| **Rileva marker codificati...** | trova i target stampati nelle foto |
-| **Affina le bandierine blu dei marker** | cerca nelle foto il punto esatto delle posizioni stimate dei marker ([marker](photos-markers.md#posizionamento-guidato)) |
+| **Foto e chunk** | le foto, i video e i chunk del progetto: [vedi sotto](#flusso-di-lavoro-foto-e-chunk) |
+| **Marker e riferimenti** | target, coordinate e distanze note: [vedi sotto](#flusso-di-lavoro-marker-e-riferimenti) |
 | **Allinea foto...** | calcola posizioni e orientamenti delle camere (la finestra di *Allinea foto* di Metashape) |
-| **Importa riferimenti...** · **Aggiorna georeferenziazione** | le coordinate dei punti di controllo, poi il rilievo nel loro sistema |
-| **Nuova barra di scala...** · **Importa barre di scala (CSV)...** | distanze note tra due marker ([barre di scala](photos-markers.md#barre-di-scala)) |
 | **Ottimizza camere** | ricalcola il blocco con i punti di controllo e le barre |
-| **Elaborazione batch...** | una lista di passi su più chunk, con ripresa se si interrompe ([batch](processing.md#elaborazione-batch)) |
-| **Controllo prima di lasciare il sito** | subito dopo l'allineamento: aree viste da poche foto, foto sfocate, marker in poche foto |
-| **Stima la precisione** | la precisione di camere, marker, punti di legame e DEM |
-
-**Prodotti**
-
-| Voce | A cosa serve |
-| --- | --- |
+| **Controllo dell'allineamento** | se l'allineamento è buono, e perché non va: [vedi sotto](#flusso-di-lavoro-controllo-dellallineamento) |
+| **Regione di ricostruzione** | la parte del rilievo da ricostruire: [vedi sotto](#flusso-di-lavoro-regione-di-ricostruzione) |
 | **Costruisci nuvola densa...** | mappe di profondità e nuvola densa |
-| **Ritaglia nuvola densa...** | per quota o con un cilindro attorno all'asse del turntable (toglie tappetino e target) |
-| **Pulizia e confidenza** | [vedi sotto](#flusso-di-lavoro-pulizia-e-confidenza) |
 | **Costruisci modello...** · **Costruisci texture...** | la mesh e la sua texture |
 | **Costruisci DEM...** · **Costruisci ortofoto...** | i raster in pianta |
-| **Regione di ricostruzione** | [vedi sotto](#flusso-di-lavoro-regione-di-ricostruzione) |
-| **Prospetto o sviluppo cilindrico...** | ortofoto e rilievo di un muro, o una sezione, su un piano (una traccia di sezione, marker con gli assi scelti), o di un pozzo e una torre su un cilindro ([prospetti](processing.md#prospetti)) |
-| **Muro tracciato in pianta...** | il pannello di un muro tracciato in pianta: la sua linea cliccata o seguita sulla pianta, agganciata alla faccia, il prospetto disteso girando gli spigoli; altre campagne, scheda di confronto, composito ([un muro tracciato in pianta](processing.md#un-muro-tracciato-in-pianta)) |
+| **Prospetti e sviluppi** | i muri, i pozzi e le torri: [vedi sotto](#flusso-di-lavoro-prospetti-e-sviluppi) |
+| **Pulizia e ritaglio** | confidenza, punti da togliere, prodotti su un'area: [vedi sotto](#flusso-di-lavoro-pulizia-e-ritaglio) |
+| **Unire più chunk** | più rilievi nello stesso sistema, e in uno: [vedi sotto](#flusso-di-lavoro-unire-piu-chunk) |
 | **Elabora tutto...** ++ctrl+r++ | tutti i passi in fila con le scelte predefinite |
+| **Elaborazione batch...** | una lista di passi su più chunk, con ripresa se si interrompe ([batch](processing.md#elaborazione-batch)) |
+| **Ricostruisci i prodotti da rifare** | DEM, ortofoto, prospetti e i raster fatti in un sistema precedente del chunk, rifatti in ordine; un passo di *Modifica > Annulla* |
+| **Ricostruendo, conserva DEM e ortofoto attivi come versioni** | un interruttore (spento per impostazione predefinita): la ricostruzione lascia fra le versioni il DEM e l'ortofoto di prima |
 
 !!! info "Foto che non si leggono"
     I passi che leggono le foto (mappe di profondità, texture, ortofoto, *Elabora tutto*) elencano prima le
     foto che non si aprono, per esempio i file vuoti tenuti solo online da Dropbox, iCloud o OneDrive, e
     propongono *Ricollega a un'altra cartella*, *Continua senza queste foto* o *Annulla*.
 
-### Flusso di lavoro > Pulizia e confidenza
-
-![Il sottomenu Pulizia e confidenza](../img/gui/menu-workflow-cleaning.png)
+### Flusso di lavoro > Foto e chunk
 
 | Voce | A cosa serve |
 | --- | --- |
-| **Calcola la confidenza...** · **Mostra la confidenza nella vista 3D** | quante mappe di profondità confermano ogni punto della nuvola e ogni vertice del modello |
-| **Pulisci la nuvola densa...** | punti isolati, poco confermati, di una classe o di un colore |
-| **Pulisci il modello...** | pezzi staccati, triangoli stirati, buchi, levigatura, riduzione delle facce |
-| **Pulisci i punti di legame (selezione graduale)...** | soglie su errore, numero di foto e incertezza, poi l'ottimizzazione |
-| **Seleziona con il lazo nella vista 3D** | punti e facce da togliere o da tenere |
-| **Ritaglia con un poligono o un riquadro...** | i prodotti tagliati su un'area |
-| **Taglia il modello con un piano (parti, fette)...** | un piano orizzontale, verticale, per tre punti o inclinato |
+| **Aggiungi foto...** · **Aggiungi cartella...** | le foto nel chunk attivo; le riprese multispettrali sono riconosciute da sole |
+| **Aggiungi video...** | i fotogrammi più nitidi di un video, con il GPS se c'è il file `.SRT` di un drone DJI |
+| **Aggiungi foto 360°...** | ogni foto sferica diventa le sei facce di un cubo, allineate insieme |
+| **Aggiungi chunk** | un chunk vuoto |
+| **Ricollega foto (altra cartella)...** | ritrova le foto con lo stesso nome in un'altra cartella (spostata, su un altro disco, «solo online» su Dropbox) |
+| **Cambia percorso delle foto selezionate...** | le foto selezionate nel pannello *Foto* lette da un altro file (una foto) o dai file con lo stesso nome in una cartella (più foto); anche *Cambia percorso...* nel menu del tasto destro del pannello |
 
-Ogni pulizia può conservare prima una copia del prodotto tra le versioni. I dettagli sono in
-[Elaborazione](processing.md#confidenza-e-pulizia).
+### Flusso di lavoro > Marker e riferimenti
+
+![Il sottomenu Marker e riferimenti](../img/gui/menu-tools-target.png)
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Rileva marker codificati...** | trova i target stampati nelle foto |
+| **Affina le bandierine blu dei marker** | cerca nelle foto il punto esatto delle posizioni stimate dei marker ([marker](photos-markers.md#posizionamento-guidato)) |
+| **Cerca picchetti...** | picchetti e capisaldi cercati sull'ortofoto e sulle foto vicino a punti di coordinate note, proposti da accettare come legami a coordinate note ([capisaldi e picchetti](ties.md#capisaldi-e-picchetti)) |
+| **Importa riferimenti...** · **Aggiorna georeferenziazione** | le coordinate dei punti di controllo, poi il rilievo nel loro sistema |
+| **Orienta il sistema locale...** | origine, asse x e piano orizzontale di un chunk senza coordinate, da tre punti o da un piano adattato ([orientare](processing.md#orientare-un-sistema-locale)) |
+| **Nuova barra di scala...** · **Importa barre di scala (CSV)...** | distanze note tra due marker ([barre di scala](photos-markers.md#barre-di-scala)) |
+| **Stampa fogli di target...** | fogli di target codificati da mettere nello scavo |
+| **Tappetino per turntable...** | un tappetino con un anello di target e il CSV delle loro coordinate |
+| **Barra di scala stampabile...** | due target a distanza nota e un righello di 10 cm per controllare la stampa al 100 % |
+
+### Flusso di lavoro > Controllo dell'allineamento
+
+![Il sottomenu Controllo dell'allineamento](../img/gui/menu-tools-diagnostics.png)
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Controllo prima di lasciare il sito** | subito dopo l'allineamento: aree viste da poche foto, foto sfocate, marker in poche foto |
+| **Stima la precisione** | la precisione di camere, marker, punti di legame e DEM |
+| **Misura quota stabile...** | la quota di un chunk rispetto a un altro dove il terreno non è cambiato (confronto dei DEM): una quota stabile nella finestra dei legami, solo in z ([quota da una superficie stabile](ties.md#quota-da-una-superficie-stabile)) |
+| **Grafo delle corrispondenze...** | quali foto si collegano a quali: gruppi separati e foto isolate in rosso |
+| **Corrispondenze tra due foto...** | le due foto selezionate nel pannello *Foto*, con i punti che le legano |
+| **Residui dei punti di legame nella foto** | dove ogni punto è stato misurato e dove lo rimette il modello (frecce ingrandite 20 volte) |
+| **Calibrazione della camera...** | i parametri dei sensori, la calibrazione fissa e il grafico della distorsione |
 
 ### Flusso di lavoro > Regione di ricostruzione
 
@@ -191,76 +187,74 @@ la trincea e non il campo attorno, il vaso e non il tavolo.
 | **Sul poligono selezionato (pianta)** | sul poligono scelto in pianta |
 | **Modifica i valori...** | centro, dimensioni e rotazione scritti a mano |
 | **Togli la regione** | di nuovo tutto ciò che vedono le foto |
+| **Regione sui marker...** | una regione di ricostruzione sottile sul piano di tre marker (un muro, un oggetto), con il suo spessore lungo la normale: mappe di profondità, nuvola densa e modello ne restano dentro |
+
+### Flusso di lavoro > Prospetti e sviluppi
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Prospetto o sviluppo cilindrico...** | ortofoto e rilievo di un muro, o una sezione, su un piano (una traccia di sezione, marker con gli assi scelti), o di un pozzo e una torre su un cilindro ([prospetti](processing.md#prospetti)) |
+| **Muro tracciato in pianta...** | il pannello di un muro tracciato in pianta: la sua linea cliccata o seguita sulla pianta, agganciata alla faccia, il prospetto disteso girando gli spigoli; altre campagne, scheda di confronto, composito ([un muro tracciato in pianta](processing.md#un-muro-tracciato-in-pianta)) |
+
+### Flusso di lavoro > Pulizia e ritaglio
+
+![Il sottomenu Pulizia e ritaglio](../img/gui/menu-workflow-cleaning.png)
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Calcola la confidenza...** · **Mostra la confidenza nella vista 3D** | quante mappe di profondità confermano ogni punto della nuvola e ogni vertice del modello |
+| **Pulisci la nuvola densa...** | punti isolati, poco confermati, di una classe o di un colore |
+| **Pulisci il modello...** | pezzi staccati, triangoli stirati, buchi, levigatura, riduzione delle facce |
+| **Pulisci i punti di legame (selezione graduale)...** | soglie su errore, numero di foto e incertezza, poi l'ottimizzazione |
+| **Seleziona con il lazo nella vista 3D** | punti e facce da togliere o da tenere |
+| **Ritaglia con un poligono o un riquadro...** | i prodotti tagliati su un'area |
+| **Taglia il modello con un piano (parti, fette)...** | un piano orizzontale, verticale, per tre punti o inclinato |
+| **Ritaglia nuvola densa...** | per quota o con un cilindro attorno all'asse del turntable (toglie tappetino e target) |
+
+Ogni pulizia può conservare prima una copia del prodotto tra le versioni. I dettagli sono in
+[Elaborazione](processing.md#confidenza-e-pulizia).
+
+### Flusso di lavoro > Unire più chunk
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Punti in comune...** | due chunk affiancati con le viste collegate: un legame con un clic sullo stesso punto in ognuna, un estremo anche su una foto ([punti in comune](ties.md#punti-in-comune)) |
+| **Allinea chunk...** | porta altri chunk nel sistema di uno di riferimento: marker con lo stesso nome, foto in comune o nuvole sovrapposte; il riepilogo dà, per ogni chunk, la quota dei suoi punti sul riferimento e la loro distanza mediana ([più chunk insieme](view3d.md#piu-chunk-insieme)) |
+| **Aggancia chunk con legami...** | più chunk stimati insieme da punti in comune (legami) e punti noti, con le incognite scelte per ogni chunk e un rapporto che mostra i legami sbagliati prima di applicare ([legami fra chunk](ties.md)) |
+| **Unisci chunk...** | un nuovo chunk con foto, marker, punti, nuvole e modelli di chunk già allineati |
+| **Unisci i modelli in uno...** | i modelli di più chunk in un modello solo |
 
 ## Strumenti
 
 ![Il menu Strumenti](../img/gui/menu-tools.png)
 
-Gli strumenti che lavorano sui prodotti: il disegno e le misure, le analisi per l'archeologia, le riprese
-multispettrali, termiche e satellitari, i plugin.
+Gli strumenti che lavorano sulle foto e sui prodotti, raccolti per argomento: il disegno e le misure, i raster,
+la nuvola e il modello, le analisi per l'archeologia, le riprese multispettrali, termiche e satellitari, i plugin.
 
 | Voce | A cosa serve |
 | --- | --- |
-| **Target** | fogli di target, tappetini per turntable e barre di scala da stampare ([vedi sotto](#strumenti-target)) |
-| **Calibra i colori delle foto...** | esposizione di ogni foto e vignettatura degli obiettivi, corrette in ortofoto e texture |
-| **Diagnostica dell'allineamento** | perché un allineamento non va: [vedi sotto](#strumenti-diagnostica-dellallineamento) |
-| **Maschere delle foto** | le parti delle foto da non usare: [vedi sotto](#strumenti-maschere-delle-foto) |
-| **Disegno su ortofoto** | gli strumenti della barra laterale della vista 2D: [vedi sotto](#strumenti-disegno-su-ortofoto) |
-| **Patch dell'ortofoto (assegna immagini)** | quale foto usare in un'area dell'ortofoto: [vedi sotto](#strumenti-patch-dellortofoto) |
-| **Curve di livello...** | le curve dal DEM, come layer da interrogare ed esportare |
-| **Volume scavo / riporto...** | il volume tolto e aggiunto rispetto a un piano o a un DEM di prima |
-| **TIN...** | una rete di triangoli dal DEM, dal terreno della nuvola o dalle quote, con le linee di rottura come spigoli ([TIN e linee di rottura](../tin.md)) |
-| **TIN e linee di rottura** | di nuovo il TIN, *Curve di livello dal TIN...*, *Volume dal TIN...*, *DEM dal TIN*, *Esporta TIN...*, *Disegna linee di rottura*, *Esporta le linee di rottura...* |
-| **Proponi US e rapporti (Extended Matrix)...** | numero, tipo e rapporti stratigrafici per le unità senza numero ([proposta US](archaeology.md#proposta-di-us-e-rapporti)) |
-| **Fasi dello scavo (volumi e rapporti)...** | un rilievo per fase: volumi tra le fasi e rapporti suggeriti ([fasi](archaeology.md#fasi-dello-scavo)) |
-| **Interpola i vuoti del DEM...** | i buchi senza quote dentro il rilievo riempiti dai bordi fino a una larghezza e un'area; le celle restano segnate ([vuoti](processing.md#vuoti-del-dem)) |
-| **Coregistra DEM...** | sposta il DEM sul DEM di un altro rilievo dove il terreno non è cambiato ([coregistrazione](processing.md#coregistrazione-dei-dem)) |
-| **Pendenza del DEM** · **Esposizione del DEM** | i raster della pendenza e dell'esposizione, con i gradi sotto il cursore |
-| **Calibra il colore con la tabella colori...** | una ColorChecker fotografata nello scavo rende confrontabili i colori Munsell |
-| **Visualizzazioni del rilievo...** | sky-view factor, openness, rilievo locale e multiscala, ombreggiature ([rilievo](archaeology.md#visualizzazioni-del-rilievo)) |
-| **Calcolatore raster...** | formule sui raster del progetto, anche quelli dei plugin, come in QGIS ([calcolatore](archaeology.md#calcolatore-raster)) |
-| **Maschera dal colore...** | le celle dell'ortofoto in un intervallo di colori (l'acqua, un telo, la sabbia) come poligoni di un layer di disegni liberi, per il ritaglio, la quota stabile e il livello dell'acqua ([maschera dal colore](multi-survey.md#maschera-dal-colore)) |
-| **Livello dell'acqua e rifrazione...** | il livello dell'acqua dal suo bordo o a mano, e la nuvola densa sotto di esso corretta per la rifrazione come nuova versione ([livello dell'acqua](multi-survey.md#livello-dellacqua-e-rifrazione)) |
-| **Ortofoto e DEM uniti...** | le ortofoto o i DEM di più chunk agganciati uniti in un raster solo, per priorità o per aree, con il chunk da cui viene ogni cella ([prodotti uniti](multi-survey.md#ortofoto-e-dem-uniti)) |
-| **Classifica un disegno...** | le linee di un disegno della pianta o di un prospetto divise per direzione rispetto a un asse (lungo, di traverso, coppie di linee parallele, altre), con la tavola di controllo e i layer per gruppo, per i plugin Relitti e Murature ([disegno classificato](drawing.md#un-disegno-classificato-per-orientamento)) |
-| **Regione sui marker...** | una regione di ricostruzione sottile sul piano di tre marker (un muro, un oggetto), con il suo spessore lungo la normale: mappe di profondità, nuvola densa e modello ne restano dentro |
-| **Mappa delle normali...** | le normali della superficie (modello o DEM) sulla griglia dell'ortofoto, rosso est, verde nord, blu alto; mostrata nella vista 2D ed elencata nell'Area di lavoro |
-| **Opzioni delle sezioni...** · **Pianta a quota (slice orizzontale)...** | da cosa tagliare le sezioni (modello o nuvola, classi); una pianta a una quota |
-| **Profilo ceramico da mesh...** | diametri, altezza e profilo di un vaso o di un frammento ([ceramica](archaeology.md#profili-ceramici)) |
-| **Proxy 3D delle US...** | i solidi delle unità per l'Extended Matrix e il BIM ([proxy](archaeology.md#proxy-3d-delle-us)) |
-| **Classificazione della nuvola** | terreno, vegetazione, murature...: [vedi sotto](#strumenti-classificazione-della-nuvola) |
-| **Segment Anything 2.1** | unità e pietre disegnate da SAM 2.1: [vedi sotto](#strumenti-segment-anything-21) |
-| **Esporta IFC (BIM)...** | le unità o i loro proxy in un file IFC ([BIM e IFC](../bim.md)) |
-| **Esegui script Python...** | uno script con i moduli del programma ([API](../api.md)) |
-| **Assistente** | *Apri l'assistente* e *Impostazioni dell'assistente...*: il modello che risponde ([l'assistente](assistant.md)) |
+| **Foto e maschere** | le parti delle foto da non usare, e i loro colori: [vedi sotto](#strumenti-foto-e-maschere) |
+| **Disegno** | gli strumenti della barra laterale della vista 2D e SAM: [vedi sotto](#strumenti-disegno) |
+| **Ortofoto** | patch, colori, maschere e unione delle ortofoto: [vedi sotto](#strumenti-ortofoto) |
+| **DEM e terreno** | curve, volumi, TIN e raster derivati: [vedi sotto](#strumenti-dem-e-terreno) |
+| **Nuvola e modello** | classi, colori e sezioni: [vedi sotto](#strumenti-nuvola-e-modello) |
+| **Archeologia** | unità, fasi, proxy e ceramica: [vedi sotto](#strumenti-archeologia) |
+| **Acqua** | il livello dell'acqua e i bacini: [vedi sotto](#strumenti-acqua) |
+| **GNSS** | le posizioni delle foto dal drone: file MRK, posizioni, log dell'autopilota e correzioni PPK ([GNSS](photos-markers.md#posizioni-gnss-delle-foto)) |
 | **Multispettrale** · **Termico** | le riprese multispettrali e termiche: [vedi sotto](#strumenti-multispettrale) |
 | **Immagini satellitari** | scene satellitari sul DEM del rilievo: [vedi sotto](#strumenti-immagini-satellitari) |
-| **Nodi di rete...** | altri computer che lavorano allo stesso progetto ([nodi](processing.md#nodi-di-rete)) |
+| **Assistente** | *Apri l'assistente* e *Impostazioni dell'assistente...*: il modello che risponde ([l'assistente](assistant.md)) |
+| **Automazione** | script, altri computer e terminale: [vedi sotto](#strumenti-automazione) |
 | **Plugin...** | installa, attiva e disattiva i plugin ([plugin](../plugins.md)) |
-| **Apri un terminale** | il terminale del sistema nella cartella del progetto (la cartella home senza progetto), con `ppg`, `npx` e `wrangler` raggiungibili; dalla 1.10.1 ([limiti](../limits.md)) |
 
-### Strumenti > Target
+### Strumenti > Foto e maschere
 
-![Il sottomenu Target](../img/gui/menu-tools-target.png)
-
-| Voce | Cosa stampa |
+| Voce | A cosa serve |
 | --- | --- |
-| **Stampa fogli di target...** | fogli di target codificati da mettere nello scavo |
-| **Tappetino per turntable...** | un tappetino con un anello di target e il CSV delle loro coordinate |
-| **Barra di scala stampabile...** | due target a distanza nota e un righello di 10 cm per controllare la stampa al 100 % |
+| **Maschere delle foto** | un sottomenu: le voci sono nella tabella che segue |
+| **Calibra i colori delle foto...** | esposizione di ogni foto e vignettatura degli obiettivi, corrette in ortofoto e texture |
 
-### Strumenti > Diagnostica dell'allineamento
-
-![Il sottomenu Diagnostica dell'allineamento](../img/gui/menu-tools-diagnostics.png)
-
-| Voce | Cosa mostra |
-| --- | --- |
-| **Grafo delle corrispondenze...** | quali foto si collegano a quali: gruppi separati e foto isolate in rosso |
-| **Corrispondenze tra due foto...** | le due foto selezionate nel pannello *Foto*, con i punti che le legano |
-| **Residui dei punti di legame nella foto** | dove ogni punto è stato misurato e dove lo rimette il modello (frecce ingrandite 20 volte) |
-| **Calibrazione della camera...** | i parametri dei sensori, la calibrazione fissa e il grafico della distorsione |
-
-### Strumenti > Maschere delle foto
+#### Strumenti > Foto e maschere > Maschere delle foto
 
 ![Il sottomenu Maschere delle foto](../img/gui/menu-tools-masks.png)
 
@@ -278,9 +272,9 @@ nell'ortofoto e nella texture.
 | **Maschere dal modello** · **Maschere con SAM 2.1** | resta solo l'oggetto: dal modello o con SAM 2.1 (l'oggetto al centro della foto) |
 | **Esporta maschere...** · **Rimuovi...** | salva le maschere, o le toglie dalle foto selezionate o da tutte |
 
-### Strumenti > Disegno su ortofoto
+### Strumenti > Disegno
 
-![Il sottomenu Disegno su ortofoto](../img/gui/menu-tools-drawing.png)
+![Il sottomenu Disegno](../img/gui/menu-tools-drawing.png)
 
 Sono gli strumenti della barra laterale della vista 2D, descritti con le loro finestre in [Disegno e misure](drawing.md).
 
@@ -294,12 +288,38 @@ Sono gli strumenti della barra laterale della vista 2D, descritti con le loro fi
 | **Quota puntuale** · **Punto di misura** | una quota per PyArchInit; un punto con quota, temperatura, bande e indici |
 | **Marker** | un marker dove si fa clic, proiettato sulle foto che lo vedono |
 | **Ritaglio** · **Patch dell'ortofoto** · **Modifica DEM** | lavorare su un'area: tagliare, scegliere le foto, riempire il DEM dal terreno attorno |
-| **Segment Anything (SAM)** | le unità disegnate da SAM: tocco, riquadro, area, pietre |
+| **Segment Anything (SAM)** | le unità disegnate da SAM: tocco, riquadro, area, pietre: [vedi sotto](#strumenti-disegno-segment-anything-sam) |
 | **Snap** | aggancia i punti ai vertici e ai segmenti dei layer visibili |
 | **Elimina selezionati** · **Unisci selezionati** · **Cancella disegni** | togliere o unire elementi |
 | **Ritaglia o esporta con il poligono selezionato...** | il ritaglio dei prodotti su un'unità |
+| **Classifica un disegno...** | le linee di un disegno della pianta o di un prospetto divise per direzione rispetto a un asse (lungo, di traverso, coppie di linee parallele, altre), con la tavola di controllo e i layer per gruppo, per i plugin Relitti e Murature ([disegno classificato](drawing.md#un-disegno-classificato-per-orientamento)) |
+| **Esporta le linee di rottura...** | le linee di rottura disegnate, per un altro programma ([linee di rottura](../tin.md#linee-di-rottura)) |
 
-### Strumenti > Patch dell'ortofoto
+#### Strumenti > Disegno > Segment Anything (SAM)
+
+![Il sottomenu Segment Anything (SAM)](../img/gui/menu-tools-sam.png)
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Tocco** · **Riquadro** · **Area** | un'unità con un clic, un oggetto nel riquadro, tutte le unità nel riquadro |
+| **Pietre** | ogni pietra nel riquadro: il disegno pietra per pietra di un muro |
+| **Tutta l'ortofoto (scansione a tasselli)...** | tutte le unità dell'ortofoto, nel layer *Unita' da SAM* |
+| **Prompt sulle foto (attiva/disattiva)** | segmentare un oggetto su una foto |
+| **Esporta il disegno delle pietre...** | le pietre come DXF, SVG in scala o GeoJSON |
+| **Modello** | il modello di SAM, dal più veloce al più accurato |
+| **Installa / aggiorna SAM 2.1...** · **Rimuovi SAM 2.1** | SAM si installa a richiesta, nel suo ambiente |
+
+### Strumenti > Ortofoto
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Patch dell'ortofoto (assegna immagini)** | quale foto usare in un'area dell'ortofoto: la tabella che segue |
+| **Calibra il colore con la tabella colori...** | una ColorChecker fotografata nello scavo rende confrontabili i colori Munsell |
+| **Maschera dal colore...** | le celle dell'ortofoto in un intervallo di colori (l'acqua, un telo, la sabbia) come poligoni di un layer di disegni liberi, per il ritaglio, la quota stabile e il livello dell'acqua ([maschera dal colore](multi-survey.md#maschera-dal-colore)) |
+| **Mappa delle normali...** | le normali della superficie (modello o DEM) sulla griglia dell'ortofoto, rosso est, verde nord, blu alto; mostrata nella vista 2D ed elencata nell'Area di lavoro |
+| **Ortofoto e DEM uniti...** | le ortofoto o i DEM di più chunk agganciati uniti in un raster solo, per priorità o per aree, con il chunk da cui viene ogni cella ([prodotti uniti](multi-survey.md#ortofoto-e-dem-uniti)) |
+
+#### Strumenti > Ortofoto > Patch dell'ortofoto
 
 ![Il sottomenu Patch dell'ortofoto](../img/gui/menu-tools-patch.png)
 
@@ -312,7 +332,28 @@ Sono gli strumenti della barra laterale della vista 2D, descritti con le loro fi
 
 Come si sceglie la foto giusta è spiegato in [Elaborazione](processing.md#patch-dellortofoto).
 
-### Strumenti > Classificazione della nuvola
+### Strumenti > DEM e terreno
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Curve di livello...** | le curve dal DEM, come layer da interrogare ed esportare |
+| **Volume scavo / riporto...** | il volume tolto e aggiunto rispetto a un piano o a un DEM di prima |
+| **TIN e linee di rottura** | una rete di triangoli dal DEM, dal terreno della nuvola o dalle quote, con le linee di rottura come spigoli: *TIN...*, *Curve di livello dal TIN...*, *Volume dal TIN...*, *DEM dal TIN*, *Esporta TIN...*, *Disegna linee di rottura* ([TIN e linee di rottura](../tin.md)) |
+| **Pendenza del DEM** · **Esposizione del DEM** | i raster della pendenza e dell'esposizione, con i gradi sotto il cursore |
+| **Visualizzazioni del rilievo...** | sky-view factor, openness, rilievo locale e multiscala, ombreggiature ([rilievo](archaeology.md#visualizzazioni-del-rilievo)) |
+| **Calcolatore raster...** | formule sui raster del progetto, anche quelli dei plugin, come in QGIS ([calcolatore](archaeology.md#calcolatore-raster)) |
+| **Interpola i vuoti del DEM...** | i buchi senza quote dentro il rilievo riempiti dai bordi fino a una larghezza e un'area; le celle restano segnate ([vuoti](processing.md#vuoti-del-dem)) |
+| **Coregistra DEM...** | sposta il DEM sul DEM di un altro rilievo dove il terreno non è cambiato ([coregistrazione](processing.md#coregistrazione-dei-dem)) |
+
+### Strumenti > Nuvola e modello
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Classificazione della nuvola** | terreno, vegetazione, murature...: la tabella che segue |
+| **Colori dalle foto (scansioni)...** | colora una scansione laser con le foto allineate di un altro chunk |
+| **Opzioni delle sezioni...** · **Pianta a quota (slice orizzontale)...** | da cosa tagliare le sezioni (modello o nuvola, classi); una pianta a una quota |
+
+#### Strumenti > Nuvola e modello > Classificazione della nuvola
 
 ![Il sottomenu Classificazione della nuvola](../img/gui/menu-tools-classification.png)
 
@@ -329,18 +370,29 @@ Come si sceglie la foto giusta è spiegato in [Elaborazione](processing.md#patch
 Le classi guidano i prodotti: DTM dal solo terreno, ortofoto senza attrezzi e persone, mesh di sole
 murature ([classificazione](archaeology.md#classificazione-della-nuvola)).
 
-### Strumenti > Segment Anything 2.1
-
-![Il sottomenu Segment Anything 2.1](../img/gui/menu-tools-sam.png)
+### Strumenti > Archeologia
 
 | Voce | A cosa serve |
 | --- | --- |
-| **Ortofoto - Tocco** · **Riquadro** · **Area** | un'unità con un clic, un oggetto nel riquadro, tutte le unità nel riquadro |
-| **Ortofoto - Pietre** | ogni pietra nel riquadro: il disegno pietra per pietra di un muro |
-| **Ortofoto - tutta, scansione a tasselli...** | tutte le unità dell'ortofoto, nel layer *Unita' da SAM* |
-| **Prompt sulle foto (attiva/disattiva)** | segmentare un oggetto su una foto |
-| **Esporta il disegno delle pietre...** | le pietre come DXF, SVG in scala o GeoJSON |
-| **Installa / aggiorna SAM 2.1...** · **Rimuovi SAM 2.1** | SAM si installa a richiesta, nel suo ambiente |
+| **Proponi US e rapporti (Extended Matrix)...** | numero, tipo e rapporti stratigrafici per le unità senza numero ([proposta US](archaeology.md#proposta-di-us-e-rapporti)) |
+| **Fasi dello scavo (volumi e rapporti)...** | un rilievo per fase: volumi tra le fasi e rapporti suggeriti ([fasi](archaeology.md#fasi-dello-scavo)) |
+| **Proxy 3D delle US...** | i solidi delle unità per l'Extended Matrix e il BIM ([proxy](archaeology.md#proxy-3d-delle-us)) |
+| **Profilo ceramico da mesh...** | diametri, altezza e profilo di un vaso o di un frammento ([ceramica](archaeology.md#profili-ceramici)) |
+
+### Strumenti > Acqua
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Livello dell'acqua e rifrazione...** | il livello dell'acqua dal suo bordo o a mano, e la nuvola densa sotto di esso corretta per la rifrazione come nuova versione ([livello dell'acqua](multi-survey.md#livello-dellacqua-e-rifrazione)) |
+| **Acqua: livelli e bacini...** | il pannello dei livelli dell'acqua e dei bacini del chunk |
+
+### Strumenti > Automazione
+
+| Voce | A cosa serve |
+| --- | --- |
+| **Esegui script Python...** | uno script con i moduli del programma ([API](../api.md)) |
+| **Nodi di rete...** | altri computer che lavorano allo stesso progetto ([nodi](processing.md#nodi-di-rete)) |
+| **Apri un terminale** | il terminale del sistema nella cartella del progetto (la cartella home senza progetto), con `ppg`, `npx` e `wrangler` raggiungibili; dalla 1.10.1 ([limiti](../limits.md)) |
 
 ### Strumenti > Multispettrale
 
@@ -460,5 +512,5 @@ Spostare, staccare e riattaccare i pannelli è spiegato in [Pannelli](panes.md#s
 
 Il menu *Plugin* compare tra *Vista* e *Aiuto* quando c'è almeno un plugin attivo: ogni plugin vi mette i
 suoi comandi, raggruppati sotto il suo nome. I formati che un plugin sa scrivere vanno invece in
-*File > Esporta*. Si installano da *Strumenti > Plugin...* ([plugin](../plugins.md),
+*File > Esporta > Dai plugin*. Si installano da *Strumenti > Plugin...* ([plugin](../plugins.md),
 [guide ai plugin](../plugins/guides.md)).

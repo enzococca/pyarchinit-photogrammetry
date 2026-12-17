@@ -20,7 +20,7 @@ on the same elevation; *PhotoCAD* can vectorise it; the results go to PyArchInit
 * A chunk with a **model in metres** - a projected reference system, or a local frame with a scale - and an
   orthophoto or a DEM to trace the face on in plan
   ([What each step needs](../plugins/masonry.md#what-each-step-needs)).
-* SAM 2.1, installed by the program (*Tools > Segment Anything 2.1 > Install / update SAM 2.1...*), for the
+* SAM 2.1, installed by the program (*Tools > Drawing > Segment Anything (SAM) > Install / update SAM 2.1...*), for the
   stone tool and for the SAM proposals of Conservation.
 * PyArchInit connected (*PyArchInit > Connect...*) with the site of the project chosen, to write the units
   and the relationships.
@@ -44,7 +44,8 @@ with the program's *Elevation* button - on a plane, on a cylinder or along a tra
 face as it is (*Existing elevation*).
 
 !!! note "A wall that turns corners"
-    The program unrolls a wall that bends round its corners into one elevation (*Workflow > Wall traced
+    The program unrolls a wall that bends round its corners into one elevation (*Workflow > Elevations and
+    developments > Wall traced
     on the plan...*, [A wall traced on the plan](../gui/processing.md#a-wall-traced-on-the-plan)). Masonry
     0.2.0 and Conservation 0.3.0 take that elevation as a face, with the program 2.0.0: Masonry measures it
     stretch by stretch (a plane, a lean and a bulge for each stretch, the angle at each corner) and writes one

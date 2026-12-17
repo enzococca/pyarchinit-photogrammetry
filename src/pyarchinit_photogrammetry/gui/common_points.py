@@ -1,4 +1,5 @@
-"""*Flusso di lavoro > Punti in comune*: two chunks side by side to place the ties between them (:mod:`..engine.ties`).
+"""*Flusso di lavoro > Unire più chunk > Punti in comune*: two chunks side by side to place the ties between them
+(:mod:`..engine.ties`).
 
 Each side shows a raster of a chunk - orthophoto, DEM or a relief of its DEM - in a :class:`TieRasterView`. The two
 views are linked through the current transforms of the chunks: the world point under the centre of one is under the

@@ -199,7 +199,7 @@ Dall'alto:
 
 Il menu *Plugin > Sentinel-2* ha *Pannello Sentinel-2*, *Cerca immagini Sentinel-2...*, *Disegna l'area
 di Sentinel-2*, *Scarica e calcola*, *Mappa dei crop mark...* e *Nascondi la sovrapposizione*; *File >
-Esporta* ha *Serie temporale Sentinel-2 (CSV)...* e *Stack Sentinel-2 (GeoTIFF)...*. Ogni passo gira in
+Esporta > Dai plugin* ha *Serie temporale Sentinel-2 (CSV)...* e *Stack Sentinel-2 (GeoTIFF)...*. Ogni passo gira in
 background con la barra di avanzamento; i pulsanti che ne farebbero partire un altro aspettano. Il
 pannello segue il chunk attivo: ogni chunk ha la sua area, le sue acquisizioni e i suoi prodotti.
 
@@ -368,7 +368,7 @@ vecchio non cambia nulla.
   (`sentinel2_stack.tif`, bande con nomi come `NDVI 2023-06-13 20230613_S2A`), un GeoTIFF per indice,
   la serie per data e per mese (CSV) con il grafico, ogni prodotto sulle due griglie e un file di testo
   con la dicitura dei dati e le formule.
-* *File > Esporta > Serie temporale Sentinel-2 (CSV)...* scrive la serie per data, accanto quella
+* *File > Esporta > Dai plugin > Serie temporale Sentinel-2 (CSV)...* scrive la serie per data, accanto quella
   mensile (`..._monthly.csv`) e il grafico (`.png`); *Stack Sentinel-2 (GeoTIFF)...* lo stack.
 
 ### 8. Nell'albero del progetto { #tree }

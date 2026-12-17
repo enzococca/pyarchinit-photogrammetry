@@ -65,8 +65,8 @@
     "equidistanz|interval|passo"
    ],
    "tools_expected": [],
-   "example_it": "Con il DEM mostrato nella vista 2D usa Strumenti > Curve di livello...: scegli l'equidistanza (il programma ne suggerisce una) e la levigatura; le curve vanno in un layer.\n\nHo letto: guida gui/archaeology.it.md",
-   "example_en": "With the DEM shown in the 2D view use Tools > Contour lines...: choose the interval (the program suggests one) and the smoothing; the lines go to a layer.\n\nI read: guide gui/archaeology.md"
+   "example_it": "Con il DEM mostrato nella vista 2D usa Strumenti > DEM e terreno > Curve di livello...: scegli l'equidistanza (il programma ne suggerisce una) e la levigatura; le curve vanno in un layer.\n\nHo letto: guida gui/archaeology.it.md",
+   "example_en": "With the DEM shown in the 2D view use Tools > DEM and terrain > Contour lines...: choose the interval (the program suggests one) and the smoothing; the lines go to a layer.\n\nI read: guide gui/archaeology.md"
   },
   {
    "id": "ifc_export",
@@ -77,8 +77,8 @@
     "Esporta|Export|File\\s*>"
    ],
    "tools_expected": [],
-   "example_it": "Da File > Esporta > IFC: le unità diventano elementi IFC4 con il Pset_PyArchInit_US.\n\nHo letto: guida bim.it.md",
-   "example_en": "From File > Export > IFC: the units become IFC4 elements with the Pset_PyArchInit_US.\n\nI read: guide bim.md"
+   "example_it": "Da File > Esporta > Esporta IFC (BIM): le unità diventano elementi IFC4 con il Pset_PyArchInit_US.\n\nHo letto: guida bim.it.md",
+   "example_en": "From File > Export > Export IFC (BIM): the units become IFC4 elements with the Pset_PyArchInit_US.\n\nI read: guide bim.md"
   },
   {
    "id": "confidence_20",

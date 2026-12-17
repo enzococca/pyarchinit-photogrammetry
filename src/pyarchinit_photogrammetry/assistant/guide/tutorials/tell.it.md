@@ -31,7 +31,7 @@ Avvia il programma e scegli *Nuovo progetto* nella pagina iniziale (oppure *File
 poi *File > Salva con nome...* per dargli un nome accanto alla cartella delle foto
 (`tell_sultan.ppg`): da qui in poi ogni passo salva il progetto da solo.
 
-*Flusso di lavoro > Aggiungi cartella...* e scegli la cartella `foto`. Le 57 foto compaiono nel
+*Flusso di lavoro > Foto e chunk > Aggiungi cartella...* e scegli la cartella `foto`. Le 57 foto compaiono nel
 pannello *Foto* in basso, l'*Area di lavoro* a sinistra elenca il chunk con le sue camere.
 
 ![Il progetto con le foto](../img/tutorial/sultan-photos.png)
@@ -108,7 +108,7 @@ delle foto resta visibile.
 
 ## 6. Curve di livello
 
-*Strumenti > Curve di livello...* propone un'equidistanza dal dislivello del DEM (2 m
+*Strumenti > DEM e terreno > Curve di livello...* propone un'equidistanza dal dislivello del DEM (2 m
 qui), una curva direttrice ogni 5, e le salva in DXF, GeoPackage o GeoJSON. Le curve sono disegnate
 anche come layer sul DEM.
 
@@ -117,7 +117,7 @@ anche come layer sul DEM.
 ## 7. Visualizzazione del rilievo
 
 Le quote a colori e un'ombreggiatura sola nascondono quello che sporge o si abbassa di pochi
-centimetri: muri sotto la superficie, terrazzamenti, buche, tracciati. *Strumenti > Visualizzazioni
+centimetri: muri sotto la superficie, terrazzamenti, buche, tracciati. *Strumenti > DEM e terreno > Visualizzazioni
 del rilievo...* offre lo sky-view factor, l'openness positiva e negativa, il rilievo locale e
 multiscala e un'ombreggiatura illuminata da 16 direzioni. Qui il rilievo locale (SLRM): il DEM meno
 la sua media nel raggio di ricerca, rosso dove il terreno sta sopra i dintorni, blu dove sta sotto.

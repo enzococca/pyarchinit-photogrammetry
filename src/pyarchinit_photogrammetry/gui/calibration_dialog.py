@@ -1,5 +1,5 @@
-"""Strumenti > Calibrazione della camera: the parameters of each sensor, editable as the values
-the alignment starts from, whether they are held, and a plot of the lens distortion (where every
+"""Flusso di lavoro > Controllo dell'allineamento > Calibrazione della camera: the parameters of each sensor, editable
+as the values the alignment starts from, whether they are held, and a plot of the lens distortion (where every
 point of the photo goes compared with an ideal pinhole, and the shift along the radius)."""
 from __future__ import annotations
 

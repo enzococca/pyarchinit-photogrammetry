@@ -261,8 +261,8 @@ The bar over the output runs a whole Python file (since 1.7.4):
 * **Clear** empties the output.
 
 A `.py` file dragged onto the console runs too (other files are refused with a line in the output).
-The file runs in the background as *Tools > Run Python script...* does: the progress window can stop it, the
-window stays usable, and whatever it changes in the project is **one** step of *Edit > Undo*, also when it fails
+The file runs in the background as *Tools > Automation > Run Python script...* does: the progress window can stop it,
+the window stays usable, and whatever it changes in the project is **one** step of *Edit > Undo*, also when it fails
 halfway; while another step is running it does not start (the console says so). What it prints appears in the
 console as it prints it, between `>>> run <file>` and a closing line with the result (ok, error or cancelled)
 and the seconds it took; an error shows its traceback. During the run `sys.argv` is `[file]`, `__file__` is the
@@ -310,7 +310,7 @@ What can be done with PyArchInit is in [Tools for archaeology](archaeology.md#py
 
 ![The US proxies pane](../img/gui/pane-proxies.png){ align=right width=280 }
 
-The 3D solids of the units (*Tools > 3D proxies of the units...*), with volume, plan area and elevations:
+The 3D solids of the units (*Tools > Archaeology > 3D proxies of the units...*), with volume, plan area and elevations:
 
 * *Create proxies...*, *View in 3D* (coloured over the model);
 * *Export (Extended Matrix)*: one OBJ with an object per unit (`US12`, `USM3`) and the coordinate offset;
@@ -323,7 +323,8 @@ How the solids are made and how they follow their units is in
 
 ## Wall traced on the plan
 
-*Workflow > Wall traced on the plan...* opens it, in front, and starts the tracing. The elevation of a wall that turns
+*Workflow > Elevations and developments > Wall traced on the plan...* opens it, in front, and starts the tracing. The
+elevation of a wall that turns
 corners or curves, in five steps, each with its mark (to do, running, done) and a line that says what it found:
 
 1. *Line of the wall on the plan*: *Trace on the plan* (clicks on the 2D view), *Follow the wall between two clicks*,
