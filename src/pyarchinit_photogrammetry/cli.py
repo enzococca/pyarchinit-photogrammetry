@@ -3012,6 +3012,48 @@ def import_webodm(source: Path, project: Path):
         typer.echo(f"warning: {w}")
 
 
+@app.command("export-webodm")
+def export_webodm_cmd(project: Path, out: Path, chunk: Optional[str] = typer.Option(None, help="chunk label or key"),
+                      copy_photos: bool = typer.Option(False, "--copy-photos", help="copy the photos into images/"),
+                      link_photos: bool = typer.Option(False, "--link-photos",
+                                                       help="symbolic links to the photos in images/"),
+                      accuracy: float = typer.Option(0.1, help="accuracy (m) in geo.txt of photos without a "
+                                                                "reference of their own")):
+    """Folder for a WebODM/ODM task: photos (or images.txt), gcp_list.txt, geo.txt, cameras.json, README.txt."""
+    from .io.exchange import export_webodm
+
+    if copy_photos and link_photos:
+        raise typer.BadParameter("--copy-photos or --link-photos, not both")
+    _doc, ch = _open(project, chunk)
+    r = export_webodm(ch, out, photos="copy" if copy_photos else "link" if link_photos else "list",
+                      accuracy=accuracy, progress=print_progress)
+    typer.echo(f"{r['folder']}: {r['photos']} photos, {r['geolocated']} in geo.txt, {r['markers']} GCPs "
+               f"({r['projections']} measurements); files {', '.join(r['files'])}")
+    for w in r["warnings"]:
+        typer.echo(f"warning: {w}")
+
+
+@app.command("export-metashape")
+def export_metashape_cmd(project: Path, out: Path, chunk: Optional[str] = typer.Option(None, help="chunk label or key"),
+                         products: bool = typer.Option(True, "--products/--no-products",
+                                                       help="also the dense cloud, model, DEM and orthomosaic"),
+                         max_points: Optional[int] = typer.Option(None, help="at most so many tie points in "
+                                                                             "cameras.out (default all)"),
+                         accuracy: float = typer.Option(0.1, help="accuracy (m) of camera positions without a "
+                                                                   "reference of their own")):
+    """Folder for Agisoft Metashape: cameras.out + list.txt (Bundler), calibration XML per sensor, reference CSVs,
+    crs.txt and the products."""
+    from .io.exchange import export_metashape
+
+    _doc, ch = _open(project, chunk)
+    r = export_metashape(ch, out, products=products, max_points=max_points, accuracy=accuracy,
+                         progress=print_progress)
+    typer.echo(f"{r['folder']}: {r['cameras']} cameras, {r['points']} tie points, {r['markers']} markers, "
+               f"{r['sensors']} calibrations; files {', '.join(r['files'])}")
+    for w in r["warnings"]:
+        typer.echo(f"warning: {w}")
+
+
 @app.command("import-photo3d")
 def import_photo3d(session: Path, project: Optional[Path] = typer.Argument(None)):
     """Project from a Photo3D capture session folder (photos, targets, GCPs), ready to process."""

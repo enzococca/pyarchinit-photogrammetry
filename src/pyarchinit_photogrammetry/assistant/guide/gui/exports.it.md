@@ -61,6 +61,7 @@ le forme ceramiche simili, la calibrazione di un sensore. Le esportazioni che sc
 | **Modello leggero con normal map** | poche facce, una texture di colore e una normal map cotte dal modello completo: GLB e OBJ per il web, Sketchfab e i motori di gioco |
 | **Video di sorvolo** | un MP4 di una camera che gira attorno al modello o alla nuvola: risoluzione fino al 4K, durata, giri, altezza della camera, zoom |
 | **Camere** e **Riferimenti** | CSV o COLMAP; marker con coordinate ed errori |
+| **Per Metashape** e **per WebODM** | una cartella per continuare in quei programmi: camere, calibrazioni, punti di controllo e prodotti, vedi [Ritorno a Metashape e WebODM](../integrations.md#ritorno-a-metashape-e-webodm) |
 | **Pacchetto QField** | vedi [QField in trincea](archaeology.md#qfield-in-trincea) |
 | **Ritagliati** | DEM, ortofoto, modello e nuvola tagliati su un poligono o un riquadro: vedi [Ritaglio](processing.md#ritaglio) |
 
@@ -192,4 +193,5 @@ Modifiche da QField* ([QField](archaeology.md#qfield-in-trincea)).
     `ppg import-model scavo.ppg modello.obj [--new-chunk NOME] [--internal] [--scale] [--offset X,Y,Z] [--up y]
     [--crs EPSG:...]`; `chunk.import_model(path, ...)`, `io.mesh_import.import_model_chunk(doc, path)`;
     `ppg import-metashape`, `ppg import-webodm`, `ppg import-photo3d`, `ppg photo3d-job`;
+    `ppg export-metashape`, `ppg export-webodm` (`io.exchange.export_metashape`, `export_webodm`);
     `integrations.metashape.reimport_model(chunk)`; `io.mesh_ply.read_mesh`, `write_mesh`

@@ -461,6 +461,61 @@ ricostruire qui dalle pose di ODM. Modelli di camera di OpenSfM: `perspective`, 
 `simple_radial`; le camere fisheye e sferiche vengono lasciate fuori. Le pose di un task non
 georeferenziato non vengono importate.
 
+## Ritorno a Metashape e WebODM
+
+Un progetto può anche continuare negli altri due programmi. *File > Esporta > Esporta per Metashape...* ed *Esporta
+per WebODM...* (o `ppg export-metashape progetto.ppg cartella` e `ppg export-webodm progetto.ppg cartella`) scrivono
+una cartella con formati pubblici e documentati, e un `README.txt` con i passi da seguire là.
+
+**Per WebODM / ODM** (`ppg export-webodm PROGETTO USCITA [--chunk] [--copy-photos | --link-photos]`):
+
+| File | Che cosa contiene |
+| --- | --- |
+| `images/` o `images.txt` | le foto, copiate o collegate (`--copy-photos`, `--link-photos`), oppure, in modo predefinito, solo il loro elenco |
+| `gcp_list.txt` | il file dei punti di controllo di ODM: il CRS sulla prima riga, poi ogni misura di un marker con coordinate di riferimento (`geo_x geo_y geo_z im_x im_y nome_foto nome_gcp`); i pixel di ODM partono da (0, 0) al centro del primo pixel, quelli di questo programma da (0,5, 0,5): lo spostamento è applicato |
+| `check_points.txt` | i punti di verifica nello stesso formato (ODM non li ha: servono per controllare il suo risultato) |
+| `geo.txt` | la posizione di ogni foto allineata nel CRS del chunk, con la sua accuratezza (opzione `--geo` di ODM); gli angoli sono scritti `nan`, che ODM legge come "nessun angolo": i suoi yaw, pitch e roll sono quelli del corpo di un drone, senza una conversione esatta da una rotazione della camera |
+| `cameras.json` | le calibrazioni come camere OpenSfM (`brown`, o `fisheye_opencv` per gli obiettivi fisheye), per `--cameras` di ODM |
+
+ODM applica una calibrazione di `cameras.json` alle foto il cui identificativo di camera - fatto dai loro EXIF: marca,
+modello, dimensioni, modello di obiettivo e focale, come lo fa ODM - è la sua chiave (con una sola camera si scrive anche la chiave `all`, che ODM applica a tutte le foto); il README elenca le opzioni (`--cameras
+cameras.json`, `--camera-lens`, `--geo geo.txt`, `--use-fixed-camera-params`). Senza sistema di coordinate (un sistema
+locale) `gcp_list.txt` e `geo.txt` non vengono scritti, con un avviso.
+
+**Per Metashape** (`ppg export-metashape PROGETTO USCITA [--chunk] [--products/--no-products] [--max-points N]`):
+
+| File | Che cosa contiene |
+| --- | --- |
+| `cameras.out`, `list.txt` | le camere allineate e i punti di legame con le loro osservazioni nel formato Bundler v0.3, per *File > Import > Import Cameras*; in un sistema locale, il CRS meno uno spostamento tondo (`transform.txt`) |
+| `calibration_<sensore>.xml` | la calibrazione di ogni sensore per *Tools > Camera Calibration > Load* (`f`, `cx`, `cy` dal centro, `b1`, `k1`-`k3`, `p1`, `p2`; gli obiettivi fisheye come `fisheye`) |
+| `reference_cameras.csv`, `reference_markers.csv`, `crs.txt` | i riferimenti per *Import Reference*: posizioni e angoli delle camere, marker con la loro accuratezza (`Enabled` 0 per i punti di verifica), il sistema di coordinate |
+| `marker_projections.csv` | dove ogni marker è stato misurato nelle foto |
+| `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | i prodotti che il chunk ha, nel suo CRS (`--no-products` li lascia fuori) |
+
+Esportando di nuovo nella stessa cartella non si perde nulla di tuo:
+
+- i file nuovi si scrivono per primi, ognuno con un nome provvisorio e poi messo al suo posto: un'esportazione che si
+  ferma a metà lascia interi i file di prima;
+- solo dopo si tolgono i file dell'esportazione precedente dello stesso tipo che non servono più, e solo se non sono
+  cambiati: dimensione e data sono in `.ppg_export_webodm.json` o `.ppg_export_metashape.json`. Uno che hai modificato
+  resta, con un avviso;
+- un tuo file (o uno modificato, o un collegamento) con un nome che serve all'esportazione viene spostato lì accanto
+  (`dem_old1.tif`), con un avviso;
+- una foto il cui nome in `images/` è di un file diverso resta fuori da `gcp_list.txt`, `check_points.txt` e
+  `geo.txt`, con un avviso, e quel file resta: le sue misure non vanno mai alla foto sbagliata;
+- la copia esportata di una foto che ora non si trova (un disco scollegato) resta, con un avviso;
+- i file che il progetto stesso legge - le foto, anche attraverso i collegamenti di un'esportazione precedente, e i
+  prodotti - non vengono mai tolti, spostati o sostituiti.
+
+In Metashape: si aggiungono le foto di `list.txt`, si importano le camere (Bundler), si caricano le calibrazioni, si
+importano i riferimenti, si posizionano i marker, *Update Transform* e *Optimize Cameras*, poi si importano i prodotti.
+
+Quello che i formati non possono portare: Bundler ha una sola focale e due termini radiali per camera, con il punto
+principale al centro (il resto è nell'XML della calibrazione); né Bundler né i CSV portano dove i marker sono stati
+misurati nelle foto (per questo c'è `marker_projections.csv`, per posizionarli di nuovo); OpenSfM e Metashape non hanno
+termini razionali (`k4`-`k6` di FULL_OPENCV: un avviso nomina i sensori); gli obiettivi `FOV` e thin-prism tengono solo
+focale e punto principale; barre di scala, maschere, regioni e disegni restano in questo programma.
+
 ## Photo3D
 
 Due modi:

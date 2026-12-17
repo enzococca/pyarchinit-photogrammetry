@@ -62,6 +62,7 @@ workbook too.
 | **Light model with a normal map** | few faces, a colour texture and a normal map baked from the full model: GLB and OBJ for the web, Sketchfab and game engines |
 | **Fly-through video** | an MP4 of a camera orbiting the model or the cloud: resolution up to 4K, duration, turns, height of the camera, zoom |
 | **Cameras** and **References** | CSV or COLMAP; markers with coordinates and errors |
+| **For Metashape** and **for WebODM** | a folder to go on in those programs: cameras, calibrations, control points and products, see [Back to Metashape and WebODM](../integrations.md#back-to-metashape-and-webodm) |
 | **QField package** | see [QField in the trench](archaeology.md#qfield-in-the-trench) |
 | **Cropped** | DEM, orthophoto, model and cloud cut to a polygon or a box: see [Crop](processing.md#crop) |
 
@@ -190,4 +191,5 @@ Edits from QField* ([QField](archaeology.md#qfield-in-the-trench)).
     `ppg import-model scavo.ppg modello.obj [--new-chunk NAME] [--internal] [--scale] [--offset X,Y,Z] [--up y]
     [--crs EPSG:...]`; `chunk.import_model(path, ...)`, `io.mesh_import.import_model_chunk(doc, path)`;
     `ppg import-metashape`, `ppg import-webodm`, `ppg import-photo3d`, `ppg photo3d-job`;
+    `ppg export-metashape`, `ppg export-webodm` (`io.exchange.export_metashape`, `export_webodm`);
     `integrations.metashape.reimport_model(chunk)`; `io.mesh_ply.read_mesh`, `write_mesh`
