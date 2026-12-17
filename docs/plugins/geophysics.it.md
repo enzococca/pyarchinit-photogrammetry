@@ -371,7 +371,7 @@ esce dalla vista e dal progetto. Il layer torna ogni volta che la vista mostra u
 dalla vista nel pannello *Layer* lascia le anomalie nel progetto. Lo strumento poligono del programma
 disegna unità stratigrafiche, non anomalie.
 
-*File > Esporta > Griglie e anomalie geofisiche (GeoPackage)...* scrive le anomalie nella tabella
+*File > Esporta > Dai plugin > Griglie e anomalie geofisiche (GeoPackage)...* scrive le anomalie nella tabella
 `anomalie`. Con il collegamento dal vivo del programma con QGIS compaiono anche fra i disegni del
 programma, nella tabella *Poligoni (ppg)* (dal programma 1.3.1; prima, nella tabella delle unità), con
 *Anomalie geofisiche* nella colonna `layer`.
@@ -382,7 +382,7 @@ programma, nella tabella *Poligoni (ppg)* (dal programma 1.3.1; prima, nella tab
   compresa) o come Surfer GRD (la banda mostrata nel pannello). Una griglia Surfer non ha rotazione: una
   griglia ruotata viene ricampionata su una griglia con il nord in alto e la stessa cella che la
   contiene, vuota fuori dalla griglia, e la finestra lo dice; il GeoTIFF tiene la griglia com'è.
-* *File > Esporta > Griglie e anomalie geofisiche (GeoPackage)...*: un GeoPackage con i contorni delle
+* *File > Esporta > Dai plugin > Griglie e anomalie geofisiche (GeoPackage)...*: un GeoPackage con i contorni delle
   griglie georeferenziate (tabella `griglie`: nome, tipo, unità, cella, righe, colonne, bande, filtri,
   file), un GeoTIFF di ciascuna accanto e le anomalie disegnate (tabella `anomalie`: etichetta, griglia,
   banda, nota, area in m²). Le altre tabelle di un GeoPackage esistente restano.

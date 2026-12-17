@@ -360,7 +360,7 @@ fuori dall'analisi. I valori che il plugin ha dato ai punti (sotto) vanno con lo
 | *Nome della dimensione (vuoto = dal raster)* | lettere minuscole, cifre e `_`: `temperature`, `ndvi`, `height` |
 | *Poi mostrare il valore nella vista 3D con* | una tavolozza, oppure no |
 
-Anche i risultati del calcolatore raster del programma (*Strumenti > Calcolatore raster*) sono fra i
+Anche i risultati del calcolatore raster del programma (*Strumenti > DEM e terreno > Calcolatore raster*) sono fra i
 *Raster*, con il loro nome: un valore calcolato da più raster va sui punti come gli altri.
 
 * **Colori.** I punti coperti dal raster prendono i suoi colori (le bande a 16 bit o in virgola mobile
@@ -696,7 +696,7 @@ intorno, non il sito.
 * **Bruciare vettori tiene il DEM in memoria**, come gli strumenti DEM del programma: un DEM di centinaia di
   milioni di celle vuole qualche gigabyte.
 * **Non nel plugin.** Il bacino di visibilità è nel plugin [Terreno](terrain.md); un calcolatore raster è
-  nel programma (*Strumenti > Calcolatore raster*), i cui risultati questo plugin prende come valori dei
+  nel programma (*Strumenti > DEM e terreno > Calcolatore raster*), i cui risultati questo plugin prende come valori dei
   punti.
 * **terrio è giovane.** Le sue funzioni possono ancora cambiare prima della versione 1.0; il plugin
   accetta le versioni con cui è stato provato.

@@ -57,10 +57,10 @@ successiva. Il README e il codice sono nel
 
 Quello che il programma fa già resta del programma: la mesh dalla nuvola densa o dalle mappe di
 profondità (*Flusso di lavoro > Costruisci modello...*), la pulizia del modello per confidenza, parti
-staccate e triangoli stirati (*Flusso di lavoro > Pulizia e confidenza > Pulisci il modello...*), il
-taglio con un piano (*Flusso di lavoro > Pulizia e confidenza > Taglia il modello con un piano (parti,
+staccate e triangoli stirati (*Flusso di lavoro > Pulizia e ritaglio > Pulisci il modello...*), il
+taglio con un piano (*Flusso di lavoro > Pulizia e ritaglio > Taglia il modello con un piano (parti,
 fette)...*), la texture (*Flusso di lavoro > Costruisci texture...*) e i volumi di uno scavo dal DEM
-(*Strumenti > Volume scavo / riporto...*). Il plugin aggiunge ciò che MeshLab fa meglio.
+(*Strumenti > DEM e terreno > Volume scavo / riporto...*). Il plugin aggiunge ciò che MeshLab fa meglio.
 
 ## Che cosa serve prima { #before }
 
@@ -199,7 +199,7 @@ Il modello del tutorial, in meno di due secondi: 458.089 facce, 250.084 vertici,
 2-manifold, 925 parti separate - la superficie principale e tanti pezzetti nei campi intorno al tell -
 57.981 spigoli di bordo, 2.636 vertici non-manifold, 434,64 × 324,68 × 24,42 m, lato medio 0,70 m. Un
 modello di terreno aperto costruito dalle foto è raramente chiuso: il volume è per i reperti e gli
-oggetti fotografati tutto intorno. Per il volume di uno scavo usa *Strumenti > Volume scavo /
+oggetti fotografati tutto intorno. Per il volume di uno scavo usa *Strumenti > DEM e terreno > Volume scavo /
 riporto...* sul DEM.
 
 ### 2. Decima { #decimate }

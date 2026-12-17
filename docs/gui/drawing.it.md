@@ -9,7 +9,7 @@ arriva in QGIS con il collegamento dal vivo e va in PyArchInit con *Pubblica*.
 ![La barra laterale con il gruppo Disegno aperto](../img/gui/toolbar-drawing.png)
 
 Gli strumenti sono nella barra laterale a sinistra dell'ortofoto e del DEM, in gruppi: *Naviga*, *Disegno*,
-*Misure*, *Sezioni e analisi*, *Automatico*, *Modifica*, *Layer e uscite*. Un clic su un gruppo apre il suo
+*Misure*, *Sezioni e analisi*, *SAM e patch*, *Layer e uscite*. Un clic su un gruppo apre il suo
 pannello con gli strumenti; la scelta di uno strumento, ++esc++ o un clic sulla vista lo chiudono, la puntina lo
 tiene aperto (vedi [la barra laterale](index.md#la-barra-laterale-della-vista-2d)). *Vista > Barre > Barra di
 disegno classica* li rimette in una barra orizzontale.
@@ -38,7 +38,7 @@ disegno classica* li rimette in una barra orizzontale.
 | ![](../img/gui/icons/apri-in-qgis-collegamento-dal-vivo.png){ width=20 } | **QGIS** | apre i disegni in QGIS ([QGIS dal vivo](archaeology.md#qgis-dal-vivo)) |
 | ![](../img/gui/icons/pubblica.png){ width=20 } | **Pubblica** | scrive in PyArchInit le unità disegnate e le quote |
 
-*Strumenti > Disegno su ortofoto* ha gli stessi strumenti e qualcuno in più che lavora su un'area: *Ritaglio*,
+*Strumenti > Disegno* ha gli stessi strumenti e qualcuno in più che lavora su un'area: *Ritaglio*,
 *Modifica DEM*, *Ritaglia o esporta con il poligono selezionato*. *Area e superficie 3D* (gruppo *Misure*) misura
 un'area.
 
@@ -59,7 +59,7 @@ Le unità disegnate si salvano nel progetto e tornano quando lo si riapre.
 esattamente sui vertici o sui bordi dei layer visibili, segnati da un quadrato (vertice) o da un cerchio (segmento)
 magenta: le unità tracciate lungo un limite esistente lo condividono, senza buchi né sovrapposizioni.
 
-*PyArchInit > Pubblica unita' e quote disegnate* scrive `pyunitastratigrafiche`; *Carica poligoni US sull'ortofoto*
+*PyArchInit > Pubblica unità e quote disegnate* scrive `pyunitastratigrafiche`; *Carica poligoni US sull'ortofoto*
 mostra le unità già nel database.
 
 ??? example "Riga di comando e API"
@@ -206,8 +206,8 @@ prospetti. Dalla riga di comando: `ppg drawings3d progetto.ppg list | export --o
 
 ## Un disegno classificato per orientamento
 
-*Strumenti > Classifica un disegno...* divide le linee di un disegno secondo la loro direzione rispetto a un asse. È il
-primo passo per i plugin che leggono un disegno fatto a mano: le ordinate e i comenti di uno scafo
+*Strumenti > Disegno > Classifica un disegno...* divide le linee di un disegno secondo la loro direzione rispetto a un
+asse. È il primo passo per i plugin che leggono un disegno fatto a mano: le ordinate e i comenti di uno scafo
 ([Relitti](../plugins/shipwreck.md)), i corsi e i giunti di un muro ([Murature](../plugins/masonry.md)). Il programma
 non dà nomi a quello che trova: dice solo quali linee vanno in quale direzione. Il significato lo danno i plugin, dopo
 il controllo sulla tavola.
@@ -284,14 +284,16 @@ orizzontale in un suo layer, con la stessa scelta.
 ## Misure
 
 * **Misura**: distanza e dislivello tra due clic.
-* **Misura area e superficie 3D** (*Area e superficie 3D* nel gruppo *Misure*, o *Strumenti > Disegno su ortofoto*: trascina un riquadro o fai clic su un
+* **Misura area e superficie 3D** (*Area e superficie 3D* nel gruppo *Misure*, o *Strumenti > Disegno*: trascina un
+  riquadro o fai clic su un
   poligono; oppure *Misura l'area e la superficie* su un poligono selezionato): l'area in pianta e quella della
   superficie dal DEM e dal modello, la pendenza media e le quote; il contorno resta nel layer *Misure*. Dà anche il
   **colore Munsell** dell'ortofoto all'interno: la mediana dei suoi pixel senza il decimo più scuro e quello più
   chiaro (ombre, ciottoli, riflessi), come notazione Munsell e tessera più vicina di una tavola dei suoli (`10YR
   5/4`); vedi [colore Munsell](archaeology.md#colore-munsell).
 * Sul DEM la barra di stato mostra la **pendenza** e l'**esposizione** sotto il cursore e, con un DTM conservato
-  come versione, l'altezza dal suolo. *Strumenti > Pendenza del DEM* ed *Esposizione del DEM* fanno i due raster
+  come versione, l'altezza dal suolo. *Strumenti > DEM e terreno > Pendenza del DEM* ed *Esposizione del DEM* fanno i
+  due raster
   (dal bianco al rosso; una ruota di colori dal nord) e li mostrano, con i gradi sotto il cursore. La vista 3D
   colora la nuvola densa per *Altezza dal suolo* una volta classificato il suo terreno.
 
@@ -358,7 +360,7 @@ Altre due voci dello stesso menu danno le unità a un chunk così:
 
 ![La finestra Curve di livello](../img/gui/dialog-contours.png)
 
-**Curve di livello** (*Strumenti > Curve di livello...*, anche nella barra laterale) disegna le linee
+**Curve di livello** (*Strumenti > DEM e terreno > Curve di livello...*, anche nella barra laterale) disegna le linee
 come un layer da interrogare (quota, curva direttrice), che resta quando passi tra DEM e ortofoto, e le esporta come
 DXF, GeoJSON o GeoPackage.
 
@@ -370,7 +372,8 @@ DXF, GeoJSON o GeoPackage.
 
 ![La finestra Volume scavo / riporto](../img/gui/dialog-volume.png)
 
-**Volume scavo / riporto** (*Strumenti > Volume scavo / riporto...*): il riferimento è la superficie prima del
+**Volume scavo / riporto** (*Strumenti > DEM e terreno > Volume scavo / riporto...*): il riferimento è la superficie
+prima del
 lavoro - un piano alla quota del piano di campagna originale o il DEM prima dello scavo. *Scavo* è il volume tolto
 (ora sotto il riferimento), *riporto* quello aggiunto; con *Quota minima* il deposito sopra il punto più basso. Le
 celle parziali lungo il bordo del poligono sono pesate per la parte che coprono. I volumi tra le fasi di uno scavo
@@ -381,7 +384,8 @@ sono in [Fasi dello scavo](archaeology.md#fasi-dello-scavo).
 
 ## Segment Anything
 
-SAM 2.1 disegna le unità da solo. Si installa a richiesta (*Strumenti > Segment Anything 2.1 > Installa / aggiorna
+SAM 2.1 disegna le unità da solo. Si installa a richiesta (*Strumenti > Disegno > Segment Anything (SAM) > Installa /
+aggiorna
 SAM 2.1...*) nel suo ambiente, con la versione di PyTorch per la scheda grafica: CUDA sulle schede NVIDIA (scelta
 dall'installatore su Windows e Linux), la GPU di Apple con MPS sul Mac (circa 3,5 volte più veloce della CPU su un
 M4 Pro). La finestra alla fine dell'installazione dice quale si usa.
@@ -420,7 +424,8 @@ grande richieste, forma compatta), la malta e la terra se ne vanno. Formano il l
 salvato con il progetto: un riquadro disegnato di nuovo sostituisce le pietre al suo interno, e quelle sbagliate si
 tolgono con *Seleziona* e ++delete++.
 
-*Strumenti > Segment Anything 2.1 > Esporta il disegno delle pietre* le scrive come DXF (polilinee chiuse sul layer
+*Strumenti > Disegno > Segment Anything (SAM) > Esporta il disegno delle pietre* le scrive come DXF (polilinee chiuse
+sul layer
 `PIETRE`), SVG in scala o GeoJSON, nelle coordinate dell'immagine (metri lungo e su per il muro per un prospetto).
 
 #### Due modi di scansione

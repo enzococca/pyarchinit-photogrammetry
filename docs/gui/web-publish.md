@@ -83,8 +83,8 @@ in there, and when wrangler ends the program checks again by itself (the login a
 Nothing of what wrangler prints - the sign-in address, the account - is kept, written to the Log pane or shown: only
 whether it worked. The program never reads wrangler's files.
 
-**A terminal from the program** (since 1.10.1): *Tools > Open a terminal* opens the terminal of your system in the
-folder of the project with `ppg`, `npx` and `wrangler` reachable ([Tools](menus.md#tools)).
+**A terminal from the program** (since 1.10.1): *Tools > Automation > Open a terminal* opens the terminal of your
+system in the folder of the project with `ppg`, `npx` and `wrangler` reachable ([Tools](menus.md#tools)).
 
 **Started from the application** (Finder, Start menu) wrangler has no folder of its own to work in: since 1.10.1 the
 program gives it a cache folder of yours in the temporary directory (`WRANGLER_CACHE_DIR`, unless you set one), so

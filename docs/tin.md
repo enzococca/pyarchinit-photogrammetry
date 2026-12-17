@@ -14,7 +14,7 @@ ones where it is flat.*
 
 ## Building the TIN
 
-*Tools > TIN...* (also in *Tools > TIN and break lines*). **Points of the TIN**:
+*Tools > DEM and terrain > TIN and break lines > TIN...*. **Points of the TIN**:
 
 * **DEM: triangles refined to the tolerance** - the TIN starts from the corners of the DEM and adds, round after round,
   the cells the triangles miss the most, until every cell of the DEM is within the **tolerance**. Left empty, the
@@ -39,7 +39,8 @@ layer *TIN*, the constrained ones thicker.
 
 ## Break lines
 
-The **Break lines** tool of the tool rail of the 2D view (group *Drawing*) (or *Tools > TIN and break lines > Draw break lines*) draws them on the
+The **Break lines** tool of the tool rail of the 2D view (group *Drawing*) (or *Tools > DEM and terrain > TIN and break
+lines > Draw break lines*) draws them on the
 orthophoto or the DEM: a click for each vertex, double click or ++enter++ to finish, ++backspace++ removes the last
 vertex, ++esc++ cancels. The menu of the button chooses the kind of the next lines:
 
@@ -55,9 +56,9 @@ are saved with the drawings of the project, in the layer *Break lines*: select o
 
 They serve also **outside the TIN**:
 
-* *Edit DEM* (*Tools > Drawing on the orthophoto*) offers *Use the break lines drawn that touch the area or its edge*:
+* *Edit DEM* (*Tools > Drawing*) offers *Use the break lines drawn that touch the area or its edge*:
   their heights stay when the area is filled ([Editing the DEM](gui/processing.md#editing-the-dem));
-* *Tools > TIN and break lines > Export the break lines...* writes them as DXF (layer `LINEE`, a 3D polyline when
+* *Tools > Drawing > Export the break lines...* writes them as DXF (layer `LINEE`, a 3D polyline when
   every vertex has a height, the colour of its kind), GeoPackage (table `linee`, with Z) or GeoJSON (property `kind`,
   as `ppg tin build --breaklines` reads them);
 * the live link with QGIS and the QField package carry them as a layer, to look at.

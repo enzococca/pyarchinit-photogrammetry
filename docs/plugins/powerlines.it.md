@@ -170,15 +170,15 @@ modello...*.
 
 ### 3. Esportazioni { #export }
 
-* *File > Esporta > Linee elettriche (GeoPackage)...*: la tabella `linee_elettriche` (linee 3D con un
+* *File > Esporta > Dai plugin > Linee elettriche (GeoPackage)...*: la tabella `linee_elettriche` (linee 3D con un
   vertice ogni metro) e la tabella `pali` (punti 3D al piede dei pali), nel sistema di riferimento del
   chunk. Un GeoPackage esistente tiene le sue altre tabelle. Un file che esiste e non è un GeoPackage non
   viene mai cancellato né scritto: l'esportazione si ferma con *... esiste e non e' un GeoPackage: il
   plugin non lo sovrascrive*.
-* *File > Esporta > Linee elettriche (DXF)...*: i conduttori come polilinee 3D sul layer
+* *File > Esporta > Dai plugin > Linee elettriche (DXF)...*: i conduttori come polilinee 3D sul layer
   `LINEE_ELETTRICHE`, i pali come linee verticali su `PALI`, le etichette `L1`, `P1`... su `ETICHETTE`;
   metri, nelle coordinate del rilievo.
-* *File > Esporta > Linee elettriche (CSV)...*: una riga per conduttore con i suoi attributi e le sue due
+* *File > Esporta > Dai plugin > Linee elettriche (CSV)...*: una riga per conduttore con i suoi attributi e le sue due
   estremità; i pali in `<nome>_pali.csv` accanto.
 
 ## Dalla riga di comando { #cli }

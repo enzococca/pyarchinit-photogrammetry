@@ -128,7 +128,7 @@ georeferenziazione*).
 
 ### Diagnostica dell'allineamento
 
-*Strumenti > Diagnostica dell'allineamento* dice perché un allineamento non va:
+*Flusso di lavoro > Controllo dell'allineamento* dice perché un allineamento non va:
 
 | Strumento | Cosa mostra |
 | --- | --- |
@@ -139,8 +139,8 @@ georeferenziazione*).
 
 ### Controllo prima di lasciare il sito
 
-*Flusso di lavoro > Controllo prima di lasciare il sito*, subito dopo l'allineamento, mentre il saggio è ancora
-aperto:
+*Flusso di lavoro > Controllo dell'allineamento > Controllo prima di lasciare il sito*, subito dopo l'allineamento,
+mentre il saggio è ancora aperto:
 
 * la **mappa di quante foto inquadrano ogni punto**: rosso scuro nessuna, rosso una, arancio due, giallo tre o
   quattro, verde di più; il numero di foto sotto il cursore; *Copertura delle foto* nell'area di lavoro;
@@ -149,7 +149,8 @@ aperto:
 
 ### Precisione
 
-*Precisione* in *Riferimenti*, oppure *Flusso di lavoro > Stima la precisione*: la deviazione standard di ogni
+*Precisione* in *Riferimenti*, oppure *Flusso di lavoro > Controllo dell'allineamento > Stima la precisione*: la
+deviazione standard di ogni
 posizione di camera, marker e punto di legame dalla covarianza del bundle adjustment, rispetto ai punti di
 controllo e alla loro accuratezza (o al GPS delle foto).
 
@@ -239,7 +240,7 @@ volumi poi lo usano. Il rumore (classi 7 e 18) non fa mai un DEM né una mesh.
 | **Superficie** | il DEM, il modello o la nuvola densa su cui si proiettano le foto |
 | **Fusione** | *Mosaico senza cuciture* (di base: i dettagli di ogni cella dalla sua foto migliore, le differenze di luce sfumate lungo le cuciture), *Nessuna (una foto per cella)* o *Media delle foto* |
 | **Livella il tono delle foto su qualche metro** | con il mosaico senza cuciture: le foto rimaste più chiare o più scure delle vicine si raccordano su 128 pixel invece che lungo la sola cucitura, così l'ortofoto vista da lontano non mostra bordi diritti (attivo di base) |
-| **Correzione colore** | esposizione di ogni foto e vignettatura di ogni obiettivo, misurate la prima volta su punti visti da più foto, o prima con *Strumenti > Calibra i colori delle foto* |
+| **Correzione colore** | esposizione di ogni foto e vignettatura di ogni obiettivo, misurate la prima volta su punti visti da più foto, o prima con *Strumenti > Foto e maschere > Calibra i colori delle foto* |
 | **Togli persone e mezzi visti da poche foto** | dove tre o più foto vedono una cella, la migliore che va d'accordo con le altre |
 | **Riempi i piccoli buchi** | fino a 100 pixel che nessuna foto vede, dai loro bordi; i buchi più grandi restano trasparenti |
 | **Classi nascoste** | con una nuvola classificata, le classi scelte rese trasparenti dove sono la superficie visibile (attrezzi, persone, vegetazione) |
@@ -291,7 +292,7 @@ Le versioni conservate stanno in `versions/` dentro la cartella del chunk.
 
 ![La finestra Pulisci la nuvola densa](../img/gui/dialog-clean-cloud.png)
 
-**Confidenza** (*Flusso di lavoro > Pulizia e confidenza > Calcola la confidenza*): per la nuvola densa e/o i
+**Confidenza** (*Flusso di lavoro > Pulizia e ritaglio > Calcola la confidenza*): per la nuvola densa e/o i
 vertici del modello, il numero di mappe di profondità che confermano ogni punto (entro l'1 % della sua distanza
 dalla camera, la tolleranza della fusione; mezzo spigolo per un vertice); la nuvola fusa ce l'ha già. La vista 3D
 (*Colori > Confidenza*, anche per il modello) colora gli intervalli 0 (grigio: nessuna mappa, per esempio un buco
@@ -315,8 +316,7 @@ Ogni pulizia può prima conservare la versione attuale.
 
 ## Ritaglio
 
-*Ritaglio* in *Strumenti > Disegno su ortofoto* (o *File > Esporta > Ritagliati...*, *Pulizia e confidenza >
-Ritaglia*):
+*Ritaglio* in *Strumenti > Disegno* (o *File > Esporta > Ritagliati...*, *Pulizia e ritaglio > Ritaglia*):
 trascina un riquadro o fai clic su un poligono (doppio clic per chiudere) sull'ortofoto o sul DEM; oppure
 seleziona un poligono (un'unità) e *Ritaglia o esporta con il poligono selezionato*. Poi scegli i prodotti:
 
@@ -336,7 +336,7 @@ Modello e nuvola si possono anche limitare in quota.
 
 ![La finestra Taglia il modello](../img/gui/dialog-cut-model.png)
 
-*Taglia* nella vista 3D, oppure *Flusso di lavoro > Pulizia e confidenza > Taglia il modello con un piano*. Il
+*Taglia* nella vista 3D, oppure *Flusso di lavoro > Pulizia e ritaglio > Taglia il modello con un piano*. Il
 piano:
 
 * **orizzontale** (un clic alla quota), **verticale** (due clic: il piano per la loro linea in pianta), **per tre
@@ -370,7 +370,8 @@ regione* torna a tutto ciò che vedono le foto.
 
 Un rilievo senza coordinate - niente punti di controllo, niente GPS utilizzabile - esce dall'allineamento in un
 sistema tutto suo: il saggio inclinato di qualche grado, un oggetto coricato su un fianco, l'origine da qualche
-parte nel mezzo. *Flusso di lavoro > Orienta il sistema locale...* mette quel sistema dove deve stare: un'origine,
+parte nel mezzo. *Flusso di lavoro > Marker e riferimenti > Orienta il sistema locale...* mette quel sistema dove deve
+stare: un'origine,
 un asse x e un piano orizzontale scelti sul rilievo stesso. Il chunk resta LOCALE; nulla viene ricalcolato dalle
 foto.
 
@@ -452,7 +453,8 @@ dai marker di orientamento (il risultato dice quante).
 
 ## Prospetti
 
-*Flusso di lavoro > Prospetto o sviluppo cilindrico...*, *Prospetto* nel pannello *Sezioni*, oppure il pulsante
+*Flusso di lavoro > Prospetti e sviluppi > Prospetto o sviluppo cilindrico...*, *Prospetto* nel pannello *Sezioni*,
+oppure il pulsante
 **Prospetto** della vista 3D. Ortofoto e rilievo del modello vengono costruiti su un piano, o su un cilindro, che
 viene da:
 
@@ -468,8 +470,8 @@ viene da:
   secondo;
 * il **cilindro di un poligono selezionato**: lo sviluppo di un pozzo o di una torre, visto da dentro o da fuori;
 * un **muro tracciato in pianta**: una linea cliccata sull'ortofoto o sul DEM, spezzata o curva, lungo la quale la
-  faccia del muro viene distesa girando gli spigoli (*Flusso di lavoro > Muro tracciato in pianta...*, vedi
-  [Un muro tracciato in pianta](#un-muro-tracciato-in-pianta)).
+  faccia del muro viene distesa girando gli spigoli (*Flusso di lavoro > Prospetti e sviluppi > Muro tracciato in
+  pianta...*, vedi [Un muro tracciato in pianta](#un-muro-tracciato-in-pianta)).
 
 **L'asse di uno sviluppo cilindrico.** Il dialogo di un cilindro chiede l'*Asse*:
 
@@ -567,7 +569,8 @@ ferma con un errore. Dalla riga di comando: `--skip-backlit`.
 ### Un muro tracciato in pianta
 
 Un muro che gira gli spigoli, si piega o curva - un recinto, le stanze di un edificio, un muro di terrazza che segue
-il pendio di una collina - non sta su un piano solo. *Flusso di lavoro > Muro tracciato in pianta...* (oppure *Muro
+il pendio di una collina - non sta su un piano solo. *Flusso di lavoro > Prospetti e sviluppi > Muro tracciato in
+pianta...* (oppure *Muro
 tracciato in pianta* come superficie nel dialogo del prospetto) apre a destra il pannello **Muro tracciato in pianta**:
 la linea del muro si traccia sulla pianta, e la sua faccia viene distesa lungo quella linea in un prospetto solo,
 girando gli spigoli, senza i riquadri di più piani incollati insieme.
@@ -873,7 +876,7 @@ Dalla riga di comando: `ppg patch scavo.ppg --elevation "Parete sud" --suggest -
 
 ## Modificare il DEM
 
-*Modifica DEM* in *Strumenti > Disegno su ortofoto* (trascina un riquadro o fai clic su un poligono), oppure
+*Modifica DEM* in *Strumenti > Disegno* (trascina un riquadro o fai clic su un poligono), oppure
 *Modifica il DEM in quest'area* nel menu di un poligono selezionato: le quote dentro l'area tornano dal terreno appena fuori - il
 piano che lo adatta, un'interpolazione lineare, IDW o una quota costante - e le linee selezionate possono fare da
 linee di discontinuità (il bordo di un muro o di un gradino tiene le sue quote). Alberi, tende, mezzi, cumuli di
@@ -882,7 +885,8 @@ terra o buchi della ricostruzione lasciano segni in curve di livello e volumi; i
 
 ## Vuoti del DEM
 
-*Strumenti > Interpola i vuoti del DEM...* (o i due campi *Interpola i vuoti* di *Costruisci DEM*): i buchi senza
+*Strumenti > DEM e terreno > Interpola i vuoti del DEM...* (o i due campi *Interpola i vuoti* di *Costruisci DEM*): i
+buchi senza
 quote circondati da quote - una pozzanghera, un'ombra, un vuoto della ricostruzione - ricevono quote dai loro
 bordi, la superficie liscia che raccorda il bordo (interpolazione armonica: un piano resta un piano, nessuna quota
 sale sopra o scende sotto quelle del bordo). Si riempiono solo i buchi fino alla **larghezza** (m, la parte più
@@ -901,8 +905,8 @@ buchi dell'ortofoto. Da riga di comando: `ppg dem-fill-voids scavo.ppg --max-wid
 
 ## Coregistrazione dei DEM
 
-*Strumenti > Coregistra DEM...*: il DEM del chunk attivo viene spostato su un riferimento - il DEM di un altro
-chunk o una versione conservata di un DEM qualunque - dove il terreno non è cambiato: spostamento orizzontale
+*Strumenti > DEM e terreno > Coregistra DEM...*: il DEM del chunk attivo viene spostato su un riferimento - il DEM di
+un altro chunk o una versione conservata di un DEM qualunque - dove il terreno non è cambiato: spostamento orizzontale
 (Nuth e Kääb), verticale e, se spuntato, inclinazione.
 
 * Le celle cambiate (lo scavo, i cumuli di terra) vengono trovate e lasciate fuori da sole; con dei poligoni
@@ -931,7 +935,8 @@ Le [fasi dello scavo](archaeology.md#fasi-dello-scavo) coregistrano così i loro
 L'ortofoto prende ogni cella dalla foto migliore; una patch sceglie la foto a mano in un'area (la chioma di un
 albero sopra un muro, una persona nel saggio, un'ombra).
 
-1. *Patch* nella barra laterale (gruppo *Automatico*) (o *Strumenti > Patch dell'ortofoto*): trascina un riquadro o fai clic sui vertici
+1. *Patch* nella barra laterale (gruppo *SAM e patch*) (o *Strumenti > Ortofoto > Patch dell'ortofoto*): trascina un
+   riquadro o fai clic sui vertici
    di un poligono e doppio clic; oppure seleziona un poligono (un'unità) e scegli *Assegna immagini a quest'area*
    dal suo menu.
 2. La finestra mostra l'area com'è ora e, per la foto scelta nell'elenco, l'area come verrebbe. L'elenco ha le foto
@@ -975,7 +980,7 @@ Il progetto viene salvato dopo ogni passo; se il batch si ferma (mancanza di cor
 
 ![La finestra Nodi di rete](../img/gui/dialog-nodes.png)
 
-*Strumenti > Nodi di rete...*: altri computer che lavorano a questo progetto dalla cartella condivisa del
+*Strumenti > Automazione > Nodi di rete...*: altri computer che lavorano a questo progetto dalla cartella condivisa del
 progetto.
 
 * La finestra dà la cartella da passare a `ppg node` su ognuno, ed elenca i nodi presenti con i loro core e GPU.

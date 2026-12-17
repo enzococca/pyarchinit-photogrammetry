@@ -7,11 +7,11 @@ bars between markers.
 
 | Command | What it adds |
 | --- | --- |
-| *Workflow > Add photos...* / *Add folder...* | photos into the active chunk; a flight split over several folders (the rolls of a camera, `100MEDIA` and `101MEDIA`, whose numbering starts again) is added folder after folder or as the parent folder in one go: names that repeat take their folder as a prefix, files already in the chunk are left out |
-| *Workflow > Add video...* | frames chosen when the view has moved by a share of its width (the sharpest around that moment) or one every few seconds, written in a folder beside the video; with the `.SRT` of a DJI drone beside the video every frame gets its GPS position |
-| *Workflow > Add 360° photos...* | every equirectangular photo becomes the six faces of a cube (the faces to keep - *Down* often shows only the tripod - their width in degrees and size), written in `facce_360` beside the photos; in the alignment the faces of one photo stay together as a rig |
-| *Workflow > Relink photos (another folder)...* | the photos with the same names in another folder and its subfolders: a copy on an external disk of a Dropbox folder kept online only, a moved folder |
-| *Change path...* (right click in the *Photos* pane) · *Workflow > Change path of the selected photos...* | the selected photos read from other files: one photo from the file you choose (any name), several from the files with the same names in the folder you choose and its subfolders; *Edit > Undo* takes it back |
+| *Workflow > Photos and chunks > Add photos...* / *Add folder...* | photos into the active chunk; a flight split over several folders (the rolls of a camera, `100MEDIA` and `101MEDIA`, whose numbering starts again) is added folder after folder or as the parent folder in one go: names that repeat take their folder as a prefix, files already in the chunk are left out |
+| *Workflow > Photos and chunks > Add video...* | frames chosen when the view has moved by a share of its width (the sharpest around that moment) or one every few seconds, written in a folder beside the video; with the `.SRT` of a DJI drone beside the video every frame gets its GPS position |
+| *Workflow > Photos and chunks > Add 360° photos...* | every equirectangular photo becomes the six faces of a cube (the faces to keep - *Down* often shows only the tripod - their width in degrees and size), written in `facce_360` beside the photos; in the alignment the faces of one photo stay together as a rig |
+| *Workflow > Photos and chunks > Relink photos (another folder)...* | the photos with the same names in another folder and its subfolders: a copy on an external disk of a Dropbox folder kept online only, a moved folder |
+| *Change path...* (right click in the *Photos* pane) · *Workflow > Photos and chunks > Change path of the selected photos...* | the selected photos read from other files: one photo from the file you choose (any name), several from the files with the same names in the folder you choose and its subfolders; *Edit > Undo* takes it back |
 
 The files of a **multispectral camera** are recognised when you add photos: the window offers to add them as
 captures and opens the *Multispectral* pane, so the bands are not aligned as if they were different views
@@ -625,7 +625,7 @@ ppg gnss positions survey.ppg cameras.csv --crs EPSG:9989 --epoch 2026.82   # po
 ## Masks
 
 The masked parts of a photo (red on it) are not used to align, in the depth maps, in the orthophoto or in
-the texture. *Tools > Masks of the photos*:
+the texture. *Tools > Photos and masks > Masks of the photos*:
 
 * **draw** a mask on the photo shown: click the vertices, double click or ++enter++ closes, ++esc++ drops;
   *Remove the mask* or ++shift++ + double click gives the area back; *Show the masks* hides the red;
@@ -641,13 +641,13 @@ camera.
 
 ![A photo with its markers](../img/gui/view-photo.png)
 
-The markers are the targets and the points measured in the photos; *Workflow > Detect coded markers...* finds
-the printed coded targets by itself.
+The markers are the targets and the points measured in the photos; *Workflow > Markers and references > Detect coded
+markers...* finds the printed coded targets by itself.
 
 ### Coded targets
 
-*Workflow > Detect coded markers...* finds two kinds of printed targets; each becomes a marker `target <code>`
-with its centre in every photo that shows it:
+*Workflow > Markers and references > Detect coded markers...* finds two kinds of printed targets; each becomes a marker
+`target <code>` with its centre in every photo that shows it:
 
 * **ArUco and AprilTag squares** (`aruco_4x4_50` and the other dictionaries): the marker point is the centre of the
   square; codes start from 0.
@@ -661,7 +661,8 @@ Circular targets are read in any rotation, under perspective and blur, down to a
 3.5 pixels in radius); the ring is matched against every target of the family, so a number is given only when one
 target clearly fits.
 
-**Printing them**: *Tools > Target > Print target sheets...* writes sheets of any type as **PDF or SVG (vector)** or
+**Printing them**: *Workflow > Markers and references > Print target sheets...* writes sheets of any type as **PDF or
+SVG (vector)** or
 PNG: choose the type, the codes (`1-12`, `1,5,7`; empty = the first twelve), the size (the side of the square, or
 the outer diameter of the ring of a circular target), A4 or A3, and *One target per page* for large targets (the
 largest that fits the page, the number printed under it). *Printable scale bar...* and *Turntable mat...* take
@@ -719,8 +720,8 @@ Every confirmation places the marker again (two green flags: triangulated) and m
 other photos to where it is now. Blue flags are estimates, not measurements: they never move a marker that has
 a green one, nor enter the camera optimisation.
 
-*Refine the blue flags* (right click in *Reference*, for the selected markers or all of them, or *Workflow >
-Refine the blue flags of the markers*) looks for the point of every blue flag in its photo by image
+*Refine the blue flags* (right click in *Reference*, for the selected markers or all of them, or *Workflow > Markers
+and references > Refine the blue flags of the markers*) looks for the point of every blue flag in its photo by image
 correlation, on the surface around the marker: the flags found become measurements (automatic, as detected
 targets), the others stay blue to confirm by hand.
 
@@ -767,11 +768,12 @@ their length and error; the workspace lists them under the chunk.
 
 ### Importing and printing bars
 
-* *Import bars...* (or *Workflow > Import scale bars (CSV)*): a text file with
+* *Import bars...* (or *Workflow > Markers and references > Import scale bars (CSV)*): a text file with
   `marker_a, marker_b, distance[, accuracy[, check]]` per line, separated by commas, semicolons, tabs or spaces;
   markers by name (`target 12`) or target code (`12`); a header line is skipped and pairs whose markers are not
   in the chunk are listed in the log.
-* *Tools > Target > Printable scale bar...*: one page per bar with two coded targets at a known distance (the
+* *Workflow > Markers and references > Printable scale bar...*: one page per bar with two coded targets at a known
+  distance (the
   last codes of the dictionary, 48-49 for `aruco_4x4_50`, so they never clash with target sheets and turntable
   mats), a 10 cm ruler to check that it was printed at 100 %, and the CSV of the bars next to the PDF. Glue the
   page on something rigid, photograph it with the object, detect the markers and import the CSV.

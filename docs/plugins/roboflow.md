@@ -37,7 +37,7 @@ install. Its README and source code are in the
 | The mask | the objects numbered in a GeoTIFF that the raster calculator reads by itself (`roboflow_<run>_mask`); with the program 2.2.0 or later also in the register of the layers, coloured by class |
 | Send to Roboflow | the tiles of the run into a Roboflow project, in a batch named after the run, to label and train the next version of the model |
 
-The units made by the plugin are units as those you draw: they are in the live link with QGIS, *Tools >
+The units made by the plugin are units as those you draw: they are in the live link with QGIS, *Tools > Archaeology >
 Propose US and relationships (Extended Matrix)...* numbers them, and they go to the US forms of PyArchInit.
 
 ## What you need first { #before }
@@ -115,7 +115,7 @@ threshold or resolution: each is a layer of its own (`cocci-scavo/3`, `cocci-sca
 ### Units { #units }
 
 *Units...* asks which proposals - those selected on the view, those not yet units, or all - of which class,
-and the kind (US, USM, USR, USD, USV). The units are made without a number: *Tools > Propose US and
+and the kind (US, USM, USR, USD, USV). The units are made without a number: *Tools > Archaeology > Propose US and
 relationships (Extended Matrix)...* numbers them, and **Layers > Identify / group...** gives them identifiers
 and names in bulk, as for those of [Samgeo](samgeo.md#units). One **Edit > Undo** takes them all away. The
 proposals already made units stay in the layer as outlines; when all of them are units, the layer is hidden.

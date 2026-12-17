@@ -8,8 +8,8 @@ with *Edit > Undo*.
 
 ## Mask from a colour
 
-*Tools > Mask from colour...* turns the cells of the orthophoto of the active chunk within a range of colours into
-the polygons of a layer of [free drawings](drawing.md), with their heights from the DEM.
+*Tools > Orthophoto > Mask from colour...* turns the cells of the orthophoto of the active chunk within a range of
+colours into the polygons of a layer of [free drawings](drawing.md), with their heights from the DEM.
 
 ![Mask from colour: the range sampled on a pond, the preview on the copy of the orthophoto](../img/gui/colour-mask-dialog.png)
 
@@ -45,8 +45,8 @@ Seen from above through still water, the bottom looks shallower than it is: the 
 higher, by the refraction at the surface. With the **level** of the water L and its **refractive index** n, the points
 of the dense cloud below the level go back to their height: z' = L - n (L - z).
 
-*Tools > Water level and refraction...* (or a double click on *Water: level ...* under the chunk in the Workspace)
-works on the active chunk, which needs a DEM or a dense cloud.
+*Tools > Water > Water level and refraction...* (or a double click on *Water: level ...* under the chunk in the
+Workspace) works on the active chunk, which needs a DEM or a dense cloud.
 
 ![Water level and refraction: the level measured on the edge of a pond](../img/gui/water-dialog.png)
 
@@ -103,7 +103,7 @@ A survey of several years or of several basins does not have one level and one i
 Without basins nothing changes: one level and one n, as before. Basins and factors move with the chunk like the
 level.
 
-*Tools > Water: levels and basins...* opens the pane **Water: levels and basins** (it stays open, movable and
+*Tools > Water > Water: levels and basins...* opens the pane **Water: levels and basins** (it stays open, movable and
 floatable like the other panes; also from *View > Panes*). Four steps, each with its state beside its title (*to do*,
 *done*, *optional*, *running*):
 
@@ -128,7 +128,8 @@ Every change of the levels, basins and factor is one step of *Edit > Undo*.
 ## Merged model
 
 The **models** of several chunks - the blocks of a wreck surveyed in different years, the pieces of a building - become
-**one textured model** of a new chunk: *Workflow > Merge models into one...* or `ppg merge-models`.
+**one textured model** of a new chunk: *Workflow > Combine several chunks > Merge models into one...* or `ppg
+merge-models`.
 
 * The chunks must share the system (aligned or georeferenced); the first gives the system of the new chunk. The source
   chunks are not changed.
@@ -163,7 +164,7 @@ memory nor by the 32,767 pixels of a side that stop OpenCV's `remap`.
 ## Merged orthophoto and DEM
 
 Several chunks of the same site - campaigns of different years, pieces of a building, a dry part and a flooded one -
-once tied in one system can give one orthophoto or one DEM. *Tools > Merged orthophoto and DEM...*:
+once tied in one system can give one orthophoto or one DEM. *Tools > Orthophoto > Merged orthophoto and DEM...*:
 
 ![Merged orthophoto and DEM: two campaigns, an area each](../img/gui/mosaic-dialog.png)
 

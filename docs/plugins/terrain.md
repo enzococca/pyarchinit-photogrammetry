@@ -93,8 +93,8 @@ vehicles, people, tents and the spoil heaps of the excavation are part of it. Fo
 site as it is today that is right; for the water, the hollows, the mounds and the micro-relief of the
 ground it is not: a tree becomes a mound, a parked car a dam across a gully.
 
-* Classify the dense cloud - *Tools > Classification of the cloud*, or the ground classification of the
-  [terrio](terrio.md) plugin - and build a DEM from the *Ground* class only (*Workflow > Build DEM...*,
+* Classify the dense cloud - *Tools > Cloud and model > Classification of the cloud*, or the ground classification of
+  the [terrio](terrio.md) plugin - and build a DEM from the *Ground* class only (*Workflow > Build DEM...*,
   classes). That DEM is a terrain model (DTM): the places under trees and buildings are interpolated.
 * Make it the active version - right click on it in the *Workspace*, *Make active (the other tools use
   it)* - before running the analyses; keep the surface model as another version for the viewshed.
@@ -301,7 +301,7 @@ Select a product in the table, then:
   deleted with the last of the two - the window says when the other one still uses it - and then its
   layers leave the view.
 
-*File > Export > Terrain analyses (GeoPackage)...* writes every line and polygon of the chunk -
+*File > Export > From the plugins > Terrain analyses (GeoPackage)...* writes every line and polygon of the chunk -
 network, basins, depressions, mounds - into one GeoPackage.
 
 **The register of the layers.** Since 0.2.0, with the program 2.2.0 or later, every product goes in the register

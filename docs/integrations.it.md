@@ -314,12 +314,13 @@ nome, davanti va il nome del file (`scavo - Chunk 1`). Il chunk attivo resta lo 
 aggiunto prende il suo posto). Un riepilogo dice che cosa è arrivato da ogni sorgente - chunk, foto, prodotti, sistema
 di coordinate, avvisi - e quali sorgenti non sono entrate e perché: una che non riesce non ferma le altre.
 
-**Niente viene allineato**: ogni chunk tiene il suo sistema. Per metterli insieme si usa *Flusso di lavoro > Allinea
-chunk* (marker, foto in comune o punti) o *Unisci chunk*.
+**Niente viene allineato**: ogni chunk tiene il suo sistema. Per metterli insieme si usa *Flusso di lavoro > Unire più
+chunk > Allinea chunk* (marker, foto in comune o punti) o *Unisci chunk*.
 
 Che cos'altro arriva con i chunk di un `.ppg`:
 
-* i collegamenti fra chunk aggiunti insieme li seguono: un chunk allineato a un altro (*Flusso di lavoro > Allinea
+* i collegamenti fra chunk aggiunti insieme li seguono: un chunk allineato a un altro (*Flusso di lavoro > Unire più
+  chunk > Allinea
   chunk*) resta allineato alla sua copia, un DEM coregistrato su un altro chunk nomina la copia, e i file di un chunk
   fratello (il DEM usato da una coregistrazione o da un proxy US) puntano alle copie. Un collegamento a un chunk *non*
   aggiunto viene tolto e detto nel riepilogo (mai un collegamento a un altro chunk di questo progetto); un file di un
@@ -339,7 +340,8 @@ Che cos'altro arriva con i chunk di un `.ppg`:
 * il sito di questo progetto (*PyArchInit*) non cambia: il riepilogo dice quando la sorgente è di un altro sito;
 * i disegni già pubblicati in PyArchInit tengono il collegamento alle schede che hanno scritto.
 
-**Ortofoto e DEM uniti** del progetto di origine ([*Strumenti > Ortofoto e DEM uniti...*](gui/multi-survey.md#ortofoto-e-dem-uniti))
+**Ortofoto e DEM uniti** del progetto di origine ([*Strumenti > Ortofoto > Ortofoto e DEM
+uniti...*](gui/multi-survey.md#ortofoto-e-dem-uniti))
 non vengono copiati: sono file del progetto di origine, fatti dai suoi chunk dove si trovavano allora. Il riepilogo nomina
 quelli costruiti da un chunk che aggiungi; costruiscili di nuovo qui una volta agganciati i chunk.
 
@@ -542,7 +544,7 @@ esistenti servono già i prodotti da `metashape/` con i loro nomi fissi.
 ## Segment Anything 2.1 nell'applicazione desktop
 
 PyTorch non è dentro l'applicazione. La prima volta che si usa uno strumento SAM, l'interfaccia
-propone di installarlo (*Strumenti > Segment Anything 2.1 > Installa / aggiorna SAM 2.1*): `uv`
+propone di installarlo (*Strumenti > Disegno > Segment Anything (SAM) > Installa / aggiorna SAM 2.1*): `uv`
 (dal PATH o scaricato dalla sua release ufficiale su GitHub) crea un ambiente Python 3.12 in
 `~/Library/Application Support/pyarchinit-photogrammetry/sam-env` (macOS),
 `%LOCALAPPDATA%\pyarchinit-photogrammetry\sam-env` (Windows) o `~/.local/share/...` (Linux),

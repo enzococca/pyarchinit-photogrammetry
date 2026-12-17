@@ -46,8 +46,8 @@ The two ends are combined. You can change the precision of each tie by hand.
 
 There are four ways:
 
-* **Common points** (*Workflow > Common points...*): two chunks side by side, a click in each (see
-  [below](#common-points));
+* **Common points** (*Workflow > Combine several chunks > Common points...*): two chunks side by side, a click in each
+  (see [below](#common-points));
 * **From markers with the same name**: in the ties window, two chunks; a tie for every marker label found in both;
 * **Import...**: a table (CSV) with one tie per row:
   `chunk_a,x_a,y_a,z_a,chunk_b,x_b,y_b,z_b[,precision][,name]`, each point in the world coordinates of its chunk; an
@@ -60,8 +60,8 @@ themselves near points of known coordinates ([below](#benchmarks-and-stakes)).
 
 ## The ties window
 
-*Workflow > Tie chunks together...* opens the window of the ties. It is not modal: you can keep it open while you work
-in the main window and in *Common points*.
+*Workflow > Combine several chunks > Tie chunks together...* opens the window of the ties. It is not modal: you can
+keep it open while you work in the main window and in *Common points*.
 
 ![The ties window after Check: the wrong tie in red, a stable height (orange: to be measured again after Apply)](../img/gui/ties-dialog.png)
 
@@ -161,7 +161,8 @@ step of *Undo*, with the markers of its ends.
 
 ## Common points
 
-*Workflow > Common points...* (or *Common points...* in the ties window) shows **two chunks side by side**, each with
+*Workflow > Combine several chunks > Common points...* (or *Common points...* in the ties window) shows **two chunks
+side by side**, each with
 its orthophoto, DEM or a relief (SLRM and the others already made). The two views are **linked**: zoom and pan in one,
 the other follows, on the same point of the world as the transforms put it now, at the same metres per pixel. The
 cursor of one view is shown as a red cross in the other.
@@ -210,8 +211,8 @@ height: tens of centimetres, sometimes metres. Where the ground did not change b
 around an excavation, a road, a pavement) their DEMs must be at the same height. A **stable height** measures how
 much higher one chunk is than another there, and gives the solve that height only.
 
-*Workflow > Measure stable height...* (or *Measure stable height...* under the table *Stable heights* of the ties
-window) asks:
+*Workflow > Alignment checks > Measure stable height...* (or *Measure stable height...* under the table *Stable
+heights* of the ties window) asks:
 
 * the **chunk** (B) and the chunk it is measured **against** (A): both need a DEM;
 * the **area**: *Automatic* (gentle slopes and cells that agree, over the whole overlap) or a polygon layer of the
@@ -271,10 +272,11 @@ accept it.
 
 ![Find stakes: the proposals, one 40 cm off in red, and the head on the orthophoto and on a photo](../img/gui/stakes-dialog.png)
 
-Open it with **Find stakes...** in the [*Reference*](panes.md#reference) pane or from *Workflow > Find stakes...*. It
-is not modal.
+Open it with **Find stakes...** in the [*Reference*](panes.md#reference) pane or from *Workflow > Markers and
+references > Find stakes...*. It is not modal.
 
-**First detect the coded targets** (*Workflow > Detect coded markers...*). Their footprint is left out of the search,
+**First detect the coded targets** (*Workflow > Markers and references > Detect coded markers...*). Their footprint is
+left out of the search,
 but on a coarse orthophoto (about 1 cm a pixel or coarser) the black cells of a target that was not detected are as
 small as a head and can be proposed.
 

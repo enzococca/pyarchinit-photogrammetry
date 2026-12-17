@@ -8,8 +8,8 @@ annullano con *Modifica > Annulla*.
 
 ## Maschera dal colore
 
-*Strumenti > Maschera dal colore...* trasforma le celle dell'ortofoto del chunk attivo comprese in un intervallo di
-colori nei poligoni di un layer di [disegni liberi](drawing.md), con le quote del DEM.
+*Strumenti > Ortofoto > Maschera dal colore...* trasforma le celle dell'ortofoto del chunk attivo comprese in un
+intervallo di colori nei poligoni di un layer di [disegni liberi](drawing.md), con le quote del DEM.
 
 ![Maschera dal colore: l'intervallo campionato su uno stagno, l'anteprima sulla copia dell'ortofoto](../img/gui/colour-mask-dialog.it.png)
 
@@ -46,8 +46,8 @@ Vista dall'alto attraverso l'acqua ferma, il fondo sembra meno profondo di quant
 fondo più in alto, per la rifrazione sulla superficie. Con il **livello** dell'acqua L e il suo **indice di
 rifrazione** n, i punti della nuvola densa sotto il livello tornano alla loro quota: z' = L - n (L - z).
 
-*Strumenti > Livello dell'acqua e rifrazione...* (o un doppio clic su *Acqua: livello ...* sotto il chunk nell'Area di
-lavoro) lavora sul chunk attivo, che deve avere un DEM o una nuvola densa.
+*Strumenti > Acqua > Livello dell'acqua e rifrazione...* (o un doppio clic su *Acqua: livello ...* sotto il chunk
+nell'Area di lavoro) lavora sul chunk attivo, che deve avere un DEM o una nuvola densa.
 
 ![Livello dell'acqua e rifrazione: il livello misurato sul bordo di uno stagno](../img/gui/water-dialog.it.png)
 
@@ -107,7 +107,8 @@ Un rilievo di più anni o di più bacini non ha un solo livello e un solo indice
 Senza bacini non cambia nulla: un livello e un n, come prima. Bacini e fattori si spostano con il chunk come il
 livello.
 
-*Strumenti > Acqua: livelli e bacini...* apre il pannello **Acqua: livelli e bacini** (resta aperto, si sposta e si
+*Strumenti > Acqua > Acqua: livelli e bacini...* apre il pannello **Acqua: livelli e bacini** (resta aperto, si sposta
+e si
 stacca come gli altri pannelli; anche da *Vista > Pannelli*). Quattro passi, ognuno con il suo stato accanto al titolo
 (*da fare*, *fatto*, *facoltativo*, *in corso*):
 
@@ -132,7 +133,7 @@ Ogni cambiamento di livelli, bacini e fattore è un passo di *Modifica > Annulla
 ## Modello unito
 
 I **modelli** di più chunk - i blocchi di un relitto rilevati in anni diversi, le parti di un edificio - diventano
-**un solo modello con texture** di un nuovo chunk: *Flusso di lavoro > Unisci i modelli in uno...* o
+**un solo modello con texture** di un nuovo chunk: *Flusso di lavoro > Unire più chunk > Unisci i modelli in uno...* o
 `ppg merge-models`.
 
 * I chunk devono essere nello stesso sistema (allineati o georeferenziati); il primo dà il sistema del nuovo chunk. I
@@ -171,7 +172,8 @@ memoria né dai 32.767 pixel di lato che fermano il `remap` di OpenCV.
 ## Ortofoto e DEM uniti
 
 Più chunk dello stesso sito - campagne di anni diversi, parti di un edificio, una parte asciutta e una allagata - una
-volta agganciati in un sistema solo possono dare un'ortofoto o un DEM unico. *Strumenti > Ortofoto e DEM uniti...*:
+volta agganciati in un sistema solo possono dare un'ortofoto o un DEM unico. *Strumenti > Ortofoto > Ortofoto e DEM
+uniti...*:
 
 ![Ortofoto e DEM uniti: due campagne, un'area ciascuna](../img/gui/mosaic-dialog.it.png)
 

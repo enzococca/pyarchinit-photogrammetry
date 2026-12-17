@@ -101,7 +101,7 @@ un singolo temporale, né di una frana.
 Un DEM costruito da tutti i punti della nuvola densa è un modello della superficie: cespugli, alberi,
 tende, cumuli di terra di scavo e persone ne fanno parte, e per la simulazione sono terreno - un albero
 è un rilievo che scivola, un'auto parcheggiata una diga che l'acqua aggira. Costruisci il DEM dalla
-classe *Terreno* (*Strumenti > Classificazione della nuvola*, oppure il plugin [terrio](terrio.md)),
+classe *Terreno* (*Strumenti > Nuvola e modello > Classificazione della nuvola*, oppure il plugin [terrio](terrio.md)),
 rendilo la versione attiva o sceglilo come *DEM di partenza*.
 
 ### La griglia della simulazione { #cell }
@@ -263,7 +263,7 @@ sui numeri: confronta sulle parti lasciate stare.
 ### 5. Esportazione e rimozione { #export }
 
 *Esporta...* scrive lo strato mostrato, o tutti gli strati della simulazione in un unico GeoTIFF con una
-banda con nome per ciascuno (`final`, `dz`, `area`, `anni_100`...). *File > Esporta > Paesaggio nel
+banda con nome per ciascuno (`final`, `dz`, `area`, `anni_100`...). *File > Esporta > Dai plugin > Paesaggio nel
 tempo (GeoTIFF)* esporta tutti gli strati dell'ultima simulazione. *Rimuovi* chiede conferma, poi
 cancella i file della simulazione.
 

@@ -56,8 +56,10 @@ order they appear.
 | **Tables (Excel)...** | every table of the chunk in one Excel file, a sheet each ([details](exports.md#excel-tables)) |
 | **PDF report...** | the processing report to print or hand over ([details](exports.md#pdf-report)) |
 | **QField package (tablet in the trench)...** | orthophoto, DEM, units and spot heights to draw on the tablet ([QField](archaeology.md#qfield-in-the-trench)) |
+| **Export IFC (BIM)...** | the units or their proxies in an IFC file ([BIM and IFC](../bim.md)) |
 | **3D drawings...** | the free drawings as DXF 3D, GeoPackage with Z, GeoJSON or CSV of the vertices ([3D drawings](exports.md#3d-drawings)) |
 | **Cropped by a polygon or a box...** | DEM, orthophoto, model and cloud cut to an area ([Crop](processing.md#crop)) |
+| **From the plugins** | the formats the installed plugins add, in a submenu at the bottom; not there when no plugin exports ([plugins](../plugins.md)) |
 
 !!! note
     Every export of the cloud, the model, the DEM or the orthophoto writes a `<file>.prov.jsonld` beside the
@@ -102,80 +104,74 @@ in QGIS through the live link is one entry.
 
 ![The Workflow menu](../img/gui/menu-workflow.png)
 
-The commands are in working order: first the photos, then the alignment and the references, last the
-products. The step-by-step guide is the [tutorial](../tutorials/tell.md); the details of every step are in
-[Processing](processing.md).
-
-**Photos and chunks**
+The menu follows the phases of the work: first the photos, the markers and the references, then the alignment
+and its checks, the products, several chunks together, last the steps in a row. The step-by-step guide is the
+[tutorial](../tutorials/tell.md); the details of every step are in [Processing](processing.md).
 
 | Item | What it is for |
 | --- | --- |
-| **Add photos...** · **Add folder...** | photos into the active chunk; multispectral captures are recognised by themselves |
-| **Add video...** | the sharpest frames of a video, with the GPS when the `.SRT` of a DJI drone is there |
-| **Add 360° photos...** | every spherical photo becomes the six faces of a cube, aligned together |
-| **Relink photos (another folder)...** | finds the photos with the same names in another folder (moved, on another disk, "online only" on Dropbox) |
-| **Change path of the selected photos...** | the photos selected in the *Photos* pane read from another file (one photo) or from the files with the same names in a folder (several); also *Change path...* in the pane's right-click menu |
-| **Add chunk** | an empty chunk |
-| **Align chunks...** | brings other chunks into the frame of a reference chunk: markers with the same name, photos in common or overlapping clouds; the summary gives, for each chunk, the share of its points on the reference and their median distance ([several chunks together](view3d.md#several-chunks-together)) |
-| **Tie chunks together...** | several chunks solved together from points in common (ties) and known points, with the unknowns chosen for each chunk and a report that shows the wrong ties before applying ([ties between chunks](ties.md)) |
-| **Measure stable height...** | the height of a chunk on another where the ground did not change (their DEMs compared): a stable height in the ties window, z only ([stable height](ties.md#stable-height)) |
-| **Find stakes...** | stakes and benchmarks looked for on the orthophoto and the photos near points of known coordinates, proposed to accept as known ties ([benchmarks and stakes](ties.md#benchmarks-and-stakes)) |
-| **Common points...** | two chunks side by side with linked views: a tie with a click on the same point in each, an end on a photo too ([common points](ties.md#common-points)) |
-| **Orient the local system...** | origin, x axis and horizontal plane of a chunk without coordinates, from three points or a fitted plane ([orienting](processing.md#orienting-a-local-system)) |
-| **Rebuild the stale products** | DEM, orthophoto, elevations and the rasters made in an earlier frame of the chunk, made again in order; one step of *Edit > Undo* |
-| **When rebuilding, keep the active DEM and orthomosaic as versions** | a toggle (off by default): the rebuild leaves the DEM and orthophoto of before among the versions |
-| **Merge chunks...** | a new chunk with the photos, markers, points, clouds and models of chunks already aligned |
-| **Colours from the photos (scans)...** | colours a laser scan with the aligned photos of another chunk |
-
-**Alignment and references**
-
-| Item | What it is for |
-| --- | --- |
-| **Detect coded markers...** | finds the printed targets in the photos |
-| **Refine the blue flags of the markers** | looks in the photos for the exact point of the estimated positions of the markers ([markers](photos-markers.md#guided-placement)) |
+| **Photos and chunks** | the photos, the videos and the chunks of the project: [see below](#workflow-photos-and-chunks) |
+| **Markers and references** | targets, coordinates and known distances: [see below](#workflow-markers-and-references) |
 | **Align photos...** | computes the positions and orientations of the cameras (the window of Metashape's *Align Photos*) |
-| **Import references...** · **Update georeference** | the coordinates of the control points, then the survey in their system |
-| **New scale bar...** · **Import scale bars (CSV)...** | known distances between two markers ([scale bars](photos-markers.md#scale-bars)) |
 | **Optimise cameras** | adjusts the block again with the control points and the bars |
-| **Batch processing...** | a list of steps on several chunks, resumed if it stops ([batch](processing.md#batch-processing)) |
-| **Check before leaving the site** | right after the alignment: areas seen by few photos, blurred photos, markers in few photos |
-| **Estimate the precision** | the precision of cameras, markers, tie points and DEM |
-
-**Products**
-
-| Item | What it is for |
-| --- | --- |
+| **Alignment checks** | whether the alignment is good, and why it fails: [see below](#workflow-alignment-checks) |
+| **Reconstruction region** | the part of the survey to rebuild: [see below](#workflow-reconstruction-region) |
 | **Build dense cloud...** | depth maps and dense cloud |
-| **Crop dense cloud...** | by height or with a cylinder around the turntable axis (takes away mat and targets) |
-| **Cleaning and confidence** | [see below](#workflow-cleaning-and-confidence) |
 | **Build model...** · **Build texture...** | the mesh and its texture |
 | **Build DEM...** · **Build orthophoto...** | the rasters in plan |
-| **Reconstruction region** | [see below](#workflow-reconstruction-region) |
-| **Elevation or cylindrical development...** | orthophoto and relief of a wall, or a section, on a plane (a section trace, markers with the axes chosen), or of a well or a tower on a cylinder ([elevations](processing.md#elevations)) |
-| **Wall traced on the plan...** | the pane of a wall traced on the plan: its line clicked or followed on the plan, snapped onto the face, the elevation unrolled round its corners; other campaigns, comparison sheet, composite ([a wall traced on the plan](processing.md#a-wall-traced-on-the-plan)) |
+| **Elevations and developments** | walls, wells and towers: [see below](#workflow-elevations-and-developments) |
+| **Cleaning and cropping** | confidence, points to remove, products of an area: [see below](#workflow-cleaning-and-cropping) |
+| **Combine several chunks** | several surveys in one frame, and in one: [see below](#workflow-combine-several-chunks) |
 | **Process everything...** ++ctrl+r++ | every step in a row with the default choices |
+| **Batch processing...** | a list of steps on several chunks, resumed if it stops ([batch](processing.md#batch-processing)) |
+| **Rebuild the stale products** | DEM, orthophoto, elevations and the rasters made in an earlier frame of the chunk, made again in order; one step of *Edit > Undo* |
+| **When rebuilding, keep the active DEM and orthomosaic as versions** | a toggle (off by default): the rebuild leaves the DEM and orthophoto of before among the versions |
 
 !!! info "Photos that cannot be read"
     The steps that read the photos (depth maps, texture, orthophoto, *Process everything*) first list the
     photos that do not open, such as the empty files kept online only by Dropbox, iCloud or OneDrive, and
     offer *Relink to another folder*, *Go on without these photos* or *Cancel*.
 
-### Workflow > Cleaning and confidence
-
-![The Cleaning and confidence submenu](../img/gui/menu-workflow-cleaning.png)
+### Workflow > Photos and chunks
 
 | Item | What it is for |
 | --- | --- |
-| **Compute the confidence...** · **Show the confidence in the 3D view** | how many depth maps confirm every point of the cloud and every vertex of the model |
-| **Clean the dense cloud...** | isolated points, points little confirmed, of a class or of a colour |
-| **Clean the model...** | detached pieces, stretched triangles, holes, smoothing, fewer faces |
-| **Clean the tie points (gradual selection)...** | thresholds on error, number of photos and uncertainty, then the optimisation |
-| **Select with the lasso in the 3D view** | points and faces to delete or to keep |
-| **Crop with a polygon or a box...** | the products cut to an area |
-| **Cut the model with a plane (parts, slices)...** | a horizontal, vertical, three-point or dipping plane |
+| **Add photos...** · **Add folder...** | photos into the active chunk; multispectral captures are recognised by themselves |
+| **Add video...** | the sharpest frames of a video, with the GPS when the `.SRT` of a DJI drone is there |
+| **Add 360° photos...** | every spherical photo becomes the six faces of a cube, aligned together |
+| **Add chunk** | an empty chunk |
+| **Relink photos (another folder)...** | finds the photos with the same names in another folder (moved, on another disk, "online only" on Dropbox) |
+| **Change path of the selected photos...** | the photos selected in the *Photos* pane read from another file (one photo) or from the files with the same names in a folder (several); also *Change path...* in the pane's right-click menu |
 
-Every cleaning can first keep a copy of the product among the versions. Details in
-[Processing](processing.md#confidence-and-cleaning).
+### Workflow > Markers and references
+
+![The Markers and references submenu](../img/gui/menu-tools-target.png)
+
+| Item | What it is for |
+| --- | --- |
+| **Detect coded markers...** | finds the printed targets in the photos |
+| **Refine the blue flags of the markers** | looks in the photos for the exact point of the estimated positions of the markers ([markers](photos-markers.md#guided-placement)) |
+| **Find stakes...** | stakes and benchmarks looked for on the orthophoto and the photos near points of known coordinates, proposed to accept as known ties ([benchmarks and stakes](ties.md#benchmarks-and-stakes)) |
+| **Import references...** · **Update georeference** | the coordinates of the control points, then the survey in their system |
+| **Orient the local system...** | origin, x axis and horizontal plane of a chunk without coordinates, from three points or a fitted plane ([orienting](processing.md#orienting-a-local-system)) |
+| **New scale bar...** · **Import scale bars (CSV)...** | known distances between two markers ([scale bars](photos-markers.md#scale-bars)) |
+| **Print target sheets...** | sheets of coded targets to place in the trench |
+| **Turntable mat...** | a mat with a ring of targets and the CSV of their coordinates |
+| **Printable scale bar...** | two targets at a known distance and a 10 cm ruler to check that it printed at 100 % |
+
+### Workflow > Alignment checks
+
+![The Alignment checks submenu](../img/gui/menu-tools-diagnostics.png)
+
+| Item | What it is for |
+| --- | --- |
+| **Check before leaving the site** | right after the alignment: areas seen by few photos, blurred photos, markers in few photos |
+| **Estimate the precision** | the precision of cameras, markers, tie points and DEM |
+| **Measure stable height...** | the height of a chunk on another where the ground did not change (their DEMs compared): a stable height in the ties window, z only ([stable height](ties.md#stable-height)) |
+| **Matching graph...** | which photos connect to which: separate groups and isolated photos in red |
+| **Matches between two photos...** | the two photos selected in the *Photos* pane, with the points that join them |
+| **Tie point residuals in the photo** | where every point was measured and where the model puts it (arrows 20 times longer) |
+| **Camera calibration...** | the parameters of the sensors, fixed calibration and the plot of the distortion |
 
 ### Workflow > Reconstruction region
 
@@ -191,76 +187,74 @@ not the field around it, the pot and not the table.
 | **On the selected polygon (plan)** | over the polygon chosen in plan |
 | **Edit the values...** | centre, size and rotation typed in |
 | **Clear the region** | everything the photos see again |
+| **Region on markers...** | a thin reconstruction region on the plane of three markers (a wall, an object), its thickness along the normal: depth maps, dense cloud and model stay inside it |
+
+### Workflow > Elevations and developments
+
+| Item | What it is for |
+| --- | --- |
+| **Elevation or cylindrical development...** | orthophoto and relief of a wall, or a section, on a plane (a section trace, markers with the axes chosen), or of a well or a tower on a cylinder ([elevations](processing.md#elevations)) |
+| **Wall traced on the plan...** | the pane of a wall traced on the plan: its line clicked or followed on the plan, snapped onto the face, the elevation unrolled round its corners; other campaigns, comparison sheet, composite ([a wall traced on the plan](processing.md#a-wall-traced-on-the-plan)) |
+
+### Workflow > Cleaning and cropping
+
+![The Cleaning and cropping submenu](../img/gui/menu-workflow-cleaning.png)
+
+| Item | What it is for |
+| --- | --- |
+| **Compute the confidence...** · **Show the confidence in the 3D view** | how many depth maps confirm every point of the cloud and every vertex of the model |
+| **Clean the dense cloud...** | isolated points, points little confirmed, of a class or of a colour |
+| **Clean the model...** | detached pieces, stretched triangles, holes, smoothing, fewer faces |
+| **Clean the tie points (gradual selection)...** | thresholds on error, number of photos and uncertainty, then the optimisation |
+| **Select with the lasso in the 3D view** | points and faces to delete or to keep |
+| **Crop with a polygon or a box...** | the products cut to an area |
+| **Cut the model with a plane (parts, slices)...** | a horizontal, vertical, three-point or dipping plane |
+| **Crop dense cloud...** | by height or with a cylinder around the turntable axis (takes away mat and targets) |
+
+Every cleaning can first keep a copy of the product among the versions. Details in
+[Processing](processing.md#confidence-and-cleaning).
+
+### Workflow > Combine several chunks
+
+| Item | What it is for |
+| --- | --- |
+| **Common points...** | two chunks side by side with linked views: a tie with a click on the same point in each, an end on a photo too ([common points](ties.md#common-points)) |
+| **Align chunks...** | brings other chunks into the frame of a reference chunk: markers with the same name, photos in common or overlapping clouds; the summary gives, for each chunk, the share of its points on the reference and their median distance ([several chunks together](view3d.md#several-chunks-together)) |
+| **Tie chunks together...** | several chunks solved together from points in common (ties) and known points, with the unknowns chosen for each chunk and a report that shows the wrong ties before applying ([ties between chunks](ties.md)) |
+| **Merge chunks...** | a new chunk with the photos, markers, points, clouds and models of chunks already aligned |
+| **Merge models into one...** | the models of several chunks in a single model |
 
 ## Tools
 
 ![The Tools menu](../img/gui/menu-tools.png)
 
-The tools that work on the products: drawing and measures, the analyses for archaeology, multispectral,
-thermal and satellite captures, plugins.
+The tools that work on the photos and on the products, gathered by subject: drawing and measures, the rasters,
+the cloud and the model, the analyses for archaeology, multispectral, thermal and satellite captures, plugins.
 
 | Item | What it is for |
 | --- | --- |
-| **Target** | target sheets, turntable mats and scale bars to print ([see below](#tools-target)) |
-| **Calibrate the colours of the photos...** | exposure of every photo and vignetting of the lenses, corrected in orthophoto and texture |
-| **Diagnostics of the alignment** | why an alignment fails: [see below](#tools-diagnostics-of-the-alignment) |
-| **Masks of the photos** | the parts of the photos not to use: [see below](#tools-masks-of-the-photos) |
-| **Drawing on the orthophoto** | the tools of the tool rail of the 2D view: [see below](#tools-drawing-on-the-orthophoto) |
-| **Orthophoto patch (assign images)** | which photo to use in an area of the orthophoto: [see below](#tools-orthophoto-patch) |
-| **Contour lines...** | the contours of the DEM, as a layer to query and export |
-| **Cut / fill volume...** | the volume removed and added against a plane or a DEM of before |
-| **TIN...** | a network of triangles from the DEM, the ground of the cloud or the spot heights, with the break lines as edges ([TIN and break lines](../tin.md)) |
-| **TIN and break lines** | the TIN again, *Contour lines from the TIN...*, *Volume from the TIN...*, *DEM from the TIN*, *Export TIN...*, *Draw break lines*, *Export the break lines...* |
-| **Propose US and relationships (Extended Matrix)...** | number, type and stratigraphic relationships for the units with no number ([US proposal](archaeology.md#us-proposal)) |
-| **Excavation phases (volumes and relationships)...** | a survey per phase: volumes between phases and relationships suggested ([phases](archaeology.md#excavation-phases)) |
-| **Interpolate the voids of the DEM...** | the holes without heights inside the survey filled from their edges up to a width and an area; the cells stay marked ([voids](processing.md#voids-of-the-dem)) |
-| **Coregister DEM...** | moves the DEM onto the DEM of another survey where the ground did not change ([coregistration](processing.md#dem-coregistration)) |
-| **Slope of the DEM** · **Aspect of the DEM** | the rasters of slope and aspect, with the degrees under the cursor |
-| **Calibrate the colour with the colour chart...** | a ColorChecker photographed in the trench makes the Munsell colours comparable |
-| **Relief visualisations...** | sky-view factor, openness, local and multi-scale relief, hillshades ([relief](archaeology.md#relief-visualisations)) |
-| **Raster calculator...** | formulas on the rasters of the project, those of the plugins too, as in QGIS ([calculator](archaeology.md#raster-calculator)) |
-| **Mask from colour...** | the cells of the orthophoto within a range of colours (water, a tarpaulin, the sand) as the polygons of a layer of free drawings, for the crop, the stable height and the water level ([mask from a colour](multi-survey.md#mask-from-a-colour)) |
-| **Water level and refraction...** | the level of the water from its edge or by hand, and the dense cloud below it corrected for the refraction as a new version ([water level](multi-survey.md#water-level-and-refraction)) |
-| **Merged orthophoto and DEM...** | the orthophotos or DEMs of several tied chunks merged into one raster, by priority or by areas, with the chunk each cell comes from ([merged products](multi-survey.md#merged-orthophoto-and-dem)) |
-| **Classify a drawing...** | the lines of a plan or elevation drawing sorted by their direction to an axis (along, across, pairs of parallel lines, other), with a check plate and the layers per group, for the Shipwreck and Masonry plugins ([classified drawing](drawing.md#a-drawing-classified-by-orientation)) |
-| **Region on markers...** | a thin reconstruction region on the plane of three markers (a wall, an object), its thickness along the normal: depth maps, dense cloud and model stay inside it |
-| **Normal map...** | the normals of the surface (model or DEM) on the grid of the orthophoto, red east, green north, blue up; shown in the 2D view and listed in the Workspace |
-| **Section options...** · **Plan slice (horizontal slice)...** | what the sections cut (model or cloud, classes); a plan at a height |
-| **Pottery profile from a mesh...** | diameters, height and profile of a vessel or a sherd ([pottery](archaeology.md#pottery-profiles)) |
-| **3D proxies of the units...** | the solids of the units for the Extended Matrix and BIM ([proxies](archaeology.md#us-proxies)) |
-| **Classification of the cloud** | ground, vegetation, masonry...: [see below](#tools-classification-of-the-cloud) |
-| **Segment Anything 2.1** | units and stones drawn by SAM 2.1: [see below](#tools-segment-anything-21) |
-| **Export IFC (BIM)...** | the units or their proxies in an IFC file ([BIM and IFC](../bim.md)) |
-| **Run Python script...** | a script with the modules of the program ([API](../api.md)) |
-| **Assistant** | *Open the assistant* and *Assistant settings...*: the model that answers ([the assistant](assistant.md)) |
+| **Photos and masks** | the parts of the photos not to use, and their colours: [see below](#tools-photos-and-masks) |
+| **Drawing** | the tools of the tool rail of the 2D view and SAM: [see below](#tools-drawing) |
+| **Orthophoto** | patches, colours, masks and merging of the orthophotos: [see below](#tools-orthophoto) |
+| **DEM and terrain** | contours, volumes, TIN and derived rasters: [see below](#tools-dem-and-terrain) |
+| **Cloud and model** | classes, colours and sections: [see below](#tools-cloud-and-model) |
+| **Archaeology** | units, phases, proxies and pottery: [see below](#tools-archaeology) |
+| **Water** | the water level and the basins: [see below](#tools-water) |
+| **GNSS** | the positions of the photos from the drone: MRK files, positions, autopilot logs and PPK corrections ([GNSS](photos-markers.md#gnss-positions-of-the-photos)) |
 | **Multispectral** · **Thermal** | multispectral and thermal captures: [see below](#tools-multispectral) |
 | **Satellite imagery** | satellite scenes on the DEM of the survey: [see below](#tools-satellite-imagery) |
-| **Network nodes...** | other computers working on the same project ([nodes](processing.md#network-nodes)) |
+| **Assistant** | *Open the assistant* and *Assistant settings...*: the model that answers ([the assistant](assistant.md)) |
+| **Automation** | scripts, other computers and the terminal: [see below](#tools-automation) |
 | **Plugins...** | installs, enables and disables the plugins ([plugins](../plugins.md)) |
-| **Open a terminal** | the terminal of the system in the folder of the project (the home folder without one), with `ppg`, `npx` and `wrangler` reachable; since 1.10.1 ([limits](../limits.md)) |
 
-### Tools > Target
+### Tools > Photos and masks
 
-![The Target submenu](../img/gui/menu-tools-target.png)
-
-| Item | What it prints |
+| Item | What it is for |
 | --- | --- |
-| **Print target sheets...** | sheets of coded targets to place in the trench |
-| **Turntable mat...** | a mat with a ring of targets and the CSV of their coordinates |
-| **Printable scale bar...** | two targets at a known distance and a 10 cm ruler to check that it printed at 100 % |
+| **Masks of the photos** | a submenu: its items are in the table below |
+| **Calibrate the colours of the photos...** | exposure of every photo and vignetting of the lenses, corrected in orthophoto and texture |
 
-### Tools > Diagnostics of the alignment
-
-![The Diagnostics of the alignment submenu](../img/gui/menu-tools-diagnostics.png)
-
-| Item | What it shows |
-| --- | --- |
-| **Matching graph...** | which photos connect to which: separate groups and isolated photos in red |
-| **Matches between two photos...** | the two photos selected in the *Photos* pane, with the points that join them |
-| **Tie point residuals in the photo** | where every point was measured and where the model puts it (arrows 20 times longer) |
-| **Camera calibration...** | the parameters of the sensors, fixed calibration and the plot of the distortion |
-
-### Tools > Masks of the photos
+#### Tools > Photos and masks > Masks of the photos
 
 ![The Masks of the photos submenu](../img/gui/menu-tools-masks.png)
 
@@ -278,9 +272,9 @@ texture.
 | **Masks from the model** · **Masks with SAM 2.1** | only the object stays: from the model or with SAM 2.1 (the object at the centre of the photo) |
 | **Export masks...** · **Remove...** | saves the masks, or removes them from the selected photos or all of them |
 
-### Tools > Drawing on the orthophoto
+### Tools > Drawing
 
-![The Drawing on the orthophoto submenu](../img/gui/menu-tools-drawing.png)
+![The Drawing submenu](../img/gui/menu-tools-drawing.png)
 
 These are the tools of the tool rail of the 2D view, described with their windows in [Drawing and measures](drawing.md).
 
@@ -294,12 +288,38 @@ These are the tools of the tool rail of the 2D view, described with their window
 | **Spot height** · **Measuring point** | a spot height for PyArchInit; a point with elevation, temperature, bands and indices |
 | **Marker** | a marker where you click, projected on the photos that see it |
 | **Crop** · **Orthophoto patch** · **Edit DEM** | work on an area: cut, choose the photos, fill the DEM from the ground around it |
-| **Segment Anything (SAM)** | units drawn by SAM: touch, box, area, stones |
+| **Segment Anything (SAM)** | units drawn by SAM: touch, box, area, stones: [see below](#tools-drawing-segment-anything-sam) |
 | **Snap** | snaps the points to the vertices and segments of the visible layers |
 | **Delete selected** · **Merge selected** · **Clear drawings** | remove or merge features |
 | **Crop or export with the selected polygon...** | the crop of the products on a unit |
+| **Classify a drawing...** | the lines of a plan or elevation drawing sorted by their direction to an axis (along, across, pairs of parallel lines, other), with a check plate and the layers per group, for the Shipwreck and Masonry plugins ([classified drawing](drawing.md#a-drawing-classified-by-orientation)) |
+| **Export the break lines...** | the break lines drawn, for another program ([break lines](../tin.md#break-lines)) |
 
-### Tools > Orthophoto patch
+#### Tools > Drawing > Segment Anything (SAM)
+
+![The Segment Anything (SAM) submenu](../img/gui/menu-tools-sam.png)
+
+| Item | What it is for |
+| --- | --- |
+| **Touch** · **Box** · **Area** | a unit with one click, one object in the box, every unit in the box |
+| **Stones** | every stone in the box: the stone-by-stone drawing of a wall |
+| **The whole orthophoto (scanned by tiles)...** | every unit of the orthophoto, in the layer *Units from SAM* |
+| **Prompts on the photos (on/off)** | segment an object on a photo |
+| **Export the drawing of the stones...** | the stones as DXF, SVG at a scale or GeoJSON |
+| **Model** | the model of SAM, from the fastest to the most accurate |
+| **Install / update SAM 2.1...** · **Remove SAM 2.1** | SAM is installed on request, in its own environment |
+
+### Tools > Orthophoto
+
+| Item | What it is for |
+| --- | --- |
+| **Orthophoto patch (assign images)** | which photo to use in an area of the orthophoto: the table below |
+| **Calibrate the colour with the colour chart...** | a ColorChecker photographed in the trench makes the Munsell colours comparable |
+| **Mask from colour...** | the cells of the orthophoto within a range of colours (water, a tarpaulin, the sand) as the polygons of a layer of free drawings, for the crop, the stable height and the water level ([mask from a colour](multi-survey.md#mask-from-a-colour)) |
+| **Normal map...** | the normals of the surface (model or DEM) on the grid of the orthophoto, red east, green north, blue up; shown in the 2D view and listed in the Workspace |
+| **Merged orthophoto and DEM...** | the orthophotos or DEMs of several tied chunks merged into one raster, by priority or by areas, with the chunk each cell comes from ([merged products](multi-survey.md#merged-orthophoto-and-dem)) |
+
+#### Tools > Orthophoto > Orthophoto patch
 
 ![The Orthophoto patch submenu](../img/gui/menu-tools-patch.png)
 
@@ -312,7 +332,28 @@ These are the tools of the tool rail of the 2D view, described with their window
 
 How to choose the right photo is in [Processing](processing.md#orthophoto-patches).
 
-### Tools > Classification of the cloud
+### Tools > DEM and terrain
+
+| Item | What it is for |
+| --- | --- |
+| **Contour lines...** | the contours of the DEM, as a layer to query and export |
+| **Cut / fill volume...** | the volume removed and added against a plane or a DEM of before |
+| **TIN and break lines** | a network of triangles from the DEM, the ground of the cloud or the spot heights, with the break lines as edges: *TIN...*, *Contour lines from the TIN...*, *Volume from the TIN...*, *DEM from the TIN*, *Export TIN...*, *Draw break lines* ([TIN and break lines](../tin.md)) |
+| **Slope of the DEM** · **Aspect of the DEM** | the rasters of slope and aspect, with the degrees under the cursor |
+| **Relief visualisations...** | sky-view factor, openness, local and multi-scale relief, hillshades ([relief](archaeology.md#relief-visualisations)) |
+| **Raster calculator...** | formulas on the rasters of the project, those of the plugins too, as in QGIS ([calculator](archaeology.md#raster-calculator)) |
+| **Interpolate the voids of the DEM...** | the holes without heights inside the survey filled from their edges up to a width and an area; the cells stay marked ([voids](processing.md#voids-of-the-dem)) |
+| **Coregister DEM...** | moves the DEM onto the DEM of another survey where the ground did not change ([coregistration](processing.md#dem-coregistration)) |
+
+### Tools > Cloud and model
+
+| Item | What it is for |
+| --- | --- |
+| **Classification of the cloud** | ground, vegetation, masonry...: the table below |
+| **Colours from the photos (scans)...** | colours a laser scan with the aligned photos of another chunk |
+| **Section options...** · **Plan slice (horizontal slice)...** | what the sections cut (model or cloud, classes); a plan at a height |
+
+#### Tools > Cloud and model > Classification of the cloud
 
 ![The Classification of the cloud submenu](../img/gui/menu-tools-classification.png)
 
@@ -329,18 +370,29 @@ How to choose the right photo is in [Processing](processing.md#orthophoto-patche
 The classes drive the products: a DTM from the ground only, an orthophoto without tools and people, a mesh
 of the masonry only ([classification](archaeology.md#classification-of-the-cloud)).
 
-### Tools > Segment Anything 2.1
-
-![The Segment Anything 2.1 submenu](../img/gui/menu-tools-sam.png)
+### Tools > Archaeology
 
 | Item | What it is for |
 | --- | --- |
-| **Orthophoto - Touch** · **Box** · **Area** | a unit with one click, one object in the box, every unit in the box |
-| **Orthophoto - Stones** | every stone in the box: the stone-by-stone drawing of a wall |
-| **Orthophoto - all of it, scanned by tiles...** | every unit of the orthophoto, in the layer *Units from SAM* |
-| **Prompts on the photos (on/off)** | segment an object on a photo |
-| **Export the drawing of the stones...** | the stones as DXF, SVG at a scale or GeoJSON |
-| **Install / update SAM 2.1...** · **Remove SAM 2.1** | SAM is installed on request, in its own environment |
+| **Propose US and relationships (Extended Matrix)...** | number, type and stratigraphic relationships for the units with no number ([US proposal](archaeology.md#us-proposal)) |
+| **Excavation phases (volumes and relationships)...** | a survey per phase: volumes between phases and relationships suggested ([phases](archaeology.md#excavation-phases)) |
+| **3D proxies of the units...** | the solids of the units for the Extended Matrix and BIM ([proxies](archaeology.md#us-proxies)) |
+| **Pottery profile from a mesh...** | diameters, height and profile of a vessel or a sherd ([pottery](archaeology.md#pottery-profiles)) |
+
+### Tools > Water
+
+| Item | What it is for |
+| --- | --- |
+| **Water level and refraction...** | the level of the water from its edge or by hand, and the dense cloud below it corrected for the refraction as a new version ([water level](multi-survey.md#water-level-and-refraction)) |
+| **Water: levels and basins...** | the pane of the water levels and the basins of the chunk |
+
+### Tools > Automation
+
+| Item | What it is for |
+| --- | --- |
+| **Run Python script...** | a script with the modules of the program ([API](../api.md)) |
+| **Network nodes...** | other computers working on the same project ([nodes](processing.md#network-nodes)) |
+| **Open a terminal** | the terminal of the system in the folder of the project (the home folder without one), with `ppg`, `npx` and `wrangler` reachable; since 1.10.1 ([limits](../limits.md)) |
 
 ### Tools > Multispectral
 

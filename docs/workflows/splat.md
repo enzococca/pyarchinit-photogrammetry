@@ -17,8 +17,8 @@ and opened in Blender by the *Blender and EMtools* plugin for renders and presen
 
 * The plugins **Spirula**, **Mesh (MeshLab)** and **Blender and EMtools**
   ([Installing a plugin](../plugins/guides.md#install)).
-* SAM 2.1 for the masks: *Tools > Segment Anything 2.1 > Install / update SAM 2.1...* (it is installed in its
-  own environment).
+* SAM 2.1 for the masks: *Tools > Drawing > Segment Anything (SAM) > Install / update SAM 2.1...* (it is installed in
+  its own environment).
 * For Spirula: Spirula Studio (the plugin offers to install it) and a graphics card with Vulkan - Apple chips,
   NVIDIA, AMD, Intel; Intel Macs and ARM computers with Windows or Linux have no build of Spirula Studio
   ([What you need first](../plugins/spirula.md#before)).
@@ -29,9 +29,11 @@ and opened in Blender by the *Blender and EMtools* plugin for renders and presen
 
 ### 1. Photos and masks
 
-*Workflow > Add photos...* with the photos taken all around the object. Then *Tools > Masks of the photos >
-Masks with SAM 2.1*: only the object at the centre of each photo stays, the rest is masked in red
-([Masks](../gui/photos-markers.md#masks), [Tools > Masks of the photos](../gui/menus.md#tools-masks-of-the-photos)).
+*Workflow > Photos and chunks > Add photos...* with the photos taken all around the object. Then *Tools > Photos and
+masks > Masks of the photos > Masks with SAM 2.1*: only the object at the centre of each photo stays, the rest is
+masked in red
+([Masks](../gui/photos-markers.md#masks), [Tools > Photos and masks > Masks of the
+photos](../gui/menus.md#tools-photos-and-masks-masks-of-the-photos)).
 Look through the photos: *Draw the mask on the photo* adds a masked area, *Remove the mask* gives one back.
 Other ways to make them are in the same menu: *Masks from the background...*, *Masks from a colour
 (backdrop)...*, *Masks from the model*, or *Import masks (images)...* made with another program.
@@ -61,7 +63,7 @@ The splat becomes the product *splat* of the chunk.
 
 ### 4. Look at it and export it
 
-*Plugins > Spirula > Open the splat in Spirula Studio*. *File > Export > Splat (PLY 3D Gaussian
+*Plugins > Spirula > Open the splat in Spirula Studio*. *File > Export > From the plugins > Splat (PLY 3D Gaussian
 Splatting)...* writes it in the coordinates of the survey, for other splat viewers
 ([Look at the splat](../plugins/spirula.md#view)).
 

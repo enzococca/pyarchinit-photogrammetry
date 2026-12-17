@@ -124,7 +124,7 @@ in the coordinate system (before, they were out of place until *Update georefere
 
 ### Diagnostics of the alignment
 
-*Tools > Diagnostics of the alignment* tells why an alignment fails:
+*Workflow > Alignment checks* tells why an alignment fails:
 
 | Tool | What it shows |
 | --- | --- |
@@ -135,7 +135,8 @@ in the coordinate system (before, they were out of place until *Update georefere
 
 ### Check before leaving the site
 
-*Workflow > Check before leaving the site*, right after the alignment, while the trench is still open:
+*Workflow > Alignment checks > Check before leaving the site*, right after the alignment, while the trench is still
+open:
 
 * the **map of how many photos frame every point**: dark red none, red one, orange two, yellow three or four,
   green more; the photo count under the cursor; *Coverage of the photos* in the workspace;
@@ -144,8 +145,8 @@ in the coordinate system (before, they were out of place until *Update georefere
 
 ### Precision
 
-*Precision* in *Reference*, or *Workflow > Estimate the precision*: the standard deviation of every camera
-position, marker and tie point from the covariance of the bundle adjustment, relative to the control points and
+*Precision* in *Reference*, or *Workflow > Alignment checks > Estimate the precision*: the standard deviation of every
+camera position, marker and tie point from the covariance of the bundle adjustment, relative to the control points and
 their accuracy (or to the GPS of the photos).
 
 * A column *Precision X/Y/Z (mm)* for markers and cameras, the median of the tie points under the tables, the
@@ -232,7 +233,7 @@ terrain model (DTM), with the gaps under what is left out interpolated; contours
 | **Surface** | the DEM, the model or the dense cloud the photos are projected on |
 | **Blending** | *Seamless mosaic* (default: the details of each cell from its best photo, the differences of light faded along the seams), *None (one photo per cell)* or *Average of the photos* |
 | **Level the tone of the photos over a few metres** | with the seamless mosaic: photos left brighter or darker than their neighbours are joined over 128 pixels instead of along the seam alone, so the orthophoto seen from afar shows no straight edge (on by default) |
-| **Colour correction** | exposure of each photo and vignetting of each lens, measured the first time on points seen by several photos, or before with *Tools > Calibrate the colours of the photos* |
+| **Colour correction** | exposure of each photo and vignetting of each lens, measured the first time on points seen by several photos, or before with *Tools > Photos and masks > Calibrate the colours of the photos* |
 | **Remove people and vehicles seen by few photos** | where three or more photos see a cell, the best one that agrees with the others |
 | **Fill small holes** | up to 100 pixels no photo sees, from their edges; larger holes stay transparent |
 | **Hidden classes** | with a classified cloud, chosen classes made transparent where they are the visible surface (tools, people, vegetation) |
@@ -283,7 +284,7 @@ Kept versions live in `versions/` inside the chunk folder.
 
 ![The Clean the dense cloud window](../img/gui/dialog-clean-cloud.png)
 
-**Confidence** (*Workflow > Cleaning and confidence > Compute the confidence*): for the dense cloud and/or the
+**Confidence** (*Workflow > Cleaning and cropping > Compute the confidence*): for the dense cloud and/or the
 vertices of the model, the number of depth maps that confirm each point (within 1 % of its distance from the
 camera, the tolerance of the fusion; half an edge for a vertex); the fused cloud already has it. The 3D view
 (*Colours > Confidence*, also for the model) colours the ranges 0 (grey: no map, such as a hole the mesh closed),
@@ -307,7 +308,7 @@ Every cleaning can keep the current version first.
 
 ## Crop
 
-*Crop* in *Tools > Drawing on the orthophoto* (or *File > Export > Cropped...*, *Cleaning and confidence > Crop*): drag a box or
+*Crop* in *Tools > Drawing* (or *File > Export > Cropped...*, *Cleaning and cropping > Crop*): drag a box or
 click a polygon (double click to close) on the orthophoto or the DEM; or select a polygon (a unit) and *Crop or
 export with the selected polygon*. Then choose the products:
 
@@ -327,7 +328,7 @@ Model and cloud can also be limited in height.
 
 ![The Cut the model window](../img/gui/dialog-cut-model.png)
 
-*Cut* in the 3D view, or *Workflow > Cleaning and confidence > Cut the model with a plane*. The plane:
+*Cut* in the 3D view, or *Workflow > Cleaning and cropping > Cut the model with a plane*. The plane:
 
 * **horizontal** (a click at the height), **vertical** (two clicks: the plane through their line in plan),
   **through three clicked points**, **dipping** (dip direction and dip);
@@ -360,8 +361,8 @@ the photos see.
 
 A survey without coordinates - no control points, no GPS worth using - comes out of the alignment in a frame of
 its own: the trench leaning by some degrees, an object lying on its side, the origin somewhere in the middle.
-*Workflow > Orient the local system...* puts that frame where it belongs: an origin, an x axis and a horizontal
-plane chosen on the survey itself. The chunk stays LOCAL; nothing is re-computed from the photos.
+*Workflow > Markers and references > Orient the local system...* puts that frame where it belongs: an origin, an x axis
+and a horizontal plane chosen on the survey itself. The chunk stays LOCAL; nothing is re-computed from the photos.
 
 ![The Orient the local system window](../img/orient-dialog.png)
 
@@ -440,7 +441,8 @@ bars give the scale. Photos with GPS positions are replaced by the orientation m
 
 ## Elevations
 
-*Workflow > Elevation or cylindrical development...*, *Elevation* in the *Sections* pane, or the **Elevation** button
+*Workflow > Elevations and developments > Elevation or cylindrical development...*, *Elevation* in the *Sections* pane,
+or the **Elevation** button
 of the 3D view. The orthophoto and the relief of the model are built on a plane, or on a cylinder, that comes from:
 
 * the **vertical plane of a section trace**, seen from where the photos are or from the side chosen;
@@ -455,7 +457,7 @@ of the 3D view. The orthophoto and the relief of the model are built on a plane,
   the first to the second;
 * the **cylinder of a selected polygon**: the development of a well or a tower, seen from inside or from outside;
 * a **wall traced on the plan**: a line clicked on the orthophoto or the DEM, bent or curved, along which the face of
-  the wall is unrolled round its corners (*Workflow > Wall traced on the plan...*, see
+  the wall is unrolled round its corners (*Workflow > Elevations and developments > Wall traced on the plan...*, see
   [A wall traced on the plan](#a-wall-traced-on-the-plan)).
 
 **The axis of a cylindrical development.** The dialog of a cylinder asks for its *Axis*:
@@ -553,7 +555,8 @@ correction is not changed. When every photo is backlit the build stops with an e
 ### A wall traced on the plan
 
 A wall that turns corners, bends or curves - an enclosure, the rooms of a building, a terrace wall that follows the
-slope of a hill - does not lie on one plane. *Workflow > Wall traced on the plan...* (or *Wall traced on the plan* as
+slope of a hill - does not lie on one plane. *Workflow > Elevations and developments > Wall traced on the plan...* (or
+*Wall traced on the plan* as
 the surface in the elevation dialog) opens the pane **Wall traced on the plan** on the right: the line of the wall is
 traced on the plan, and its face is unrolled along that line into one elevation, round its corners, without the
 panels of several planes glued together.
@@ -851,7 +854,7 @@ From the command line: `ppg patch scavo.ppg --elevation "South wall" --suggest -
 
 ## Editing the DEM
 
-*Edit DEM* in *Tools > Drawing on the orthophoto* (drag a box or click a polygon), or *Edit the DEM in this area*
+*Edit DEM* in *Tools > Drawing* (drag a box or click a polygon), or *Edit the DEM in this area*
 in the menu of a selected polygon: the heights inside the area come again from the ground just outside it - the plane that fits
 it, a linear interpolation, IDW or a constant height - and the selected lines can be breaklines (the edge of a
 wall or of a step keeps its heights). Trees, tents, vehicles, spoil heaps or holes of the reconstruction leave
@@ -859,7 +862,8 @@ contour lines and volumes; the DEM as it was stays among the versions (compare i
 
 ## Voids of the DEM
 
-*Tools > Interpolate the voids of the DEM...* (or the two *Interpolate the voids* fields of *Build DEM*): the holes
+*Tools > DEM and terrain > Interpolate the voids of the DEM...* (or the two *Interpolate the voids* fields of *Build
+DEM*): the holes
 without heights enclosed by heights - a puddle, a shadow, a gap of the reconstruction - get heights from their
 edges, the smooth surface that joins the edge (harmonic interpolation: a plane stays a plane, no height goes above
 or below those of the edge). Only holes up to the chosen **width** (m, the widest part) and **area** (m2) are
@@ -876,7 +880,8 @@ the orthophoto. Command line: `ppg dem-fill-voids scavo.ppg --max-width 1`, `ppg
 
 ## DEM coregistration
 
-*Tools > Coregister DEM...*: the DEM of the active chunk is moved onto a reference - the DEM of another chunk or a
+*Tools > DEM and terrain > Coregister DEM...*: the DEM of the active chunk is moved onto a reference - the DEM of
+another chunk or a
 kept version of any DEM - where the ground did not change: horizontal shift (Nuth and Kääb), vertical shift and,
 if ticked, tilt.
 
@@ -906,7 +911,8 @@ volumes.
 The orthophoto takes every cell from the best photo; a patch chooses the photo by hand in an area (a tree crown
 over a wall, a person in the trench, a shadow).
 
-1. *Patch* in the tool rail (group *Automatic*) (or *Tools > Orthophoto patch*): drag a box or click the vertices of a polygon and
+1. *Patch* in the tool rail (group *SAM and patches*) (or *Tools > Orthophoto > Orthophoto patch*): drag a box or click the
+   vertices of a polygon and
    double click; or select a polygon (a unit) and choose *Assign images to this area* from its menu.
 2. The window shows the area now and, for the photo chosen in the list, the area as it would come out. The list
    has the photos that frame the area, best first (framed share x closeness, verticality and centrality), with
@@ -948,7 +954,7 @@ go on from where it stopped. Failed steps are listed in the log.
 
 ![The Network nodes window](../img/gui/dialog-nodes.png)
 
-*Tools > Network nodes...*: other computers working on this project from the shared project folder.
+*Tools > Automation > Network nodes...*: other computers working on this project from the shared project folder.
 
 * The window gives the folder to pass to `ppg node` on each of them, and lists the nodes present with their cores
   and GPUs.

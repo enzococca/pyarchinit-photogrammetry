@@ -63,8 +63,8 @@ stesso di quale strato di un altro - resta il lavoro dell'archeologo: si scrive 
   anche con l'ortofoto (*Flusso di lavoro > Costruisci ortofoto...*). Il plugin prende il terreno dal DEM:
   il tetto della prima unità, la quota dei collari che non ce l'hanno, la superficie a cui vengono
   appese le profondità. Usa il DEM che il chunk mostra, la sua versione attiva: se dentro ci sono alberi o edifici,
-  classifica la nuvola densa (*Strumenti > Classificazione della nuvola*), costruisci un DEM dalla sola
-  classe *Terreno* e rendi attiva quella versione (tasto destro sulla versione nell'*Area di lavoro*,
+  classifica la nuvola densa (*Strumenti > Nuvola e modello > Classificazione della nuvola*), costruisci un DEM dalla
+  sola classe *Terreno* e rendi attiva quella versione (tasto destro sulla versione nell'*Area di lavoro*,
   *Rendi attiva (la usano gli altri strumenti)*). Senza DEM il plugin funziona lo stesso - il terreno
   viene interpolato fra le quote dei collari, che allora dovrebbero averla tutti - ma senza DEM né
   ortofoto non c'è dove tracciare una sezione: si possono fare solo sezioni per i sondaggi.
@@ -654,7 +654,7 @@ dal fondo scelto: non è il volume di un deposito.
 del progetto, *Unità geoarcheologiche - <chunk>*, come suo modello, nel sistema di riferimento del chunk dei
 sondaggi (il programma importa `unita.obj`, rimettendo lo spostamento scritto nella sua intestazione). Il
 nuovo chunk diventa quello attivo e il suo modello compare nella vista 3D, dove il pulsante *Taglia* -
-oppure *Flusso di lavoro > Pulizia e confidenza > Taglia il modello con un piano* - lo taglia in
+oppure *Flusso di lavoro > Pulizia e ritaglio > Taglia il modello con un piano* - lo taglia in
 orizzontale, in verticale lungo una sezione o per tre punti: ogni unità, un solido chiuso, viene chiusa sul
 taglio nel suo colore, così le facce del taglio mostrano la stratigrafia. Il progetto risulta modificato:
 salvalo per tenere il nuovo chunk. Per tornare ai sondaggi rendi di nuovo attivo il loro chunk nell'area di
@@ -671,7 +671,7 @@ lavoro: il pannello segue il chunk attivo.
 * *Esporta...*: nella scheda *Superfici*, con una riga selezionata, quella superficie o quello spessore in
   GeoTIFF; altrimenti tutto in un GeoPackage - sondaggi (punti), intervalli (tabella), tracce delle
   sezioni (linee) - con accanto un GeoTIFF per ogni superficie e spessore e il CSV dei volumi. Lo stesso
-  GeoPackage si ottiene da *File > Esporta > Sondaggi e superfici geoarcheologiche (GeoPackage)...*.
+  GeoPackage si ottiene da *File > Esporta > Dai plugin > Sondaggi e superfici geoarcheologiche (GeoPackage)...*.
 * *Apri in QGIS*: il progetto QGIS del programma ([QGIS](../integrations.md)) con le superfici - nascoste
   all'inizio, le quote in grigi e gli spessori in una rampa calda - e i layer dei sondaggi e delle
   sezioni; anche per un chunk in un sistema locale, in un progetto senza sistema di riferimento.

@@ -349,7 +349,7 @@ of the analysis. The values the plugin gave the points (below) go with them.
 | *Name of the dimension (empty: from the raster)* | lower case letters, digits and `_`: `temperature`, `ndvi`, `height` |
 | *Then show the value in the 3D view with* | a palette, or not |
 
-The results of the program's raster calculator (*Tools > Raster calculator*) are offered in *Raster*
+The results of the program's raster calculator (*Tools > DEM and terrain > Raster calculator*) are offered in *Raster*
 too, by their names: a value computed from several rasters goes onto the points like the others.
 
 * **Colours.** The points the raster covers take its colours (bands of 16 bits or of floats stretched
@@ -426,8 +426,8 @@ kept as the orthophoto's version shows its own colours.
   colours and classes, as one scan.
 * *File > Export > Point cloud EPT (terrio)...*: an EPT dataset - a folder with `ept.json`, `ept-data/`
   and `ept-hierarchy/` - for web viewers and for QGIS.
-* *File > Export > Orthomosaic PMTiles (terrio)...* and *... MBTiles (terrio)...*: the active orthophoto
-  as tiles of web maps, in Web Mercator. PMTiles is one file for web maps; MBTiles is read by QGIS,
+* *File > Export > From the plugins > Orthomosaic PMTiles (terrio)...* and *... MBTiles (terrio)...*: the active
+  orthophoto as tiles of web maps, in Web Mercator. PMTiles is one file for web maps; MBTiles is read by QGIS,
   QField and many mapping applications.
 * LAS, LAZ, COPC and PLY: from the command line (`export`).
 
@@ -679,7 +679,7 @@ not the site.
 * **Burning holds the DEM in memory**, as the program's own DEM tools do: a DEM of hundreds of millions of cells
   needs gigabytes.
 * **Not in the plugin.** A viewshed is in the [Terrain](terrain.md) plugin; a raster calculator is in the
-  program (*Tools > Raster calculator*), whose results this plugin takes as values of the points.
+  program (*Tools > DEM and terrain > Raster calculator*), whose results this plugin takes as values of the points.
 * **terrio is young.** Its functions may still change before its version 1.0; the plugin accepts the
   versions it was tested with.
 

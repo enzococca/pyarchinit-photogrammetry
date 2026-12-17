@@ -68,7 +68,7 @@ For complete steps and command line examples, see the
 | GeoPackage | the searches chosen, a layer each |
 | The mask | the objects numbered in a GeoTIFF that the raster calculator reads by itself (`samgeo_<search>_mask`) |
 
-The units made by the plugin are units as those you draw: they are in the live link with QGIS, *Tools >
+The units made by the plugin are units as those you draw: they are in the live link with QGIS, *Tools > Archaeology >
 Propose US and relationships (Extended Matrix)...* numbers them, and they go to the US forms of PyArchInit.
 
 ## What you need first { #before }

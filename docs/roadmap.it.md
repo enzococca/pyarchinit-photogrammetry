@@ -104,7 +104,7 @@ marker in troppo poche foto.
   non è servito un kernel nativo).
 * Scavo nel tempo: fasi (chunk per data) allineate insieme, volume asportato per ogni US,
   cronologia nelle viste, rapporti stratigrafici suggeriti dall'ordine di asportazione. *Fatto*
-  (*Strumenti > Fasi dello scavo*, `ppg timeline`; i disegni ora restano con il chunk su cui sono stati
+  (*Strumenti > Archeologia > Fasi dello scavo*, `ppg timeline`; i disegni ora restano con il chunk su cui sono stati
   disegnati).
 * Disegno pietra per pietra con SAM su ortofoto e prospetti. *Fatto* (strumento SAM *Pietre*,
   `ppg stones`).
@@ -115,10 +115,10 @@ marker in troppo poche foto.
 * Paradati leggibili dalla macchina (provenienza di ogni prodotto) collegati ai media di PyArchInit. *Fatto*
   (W3C PROV in JSON-LD accanto alle esportazioni e ai media pubblicati, `ppg paradata`).
 * Ceramica: diametro dell'orlo da un frammento, ricerca tipologica per profilo in `pottery_table`. *Fatto*
-  (*Strumenti > Profilo ceramico da mesh*: diametro dell'orlo e arco conservato dal cerchio del labbro,
+  (*Strumenti > Archeologia > Profilo ceramico da mesh*: diametro dell'orlo e arco conservato dal cerchio del labbro,
   *Cerca forme simili*, *Salva in PyArchInit*; `ppg pyarchinit pottery-search`, `pottery-save`).
 * Proposta automatica di US dalle maschere SAM + rapporti stratigrafici per l'Extended Matrix. *Fatto*
-  (*Strumenti > Proponi US e rapporti*: numeri, tipi e misure, rapporti dai contatti
+  (*Strumenti > Archeologia > Proponi US e rapporti*: numeri, tipi e misure, rapporti dai contatti
   e dal DEM, tagli dei riempimenti; scritti nelle schede US da cui PyArchInit ed EMStudio costruiscono
   la matrice; `ppg us-proposal`).
 * IFC con rapporti stratigrafici e identificatori s3dgraphy/StratiGraph (`node_uuid`). *Fatto*
@@ -203,8 +203,8 @@ dataset pubblici WorldView-3.
   lenti; banda termica entro 0,3 pixel termici; pannello + sensore di luce di predefinito.
 * **Nodi di rete** (1.4.0): anche i tasselli dell'ortofoto e dell'ortofoto della texture di un terreno, e le
   righe di celle della texture; i pixel sono gli stessi di quando il programma lavora da solo.
-* **Calcolatore raster** (1.4.0): *Strumenti > Calcolatore raster*, `ppg calc`: formule come in QGIS su tutti i
-  raster di un chunk, anche quelli dei plugin.
+* **Calcolatore raster** (1.4.0): *Strumenti > DEM e terreno > Calcolatore raster*, `ppg calc`: formule come in QGIS su
+  tutti i raster di un chunk, anche quelli dei plugin.
 * **QGIS nei due sensi** (1.4.0): quello che si salva in QGIS nei layer delle US, delle quote e delle sezioni
   torna nella finestra entro un secondo (modificato, disegnato lì, cancellato), un *Annulla* per salvataggio.
 * **Modifica delle US disegnate** (1.4.0): *Vertici* (spostare, aggiungere, togliere vertici, con lo snap) e
