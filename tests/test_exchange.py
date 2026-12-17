@@ -358,6 +358,90 @@ def test_photos_that_cannot_be_read_keep_their_exported_copies(chunk, tmp_path):
     assert _images(out) == {}
 
 
+@pytest.mark.parametrize("mode", ["copy", "link", "list"])
+def test_copies_stay_when_the_project_moved_and_its_photos_are_missing(tmp_path, mode):
+    """The photos are stored relative to the project: in a moved project no path is the one of the manifest."""
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    ch = _chunk(tmp_path / "project")
+    _distinct_photos(ch)
+    ch.document.save()
+    out = tmp_path / "odm"
+    export_webodm(ch, out, photos="copy")
+    before = _images(out)
+    (tmp_path / "project" / "photos").rename(tmp_path / "unplugged")
+    (tmp_path / "project").rename(tmp_path / "moved")
+    ch = ppg.Document.open(tmp_path / "moved" / "p.ppg").chunks[0]
+    assert not any(Path(c.path).exists() for c in ch.cameras)
+    for _ in range(2):  # and they are still known as copies the second time
+        r = export_webodm(ch, out, photos=mode)
+        assert _images(out) == before and len(before) == 8
+        assert any("kept" in w and "IMG_000.JPG" in w for w in r["warnings"])
+    (tmp_path / "unplugged").rename(tmp_path / "moved" / "photos")
+    r = export_webodm(ch, out, photos="copy")  # the photos are back
+    assert _images(out) == before and len(_photo_column(out, "geo.txt")) == 8
+    assert all("EXIF" in w for w in r["warnings"])
+
+
+def test_with_a_photo_missing_the_copies_of_those_present_still_go(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    _distinct_photos(chunk)
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="copy")
+    Path(chunk.cameras[0].path).unlink()
+    export_webodm(chunk, out, photos="list")
+    assert _images(out) == {"IMG_000.JPG": b"photo IMG_000"}
+
+
+def test_files_rewritten_by_a_killed_export_are_still_ours(chunk, tmp_path):
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    _distinct_photos(chunk)
+    out = tmp_path / "odm"
+    export_webodm(chunk, out, photos="copy")
+    manifest = out / ".ppg_export_webodm.json"
+    earlier = manifest.read_bytes()
+    chunk.markers[0].reference.location[2] += 1.0
+    Path(chunk.cameras[0].path).write_bytes(b"developed again")
+    export_webodm(chunk, out, photos="copy")
+    manifest.write_bytes(earlier)  # as if killed before its manifest was written
+    r = export_webodm(chunk, out, photos="copy")
+    assert all("EXIF" in w for w in r["warnings"]) and not list(out.glob("*_old*"))
+    for m in chunk.markers:
+        m.reference.location = None
+    export_webodm(chunk, out, photos="list")
+    assert not (out / "gcp_list.txt").exists() and _images(out) == {}
+
+
+def test_leftovers_of_killed_exports(chunk, tmp_path):
+    import os
+    import time
+
+    from pyarchinit_photogrammetry.io.exchange import export_webodm
+
+    out = tmp_path / "odm"
+    old, recent, similar = (out / n for n in (".ppg_export_tmp_ab12_xyz", ".ppg_export_tmp_cd34_xyz",
+                                              ".ppg_export_tmp_notes of mine"))
+    for d in (old, recent, similar):
+        d.mkdir(parents=True)
+        (d / "half.tif").write_bytes(b"half")
+    two_days = time.time() - 2 * 86400
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "a.txt").write_text("a")
+    for d in (old, similar, target):
+        os.utime(d, (two_days, two_days))
+    link = out / ".ppg_export_tmp_ef56_xyz"
+    if sys.platform != "win32":
+        link.symlink_to(target, target_is_directory=True)
+        os.utime(link, (two_days, two_days), follow_symlinks=False)
+    export_webodm(chunk, out)
+    assert not old.exists() and (recent / "half.tif").exists() and (similar / "half.tif").exists()
+    assert (target / "a.txt").exists() and (sys.platform == "win32" or link.is_symlink())
+
+
 def test_a_missing_photo_is_not_replaced_by_another_of_the_same_name(chunk, tmp_path):
     from pyarchinit_photogrammetry.io.exchange import export_webodm
 

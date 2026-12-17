@@ -48,8 +48,10 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
+import time
 import warnings as _warnings
 from pathlib import Path
 
@@ -163,6 +165,7 @@ REMOVAL_RULE = (
     "images/ it stays and that photo is left out of the tables. The exported copy of a photo that cannot be found now "
     "is kept, and files the project itself reads are never touched. Every such case is in the warnings.")
 KINDS = ("webodm", "metashape")
+STAGE = ".ppg_export_tmp_"  # the folder an export makes its files in, with the eight characters of mkdtemp
 
 
 def _manifest(kind: str) -> str:
@@ -289,9 +292,16 @@ class _Folder:
         self.written: dict[str, dict] = {}
         self.kept: set[str] = set()  # files of the previous export that this one still needs
         self.left: set[str] = set()  # files already named in a warning
-        missing = {_source_id(c.path) for c in self.references.cameras if not Path(c.path).exists()}
-        self.held = {rel for rel, e in self.previous.items() if e.get("source") in missing and self.ours(rel)}
-        self.stage = Path(tempfile.mkdtemp(prefix=".ppg_export_tmp_", dir=self.root))
+        # copies of photos that cannot be found now. While a photo of the chunk is missing, every copy whose source is
+        # not a photo found now: in a project moved elsewhere the missing photos have paths no manifest knows
+        present, missing = set(), set()
+        for c in self.references.cameras:
+            (present if Path(c.path).exists() else missing).add(_source_id(c.path))
+        incomplete = any(_source_id(c.path) in missing for c in chunk.cameras)
+        self.held = {rel for rel, e in self.previous.items() if e.get("source") and self.ours(rel)
+                     and (e["source"] in missing or (incomplete and e["source"] not in present))}
+        self._sweep()
+        self.stage = Path(tempfile.mkdtemp(prefix=STAGE, dir=self.root))
 
     def __enter__(self):
         return self
@@ -302,6 +312,17 @@ class _Folder:
                 self._save({**self.previous, **self.written})
         finally:
             shutil.rmtree(self.stage, ignore_errors=True)
+
+    def _sweep(self) -> None:
+        """Remove the stages that killed exports left here: real folders of that very name, older than a day."""
+        for d in list(os.scandir(self.root)):
+            try:
+                if (re.fullmatch(re.escape(STAGE) + "[a-z0-9_]{8}", d.name) and not d.is_symlink()
+                        and d.is_dir(follow_symlinks=False)
+                        and time.time() - d.stat(follow_symlinks=False).st_mtime > 86400):
+                    shutil.rmtree(d.path, ignore_errors=True)
+            except OSError:
+                continue
 
     def _read(self, kind: str) -> dict[str, dict]:
         """The files of a manifest; none for one without sizes and times."""
@@ -356,13 +377,19 @@ class _Folder:
                 self.left.add(rel)
                 return False
             if not self.ours(rel):
-                if _equal(path, staged):  # the same bytes: the file of the user stays, and stays the user's
-                    return True
+                if _equal(path, staged):  # the same bytes: the file stays
+                    if rel in self.previous:  # ours, put there by an export killed before its manifest
+                        self.record(rel, source)
+                    return True  # else the user's, and it stays the user's
                 self.aside(rel)
         os.replace(staged, path)
-        size, mtime = _signature(path)
-        self.written[rel] = {"size": size, "mtime_ns": mtime, **({"source": source} if source else {})}
+        self.record(rel, source)
         return True
+
+    def record(self, rel: str, source: str | None = None) -> None:
+        """The file at ``rel`` as it is now is of this export."""
+        size, mtime = _signature(self.root / rel)
+        self.written[rel] = {"size": size, "mtime_ns": mtime, **({"source": source} if source else {})}
 
     def place_all(self) -> list[str]:
         """Put every file of the stage at its name (none of them if the project reads one of those names)."""
@@ -419,7 +446,7 @@ class _Folder:
                 self.warns.append(f"{rel}, of the previous export, not removed: {exc}")
         self._save(files)
         if self.held:
-            self.warns.append(f"exported copies kept, their photos cannot be found now: "
+            self.warns.append(f"photos cannot be found now, the exported copies that may be theirs are kept: "
                               f"{_listing(sorted(Path(r).name for r in self.held))}")
         if changed:
             self.warns.append(f"changed after the previous export and no longer written, left as they are: "
@@ -449,7 +476,7 @@ def _photo_state(folder: _Folder, rel: str, path) -> str:
 def _place_photos(folder: _Folder, cams, names: dict[int, str], mode: str, progress) -> set[int]:
     """The photos in ``images/`` (``copy`` or ``link``); returns the cameras whose name there belongs to a different
     picture, which must not get their measurements. ``list`` writes nothing and only looks."""
-    blocked, copied = [], 0
+    blocked, unknown, copied = [], [], 0
     images = folder.root / "images"
     if mode != "list":
         if os.path.lexists(images) and not images.is_dir():
@@ -462,9 +489,11 @@ def _place_photos(folder: _Folder, cams, names: dict[int, str], mode: str, progr
         rel = f"images/{names[c.key]}"
         state = _photo_state(folder, rel, c.path)
         if state == "other":
-            blocked.append(c)
+            (unknown if rel in folder.held and not Path(c.path).exists() else blocked).append(c)
             folder.left.add(rel)
             continue
+        if state == "equal" and mode != "list" and rel in folder.previous and folder._inside(rel):
+            folder.record(rel, _source_id(c.path))  # a copy of this very photo, under a path or a time of before
         if mode == "list" or linked or state in ("photo", "equal") or not Path(c.path).exists():
             continue
         there = folder.root / rel
@@ -491,7 +520,11 @@ def _place_photos(folder: _Folder, cams, names: dict[int, str], mode: str, progr
         folder.warns.append(f"{len(blocked)} photos left out of gcp_list.txt, check_points.txt and geo.txt: images/ "
                             f"holds a different file of the same name, left as it is: "
                             f"{_listing(names[c.key] for c in blocked)}")
-    return {c.key for c in blocked}
+    if unknown:
+        folder.warns.append(f"{len(unknown)} photos left out of gcp_list.txt, check_points.txt and geo.txt: they "
+                            f"cannot be found now to tell whether the copies of that name in images/ are theirs: "
+                            f"{_listing(names[c.key] for c in unknown)}")
+    return {c.key for c in (*blocked, *unknown)}
 
 
 # ------------------------------------------------------------------ WebODM / ODM
