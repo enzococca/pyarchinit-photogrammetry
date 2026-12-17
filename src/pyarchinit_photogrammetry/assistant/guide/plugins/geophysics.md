@@ -38,7 +38,7 @@ Its README and source code are in the
 4. *Filters...*: destripe, despike, high-pass, each into a copy.
 5. *Overlay on the view* over the orthophoto or the DEM, with band, palette and opacity.
 6. *Draw anomaly*: the polygons of what you read on the grid, with a note.
-7. *Export...* as GeoTIFF or Surfer GRD, *File > Export* as GeoPackage, or *Open in QGIS*.
+7. *Export...* as GeoTIFF or Surfer GRD, *File > Export > From the plugins* as GeoPackage, or *Open in QGIS*.
 
 For a profile of a resistivity meter, instead of a grid: the [ERT tab](#ert) - import the readings, place the line,
 filter, invert, look at the section in 2D and in 3D, export.
@@ -840,7 +840,7 @@ project itself.
   label of the slice as the description of the band), with its reference system once georeferenced;
   the id is made from the date and time of the import (`g20261023163609...`).
 * The GeoTIFF and GRD exported with *Export...* or `export`, where you choose.
-* The GeoPackage of *File > Export*, with `<name>_<grid>.tif` beside it for every georeferenced grid.
+* The GeoPackage of *File > Export > From the plugins*, with `<name>_<grid>.tif` beside it for every georeferenced grid.
 * For the tomography, in the folder of the chunk too: `geophysics/ert/<id>/` with the readings of every profile
   as read (`profile.npz`, written once at the import) and, after the inversion, the result of pyGIMLi
   (`inversion-<date>.npz`: the mesh and the resistivity of its cells), the GeoTIFF of the section and the one

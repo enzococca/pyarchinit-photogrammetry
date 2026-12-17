@@ -37,7 +37,7 @@ georesistivimetro, invertite con pyGIMLi, diventano una sezione di resistività 
 4. *Filtri...*: destripe, despike, passa-alto, ognuno in una copia.
 5. *Sovrapponi alla vista* sopra l'ortofoto o il DEM, con banda, palette e opacità.
 6. *Disegna anomalia*: i poligoni di ciò che leggi sulla griglia, con una nota.
-7. *Esporta...* in GeoTIFF o Surfer GRD, *File > Esporta* in GeoPackage, oppure *Apri in QGIS*.
+7. *Esporta...* in GeoTIFF o Surfer GRD, *File > Esporta > Dai plugin* in GeoPackage, oppure *Apri in QGIS*.
 
 Per il profilo di un georesistivimetro, invece di una griglia: la [scheda ERT](#ert) - importa le letture, posa la linea,
 filtra, inverti, guarda la sezione in 2D e in 3D, esporta.
@@ -855,7 +855,7 @@ stanno nel progetto stesso.
   (l'etichetta della slice come descrizione della banda), con il suo sistema di riferimento una volta
   georeferenziata; l'id è fatto con data e ora dell'importazione (`g20261023163609...`).
 * I GeoTIFF e i GRD esportati con *Esporta...* o `export`, dove scegli.
-* Il GeoPackage di *File > Esporta*, con accanto `<nome>_<griglia>.tif` per ogni griglia
+* Il GeoPackage di *File > Esporta > Dai plugin*, con accanto `<nome>_<griglia>.tif` per ogni griglia
   georeferenziata.
 * Per la tomografia, sempre nella cartella del chunk: `geophysics/ert/<id>/` con le letture di ogni profilo
   come lette (`profile.npz`, scritto una volta all'importazione) e, dopo l'inversione, il risultato di pyGIMLi

@@ -163,7 +163,7 @@ Heights are good to about one edge of the mesh. Under water lengths along a line
 works, with lengths in plan and no heights. The room and space of the frames comes from their x, side by side, in the second sheet of
 the Excel file. When the side of a record disagrees with the sign of its y, the pane, the table and the exports say so (`warning`): after
 *The bow is the other end*, for instance. Timbers are a layer of the raster view: deleting one there takes it out of the catalogue.
-*Export...* writes CSV, XLSX or GeoPackage; so do the entries in *File > Export*.
+*Export...* writes CSV, XLSX or GeoPackage; so do the entries in *File > Export > From the plugins*.
 
 ## Clinker strakes
 

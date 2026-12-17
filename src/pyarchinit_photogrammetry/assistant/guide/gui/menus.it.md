@@ -512,5 +512,5 @@ Spostare, staccare e riattaccare i pannelli è spiegato in [Pannelli](panes.md#s
 
 Il menu *Plugin* compare tra *Vista* e *Aiuto* quando c'è almeno un plugin attivo: ogni plugin vi mette i
 suoi comandi, raggruppati sotto il suo nome. I formati che un plugin sa scrivere vanno invece in
-*File > Esporta*. Si installano da *Strumenti > Plugin...* ([plugin](../plugins.md),
+*File > Esporta > Dai plugin*. Si installano da *Strumenti > Plugin...* ([plugin](../plugins.md),
 [guide ai plugin](../plugins/guides.md)).

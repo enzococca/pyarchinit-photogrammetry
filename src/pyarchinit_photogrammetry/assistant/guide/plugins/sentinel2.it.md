@@ -199,7 +199,7 @@ Dall'alto:
 
 Il menu *Plugin > Sentinel-2* ha *Pannello Sentinel-2*, *Cerca immagini Sentinel-2...*, *Disegna l'area
 di Sentinel-2*, *Scarica e calcola*, *Mappa dei crop mark...* e *Nascondi la sovrapposizione*; *File >
-Esporta* ha *Serie temporale Sentinel-2 (CSV)...* e *Stack Sentinel-2 (GeoTIFF)...*. Ogni passo gira in
+Esporta > Dai plugin* ha *Serie temporale Sentinel-2 (CSV)...* e *Stack Sentinel-2 (GeoTIFF)...*. Ogni passo gira in
 background con la barra di avanzamento; i pulsanti che ne farebbero partire un altro aspettano. Il
 pannello segue il chunk attivo: ogni chunk ha la sua area, le sue acquisizioni e i suoi prodotti.
 

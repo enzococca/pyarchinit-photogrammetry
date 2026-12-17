@@ -2,7 +2,7 @@
 
 A plugin is a Python package that adds to pyarchinit-photogrammetry without changing it: menu
 actions in the window (menu *Plugin*), commands of the command line (`ppg plugin NAME`), export
-formats (*File > Esporta*), long work in the background with a progress bar, settings of its own.
+formats (*File > Esporta > Dai plugin*), long work in the background with a progress bar, settings of its own.
 Plugins are collected in the repository
 [pyarchinit-photogrammetry-plugins](https://github.com/enzococca/pyarchinit-photogrammetry-plugins),
 whose index the program reads.
@@ -94,7 +94,7 @@ ppg plugins new "Conta foto" --dir ~/progetti --author "Your Name" --email you@e
 `--parts` says what the plugin starts with, each with a working example: `action` (an action in the
 menu *Plugin* that shows a summary of the chunk), `background` (an action that reads the DEM in the
 background with the progress bar), `command` (`ppg plugin conta-foto PROJECT`), `exporter` (a format
-in *File > Esporta*). The folder `ppg-conta-foto/` holds the package `ppg_conta_foto` with the class
+in *File > Esporta > Dai plugin*). The folder `ppg-conta-foto/` holds the package `ppg_conta_foto` with the class
 `ContaFotoPlugin` and the entry point `conta-foto`, `tests/`, `README.md`, `README.it.md`, `LICENSE`,
 `.github/workflows/release.yml`. The command ends with the next steps: `pip install -e .` in the
 environment of the program, `pytest -q tests`, then the wheel and the pull request (below).

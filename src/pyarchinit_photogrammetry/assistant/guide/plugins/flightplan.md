@@ -229,7 +229,8 @@ refused and says to choose the tiles or add a DEM: the network is never asked fo
 ### 8. Export
 
 Choose the format and press **Export...**; **Excel sheet** and **HTML sheet** write the flight sheet; **Open in QGIS**
-opens the plan in QGIS. *File > Export* of the program has five of them - the DJI KMZ, the QGroundControl plan, the
+opens the plan in QGIS. *File > Export > From the plugins* of the program has five of them - the DJI KMZ, the
+QGroundControl plan, the
 Litchi CSV, the GeoPackage and the Excel sheet; the other formats are here and on the command line. Formats that hold one leg write **one
 file per leg** next to the name you chose (or a zip); files of an earlier export with the same names are replaced, and
 the export says how many. See [Exports per drone family](#exports).

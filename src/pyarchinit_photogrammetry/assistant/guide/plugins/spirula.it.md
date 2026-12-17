@@ -101,7 +101,7 @@ piante e volumi vengono dalla nuvola densa, dal modello, dal DEM e dall'ortofoto
 ## Passo per passo nel programma { #program }
 
 Il menu *Plugin > Spirula* ha *Addestra Gaussian splatting...*, *Mesh dallo splat...*, *Apri lo splat
-in Spirula Studio*, *Installa Spirula Studio...* e *Dove sta Spirula Studio...*; *File > Esporta* ha
+in Spirula Studio*, *Installa Spirula Studio...* e *Dove sta Spirula Studio...*; *File > Esporta > Dai plugin* ha
 *Splat (PLY 3D Gaussian Splatting)...* e *Splat (PLY, sistema dell'addestramento)...*. Il plugin non ha un
 pannello.
 

@@ -49,7 +49,7 @@ contours and bands 0.12, the virtual point clouds 0.14 - and say so in the same 
 7. *Reference raster from the web...*: a regional DEM or an orthophoto over the survey - from a URL or
    from the Planetary Computer - kept as a version of the DEM or of the orthophoto, its heights moved
    into those of the survey when asked, to compare with yours.
-8. *File > Export*: the dense cloud as E57 or EPT, the orthophoto as PMTiles or MBTiles.
+8. *File > Export > From the plugins*: the dense cloud as E57 or EPT, the orthophoto as PMTiles or MBTiles.
 9. *Contours and elevation bands...*: bands between two levels and contour lines of the DEM, in a GeoPackage
    of the chunk.
 10. *Vectors into the DEM...*: breaklines, spot heights or an excavated area of a vector layer burned into a
@@ -236,8 +236,8 @@ The *Plugins > terrio* menu has *Import point cloud...*, *Classify the ground (S
 *Clean the cloud (LOF, DBSCAN)...*, *Colours and values from a raster...*, *Values of the points in the 3D
 view...*, *Ellipsoidal and geoid heights...*, *Reference raster from the web...*, *Contours and elevation
 bands...*, *Vectors into the DEM...*, *Virtual point cloud (several tiles or years)...*, *Vector layer from
-the web...*, *terrio pane*, *terrio settings...* and *Install terrio...*; *File > Export* has *Point cloud E57
-(terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles (terrio)...* and *Orthomosaic MBTiles
+the web...*, *terrio pane*, *terrio settings...* and *Install terrio...*; *File > Export > From the plugins* has *Point
+cloud E57 (terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles (terrio)...* and *Orthomosaic MBTiles
 (terrio)...*. The steps that change the project run in the background with the progress bar, then the
 project is saved and the views refreshed. Most fields keep the value used the last time. The progress
 bar follows terrio's work too, reprojections included, and *Cancel* stops it: nothing half-written is kept.
@@ -422,10 +422,10 @@ kept as the orthophoto's version shows its own colours.
 
 ### 7. Exports { #exports }
 
-* *File > Export > Point cloud E57 (terrio)...*: the dense cloud in the coordinates of the survey, with
-  colours and classes, as one scan.
-* *File > Export > Point cloud EPT (terrio)...*: an EPT dataset - a folder with `ept.json`, `ept-data/`
-  and `ept-hierarchy/` - for web viewers and for QGIS.
+* *File > Export > From the plugins > Point cloud E57 (terrio)...*: the dense cloud in the coordinates of the survey,
+  with colours and classes, as one scan.
+* *File > Export > From the plugins > Point cloud EPT (terrio)...*: an EPT dataset - a folder with `ept.json`,
+  `ept-data/` and `ept-hierarchy/` - for web viewers and for QGIS.
 * *File > Export > From the plugins > Orthomosaic PMTiles (terrio)...* and *... MBTiles (terrio)...*: the active
   orthophoto as tiles of web maps, in Web Mercator. PMTiles is one file for web maps; MBTiles is read by QGIS,
   QField and many mapping applications.

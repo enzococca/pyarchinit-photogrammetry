@@ -32,7 +32,7 @@ Its README and source code are in the
 3. *Plugins > Powerlines > Detect powerlines...*
 4. Read the summary; the wires and the poles are on the orthophoto and the DEM; *List of the
    powerlines...* gives every conductor.
-5. *File > Export*: GeoPackage, DXF or CSV.
+5. *File > Export > From the plugins*: GeoPackage, DXF or CSV.
 
 ## What it does
 
@@ -103,8 +103,8 @@ better heights.
 ## Step by step in the program { #program }
 
 The *Plugins > Powerlines* menu has *Detect powerlines...*, *Show the powerlines*, *List of the
-powerlines...* and *Forget the powerlines*; *File > Export* has *Powerlines (GeoPackage)...*, *Powerlines
-(DXF)...* and *Powerlines (CSV)...*. The plugin has no pane.
+powerlines...* and *Forget the powerlines*; *File > Export > From the plugins* has *Powerlines (GeoPackage)...*,
+*Powerlines (DXF)...* and *Powerlines (CSV)...*. The plugin has no pane.
 
 ### 1. Detect { #detect }
 

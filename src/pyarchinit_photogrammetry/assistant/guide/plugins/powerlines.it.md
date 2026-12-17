@@ -32,7 +32,7 @@ successiva. Il README e il codice sono nel
 3. *Plugin > Linee elettriche > Rileva linee elettriche...*
 4. Leggi il riepilogo; conduttori e pali stanno sull'ortofoto e sul DEM; *Elenco delle linee
    elettriche...* dà ogni conduttore.
-5. *File > Esporta*: GeoPackage, DXF o CSV.
+5. *File > Esporta > Dai plugin*: GeoPackage, DXF o CSV.
 
 ## Che cosa fa
 
@@ -104,7 +104,7 @@ classificato dà quote migliori.
 ## Passo per passo nel programma { #program }
 
 Il menu *Plugin > Linee elettriche* ha *Rileva linee elettriche...*, *Mostra le linee elettriche*,
-*Elenco delle linee elettriche...* e *Dimentica le linee elettriche*; *File > Esporta* ha *Linee
+*Elenco delle linee elettriche...* e *Dimentica le linee elettriche*; *File > Esporta > Dai plugin* ha *Linee
 elettriche (GeoPackage)...*, *Linee elettriche (DXF)...* e *Linee elettriche (CSV)...*. Il plugin non ha
 un pannello.
 

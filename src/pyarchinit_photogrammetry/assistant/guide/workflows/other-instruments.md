@@ -68,8 +68,8 @@ the powerlines...* gives every conductor. Their points take the classes 14 and 1
 
 ### 5. Exports
 
-* *File > Export > Point cloud E57 (terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles (terrio)...*,
-  *Orthomosaic MBTiles (terrio)...* ([Exports](../plugins/terrio.md#exports));
+* *File > Export > From the plugins > Point cloud E57 (terrio)...*, *Point cloud EPT (terrio)...*, *Orthomosaic PMTiles
+  (terrio)...*, *Orthomosaic MBTiles (terrio)...* ([Exports](../plugins/terrio.md#exports));
 * *File > Export > From the plugins > Powerlines (GeoPackage)...*, *(DXF)...*, *(CSV)...*
   ([Exports](../plugins/powerlines.md#export)).
 
