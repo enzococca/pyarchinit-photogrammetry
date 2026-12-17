@@ -50,6 +50,7 @@ GONE = ("Pulizia e confidenza", "Cleaning and confidence", "Diagnostica dell'all
         "Diagnostics of the alignment", "Disegno su ortofoto", "Drawing on the orthophoto", "Segment Anything 2.1")
 
 _END = re.compile(r"[*`|«»\"\[\]<]|\n\s*\n|(?<!\w)_|_(?!\w)")  # what closes a quoted path: the marks around it
+_NEXT = re.compile(r"(\*\*|\*)\s*(?:>|&gt;)\s*\1(?!\*)")  # between two steps marked one by one
 _STOP = re.compile(r"[,.;:()]")  # where the sentence goes on, for a path without marks
 
 
@@ -111,9 +112,15 @@ def find_paths(text: str, roots) -> list[tuple[int, bool, list[str]]]:
     out = []
     for m in start.finditer(text):
         begin = re.match(r"(?:\*\*|\*)?", text[m.end():]).end() + m.end()  # **Tools** > **TIN**
-        end = _END.search(text, begin)
-        end = end.start() if end else len(text)
-        steps = [m.group(1)] + re.split(r">|&gt;", text[begin:end])
+        steps = [m.group(1)]
+        while True:
+            end = _END.search(text, begin)
+            end = end.start() if end else len(text)
+            steps += re.split(r">|&gt;", text[begin:end])
+            further = _NEXT.match(text, end)  # **Tools** > **DEM and terrain** > **Contour lines**: the steps after too
+            if further is None:
+                break
+            begin = further.end()
         marked = m.start() > 0 and text[m.start() - 1] in "*`" and text[end:end + 1] == text[m.start() - 1]
         out.append((m.start(), marked, [re.sub(r"\s+", " ", s).strip() for s in steps]))
     return out
@@ -229,6 +236,10 @@ def test_the_paths_of_the_program_and_of_the_assistant_are_in_the_menus(trees):
     ("*File > Append* di Metashape", True),  # another program's
     ("*File > Append projects...*", True),  # ours, found in the menu and not because it starts as Metashape's
     ("*File > Append chunks...*", False),
+    ("**Strumenti** > **DEM e terreno** > **Curve di livello...**", True),  # the steps marked one by one
+    ("*Tools* > *DEM and terrain* >\n*Contour lines*", True),
+    ("**Strumenti** > **DEM e terreno** > **Curve di livello dal TIN...**", False),  # wrong in the third step
+    ("*Tools* > *DEM and terrain* > *Curve di livello...*", False),
     ("the undo of Edit > Undo work on the sets shown (`shown_units`)", True),  # no marks: the sentence goes on
     ("*Pulizia e confidenza > Pulisci il modello...*", False),  # a submenu that went away, without its menu
 ])

@@ -7,8 +7,8 @@ method, attribute and flag; only *Traccia sezione* is new (it was the title of a
 attribute.
 
 A line is ``submenu > command | what it runs | processing``. What it runs: the method of the window (of a lambda the
-methods it calls, with its texts and flags), then the attribute that holds the action; for an action the window makes
-by itself (the tools, the ticks) only the attribute."""
+methods it calls, with the attributes of the window, the texts and the flags it names), then the attribute that holds
+the action; for an action the window makes by itself (the tools, the ticks) only the attribute."""
 from __future__ import annotations
 
 import os
@@ -189,7 +189,7 @@ GNSS > File MRK di DJI... | gnss_apply_mrk
 GNSS > File di posizioni... | gnss_apply_positions
 GNSS > Log dell'autopilota... | gnss_autopilot_log
 GNSS > Correzioni PPK... | gnss_ppk | processing
-GNSS > Pannello GNSS | _show_pane
+GNSS > Pannello GNSS | _show_pane(self.left_tabs, self.gnss_pane)
 Multispettrale > Aggiungi riprese multispettrali... | ms_add
 Multispettrale > Pannello di calibrazione... | ms_panel
 Multispettrale > Ortofoto di riflettanza... | ms_reflectance | processing
@@ -201,18 +201,18 @@ Termico > Scarica il DJI Thermal SDK... | ms_thermal_sdk
 Termico > Parametri di misura della termica... | ms_thermal_params
 Termico > Ortofoto termica... | ms_build_thermal | processing
 Termico > Mostra l'ortofoto termica | ms_show('thermal')
-Termico > Anomalie termiche | ms_thermal_anomalies | processing
+Termico > Anomalie termiche | ms_thermal_anomalies(self.thermal_pane) | processing
 Esporta le temperature > GeoTIFF in gradi Celsius (32 bit)... | ms_thermal_export(False, 'tif')
 Esporta le temperature > GeoTIFF in centikelvin (16 bit)... | ms_thermal_export(False, 'tif16')
 Esporta le temperature > CSV (x, y, temperatura)... | ms_thermal_export(False, 'csv')
 Esporta le temperature > JPEG radiometrico FLIR (un file; tasselli oltre 8,4 milioni di pixel)... | ms_thermal_export(False, 'flir')
 Termico > Punto di misura | set_draw_mode('probe')
 Termico > Esporta i punti di misura... | export_probe_points
-Termico > Pannello Termico | _show_pane
+Termico > Pannello Termico | _show_pane(self.left_tabs, self.thermal_pane)
 Immagini satellitari > Ortorettifica una scena... | sat_ortho | processing
 Immagini satellitari > DSM da due o più scene... | sat_dsm | processing
 Immagini satellitari > Informazioni sulla scena... | sat_info
-Assistente > Apri l'assistente | _show_pane
+Assistente > Apri l'assistente | _show_pane(self.bottom_tabs, self.assistant)
 Assistente > Impostazioni dell'assistente... | assistant_settings
 Automazione > Esegui script Python... | run_script
 Automazione > Nodi di rete... | show_nodes
@@ -221,12 +221,14 @@ Strumenti > Plugin... | show_plugins
 """
 
 
-def _called(window_class, slot) -> str:
+def _called(window, slot) -> str:
     if isinstance(slot, types.MethodType):
         return slot.__name__
     code = slot.__code__
-    values = [repr(x) for x in (*(slot.__defaults__ or ()), *code.co_consts) if isinstance(x, (str, int))]
-    return "+".join(n for n in code.co_names if hasattr(window_class, n)) + (f"({', '.join(values)})" if values else "")
+    methods = [n for n in code.co_names if hasattr(type(window), n)]
+    values = [f"self.{n}" for n in code.co_names if n in vars(window)]  # the pane of _show_pane
+    values += [repr(x) for x in (*(slot.__defaults__ or ()), *code.co_consts) if isinstance(x, (str, int))]
+    return "+".join(methods) + (f"({', '.join(values)})" if values else "")
 
 
 def _attribute(window, action) -> str:
@@ -267,7 +269,7 @@ def test_each_command_runs_what_it_ran(monkeypatch):
                 continue
             what = _attribute(w, a)
             if a in slots:
-                what = _called(MainWindow, slots[a]) + (f" = {what}" if what and "[" not in what else "")
+                what = _called(w, slots[a]) + (f" = {what}" if what and "[" not in what else "")
             yield (f"{title} > {a.text().replace('&', '')} | {what}"
                    + (" | processing" if a in w._processing_actions else ""))
 
