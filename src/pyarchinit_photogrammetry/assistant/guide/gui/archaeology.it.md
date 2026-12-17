@@ -143,7 +143,8 @@ cambio di contorno, va in un file suo (`US1-2`): chiudendo senza salvare non si 
 **Eliminato per sbaglio.** Eliminare dei proxy è un passo di *Modifica > Annulla*: il proxy torna con il suo solido. I
 file che nessun proxy usa più si cancellano alla chiusura del progetto, e solo quelli che il programma ha costruito o
 smesso di usare in quella sessione; i solidi fatti in Blender, i file cambiati da altri e tutto ciò che il progetto
-salvato nomina restano.
+salvato nomina restano. Un solido nuovo non prende mai il nome di un tuo file in quella cartella: passa al numero
+dopo (`US1-3`).
 
 **Pubblicare di nuovo.** Il media in PyArchInit è quello della scheda a cui è collegato: un proxy la cui unità è passata
 a un'altra area va nel media di quell'area (`2.US1`), e il suo collegamento di prima viene tolto; il log dice

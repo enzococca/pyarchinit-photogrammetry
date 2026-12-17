@@ -143,7 +143,7 @@ change of its outline, goes to a file of its own (`US1-2`), so that closing with
 **Deleted by mistake.** Deleting proxies is a step of *Edit > Undo*: the proxy comes back with its solid. The files
 no proxy uses any more are removed when the project is closed, and only those the program built or
 stopped using in that session; solids made in Blender, files changed by others and everything the saved project names
-stay.
+stay. A new solid never takes the name of a file of yours in that folder: it goes on to the next number (`US1-3`).
 
 **Published again.** The media in PyArchInit is that of the form it is linked to: a proxy whose unit was put in another
 area goes to the media of that area (`2.US1`), and its own link of before is removed; the log says which media

@@ -606,6 +606,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.last_report: dict | None = None
         self._started = document is not None
         self._proxy_files = ProxyFiles()
+        self._not_saved = None  # the project the user just said not to save
         self._step_marked = False  # the window marked as modified by :meth:`_save_after_step`
         self._step_saved = None  # the project a step has just saved, while what follows the step runs
         self._task_done = False  # a processing step just ended: its changes are not an edit
@@ -1586,7 +1587,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             # has changes the user chose not to save: what came from RustGIS would go with them, so it stays there
             self._rustgis_leave(unsaved_stay=True)
             self._settle_removals(shown)
-            self._proxy_files.sweep(shown)
+            self._proxy_files.sweep(shown, discarded=self._not_saved is shown)
             wall = getattr(self, "wall_pane", None)
             if wall is not None:  # the line of a wall is of a chunk of the project left (keys repeat across projects)
                 wall.set_trace(None)
@@ -3219,6 +3220,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                         ch.meta.pop("drawings", None)
 
     def _confirm_discard(self) -> bool:
+        self._not_saved = None
         if not self.isWindowModified():
             return True
         r = message(self, "question", "Modifiche non salvate", "Salvare il progetto prima di continuare?",
@@ -3226,6 +3228,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     | QMessageBox.StandardButton.Cancel, default=QMessageBox.StandardButton.Save)
         if r == QMessageBox.StandardButton.Save:
             return self.save_document()
+        if r == QMessageBox.StandardButton.Discard:
+            self._not_saved = self.doc
         return r == QMessageBox.StandardButton.Discard
 
     def resizeEvent(self, ev) -> None:
@@ -3295,7 +3299,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._settle_removals(self.doc)  # the files of what was removed: deleted, or back if never saved
         if self.history is not None:  # nothing can be undone after the session: the copies of its steps go
             self.history.close(self.doc.chunks if self.doc is not None else ())
-        self._proxy_files.sweep(self.doc)  # the proxies' files nothing names any more
+        self._proxy_files.sweep(self.doc, discarded=self._not_saved is self.doc)  # those no proxy names any more
         self._update_timer.stop()  # a window of the update flow held back is not opened for a window that is closed
         if self._update_waiting:  # the news it carried were not seen: the next start looks again, whatever the day
             self.settings.remove("updates_last_check")
@@ -12761,23 +12765,28 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _saved_proxy_files(self, ch) -> set[str]:
         """The files of the proxies of ``ch`` in the project as it is saved (their names, in lower case): moved away, or
         written by another proxy, they would be missing or wrong there if the project is not saved again. With those
-        of the proxies Modifica > Annulla can bring back."""
+        of the proxies Modifica > Annulla can bring back. When the project cannot be read, all the files there are:
+        any of them may be one of its own."""
         from ..archaeo.proxies import file_stem
         from .proxy_files import undo_entries
 
         held = {file_stem(e).casefold() for e in undo_entries(self.history, ch.key)}
-        try:
-            chunks = json.loads(Path(self.doc.path).read_text()).get("chunks") or [] if self.doc.path else []
-        except (OSError, ValueError):
+        if self.doc.path is None:
             return held
-        return held | {file_stem(e).casefold() for c in chunks if c.get("key") == ch.key
-                for e in (c.get("meta") or {}).get("proxies") or [] if e.get("file")}
+        try:
+            chunks = json.loads(Path(self.doc.path).read_text())["chunks"]
+            return held | {file_stem(e).casefold() for c in chunks if c.get("key") == ch.key
+                           for e in (c.get("meta") or {}).get("proxies") or [] if e.get("file")}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            log.warning("Progetto salvato non leggibile, i file dei proxy restano tutti: %s", exc)
+            return held | {p.stem.casefold() for p in (ch.data_dir / "proxies").glob("*")}
 
     def _place_proxy_file(self, ch, e: dict, own: str | None, saved: set, fresh: bool = False) -> None:
         """The file of the proxy ``e`` takes its name, or the place of ``own`` (the file it had) when that is of the
         project as saved, or when the name is that of a file in use (:func:`~..archaeo.proxies.free_stem`). ``fresh``:
         the solid was just built, never put over one of the project as it is saved: that stays, also when this is not
-        saved."""
+        saved. A file that is there takes its name away, unless the program itself wrote it in this session and nobody
+        uses it: it may be the user's, or of the same project open in another window."""
         from ..archaeo.proxies import file_path, file_stem, free_stem, stored_file
 
         path = file_path(ch.data_dir, e)
@@ -12785,23 +12794,35 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         others = [x for x in ch.meta.get("proxies") or [] if x is not e]
         own = file_stem({"file": own})
-        stem = free_stem(e["name"], "" if fresh and own.casefold() in saved else own, others, saved)
-        target = path.with_name(stem + path.suffix)
+        taken = set(saved)
+        while True:
+            stem = free_stem(e["name"], "" if fresh and own.casefold() in taken else own, others, taken)
+            target = path.with_name(stem + path.suffix)
+            # the disk says whether the name is there: it knows if capitals count
+            if target == path or not os.path.lexists(target) or \
+                    self._proxy_files.ours(ch, stored_file(target, ch.data_dir)):
+                break
+            taken.add(stem.casefold())
+        was = e["file"]
         if target != path:
-            path.replace(target)  # no entry uses the name: a file there is left from an older proxy
+            path.replace(target)
             e["file"] = stored_file(target, ch.data_dir)
-        self._proxy_files.note(ch, e)
+        if fresh:
+            self._proxy_files.wrote(ch, e)
+        elif target != path:
+            self._proxy_files.moved(ch, e, was)
 
     def _drop_proxy_files(self, ch, gone: list[dict], saved: set) -> None:
-        """The files of the entries ``gone``, replaced by others: removed when they are the program's own and neither the
-        project as it is saved nor the undo has them; the rest at the end of the session (:mod:`.proxy_files`)."""
+        """The files of the entries ``gone``, replaced by others: removed when they are the program's own, as it left them,
+        and neither the project as it is saved nor the undo has them; the rest at the end of the session
+        (:mod:`.proxy_files`)."""
         from ..archaeo.proxies import drop_files, file_stem
         from .proxy_files import built_here
 
         for e in gone:
-            self._proxy_files.note(ch, e)
-        drop_files(ch.data_dir, [e["file"] for e in gone if built_here(e) and file_stem(e).casefold() not in saved],
-                   ch.meta.get("proxies"))
+            self._proxy_files.leave(ch, e)
+        drop_files(ch.data_dir, [e["file"] for e in gone if built_here(e) and file_stem(e).casefold() not in saved
+                                 and self._proxy_files.ours(ch, e["file"])], ch.meta.get("proxies"))
 
     def _set_proxies(self, ch, entries: list) -> None:
         """The list of the proxies of ``ch`` changed by hand (some deleted, or back): shown, the project to be saved."""
@@ -13046,7 +13067,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if not gone:
             return
         for _i, e in gone:
-            self._proxy_files.note(ch, e)
+            self._proxy_files.leave(ch, e)
         self._set_proxies(ch, [e for i, e in enumerate(entries) if i not in rows])
         if self.history is not None:
             names = ", ".join(str(e.get("name")) for _i, e in gone[:3]) + ("..." if len(gone) > 3 else "")

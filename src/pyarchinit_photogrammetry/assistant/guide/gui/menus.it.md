@@ -30,7 +30,7 @@ descrive i menu uno per uno, nell'ordine in cui compaiono.
 | **Nuovo progetto** ++ctrl+n++ | un progetto vuoto con un chunk |
 | **Apri...** ++ctrl+o++ | apre un progetto `.ppg` |
 | **Progetti recenti** | gli ultimi progetti aperti |
-| **Salva** ++ctrl+s++ · **Salva con nome...** ++ctrl+shift+s++ | salva il progetto; dopo ogni passo di elaborazione il programma lo salva da solo, una volta che ha un file |
+| **Salva** ++ctrl+s++ · **Salva con nome...** ++ctrl+shift+s++ | salva il progetto; dopo ogni passo di elaborazione il programma lo salva da solo, una volta che ha un file. Se lo stesso progetto è aperto in due finestre insieme, vince quella che salva per ultima: le modifiche salvate dall'altra si perdono |
 | **Esporta** | i prodotti in altri formati: [vedi sotto](#file-esporta) |
 | **Importa** | progetti e dati di altri programmi: [vedi sotto](#file-importa) |
 | **Aggiungi progetti...** | altri progetti - `.ppg`, Metashape `.psx`, `all.zip` o cartella di un task WebODM - in quello aperto, ogni loro chunk un chunk nuovo, come *File > Append* di Metashape ([Aggiungere progetti](../integrations.md#aggiungere-progetti)) |

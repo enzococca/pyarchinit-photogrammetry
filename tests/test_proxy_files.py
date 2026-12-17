@@ -5,12 +5,9 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 from shapely.geometry import box
 from test_proxy_areas import X0, Y0, _build, _reopened, _renumber, _settle, _unit, _width
-
-from pyarchinit_photogrammetry.archaeo import proxies as P
 
 
 @pytest.fixture
@@ -216,3 +213,120 @@ def test_the_files_a_script_may_bring_back_are_not_written_over(one):
     _wider(w, app)
     assert w.chunk.meta["proxies"][0]["file"] == "proxies/US1-2.ply"
     assert _width(w, e) == pytest.approx(0.5, abs=0.05)
+
+
+# ------------------------------------------------------------------------------------------------ files of others
+def _theirs(w, name, content=b"ply: of somebody else"):
+    path = w.chunk.data_dir / "proxies" / name
+    path.write_bytes(content)
+    return path
+
+
+def _file(w, i=0):
+    return w.chunk.meta["proxies"][i]["file"]
+
+
+@pytest.mark.parametrize("how", ["rebuild", "create"])
+@pytest.mark.parametrize("name", ["US1-2.ply", "us1-2.PLY"])
+def test_a_file_of_the_user_is_not_written_over(one, how, name):
+    w, app, build = one
+    mine = _theirs(w, name)
+    if not mine.with_name("US1-2.ply").exists():
+        pytest.skip("this disk tells capitals apart: another file")
+    _wider(w, app) if how == "rebuild" else build()
+    assert mine.read_bytes() == b"ply: of somebody else" and _file(w) == "proxies/US1-3.ply"
+    w.save_document()
+    _wider(w, app, 1.2)
+    w.save_document()
+    _end(w, app)
+    assert mine.read_bytes() == b"ply: of somebody else" and _reopened(w)["1", "1"] == pytest.approx(1.2, abs=0.05)
+
+
+def test_a_file_of_the_user_under_the_new_name_of_a_proxy(one):
+    w, app, _build = one
+    _wider(w, app)
+    mine = _theirs(w, "US5.ply")
+    _renumber(w, (0, "5", "1"))
+    (e, _other) = w.chunk.meta["proxies"]
+    assert e["name"] == "US5" and _width(w, e) == pytest.approx(1.5, abs=0.05)
+    w.save_document()
+    _end(w, app)
+    assert mine.read_bytes() == b"ply: of somebody else"
+
+
+def test_a_file_another_program_wrote_over_is_its_own(one):
+    """The same project open twice: the solid this window built was replaced by the other's."""
+    w, app, _build = one
+    _wider(w, app)
+    assert _file(w) == "proxies/US1-2.ply"
+    other = _theirs(w, "US1-2.ply")
+    _wider(w, app, 1.2)
+    assert _file(w) == "proxies/US1-3.ply" and other.read_bytes() == b"ply: of somebody else"
+    w.save_document()
+    _end(w, app)
+    assert other.read_bytes() == b"ply: of somebody else"
+    assert _files(w) == ["US1-2.ply", "US1-3.ply", "US2.ply"]
+
+
+def test_a_file_replaced_by_another_program_then_its_proxy_deleted(one):
+    w, app, _build = one
+    _wider(w, app)
+    other = _theirs(w, "US1-2.ply")
+    w.delete_proxies([0])
+    w.save_document()
+    _end(w, app)
+    assert other.exists()
+
+
+@pytest.mark.parametrize("how", ["rebuild", "create"])
+@pytest.mark.parametrize("text", [None, "{", "[]"])
+def test_the_saved_project_cannot_be_read_for_a_moment(one, monkeypatch, how, text):
+    """What it names is not known: every file there may be one of its own."""
+    w, app, build = one
+    _wider(w, app)  # in US1-2.ply, not saved
+    before = {name: (w.chunk.data_dir / "proxies" / name).read_bytes() for name in _files(w)}
+    said = w.doc.path.read_text()
+    w.doc.path.unlink() if text is None else w.doc.path.write_text(text)
+
+    def out_of_reach(*a, **k):
+        raise OSError("disco non raggiungibile")
+
+    monkeypatch.setattr(w.doc, "save", out_of_reach)  # the command saves before its solids take their names
+    _wider(w, app, 1.2) if how == "rebuild" else build()
+    assert _file(w) == "proxies/US1-3.ply"
+    assert {name: (w.chunk.data_dir / "proxies" / name).read_bytes() for name in before} == before
+    w.doc.path.write_text(said)
+    _end(w, app)
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
+
+
+# ------------------------------------------------------------------------------------------------ not saved
+@pytest.mark.parametrize("then", ["closed", "new project"])
+def test_do_not_save_takes_away_the_files_of_the_session(one, monkeypatch, then):
+    from pyarchinit_photogrammetry.gui import main_window as mw
+
+    w, app, _build = one
+    folder = w.chunk.data_dir / "proxies"
+    mine = _theirs(w, "mio.ply")
+    _wider(w, app)
+    assert (folder / "US1-2.ply").exists()
+    monkeypatch.setattr(mw, "message", lambda *a, **k: mw.QMessageBox.StandardButton.Discard)
+    if then == "closed":
+        w.close()
+    else:
+        w.new_document()
+    assert sorted(p.name for p in folder.iterdir()) == ["US1.ply", "US2.ply", "mio.ply"] and mine.exists()
+
+
+def test_a_document_taken_away_by_a_script_keeps_its_files(one):
+    """Nobody said not to save it: whoever has it may still do so."""
+    import pyarchinit_photogrammetry as ppg
+
+    w, app, _build = one
+    doc = w.doc
+    _wider(w, app)
+    other = ppg.Document()
+    other.add_chunk("Altro")
+    w.set_document(other)
+    doc.save()
+    assert all((doc.chunks[0].data_dir / e["file"]).exists() for e in doc.chunks[0].meta["proxies"])

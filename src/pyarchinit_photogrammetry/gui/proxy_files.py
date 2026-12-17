@@ -2,8 +2,8 @@
 
 A solid built again, or deleted, is still wanted by the project as it is saved and by the undo: its file stays where it
 is during the session. When the session ends (:meth:`ProxyFiles.sweep`, as the files of what was removed from the
-workspace) it goes, if it is surely the program's own and nothing names it. In doubt a file stays: one too many is better
-than one lost."""
+workspace) it goes, if it is surely the program's own and nothing names it. In doubt a file stays: one too many is
+better than one lost."""
 from __future__ import annotations
 
 import json
@@ -43,15 +43,33 @@ class ProxyFiles:
     def __init__(self):
         self._seen: dict[tuple, tuple] = {}  # (chunk key, file in one form) -> (file, stamp)
 
-    def note(self, chunk, entry: dict) -> None:
-        """The file of ``entry``, built by the program, is in use now and may not be at the end of the session."""
-        stamp = _stamp(file_path(chunk.data_dir, entry)) if built_here(entry) else None
+    def wrote(self, chunk, entry: dict) -> None:
+        """The program has just written the file of ``entry``."""
+        stamp = _stamp(file_path(chunk.data_dir, entry))
         if stamp is not None:
             self._seen[chunk.key, file_key(entry["file"])] = (entry["file"], stamp)
 
-    def sweep(self, doc) -> list[str]:
+    def moved(self, chunk, entry: dict, was: str) -> None:
+        """The file ``was`` has the name in ``entry`` now: what was known of it goes with it."""
+        seen = self._seen.pop((chunk.key, file_key(was)), None)
+        if seen is not None:
+            self._seen[chunk.key, file_key(entry["file"])] = (entry["file"], seen[1])
+
+    def leave(self, chunk, entry: dict) -> None:
+        """``entry`` goes: its file, built by the program, may be wanted by nobody at the end of the session. One that
+        another program has written over since it was noted stays as it was noted: not the program's own."""
+        if built_here(entry) and (chunk.key, file_key(entry["file"])) not in self._seen:
+            self.wrote(chunk, entry)
+
+    def ours(self, chunk, file: str) -> bool:
+        """Whether ``file`` is one the program wrote, or left, in this session, and nobody changed since."""
+        seen = self._seen.get((chunk.key, file_key(file)))
+        return seen is not None and seen[1] == _stamp(file_path(chunk.data_dir, {"file": file}))
+
+    def sweep(self, doc, discarded: bool = False) -> list[str]:
         """The session of ``doc`` has ended, with its undo: the files noted that no proxy names - of any chunk, in the
-        project as it is saved and in ``doc`` - are deleted, if they are as they were noted. Returns them."""
+        project as it is saved and in ``doc`` - are deleted, if they are as they were noted. ``discarded``: the user
+        said not to save ``doc``, so only what is saved counts. Returns them."""
         seen, self._seen = self._seen, {}
         if not seen or doc is None or doc.path is None:
             return []
@@ -59,7 +77,8 @@ class ProxyFiles:
             named = {_place(file_path(doc.files_dir / f"chunk_{c['key']}", e))
                      for c in json.loads(Path(doc.path).read_text())["chunks"]
                      for e in (c.get("meta") or {}).get("proxies") or []}
-            named |= {_place(file_path(c.data_dir, e)) for c in doc.chunks for e in c.meta.get("proxies") or []}
+            if not discarded:  # whoever has the document may still save it
+                named |= {_place(file_path(c.data_dir, e)) for c in doc.chunks for e in c.meta.get("proxies") or []}
         except Exception as exc:  # noqa: BLE001 - what the project names is not known: nothing is deleted
             log.warning("File dei proxy non sistemati: %s", exc)
             return []
