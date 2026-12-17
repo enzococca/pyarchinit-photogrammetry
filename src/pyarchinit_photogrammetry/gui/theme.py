@@ -47,6 +47,8 @@ QMenu::item:selected {{ background: {hover}; }}
 QMenu::item:disabled {{ color: {text_dim}; }}  /* also the panes always there in Vista > Pannelli */
 QMenu::separator {{ height: 1px; background: {border}; margin: 5px 8px; }}
 QMenu::icon {{ margin-left: 6px; }}
+/* an icon takes the place of the tick: a ticked entry has its icon framed, as a tool button that is down */
+QMenu::icon:checked {{ background: {selected}; border: 1px solid {accent}; border-radius: 4px; }}
 QDockWidget {{ titlebar-close-icon: url("{dock_close}"); titlebar-normal-icon: url("{dock_float}"); }}
 QDockWidget::title {{ background: {dock_title}; padding: 6px 10px; border: 1px solid {border}; border-bottom: none;
                       font-weight: 600; text-align: left; }}

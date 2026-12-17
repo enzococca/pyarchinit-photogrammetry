@@ -692,6 +692,58 @@ def test_the_sam_commands_of_the_menu_start_the_tool(window, monkeypatch):
         w._set_sam_tool(before)
 
 
+def test_every_entry_of_the_two_menus_has_an_icon(window):
+    """Those of the first level; a tick (*Ricostruendo, conserva...*) has its own sign there."""
+    from pyarchinit_photogrammetry.gui import icons
+
+    if not icons.available():
+        pytest.skip("without qtawesome the menus are text only")
+    assert [a.text() for title in ("Flusso di lavoro", "Strumenti") for a in _menu(window, title).actions()
+            if not a.isSeparator() and not a.isCheckable() and a.icon().isNull()] == []
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_a_ticked_entry_is_drawn_ticked(qapp, window, mode):
+    """Qt draws the icon of an entry in the place of its tick: the theme must show the state by itself. Every entry of
+    the menu bar that can be ticked, drawn off and on (copies: the window keeps its state)."""
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QMenu
+
+    from pyarchinit_photogrammetry.gui import theme
+
+    def checkable(menu):
+        for a in menu.actions():
+            if a.isCheckable():
+                yield a
+            if a.menu() is not None:
+                yield from checkable(a.menu())
+
+    entries = [a for top in window.menuBar().actions() for a in checkable(top.menu())]
+    titles = {a.text() for a in entries}
+    assert {"Tocco: clic sull'oggetto", "Mostra le maschere", "Residui dei punti di legame nella foto"} <= titles
+
+    def picture(entry, on, enabled):
+        menu = QMenu()
+        a = QAction(entry.icon(), entry.text(), menu)
+        a.setCheckable(True)
+        a.setChecked(on)
+        a.setEnabled(enabled)
+        menu.addAction(a)
+        return menu.grab().toImage()
+
+    before = qapp.style().objectName(), qapp.palette(), qapp.styleSheet(), qapp.property("ppg_theme")
+    try:
+        theme.apply(qapp, mode)
+        alike = [(a.text(), enabled) for a in entries for enabled in (True, False)
+                 if picture(a, False, enabled) == picture(a, True, enabled)]
+    finally:
+        qapp.setStyle(before[0])
+        qapp.setPalette(before[1])
+        qapp.setStyleSheet(before[2])
+        qapp.setProperty("ppg_theme", before[3])
+    assert alike == []
+
+
 def test_the_rail_of_the_2d_view(window):
     rail = window.raster_rail
     assert {k: (g.title, [b.text() for b in g.widgets]) for k, g in rail.groups.items()} == RAIL

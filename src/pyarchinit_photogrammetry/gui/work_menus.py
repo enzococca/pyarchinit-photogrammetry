@@ -544,7 +544,7 @@ class WorkMenus:
 
     def _tools_multispectral(self, parent) -> None:
         """The multispectral captures."""
-        m = parent.addMenu(tr("Multispettrale"))
+        m = parent.addMenu(icon("multispectral"), tr("Multispettrale"))
         self._act(m, tr("Aggiungi riprese multispettrali..."), self.ms_add,
                   tip=tr("Una cartella con un file per banda di ogni scatto (MicaSense, DJI, Sequoia)"))
         self._act(m, tr("Pannello di calibrazione..."), self.ms_panel,
@@ -587,7 +587,7 @@ class WorkMenus:
 
     def _tools_satellite(self, parent) -> None:
         """The satellite scenes."""
-        m = parent.addMenu(tr("Immagini satellitari"))
+        m = parent.addMenu(icon("satellite"), tr("Immagini satellitari"))
         self._act(m, tr("Ortorettifica una scena..."), self.sat_ortho, processing=True,
                   tip=tr("Una scena satellitare con i suoi RPC sul DEM del rilievo, come versione dell'ortofoto"))
         self._act(m, tr("DSM da due o più scene..."), self.sat_dsm, processing=True,
