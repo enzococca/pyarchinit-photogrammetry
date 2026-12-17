@@ -126,7 +126,9 @@ def thin_volume(mesh, target_faces: int):
 # ------------------------------------------------------------------------------------------------ the volumes of a chunk
 def path(chunk, entry: dict):
     """The PLY of ``entry`` (written relative to ``chunk.data_dir``)."""
-    return chunk.data_dir / str(entry["file"])
+    from ..archaeo.proxies import file_path
+
+    return file_path(chunk.data_dir, entry)
 
 
 def entries(chunk) -> list[dict]:

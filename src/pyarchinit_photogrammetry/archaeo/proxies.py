@@ -255,9 +255,31 @@ def place_proxies(entries, units) -> list[tuple[dict | None, str]]:
     return out
 
 
+def stored_file(path, folder) -> str:
+    """``path`` as the ``file`` of an entry: relative to ``folder`` (the data of the chunk), with ``/`` on every system,
+    so that a project moves between them."""
+    return path.relative_to(folder).as_posix()
+
+
+def _slashes(file) -> str:
+    """The ``file`` of an entry with ``/``: up to 2.3.5 Windows wrote it with ``\\``."""
+    return str(file or "").replace("\\", "/")
+
+
+def file_key(file) -> str:
+    """What two ``file`` have in common when they are the same one, whatever the system that wrote them (separators,
+    capitals): to compare them, never to open one."""
+    return _slashes(file).casefold()
+
+
+def file_path(folder: str | Path, entry: dict) -> Path:
+    """The file of ``entry`` in ``folder`` (the data of the chunk)."""
+    return Path(folder) / _slashes(entry.get("file"))
+
+
 def file_stem(entry: dict) -> str:
     """The name of the file of ``entry``, without folder and suffix; ``""`` when it has none."""
-    return Path(str(entry.get("file") or "").replace("\\", "/")).stem
+    return Path(_slashes(entry.get("file"))).stem
 
 
 # what an entry keeps of its publication in PyArchInit: the media (with its file and database) and the US form linked
@@ -283,11 +305,11 @@ def free_stem(name: str, own: str, entries, saved=frozenset()) -> str:
 
 def drop_files(folder: str | Path, files, entries) -> None:
     """Remove the proxy ``files`` (relative to ``folder``, the data of the chunk) that none of ``entries`` uses."""
-    kept = {str(e.get("file")).casefold() for e in entries or ()}
+    kept = {file_key(e.get("file")) for e in entries or ()}
     for f in files:
-        if f and str(f).casefold() not in kept:
+        if f and file_key(f) not in kept:
             try:
-                (Path(folder) / f).unlink(missing_ok=True)
+                file_path(folder, {"file": f}).unlink(missing_ok=True)
             except OSError:
                 pass
 

@@ -432,11 +432,11 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
     elif kind == "proxies":
         import trimesh
 
-        from ..archaeo.proxies import VIRTUAL_OPACITY, is_virtual
+        from ..archaeo.proxies import VIRTUAL_OPACITY, file_path, is_virtual
 
         V, F, C, A, n = [], [], [], [], 0
         for i, entry in enumerate(chunk.meta.get("proxies", [])):
-            path = chunk.data_dir / entry["file"]
+            path = file_path(chunk.data_dir, entry)
             if not path.exists():
                 continue
             m = trimesh.load(str(path), process=False, force="mesh")

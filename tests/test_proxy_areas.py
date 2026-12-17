@@ -558,6 +558,110 @@ def test_a_proxy_built_again_and_not_saved_leaves_the_saved_solid(trench, monkey
     assert _reopened(w) == {("1", "1"): 2.5}
 
 
+# ------------------------------------------------------------------------------------------------ "/" and "\\"
+def test_the_file_of_an_entry_is_one_however_it_is_written(tmp_path):
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    data = PureWindowsPath(r"C:\scavo\scavo.ppg.files\chunk_0")
+    assert P.stored_file(data / "proxies" / "2.US1.ply", data) == "proxies/2.US1.ply"
+    data = PurePosixPath("/scavo/scavo.ppg.files/chunk_0")
+    assert P.stored_file(data / "proxies" / "2.US1.ply", data) == "proxies/2.US1.ply"
+    assert P.file_key("proxies\\US1.ply") == P.file_key("proxies/us1.PLY") != P.file_key("proxies/US1-2.ply")
+    assert P.file_key(None) == P.file_key("") == ""
+    for file in ("proxies\\US1.ply", "proxies/US1.ply"):
+        assert P.file_path(tmp_path, {"file": file}) == tmp_path / "proxies" / "US1.ply"
+        assert P.file_stem({"file": file}) == "US1"
+        assert P.free_stem("US1", "", [{"file": file}]) == "US1-2"
+
+
+@pytest.mark.parametrize("had, has", [("/", "\\"), ("\\", "/"), ("/", "/"), ("\\", "\\")])
+def test_a_file_in_use_is_not_dropped_however_it_is_written(tmp_path, had, has):
+    """A project of a Mac on Windows: the proxy built again had ``proxies/US1.ply`` and has ``proxies\\US1.ply``: one
+    file, which was removed just after it was written."""
+    (tmp_path / "proxies").mkdir()
+    for n in ("US1", "US2"):
+        (tmp_path / "proxies" / f"{n}.ply").write_bytes(b"ply")
+    P.drop_files(tmp_path, [f"proxies{had}US1.ply", f"proxies{had}US2.ply", None], [{"file": f"proxies{has}US1.ply"}])
+    assert [p.name for p in (tmp_path / "proxies").iterdir()] == ["US1.ply"]
+
+
+def _as_on_windows(entries):
+    for e in entries:
+        e["file"] = e["file"].replace("/", "\\")
+
+
+def test_a_project_saved_on_windows_is_opened_with_its_solids(trench, monkeypatch):
+    import pyarchinit_photogrammetry as ppg
+
+    w, app, mw = trench
+    _two_areas(w)
+    _as_on_windows(_build(w, app, mw, monkeypatch))
+    w.doc.save()
+    assert "proxies\\\\US1.ply" in w.doc.path.read_text()
+    chunk = ppg.Document.open(w.doc.path).chunks[0]
+    assert [e["file"] for e in chunk.meta["proxies"]] == ["proxies/US1.ply", "proxies/2.US1.ply"]
+
+
+def test_every_reader_finds_a_file_written_on_windows(trench, monkeypatch):
+    """Also when the entry comes in with the project open (a plugin, a script)."""
+    from pyarchinit_photogrammetry.bim.project import _chunk_proxies
+    from pyarchinit_photogrammetry.engine import orient
+    from pyarchinit_photogrammetry.gui.scene import build_scene
+    from pyarchinit_photogrammetry.io import site_volumes
+
+    w, app, mw = trench
+    _two_areas(w)
+    _as_on_windows(_build(w, app, mw, monkeypatch))
+    assert len(w._proxy_objects()) == 2
+    assert len(_chunk_proxies(w.chunk)) == 2
+    assert len(site_volumes.present(w.chunk)) == 2
+    assert build_scene(w.chunk, "proxies").mesh_vertices is not None
+    _records, meshes = orient._proxies(w.chunk, np.eye(4), 1.0)
+    assert len(meshes) == 2
+
+
+def test_the_window_follows_files_written_on_windows(trench, monkeypatch):
+    """Renamed, built again, built anew and deleted: each solid stays with its unit, no file is left or lost."""
+    w, app, mw = trench
+    _two_areas(w)
+    entries = _build(w, app, mw, monkeypatch)
+
+    def files():
+        return {p.relative_to(w.chunk.data_dir).as_posix() for p in (w.chunk.data_dir / "proxies").iterdir()}
+
+    w.chunk.meta["proxies"], before = [], entries  # the project as saved uses none of them
+    w.doc.save()
+    w.chunk.meta["proxies"] = before
+    _as_on_windows(before)
+    _renumber(w, (0, "5", "1"))
+    assert before[0]["file"] == "proxies/US5.ply" and files() == {"proxies/US5.ply", "proxies/2.US1.ply"}
+    _as_on_windows(before)
+    w.units[1].geometry = box(X0 + 2, Y0 + 1, X0 + 4, Y0 + 2)
+    w._unit_outline_changed(w.units[1], "US 1 modificata")
+    _settle(w, app)
+    entries = w.chunk.meta["proxies"]
+    assert entries[1]["file"] == "proxies/2.US1.ply" and files() == {"proxies/US5.ply", "proxies/2.US1.ply"}
+    assert _width(w, entries[1]) == pytest.approx(2, abs=0.05)
+    _as_on_windows(entries)
+    entries = _build(w, app, mw, monkeypatch, z=98.0)
+    assert {e["file"] for e in entries} == files() == {"proxies/US5.ply", "proxies/2.US1.ply"}
+    _as_on_windows(entries)
+    w.delete_proxies([0])
+    assert files() == {"proxies/2.US1.ply"}
+
+
+def test_two_entries_on_one_file_written_in_two_ways(trench, monkeypatch):
+    """The file two entries share is not moved from under one of them when the other is renamed."""
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    (e,) = _build(w, app, mw, monkeypatch)
+    w.chunk.meta["proxies"] = []
+    w.doc.save()  # the saved project uses no file
+    w.chunk.meta["proxies"] = [e, {**e, "name": "X", "us": "9", "ppg_id": "x", "file": "proxies\\US1.ply"}]
+    _renumber(w, (0, "5", "1"))
+    assert e["name"] == "US5" and (w.chunk.data_dir / "proxies" / "US1.ply").exists()
+
+
 # ------------------------------------------------------------------------------------------------ whose proxy it is
 def test_a_unit_without_area_does_not_take_the_proxies_of_two_areas(trench, monkeypatch):
     w, app, mw = trench
@@ -632,7 +736,7 @@ def test_renamed_or_deleted_while_it_is_built_again(trench, monkeypatch):
             assert _width(w, entries[0]) == pytest.approx(1.5, abs=0.05)
         else:
             assert _said(entries) == [("2.US1", "1", "2")]
-        files = {str(p.relative_to(w.chunk.data_dir)) for p in (w.chunk.data_dir / "proxies").iterdir()}
+        files = {p.relative_to(w.chunk.data_dir).as_posix() for p in (w.chunk.data_dir / "proxies").iterdir()}
         assert files == {e["file"] for e in entries} | {"proxies/US1.ply"}  # that of the saved project
 
 
@@ -858,9 +962,12 @@ def test_what_is_kept_of_the_database_says_nothing_of_it(published):
     assert database_mark(Url("a")) == database_mark(Url("b")) != database_mark(url)
 
 
-def test_a_link_removed_is_said_in_the_log(published, monkeypatch):
+@pytest.mark.parametrize("written", ["/", "\\"])  # how the entry says the file of the media
+def test_a_link_removed_is_said_in_the_log(published, monkeypatch, written):
     w, publish, pa, _rows = published
     publish(0, 1)
+    e = w.chunk.meta["proxies"][0]
+    e["media_file"] = e["media_file"].replace("/", written)
     said = []
     monkeypatch.setattr(w.log_pane, "info", said.append)
     w.units[1].area = "3"

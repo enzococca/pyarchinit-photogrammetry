@@ -371,6 +371,8 @@ def capture(chunks, project_sections=None, files: bool = True) -> OrientState:
     of the proxies made)."""
     import rasterio
 
+    from ..archaeo.proxies import file_path
+
     state = OrientState()
     for ch in chunks:
         state.chunks.append({
@@ -389,7 +391,7 @@ def capture(chunks, project_sections=None, files: bool = True) -> OrientState:
                     with rasterio.open(path) as src:
                         state.rasters[path] = (dict(src.tags()), tuple(src.transform)[:6])
         proxies = [p for p in ch.meta.get("proxies") or [] if isinstance(p, dict) and p.get("file")]
-        files = [ch.data_dir / p["file"] for p in proxies if (ch.data_dir / p["file"]).exists()]
+        files = [f for p in proxies if (f := file_path(ch.data_dir, p)).exists()]
         if files:
             folder = ch.data_dir / "undo" / f"orient-{_uuid.uuid4().hex[:12]}"
             from ..io.files import clone
@@ -650,12 +652,13 @@ def _elevations(chunk, m, s, r, mover, drawings: dict | None, shapely):
 
 def _proxies(chunk, m, s):
     """The new records of the proxies and their moved vertices (``{path: MeshData}``, written later)."""
+    from ..archaeo.proxies import file_path
     from ..io.mesh_ply import read_mesh
 
     records, meshes = [], {}
     for p in chunk.meta.get("proxies") or []:
         new = _copy.deepcopy(p)
-        path = chunk.data_dir / p["file"] if isinstance(p, dict) and p.get("file") else None
+        path = file_path(chunk.data_dir, p) if isinstance(p, dict) and p.get("file") else None
         centre = None
         if path is not None and path.exists():
             mesh = read_mesh(path)

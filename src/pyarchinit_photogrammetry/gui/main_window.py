@@ -12741,13 +12741,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _save_new_proxies(ch, proxies: list) -> list[str]:
         """The solids just built, in files of their own beside the others, for the worker thread (relative paths):
         :meth:`_place_proxy_file` gives them their names when the step is over."""
-        from ..archaeo.proxies import save_proxy
+        from ..archaeo.proxies import save_proxy, stored_file
 
         files, tag = [], uuid.uuid4().hex[:8]
         try:
             for k, px in enumerate(proxies):
                 path = save_proxy(px, ch.data_dir / "proxies", "ply", stem=f".{tag}-{k}")
-                files.append(str(path.relative_to(ch.data_dir)))
+                files.append(stored_file(path, ch.data_dir))
         except BaseException:
             for f in files:
                 (ch.data_dir / f).unlink(missing_ok=True)
@@ -12769,9 +12769,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _place_proxy_file(self, ch, e: dict, own: str | None, saved: set) -> None:
         """The file of the proxy ``e`` takes its name, or the place of ``own`` (the file it had) when that is of the
         project as saved, or when the name is that of a file in use (:func:`~..archaeo.proxies.free_stem`)."""
-        from ..archaeo.proxies import file_stem, free_stem
+        from ..archaeo.proxies import file_path, file_stem, free_stem, stored_file
 
-        path = ch.data_dir / str(e.get("file") or "")
+        path = file_path(ch.data_dir, e)
         if not e.get("file") or not path.exists():
             return
         others = [x for x in ch.meta.get("proxies") or [] if x is not e]
@@ -12779,19 +12779,19 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         target = path.with_name(stem + path.suffix)
         if target != path:
             path.replace(target)  # no entry uses the name: a file there is left from an older proxy
-            e["file"] = str(target.relative_to(ch.data_dir))
+            e["file"] = stored_file(target, ch.data_dir)
 
     def _proxy_objects(self, rows=None):
         import trimesh
 
-        from ..archaeo.proxies import UnitProxy, proxy_marks
+        from ..archaeo.proxies import UnitProxy, file_path, proxy_marks
 
         entries = self.chunk.meta.get("proxies", [])
         out = []
         for i, e in enumerate(entries):
             if rows is not None and i not in rows:
                 continue
-            m = trimesh.load(str(self.chunk.data_dir / e["file"]), process=False, force="mesh")
+            m = trimesh.load(str(file_path(self.chunk.data_dir, e)), process=False, force="mesh")
             # a reconstructive hypothesis stays one, an approximate volume too (the IFC marks them)
             out.append((i, e, UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
                                         e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]),
@@ -12884,7 +12884,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         """A proxy now published on another media, or for another form: its link of before goes, unless that is now of
         another proxy. The media, and the links made by hand in PyArchInit, stay; in doubt the link stays too. Returns
         the line for the log when one was removed."""
-        from ..archaeo.proxies import named_with_area, proxy_name
+        from ..archaeo.proxies import file_key, file_path, named_with_area, proxy_name
         from ..pyarchinit.media import unlink_media
 
         media, row = published[id(entry)]
@@ -12899,7 +12899,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         path = found.get(old, "")
         linked = self._media_units(old)
         if file:
-            if path != file:  # the number is of another media now
+            if file_key(path) != file_key(file):  # the number is of another media now
                 return None
         else:  # published by an earlier version: only a file of this site, named after a unit with this number
             label = proxy_name(entry.get("tipo"), entry.get("us"))
@@ -12926,7 +12926,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return None
         tipo, us, area = self._form_unit(linked[was])
         return tr("PyArchInit: tolto il collegamento del media {0} ({1}) alla scheda {2} {3} dell'area {4}: il proxy "
-                  "ora è pubblicato in {5}", old, Path(path).name, tipo, us, area, Path(found.get(media, "")).name)
+                  "ora è pubblicato in {5}", old, file_path("", {"file": path}).name, tipo, us, area,
+                  Path(found.get(media, "")).name)
 
     def publish_proxies(self, rows: list) -> None:
         if not self._need_pa():
@@ -14461,7 +14462,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         """The proxies of units whose type, number or area changed (``[(entry, unit), ...]``) take their new names:
         together, so that numbers exchanged or shifted stay short names. A file of the project as it is saved stays
         where it is, with the name of before: the entry says which it is (:meth:`_place_proxy_file`)."""
-        from ..archaeo.proxies import proxy_names
+        from ..archaeo.proxies import file_key, proxy_names
 
         entries = self.chunk.meta["proxies"]
         items = list({id(e): (e, u) for e, u in items}.values())  # the pieces of a unit have one proxy
@@ -14477,7 +14478,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             waiting[:] = [(p, new if (p, n) == (e.get("ppg_id"), old) else n, base) for p, n, base in waiting]
             if saved is None:
                 saved = self._saved_proxy_files(self.chunk)
-            if not any(x is not e and x.get("file") == e.get("file") for x in entries):
+            if not any(x is not e and file_key(x.get("file")) == file_key(e.get("file")) for x in entries):
                 self._place_proxy_file(self.chunk, e, e.get("file"), saved)
             self.log_pane.info(tr("Il proxy {0} si chiama ora {1}", old, new))
 

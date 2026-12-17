@@ -1190,12 +1190,12 @@ def _survey_element(chunk, faces: int | None) -> Element | None:
 def _chunk_proxies(chunk) -> list:
     import trimesh
 
-    from ..archaeo.proxies import UnitProxy, proxy_marks
+    from ..archaeo.proxies import UnitProxy, file_path, proxy_marks
 
     out = []
     for e in (chunk.meta or {}).get("proxies") or []:
         try:
-            m = trimesh.load(str(chunk.data_dir / e["file"]), process=False, force="mesh")
+            m = trimesh.load(str(file_path(chunk.data_dir, e)), process=False, force="mesh")
             out.append(UnitProxy(e["name"], e.get("us"), e.get("area"), e.get("tipo") or "US", m, e["volume_m3"],
                                  e["area_m2"], tuple(e["z_top"]), tuple(e["z_bottom"]), sito=e.get("sito"),
                                  attributes=proxy_marks(e)))
