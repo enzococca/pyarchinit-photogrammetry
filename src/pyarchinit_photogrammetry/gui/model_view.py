@@ -1811,7 +1811,7 @@ class ModelView(QWidget, LookThrough):
         self.version_label.setObjectName("versionLabel")
         self.version_label.setStyleSheet("color: #b45309; font-weight: bold")
         self.version_label.setVisible(False)
-        self.info_label = QLabel(tr("Senza confidenza: Flusso di lavoro > Calcola la confidenza"))
+        self.info_label = QLabel(tr("Senza confidenza: Flusso di lavoro > Pulizia e ritaglio > Calcola la confidenza"))
         self.info_label.setStyleSheet("color: #b45309")
         self.info_label.setVisible(False)
         bar.addWidget(QLabel(tr("Mostra:")))
@@ -2575,7 +2575,8 @@ class ModelView(QWidget, LookThrough):
             self.legend.set_bins(sd.bin_counts, bins)
             self.legend.setVisible(bool(sd.bin_counts))
         self.info_label.setText(tr("Senza punti del suolo (classe 2): classifica prima la nuvola") if sd.hag_missing
-                                else tr("Senza confidenza: Flusso di lavoro > Calcola la confidenza"))
+                                else tr("Senza confidenza: Flusso di lavoro > Pulizia e ritaglio > Calcola la "
+                                        "confidenza"))
         self.info_label.setVisible(bool(sd.confidence_missing or sd.hag_missing))
         if sd.others and self.others_combo.currentData() != "rgb":  # the active chunk drawn in one colour: its
             self.legend.setVisible(False)  # classes or confidence ranges are not what is shown

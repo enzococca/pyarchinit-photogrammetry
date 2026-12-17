@@ -1,4 +1,4 @@
-"""Strumenti > Fasi dello scavo: the phases of the excavation (chunks by date), what was dug away
+"""Strumenti > Archeologia > Fasi dello scavo: the phases of the excavation (chunks by date), what was dug away
 from one to the next and the stratigraphic relations that the order of removal suggests
 (:mod:`archaeo.timeline`). A window that stays open beside the main one: a double click on a
 phase shows it, its date can be corrected, the relations go into the US forms of PyArchInit.

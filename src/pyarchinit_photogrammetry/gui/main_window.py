@@ -625,10 +625,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._update_timer.timeout.connect(self._open_waiting)
         self._pending_update: Path | None = None  # new application swapped in when the window closes
         self._relaunch_on_close = False  # a new copy starts when this one closes (Vista > Lingua)
-        self._timeline = None  # Strumenti > Fasi dello scavo, a window beside this one
-        self._pottery_win = None  # Strumenti > Profilo ceramico: drawing, similar forms, save in PyArchInit
+        self._timeline = None  # Strumenti > Archeologia > Fasi dello scavo, a window beside this one
+        self._pottery_win = None  # Strumenti > Archeologia > Profilo ceramico: drawing, similar forms, save in PyArchInit
         self._pottery: dict | None = None  # the last profile measured (profile, measures, id_rep once saved)
-        self._proposal_win = None  # Strumenti > Proponi US e rapporti
+        self._proposal_win = None  # Strumenti > Archeologia > Proponi US e rapporti
         self._proposal: dict | None = None
         if i18n.current() != "it":  # the menu bar of macOS is native: its menus are never shown as widgets
             i18n.translate_menus(self)
@@ -2883,8 +2883,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         NodesDialog(files_dir, self.settings, self).exec()
 
     def open_terminal(self) -> bool:
-        """*Strumenti > Apri un terminale* (since 1.10.1): the system terminal in the folder of the project (the home
-        folder without one), the program's tools first on the PATH (:mod:`..terminal`)."""
+        """*Strumenti > Automazione > Apri un terminale* (since 1.10.1): the system terminal in the folder of the
+        project (the home folder without one), the program's tools first on the PATH (:mod:`..terminal`)."""
         from .. import terminal
 
         folder = terminal.project_folder(self.doc)
@@ -3047,7 +3047,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         self._started = True
         self.set_document(Document())
-        self.statusBar().showMessage(tr("Nuovo progetto: aggiungi le foto (Flusso di lavoro > Aggiungi foto)"), 10000)
+        self.statusBar().showMessage(tr("Nuovo progetto: aggiungi le foto (Flusso di lavoro > Foto e chunk > Aggiungi "
+                                        "foto)"), 10000)
 
     def open_document(self, path: str | None = None) -> None:
         if path is None:
@@ -3099,7 +3100,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if not total:
             return 0
         where = ", ".join(f"{c.label} {len(g)}" for c, g in found)
-        self.log_pane.warning(tr("{0} foto non trovate o vuote ({1}): Flusso di lavoro > Ricollega foto, o Cambia "
+        self.log_pane.warning(tr("{0} foto non trovate o vuote ({1}): Flusso di lavoro > Foto e chunk > Ricollega "
+                                 "foto, o Cambia "
                                  "percorso... sulle foto del pannello Foto", total, where))
         names = [Path(c.path).name for _ch, g in found for c in g]
         listed = "\n".join(names[:5]) + ("\n..." if len(names) > 5 else "")
@@ -3407,7 +3409,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("max_points", "Punti al massimo (0 = tutti)", 0, minimum=0, maximum=2_000_000_000)],
             intro="Le scansioni diventano la nuvola densa di un nuovo chunk, ognuna nella sua posizione registrata. "
                   "Se sono nello stesso sistema di riferimento del rilievo fotogrammetrico sono già al loro posto; "
-                  "altrimenti Flusso di lavoro > Allinea chunk (metodo punti, senza scala) le porta sul chunk delle "
+                  "altrimenti Flusso di lavoro > Unire più chunk > Allinea chunk (metodo punti, senza scala) le porta "
+                  "sul chunk delle "
                   "foto. Poi Colori dalle foto le colora con le foto.")
         if not v:
             return
@@ -3939,7 +3942,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         text = "\n".join(lines)
         if added:
             text += "\n\n" + (tr("Il chunk attivo è «{0}».", active.label) if active is not None else "")
-            text += "\n" + tr("Niente è stato allineato: per metterli insieme usa Flusso di lavoro > Allinea chunk "
+            text += "\n" + tr("Niente è stato allineato: per metterli insieme usa Flusso di lavoro > Unire più chunk "
+                              "> Allinea chunk "
                                "o Unisci chunk. Modifica > Annulla li toglie tutti.")
         for w in warnings:
             self.log_pane.warning(w)
@@ -3977,7 +3981,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _two_chunks(self) -> bool:
         if len(self.doc.chunks) < 2:
-            self._warn("Servono almeno due chunk (Flusso di lavoro > Aggiungi chunk), ognuno allineato per conto suo.")
+            self._warn("Servono almeno due chunk (Flusso di lavoro > Foto e chunk > Aggiungi chunk), ognuno allineato "
+                       "per conto suo.")
             return False
         return True
 
@@ -4030,8 +4035,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     # ---------------------------------------------------------------- Aggancia chunk con legami
     def tie_chunks(self) -> None:
-        """*Flusso di lavoro > Aggancia chunk con legami*: the dialog of the ties (:class:`.ties_dialog.TiesDialog`,
-        not modal), one for the project."""
+        """*Flusso di lavoro > Unire più chunk > Aggancia chunk con legami*: the dialog of the ties
+        (:class:`.ties_dialog.TiesDialog`, not modal), one for the project."""
         from .ties_dialog import TiesDialog
 
         if not self._two_chunks():
@@ -4045,8 +4050,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._ties_dialog = TiesDialog.ask(self)
 
     def measure_stable_height(self) -> None:
-        """*Flusso di lavoro > Misura quota stabile*: the dialog of the ties opened and its *Misura quota stabile...*
-        asked (a stable height is a record of the ties: it lives in that window)."""
+        """*Flusso di lavoro > Controllo dell'allineamento > Misura quota stabile*: the dialog of the ties opened and
+        its *Misura quota stabile...* asked (a stable height is a record of the ties: it lives in that window)."""
         self.tie_chunks()
         dlg = self._live_ties_dialog()
         if dlg is not None:
@@ -4082,7 +4087,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 dlg.close()
 
     def open_colour_mask(self):
-        """*Strumenti > Maschera dal colore*: the cells of the orthophoto of the active chunk within a colour range as
+        """*Strumenti > Ortofoto > Maschera dal colore*: the cells of the orthophoto of the active chunk within a colour
+        range as
         a layer of free drawings (:class:`.colour_mask_dialog.ColourMaskDialog`, not modal), one at a time. Returns
         it."""
         from .colour_mask_dialog import ColourMaskDialog
@@ -4115,7 +4121,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 dlg.close()
 
     def open_water(self):
-        """*Strumenti > Livello dell'acqua e rifrazione*: the water level of the active chunk and the refraction
+        """*Strumenti > Acqua > Livello dell'acqua e rifrazione*: the water level of the active chunk and the refraction
         correction of its dense cloud (:class:`.water_dialog.WaterDialog`, not modal), one at a time. Returns it."""
         from .ties_dialog import alive
         from .water_dialog import WaterDialog
@@ -4148,7 +4154,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 dlg.close()
 
     def show_water_pane(self) -> None:
-        """*Strumenti > Acqua: livelli e bacini*: the pane in front, read again from the active chunk."""
+        """*Strumenti > Acqua > Acqua: livelli e bacini*: the pane in front, read again from the active chunk."""
         self.water_pane.refresh()
         self._show_pane(self.water_pane)
 
@@ -4168,7 +4174,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     # ---------------------------------------------------------------- merged products (engine.mosaic)
     def open_mosaic(self):
-        """*Strumenti > Ortofoto e DEM uniti*: the orthophotos or DEMs of several chunks merged
+        """*Strumenti > Ortofoto > Ortofoto e DEM uniti*: the orthophotos or DEMs of several chunks merged
         (:class:`.mosaic_dialog.MosaicDialog`, not modal), one at a time. Returns it."""
         from .mosaic_dialog import MosaicDialog
         from .ties_dialog import alive
@@ -4188,7 +4194,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         return self._mosaic_dialog
 
     def open_orient_lines(self):
-        """*Strumenti > Classifica un disegno*: the lines of a drawing of the active chunk sorted by orientation along
+        """*Strumenti > Disegno > Classifica un disegno*: the lines of a drawing of the active chunk sorted by
+        orientation along
         an axis (:class:`.orient_lines_dialog.OrientLinesDialog`, not modal), one at a time. Returns it."""
         from .orient_lines_dialog import OrientLinesDialog
         from .ties_dialog import alive
@@ -4415,7 +4422,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         return win
 
     def common_points(self):
-        """*Flusso di lavoro > Punti in comune*: two chunks side by side to place the ties
+        """*Flusso di lavoro > Unire più chunk > Punti in comune*: two chunks side by side to place the ties
         (:class:`.common_points.CommonPointsWindow`, not modal), one for the project. Returns it."""
         from .common_points import CommonPointsWindow
 
@@ -4600,7 +4607,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     # ---------------------------------------------------------------- Orienta il sistema locale
     def orient_local(self) -> None:
-        """*Flusso di lavoro > Orienta il sistema locale*: the dialog (:class:`.orient_dialog.OrientDialog`, not modal)
+        """*Flusso di lavoro > Marker e riferimenti > Orienta il sistema locale*: the dialog
+        (:class:`.orient_dialog.OrientDialog`, not modal)
         for the active chunk, or the refusal said when something else gives its orientation (a system of the world,
         control markers with coordinates, the chunk it is aligned to)."""
         from ..engine import orient
@@ -6204,7 +6212,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             u.geometry = shapely.transform(u.geometry, lambda xy: heights.plan(xy, source, new, ch))
 
     def add_video(self) -> None:
-        """Workflow > Aggiungi video: frames chosen for the reconstruction, GPS from DJI subtitles."""
+        """Flusso di lavoro > Foto e chunk > Aggiungi video: frames chosen for the reconstruction, GPS from DJI
+        subtitles."""
         if not self._need_chunk():
             return
         path, _ = QFileDialog.getOpenFileName(self, "Video", self._last_dir(),
@@ -6239,7 +6248,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       ("up", "Sopra (volta, cielo)"), ("down", "Sotto (pavimento, treppiede)")]
 
     def add_panoramas(self) -> None:
-        """Workflow > Aggiungi foto 360°: equirectangular photos as the faces of a cube (a rig)."""
+        """Flusso di lavoro > Foto e chunk > Aggiungi foto 360°: equirectangular photos as the faces of a cube (a
+        rig)."""
         if not self._need_chunk():
             return
         paths, _ = QFileDialog.getOpenFileNames(self, tr("Foto 360° (equirettangolari)"), self._last_dir(),
@@ -7216,7 +7226,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         ch = self.chunk
         if len(ch.markers) < 2:
-            self._warn("Servono almeno due marker: rileva i target (Flusso di lavoro > Rileva marker) o mettili "
+            self._warn("Servono almeno due marker: rileva i target (Flusso di lavoro > Marker e riferimenti > Rileva "
+                       "marker) o mettili "
                        "sulle foto.")
             return
         keys = list(keys or [])
@@ -8459,7 +8470,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                          "risolvono le foto sulla superficie del modello, fino a 32768 (16 pagine) secondo la "
                          "memoria del computer")),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
-                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)")],
+                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Foto e maschere > Calibra i "
+                      "colori)")],
             intro=thousands_points(tr("Modello di {0:,} facce. ", faces))
                   + tr("Ortofoto adattiva: la texture è l'ortofoto del modello e le pareti ripide hanno spazi propri "
                        "(come in Metashape, per i rilievi dall'alto); generica: ogni faccia ha il suo spazio "
@@ -8588,7 +8600,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   tip="Le foto che restano più chiare o più scure delle vicine si raccordano su una larghezza di "
                       "128 pixel invece che lungo la sola cucitura: nessun bordo netto nell'ortofoto vista da lontano"),
             Field("colour", "Correzione colore (esposizione delle foto, vignettatura)", True,
-                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Calibra i colori)"),
+                  tip="Misurata la prima volta sui punti visti da più foto (Strumenti > Foto e maschere > Calibra i "
+                      "colori)"),
             Field("ghosting", "Togli persone e mezzi visti da poche foto", False,
                   tip="Dove almeno tre foto vedono la cella si prende la migliore che concorda con le altre (più lento)"),
             Field("fill_holes", "Riempi i piccoli buchi (fino a 100 pixel)", True,
@@ -8720,8 +8733,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.statusBar().showMessage(tr("Nessuna regione: si ricostruisce tutto ciò che le foto vedono"), 8000)
 
     def region_from_markers(self) -> None:
-        """*Strumenti > Regione sui marker...*: a thin region on the plane of three markers (a wall, an
-        object), its thickness along the normal (:meth:`Chunk.region_from_markers`)."""
+        """*Flusso di lavoro > Regione di ricostruzione > Regione sui marker...*: a thin region on the plane of three
+        markers (a wall, an object), its thickness along the normal (:meth:`Chunk.region_from_markers`)."""
         if not self._need_chunk(aligned=True):
             return
         placed = [m for m in self.chunk.markers if m.position is not None]
@@ -8750,7 +8763,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._region_changed("Regione sul piano dei marker")
 
     def build_normal_map(self) -> None:
-        """*Strumenti > Mappa delle normali...*: the normal map on the grid of the orthophoto, from the model
+        """*Strumenti > Ortofoto > Mappa delle normali...*: the normal map on the grid of the orthophoto, from the model
         or the DEM (:meth:`Chunk.build_normal_map`), shown in the 2D view when done."""
         if not self._need_chunk(product="orthomosaic"):
             return
@@ -8771,7 +8784,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         path = ch.product_path("normal_map") if ch is not None else None
         if path is None or not path.exists():
-            self._warn("Costruisci prima la mappa delle normali (Strumenti > Mappa delle normali).")
+            self._warn("Costruisci prima la mappa delle normali (Strumenti > Ortofoto > Mappa delle normali).")
             return
         self._load_raster("ortho", path, title=tr("Mappa delle normali"))
         self.show_view(self.ortho_view)
@@ -9023,7 +9036,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                 q["added"], q["changed"], q["deleted"]))
 
     def calibrate_colour_chart(self) -> None:
-        """Strumenti > Calibra il colore con la tabella colori: a box around a ColorChecker
+        """Strumenti > Ortofoto > Calibra il colore con la tabella colori: a box around a ColorChecker
         photographed in the trench, on the orthomosaic (:mod:`archaeo.munsell`)."""
         if not self._need_chunk(product="orthomosaic"):
             return
@@ -9062,7 +9075,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Calibrazione del colore", job, done, refresh=False)
 
     def terrain_raster(self, kind: str) -> None:
-        """Strumenti > Pendenza / Esposizione del DEM: a raster of degrees, shown at once."""
+        """Strumenti > DEM e terreno > Pendenza del DEM / Esposizione del DEM: a raster of degrees, shown at once."""
         ch = self.chunk
         if ch is None or ch.dem_path is None:
             self._warn("Costruisci prima il DEM.")
@@ -9108,7 +9121,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     "multi_hillshade": "Ombreggiatura da 16 direzioni: nessun elemento nascosto dalla luce"}
 
     def relief_visualisation(self, method: str | None = None) -> None:
-        """Strumenti > Visualizzazioni del rilievo (:mod:`archaeo.relief`), shown at once."""
+        """Strumenti > DEM e terreno > Visualizzazioni del rilievo (:mod:`archaeo.relief`), shown at once."""
         if not self._need_chunk(product="dem"):
             return
         import rasterio
@@ -9292,7 +9305,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def build_elevation(self, section: dict | None = None, view: dict | None = None, points=None,
                         axis_points=None) -> None:
-        """Workflow > Prospetto: on the trace of a section, on the plane of the selected markers (the
+        """Flusso di lavoro > Prospetti e sviluppi > Prospetto o sviluppo cilindrico: on the trace of a section, on the
+        plane of the selected markers (the
         axes chosen among them), on the cylinder of the selected polygon (a well, a tower), on the
         plane of the 3D view as it looks now (``view``, from :meth:`ModelView.view_frame`) or on the
         plane of three points clicked in the 3D view (``points``, internal frame). An elevation or a
@@ -9677,7 +9691,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._dirty(True)
 
     def calibrate_colours(self) -> None:
-        """*Strumenti > Calibra i colori delle foto*: gains and vignetting, then a summary."""
+        """*Strumenti > Foto e maschere > Calibra i colori delle foto*: gains and vignetting, then a summary."""
         if not self._need_chunk(aligned=True):
             return
         if not (self.chunk.product_path("point_cloud") or self.chunk.tie_points is not None):
@@ -9798,7 +9812,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     # ---------------------------------------------------------------- views and workspace
     # ---------------------------------------------------------------- raster calculator
     def raster_calculator(self, formula: str = "", name: str | None = None) -> None:
-        """*Strumenti > Calcolatore raster*: a formula on the rasters of the active chunk (those of the
+        """*Strumenti > DEM e terreno > Calcolatore raster*: a formula on the rasters of the active chunk (those of the
         plugins too), its result kept in the chunk and shown (:mod:`..engine.rastercalc`); ``formula``
         and ``name``: those the dialog starts with (a result made again)."""
         if not self._need_chunk():
@@ -10157,11 +10171,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         missing = set(self._without_us_form(site, self.shown_units))
         names = [self._unit_name(u) for i, u in enumerate(self.shown_units) if i in missing and any(u is x for x in units)]
         if names:
-            self.log_pane.info(tr("{0}: la scheda US non è ancora in PyArchInit. Strumenti > Proponi US e rapporti la "
+            self.log_pane.info(tr("{0}: la scheda US non è ancora in PyArchInit. Strumenti > Archeologia > Proponi US "
+                                  "e rapporti la "
                                   "crea, con i rapporti, per l'Extended Matrix", ", ".join(names)))
 
     def propose_units(self) -> None:
-        """Strumenti > Proponi US e rapporti: a US number, a kind and the measurements for every unit
+        """Strumenti > Archeologia > Proponi US e rapporti: a US number, a kind and the measurements for every unit
         without a number (SAM, drawn) and the relations their contacts suggest
         (:mod:`archaeo.us_proposal`), in a window where they are checked before being applied. With
         PyArchInit connected, also the units drawn with their number whose US form is not there yet
@@ -10300,7 +10315,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Proposta di US in PyArchInit", job, done, refresh=False, save=False)
 
     def excavation_phases(self) -> None:
-        """Strumenti > Fasi dello scavo (:mod:`archaeo.timeline`), in a window beside this one."""
+        """Strumenti > Archeologia > Fasi dello scavo (:mod:`archaeo.timeline`), in a window beside this one."""
         from ..archaeo import timeline
         from .timeline_dialog import TimelineDialog
 
@@ -10324,8 +10339,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       refresh=False, save=False)
 
     def coregister_dem(self) -> None:
-        """Strumenti > Coregistra DEM: the DEM of the active chunk moved onto another DEM (another chunk,
-        a kept version) over the ground that did not change (:mod:`archaeo.coreg`); the selected
+        """Strumenti > DEM e terreno > Coregistra DEM: the DEM of the active chunk moved onto another DEM (another
+        chunk, a kept version) over the ground that did not change (:mod:`archaeo.coreg`); the selected
         polygons can be left out (the excavation) or be the stable ground. The result becomes the
         active DEM, the DEM as it was stays among the versions."""
         if not self._need_chunk(product="dem"):
@@ -11524,7 +11539,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.cut_model(kind if kind != "values" else None, world)
 
     def cut_model(self, kind: str | None = None, points=None) -> None:
-        """Strumenti > Pulizia > Taglia il modello: a plane (horizontal, vertical through two points,
+        """Flusso di lavoro > Pulizia e ritaglio > Taglia il modello: a plane (horizontal, vertical through two points,
         through three points, dipping, along a section, through the selected markers) and what to
         keep (:mod:`engine.mesh_cut`)."""
         if not self._need_chunk(product="model"):
@@ -15450,11 +15465,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._exc("TIN non leggibile", exc)
             return None
         if tin is None:
-            self._warn("Costruisci prima il TIN (Strumenti > TIN...).")
+            self._warn("Costruisci prima il TIN (Strumenti > DEM e terreno > TIN e linee di rottura > TIN...).")
         return tin
 
     def build_tin(self) -> None:
-        """*Strumenti > TIN...*: the TIN of the active chunk from the DEM, the ground of the dense cloud or the spot
+        """*Strumenti > DEM e terreno > TIN e linee di rottura > TIN...*: the TIN of the active chunk from the DEM, the
+        ground of the dense cloud or the spot
         heights, with the break lines drawn on the plan and the spot heights; the polygon selected as its boundary."""
         if not self._need_chunk() or self._plan_only():
             return
@@ -15729,7 +15745,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Pianta a quota", job, done, refresh=False, save=False)
 
     def pottery_profile(self) -> None:
-        """Strumenti > Profilo ceramico da mesh: drawing and measurements of a vessel or a sherd, in a
+        """Strumenti > Archeologia > Profilo ceramico da mesh: drawing and measurements of a vessel or a sherd, in a
         window that searches the similar forms of PyArchInit and saves them in a pottery form."""
         start = self._last_dir()
         v = ParamDialog.ask(self, "Profilo ceramico", [

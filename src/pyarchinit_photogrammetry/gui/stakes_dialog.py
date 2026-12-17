@@ -108,7 +108,8 @@ class StakesDialog(QDialog):
         lay = QVBoxLayout(self)
         intro = QLabel(tr("Picchetti e capisaldi cercati vicino a punti di coordinate note: teste scure e rotonde "
                           "sull'ortofoto, confermate dalle foto. Sono solo proposte: diventano legami a coordinate "
-                          "note solo quando le accetti. Rileva prima i target codificati (Flusso di lavoro > Rileva "
+                          "note solo quando le accetti. Rileva prima i target codificati (Flusso di lavoro > Marker e "
+                          "riferimenti > Rileva "
                           "marker codificati...): su un'ortofoto a bassa risoluzione le celle di un target non "
                           "rilevato possono sembrare teste."))
         intro.setWordWrap(True)

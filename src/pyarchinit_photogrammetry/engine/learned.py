@@ -194,7 +194,7 @@ def open_features(kind: str = "disk", max_keypoints: int = MAX_KEYPOINTS):
     if mode == "external":
         return ExternalFeatures(kind, max_keypoints)
     raise ImportError("learned features need PyTorch and kornia: pip install \"pyarchinit-photogrammetry[learned]\" "
-                      "or install them from the program (Tools > SAM 2.1 / learned features)")
+                      "or install them from the program (Flusso di lavoro > Allinea foto > Punti)")
 
 
 YAW_TAGS = ("GimbalYawDegree", "FlightYawDegree", "Yaw", "CameraYaw")  # DJI's gimbal, DJI's aircraft, others

@@ -1,5 +1,5 @@
-"""*Strumenti > Ortofoto e DEM uniti...*: the orthophotos or the DEMs of several tied chunks merged into one raster
-(:mod:`..engine.mosaic`), in the system of the first chunk of the list.
+"""*Strumenti > Ortofoto > Ortofoto e DEM uniti...*: the orthophotos or the DEMs of several tied chunks merged into one
+raster (:mod:`..engine.mosaic`), in the system of the first chunk of the list.
 
 The chunks are ticked in a list whose order is their priority (*Su* / *Giù*): where two have data the first one wins.
 Each chunk can have an area - drawn on the 2D view (*Disegna l'area*) or taken from a layer of its polygons (a colour

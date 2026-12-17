@@ -528,7 +528,7 @@ def run_checks(gui: bool = True) -> Report:
         r.add("SAM 2.1", OK, f"separate environment {sam_env.env_dir()}")
     else:
         r.add("SAM 2.1", WARN, "not installed",
-              "Strumenti > Segment Anything 2.1 > Installa (the application installs PyTorch and SAM 2.1 "
+              "Strumenti > Disegno > Segment Anything (SAM) > Installa (the application installs PyTorch and SAM 2.1 "
               "in a separate environment), or pip install \"pyarchinit-photogrammetry[sam]\"")
     from .engine import learned
 

@@ -8,7 +8,8 @@ where they are (stored relative to the document when they are inside its folder,
 Metashape and WebODM go through their importers (:func:`..integrations.metashape.import_psx_into`,
 :func:`..integrations.webodm.import_task_into`).
 
-Nothing is aligned: the chunks keep their own frame and CRS (Flusso di lavoro > Allinea chunk / Unisci chunk next).
+Nothing is aligned: the chunks keep their own frame and CRS (Flusso di lavoro > Unire più chunk > Allinea chunk /
+Unisci chunk next).
 The ties between chunks of a ``.ppg`` (:mod:`..engine.ties`) come with the chunks they link when all of them are
 appended (:func:`_carry_ties`); a tie to a chunk left out is not copied, said.
 A source that fails leaves no chunk behind and does not stop the others; a cancellation takes away every chunk
@@ -564,7 +565,8 @@ def append_ppg(doc, path, chunks=None, progress=None, on_chunk=None, report: dic
             if merged:  # files of the source project, built from its chunks: not carried, built again here
                 names = ", ".join(f"«{m.get('name') or m.get('id')}»" for m in merged)
                 warnings.append(f"{path.name}: {len(merged)} prodotti uniti (ortofoto e DEM uniti) non sono copiati "
-                                f"({names}): costruiscili di nuovo qui con Strumenti > Ortofoto e DEM uniti...")
+                                f"({names}): costruiscili di nuovo qui con Strumenti > Ortofoto > Ortofoto e DEM "
+                                f"uniti...")
         site, mine = src.meta.get("sito"), doc.meta.get("sito")
         if site and site != mine:
             warnings.append(f"{path.name}: è del sito «{site}», questo progetto " + (f"del sito «{mine}»" if mine else

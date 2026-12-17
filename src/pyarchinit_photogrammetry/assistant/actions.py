@@ -307,7 +307,8 @@ def _segmenter(chunk, window):
         elif seg is None:
             seg = own = sam_env.make_segmenter()
     except ImportError:
-        raise ValueError("SAM 2.1 non è installato: installalo da Strumenti > SAM (Segment Anything) prima") from None
+        raise ValueError("SAM 2.1 non è installato: installalo da Strumenti > Disegno > Segment Anything (SAM) "
+                         "prima") from None
     try:
         yield seg
     finally:

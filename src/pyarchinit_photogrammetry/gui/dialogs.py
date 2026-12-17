@@ -967,7 +967,8 @@ _SUGGESTIONS = [
     ("not enough points", "Servono più punti: costruisci prima la nuvola densa o usa una qualità più alta."),
     ("photos cannot be read", "Alcune foto non si leggono: un file vuoto (0 byte) di solito è un file di Dropbox, "
                               "iCloud o OneDrive tenuto «solo online». Rendi la cartella disponibile offline, collega "
-                              "le foto a un'altra copia (Flusso di lavoro > Ricollega foto) oppure conferma di procedere "
+                              "le foto a un'altra copia (Flusso di lavoro > Foto e chunk > Ricollega foto) oppure "
+                              "conferma di procedere "
                               "senza quelle foto."),
     ("Allinea prima", "Esegui Flusso di lavoro > Allinea foto."),
     ("BITMAP_ERROR", "COLMAP non riesce a leggere le foto: controlla che siano JPEG/PNG/TIFF validi e riavvia "

@@ -1,4 +1,4 @@
-"""The raster calculator of the window (*Strumenti > Calcolatore raster*): the rasters of the active
+"""The raster calculator of the window (*Strumenti > DEM e terreno > Calcolatore raster*): the rasters of the active
 chunk with their names in the formulas (those of the plugins too), the formula checked while it is
 written, the name of the result, its grid and resolution (:mod:`..engine.rastercalc`)."""
 from __future__ import annotations

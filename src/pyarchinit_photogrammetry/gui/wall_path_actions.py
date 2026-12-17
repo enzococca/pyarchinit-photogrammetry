@@ -191,7 +191,8 @@ class WallPathActions:
 
     # ------------------------------------------------------------ menu and pane
     def _build_wall_path_actions(self, menu) -> None:
-        """*Flusso di lavoro > Muro tracciato in pianta...*, after *Prospetto o sviluppo cilindrico...*."""
+        """*Flusso di lavoro > Prospetti e sviluppi > Muro tracciato in pianta...*, after *Prospetto o sviluppo
+        cilindrico...*."""
         self._act(menu, tr("Muro tracciato in pianta..."), lambda: self.show_wall_path_pane(start=True),
                   processing=True, icon_name="elevation",
                   tip=tr("Il prospetto di un muro che segue una linea tracciata sulla pianta (angoli, curve), "

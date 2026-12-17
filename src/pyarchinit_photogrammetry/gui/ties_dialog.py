@@ -1,4 +1,5 @@
-"""*Flusso di lavoro > Aggancia chunk con legami*: the ties between chunks (:mod:`..engine.ties`) in a table - name, the
+"""*Flusso di lavoro > Unire più chunk > Aggancia chunk con legami*: the ties between chunks (:mod:`..engine.ties`) in a
+table - name, the
 two ends (or the known coordinates), precision, active, the residual of the last check and why a tie is out - the
 unknowns of each chunk (the six kinds, or out of the solve; the active chunk fixed), *Robusto*, an optional straight
 axis per chunk (two of its markers), *Controlla* (the solve and its checks in the worker; the report with the suspect

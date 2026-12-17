@@ -472,7 +472,7 @@ class Context:
             self.refresh_tree()
 
     def add_rasters(self, provider: Callable[[object], list]) -> None:
-        """Since 1.4.0: the rasters of the plugin by name in the raster calculator (*Strumenti >
+        """Since 1.4.0: the rasters of the plugin by name in the raster calculator (*Strumenti > DEM e terreno >
         Calcolatore raster*, ``engine.rastercalc``) and wherever the program lists the rasters of a
         chunk. ``provider(chunk)`` returns a dict for each one: ``name`` (in the formulas: letters,
         digits and ``_``; made so if it is not), ``label`` and ``path`` (a GeoTIFF). Without it the
