@@ -12653,7 +12653,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   "il DEM del progetto, quella inferiore la base scelta. Il volume è quello del computo.")
         if not v:
             return
-        from ..archaeo.proxies import drop_files, entry_site, place_proxies, proxies_for_units
+        from ..archaeo.proxies import PUBLISHED_FIELDS, drop_files, entry_site, place_proxies, proxies_for_units
 
         base = {"plane": v["z"], "dem": v["dem"] or None, "min": None, "thickness": None}[v["base"]]
         thickness = v["thickness"] if v["base"] == "thickness" else None
@@ -12701,6 +12701,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 else:
                     files.append(kept[i].get("file"))
                     own.setdefault(i, kept[i].get("file"))
+                    e.update({k: kept[i][k] for k in PUBLISHED_FIELDS if k in kept[i]})  # published as before
                     kept[i] = e
                 at[name] = i
             self.chunk.meta["proxies"] = kept
@@ -12712,8 +12713,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._show_pane(self.left_tabs, self.proxies_pane)
             self._show_model("proxies")
             self.log_pane.info(proxies_created_line(entries))
+            for i in at.values():
+                self._say_publish_again(kept[i])
 
         self.run_task("Proxy delle US", job, done)
+
+    def _say_publish_again(self, e: dict) -> None:
+        """In the log, for a proxy just built again: PyArchInit has the solid of before."""
+        if e.get("id_media") is not None:
+            self.log_pane.info(tr("{0}: pubblicato in PyArchInit con la forma di prima, da ripubblicare", e["name"]))
 
     @staticmethod
     def _save_new_proxies(ch, proxies: list) -> list[str]:
@@ -14504,7 +14512,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _rebuild_proxies(self, items: list) -> None:
         """Build again the proxies of ``items`` (``(unit identity, proxy name, base)``) on the polygons
         of their units now, in the background."""
-        from ..archaeo.proxies import drop_files, proxies_for_units
+        from ..archaeo.proxies import drop_files, file_stem, proxies_for_units
         from ..archaeo.stratigraphy import UnitPolygon
 
         ch = self.chunk
@@ -14549,17 +14557,16 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 files.append(own)
                 e.update(file=rel, volume_m3=px.volume_m3, area_m2=px.area_m2, z_top=list(px.z_top),
                          z_bottom=list(px.z_bottom))
-                self._place_proxy_file(ch, e, own, saved)
+                # never over the solid of the project as it is saved: that stays its own, also when this is not saved
+                self._place_proxy_file(ch, e, None if file_stem({"file": own}).casefold() in saved else own, saved)
                 if ch is self.chunk:
                     self._rename_proxies([(e, units.get(pid) or unit)])
                 for mark in ("approximate", "unchecked"):  # of the solid there was before
                     e.pop(mark, None)
                 self.log_pane.info(tr("Proxy {0} ricostruito sul nuovo poligono: {1} m3", e["name"],
                                       number(px.volume_m3, 3)))
-                if e.get("id_media") is not None:
-                    self.log_pane.info(tr("{0}: pubblicato in PyArchInit con la forma di prima, da ripubblicare",
-                                          e["name"]))
-            drop_files(ch.data_dir, files, entries)
+                self._say_publish_again(e)
+            drop_files(ch.data_dir, [f for f in files if file_stem({"file": f}).casefold() not in saved], entries)
             self.proxies_pane.set_proxies(entries)
             if self.model_view.kind == "proxies":
                 self.model_view.set_chunk(ch, "proxies")

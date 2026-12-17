@@ -260,6 +260,10 @@ def file_stem(entry: dict) -> str:
     return Path(str(entry.get("file") or "").replace("\\", "/")).stem
 
 
+# what an entry keeps of its publication in PyArchInit: the media (with its file and database) and the US form linked
+PUBLISHED_FIELDS = ("id_media", "media_file", "media_db", "linked", "id_us", "link_by_hand")
+
+
 def free_stem(name: str, own: str, entries, saved=frozenset()) -> str:
     """The file name for a proxy called ``name`` whose solid is, or was, in the file ``own`` (``""``: in none yet).
     ``saved``: the files of the project as it is saved, in lower case. One of those is neither moved away nor taken by

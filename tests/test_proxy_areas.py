@@ -400,7 +400,7 @@ def test_an_outline_changed_twice_while_busy_is_one_proxy(trench, monkeypatch):
     w._rebuild_proxies([(e[ID_FIELD], "US1", {"base": 99.0, "thickness": None})] * 2)
     _settle(w, app)
     assert _said(w.chunk.meta["proxies"]) == [("US1", "1", "1")]
-    assert [p.name for p in (w.chunk.data_dir / "proxies").iterdir()] == ["US1.ply"]
+    assert sorted(p.name for p in (w.chunk.data_dir / "proxies").iterdir()) == ["US1-2.ply", "US1.ply"]  # and the saved
 
 
 def test_the_pieces_of_a_unit_renumbered_together_are_one_proxy(trench, monkeypatch):
@@ -492,7 +492,7 @@ def test_numbers_exchanged_and_not_saved_leave_the_saved_project_right(trench, m
     assert _said(w.chunk.meta["proxies"]) == [("US2", "2", "1"), ("US1", "1", "1")]
     assert _width(w, w.chunk.meta["proxies"][0]) == pytest.approx(1.5, abs=0.05)
     assert _width(w, w.chunk.meta["proxies"][1]) == pytest.approx(1, abs=0.05)
-    assert _reopened(w)["2", "1"] == 1.0
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
     w.doc.save()
     assert _reopened(w) == {("2", "1"): 1.5, ("1", "1"): 1.0}
 
@@ -509,11 +509,12 @@ def test_numbers_changed_one_after_the_other_and_not_saved(trench, monkeypatch):
     _renumber(w, (1, "1", "1"))
     assert _said(w.chunk.meta["proxies"]) == [("US3", "3", "1"), ("US1", "1", "1")]
     assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
-    u = w.units[0]  # built again under its new number: in its file
+    u = w.units[0]  # built again under its new number: in a file of its own
     u.geometry = box(X0 + 0.5, Y0 + 1, X0 + 2, Y0 + 2)
     w._unit_outline_changed(u, "US 3 modificata")
     _settle(w, app)
-    assert _reopened(w) == {("1", "1"): 1.5, ("2", "1"): 1.0}
+    assert _width(w, w.chunk.meta["proxies"][0]) == pytest.approx(1.5, abs=0.05)
+    assert _reopened(w) == {("1", "1"): 0.5, ("2", "1"): 1.0}
     u.geometry = box(X0 + 0.5, Y0 + 1, X0 + 1, Y0 + 2)
     w._unit_outline_changed(u, "US 3 modificata")
     _settle(w, app)
@@ -536,6 +537,25 @@ def test_proxies_built_again_under_exchanged_names(trench, monkeypatch):
     assert _said(entries) == [("US2", "2", "1"), ("US1", "1", "1")]
     assert _width(w, entries[0]) == pytest.approx(0.5, abs=0.05) and _width(w, entries[1]) == pytest.approx(1, abs=0.05)
     assert _reopened(w) == {("2", "1"): 0.5, ("1", "1"): 1.0}
+
+
+def test_a_proxy_built_again_and_not_saved_leaves_the_saved_solid(trench, monkeypatch):
+    """The saved project has the volume and the solid of before until it is saved again."""
+    w, app, mw = trench
+    w._add_unit(_unit("1", "1", 0.5, 0.5))
+    _build(w, app, mw, monkeypatch)
+    w.doc.save()
+    folder, u = w.chunk.data_dir / "proxies", w.units[0]
+    for width in (1.5, 2.5):  # twice: the second in the file of the first
+        u.geometry = box(X0 + 0.5, Y0 + 1, X0 + 0.5 + width, Y0 + 2)
+        w._unit_outline_changed(u, "US 1 modificata")
+        _settle(w, app)
+        (e,) = w.chunk.meta["proxies"]
+        assert e["name"] == "US1" and _width(w, e) == pytest.approx(width, abs=0.05)
+        assert _reopened(w) == {("1", "1"): 0.5} and w.isWindowModified()
+        assert len(list(folder.iterdir())) == 2
+    w.doc.save()
+    assert _reopened(w) == {("1", "1"): 2.5}
 
 
 # ------------------------------------------------------------------------------------------------ whose proxy it is
@@ -612,7 +632,8 @@ def test_renamed_or_deleted_while_it_is_built_again(trench, monkeypatch):
             assert _width(w, entries[0]) == pytest.approx(1.5, abs=0.05)
         else:
             assert _said(entries) == [("2.US1", "1", "2")]
-        assert len(list((w.chunk.data_dir / "proxies").iterdir())) == len(entries)
+        files = {str(p.relative_to(w.chunk.data_dir)) for p in (w.chunk.data_dir / "proxies").iterdir()}
+        assert files == {e["file"] for e in entries} | {"proxies/US1.ply"}  # that of the saved project
 
 
 # ------------------------------------------------------------------------------------------------ published again
@@ -751,6 +772,38 @@ def test_a_link_made_by_hand_is_never_removed(published, earlier, again):
     _renumber(w, (0, "1", "2"))
     publish(0)
     assert _media(pa) == {"US1.obj": [hand], "2.US1.obj": [rows["2"]]}
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_proxy_built_again_keeps_where_it_was_published(published, trench, monkeypatch, by_hand):
+    """Published, built again with another base, published, its area changed, published: the link of the program goes,
+    one made by hand stays."""
+    from pyarchinit_photogrammetry.pyarchinit.media import link_media
+
+    w, publish, pa, rows = published
+    _w, app, mw = trench
+    if by_hand:  # published before there was a form, then linked in PyArchInit
+        with pa.db.begin() as conn:
+            conn.execute(pa.db.table("us_table").delete().where(pa.db.table("us_table").c.id_us == rows["1"]))
+    publish(0)
+    if by_hand:
+        rows["1"] = pa.create_us("Saggio", "1", "1", "US")
+        link_media(pa.db, w.chunk.meta["proxies"][0]["id_media"], "US", rows["1"])
+        publish(0)
+    fields = ("id_media", "id_us", "linked", "media_file", "media_db", "link_by_hand")
+    before = {k: w.chunk.meta["proxies"][0].get(k) for k in fields}
+    assert before["linked"] and bool(before["link_by_hand"]) is by_hand
+    said = []
+    monkeypatch.setattr(w.log_pane, "info", said.append)
+    entries = _build(w, app, mw, monkeypatch, z=98.0)
+    assert {k: entries[0].get(k) for k in fields} == before and "id_media" not in entries[1]
+    assert [t.split(":")[0] for t in said if "ripubblicare" in t] == ["US1"]
+    publish(0)
+    w.units[1].area = "3"
+    w._follow_proxies([(w.units[1], ("US", "1", "2"), False)])
+    _renumber(w, (0, "1", "2"))
+    publish(0)
+    assert _media(pa) == {"US1.obj": [rows["1"]] if by_hand else [], "2.US1.obj": [rows["2"]]}
 
 
 @pytest.mark.parametrize("earlier", [False, True])
