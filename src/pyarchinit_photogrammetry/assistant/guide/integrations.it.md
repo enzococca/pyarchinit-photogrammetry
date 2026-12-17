@@ -492,9 +492,20 @@ locale) `gcp_list.txt` e `geo.txt` non vengono scritti, con un avviso.
 | `marker_projections.csv` | dove ogni marker è stato misurato nelle foto |
 | `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | i prodotti che il chunk ha, nel suo CRS (`--no-products` li lascia fuori) |
 
-Esportando di nuovo nella stessa cartella si tolgono solo i file che l'esportazione precedente dello stesso tipo vi
-aveva scritto (ogni tipo ha il suo elenco in `.ppg_export_webodm.json` o `.ppg_export_metashape.json`): mai una foto,
-mai altri file; una foto che è già in `images/` resta com'è.
+Esportando di nuovo nella stessa cartella non si perde nulla di tuo:
+
+- i file nuovi si scrivono per primi, ognuno con un nome provvisorio e poi messo al suo posto: un'esportazione che si
+  ferma a metà lascia interi i file di prima;
+- solo dopo si tolgono i file dell'esportazione precedente dello stesso tipo che non servono più, e solo se non sono
+  cambiati: dimensione e data sono in `.ppg_export_webodm.json` o `.ppg_export_metashape.json`. Uno che hai modificato
+  resta, con un avviso;
+- un tuo file (o uno modificato, o un collegamento) con un nome che serve all'esportazione viene spostato lì accanto
+  (`dem_old1.tif`), con un avviso;
+- una foto il cui nome in `images/` è di un file diverso resta fuori da `gcp_list.txt`, `check_points.txt` e
+  `geo.txt`, con un avviso, e quel file resta: le sue misure non vanno mai alla foto sbagliata;
+- la copia esportata di una foto che ora non si trova (un disco scollegato) resta, con un avviso;
+- i file che il progetto stesso legge - le foto, anche attraverso i collegamenti di un'esportazione precedente, e i
+  prodotti - non vengono mai tolti, spostati o sostituiti.
 
 In Metashape: si aggiungono le foto di `list.txt`, si importano le camere (Bundler), si caricano le calibrazioni, si
 importano i riferimenti, si posizionano i marker, *Update Transform* e *Optimize Cameras*, poi si importano i prodotti.

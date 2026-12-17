@@ -476,9 +476,20 @@ lens model and focal length, as ODM makes it - is its key (with a single camera 
 | `marker_projections.csv` | where every marker was measured in the photos |
 | `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | the products the chunk has, in its CRS (`--no-products` leaves them out) |
 
-Exporting again into the same folder removes only the files that the previous export of the same kind wrote there
-(each kind keeps its list in `.ppg_export_webodm.json` or `.ppg_export_metashape.json`): never a photo, never other
-files; a photo already in `images/` is left as it is.
+Exporting again into the same folder loses nothing of yours:
+
+- the new files are written first, each under a temporary name and then put in its place, so an export that stops half
+  way leaves the earlier files whole;
+- only then are the files of the previous export of the same kind that are no longer needed removed, and only if they
+  are unchanged: their size and time are in `.ppg_export_webodm.json` or `.ppg_export_metashape.json`. One you changed
+  stays, with a warning;
+- a file of yours (or a changed one, or a link) under a name the export needs is moved aside beside it
+  (`dem_old1.tif`), with a warning;
+- a photo whose name in `images/` belongs to a different file is left out of `gcp_list.txt`, `check_points.txt` and
+  `geo.txt`, with a warning, and that file stays: its measurements never go to the wrong picture;
+- the exported copy of a photo that cannot be found now (a disk not connected) is kept, with a warning;
+- the files the project itself reads - photos, also through the links of an earlier export, and products - are never
+  removed, moved or replaced.
 
 In Metashape: add the photos of `list.txt`, import the cameras (Bundler), load the calibrations, import the
 reference, place the markers, *Update Transform* and *Optimize Cameras*, then import the products.
