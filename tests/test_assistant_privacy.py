@@ -623,3 +623,28 @@ def test_a_tool_result_leaves_without_accounts_and_with_people_as_placeholders(t
     assert out == {"note": "scheda di Persona 2, rivista da Persona 3",
                    "units": [{"us": 3, "Compilatore": "Persona 2", "scheda": {"responsabi": ["Persona 3"]}}]}
     assert f.incoming(out["note"]) == "scheda di Luca Bianchi, rivista da Anna Verdi"
+
+
+def test_local_frame_keeps_shifted_coordinates_and_drops_the_shift(tmp_path):
+    """A plugin tool in the local shifted frame (Blender's scene): its coordinates may reach the model, the shift
+    that would turn them into absolute ones never does; names, paths and WKT keep their rules."""
+    f = Filter(make_document(tmp_path))
+    data = {"location": [1.2, 3.4, 0.5], "ppg_shift": [486298, 2577982, 197], "name": "Tell Sultan wall"}
+    out = f.facts(data, local_frame=True)
+    assert out["location"] == [1.2, 3.4, 0.5]
+    assert "ppg_shift" not in out
+    assert out["name"] == "Sito A wall"
+    assert "location" not in f.facts(data, local_frame=False)
+    nested = {"objects": [{"name": "US 12", "dimensions": [2.0, 0.6, 1.1], "BL_X_SHIFT": 486298.0,
+                           "bl_y_shift": 2577982.0, "BL_z_shift": 197.0, "Geo_Position": [486298, 2577982, 197],
+                           "CRS": "EPSG:32637", "epsg": 32637, "outline": "POLYGON ((0 0, 1 0, 1 1, 0 0))",
+                           "file": str(tmp_path / "Scavi privati" / "scena.blend")}],
+              "scene": {"ppg_shift": {"x": 1, "y": 2}, "extent": [4.0, 5.0]}}
+    out = f.facts(nested, local_frame=True)
+    obj = out["objects"][0]
+    assert obj["dimensions"] == [2.0, 0.6, 1.1]
+    assert set(obj) == {"name", "dimensions", "file"}  # shift, position, system and WKT gone
+    assert "/" not in obj["file"] and "Scavi" not in obj["file"]  # a path keeps its rule
+    assert out["scene"] == {"extent": [4.0, 5.0]}
+    # the shift never leaves, not even outside the local frame
+    assert "ppg_shift" not in f.facts({"ppg_shift": [486298, 2577982, 197], "n": 3})

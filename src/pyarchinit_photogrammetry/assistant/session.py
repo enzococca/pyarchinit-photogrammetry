@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import inventory as _inventory
+from . import plugin_tools as _plugin_tools
 from .facts import TOOLS, action_name, run_tool
 from .knowledge import Index, guide_folder
 from .privacy import WARNING, Filter
@@ -72,6 +73,7 @@ ACTION_LABELS = {"it": {"ran": "eseguita", "declined": "rifiutata", "stopped": "
                  "en": {"ran": "ran", "declined": "declined", "stopped": "stopped"}}
 
 TOOL_RESULT_CHARS = 4000  # of one tool result sent back to the model
+TOOL_NAME_LIMIT = 64  # characters of the name of a tool the services accept (Claude, OpenAI)
 KEEP_TOOL_RESULTS = 12  # a local model gets the last ones in full, the older ones as OMITTED
 LOCAL_CONTEXT_CHARS = 80_000  # the default budget of a request to a local model
 ACTIONS_ROOM = 8000  # characters the context must leave free beyond the prompt for the actions to be offered
@@ -366,10 +368,11 @@ class Assistant:
             self._overview = cut.rstrip()
         return self._overview
 
-    def system_prompt(self, inventory: str | None = None, actions: bool = False) -> str:
+    def system_prompt(self, inventory: str | None = None, actions: bool = False, plugins: list = ()) -> str:
         """The instructions, the scripting overview, the tools and, when given, the block of the open project
         (:func:`.inventory.text`, already filtered for an external model). ``actions``: the action tools are
-        offered (the rule on how their answers are reported is added, and they are listed)."""
+        offered (the rule on how their answers are reported is added, and they are listed); ``plugins``: the tools of
+        the plugins offered too (:class:`.plugin_tools.PluginTool`)."""
         lang = self.language
         names = ", ".join(f"`{n}`" for n in CONSOLE_NAMES)
         parts = [_INSTRUCTIONS[lang].format(names=names)]
@@ -381,7 +384,7 @@ class Assistant:
         overview = self._scripting_overview()
         if overview:
             parts.append(f"{scripts}\n\n{overview}")
-        parts.append(f"{tools}\n\n" + "\n".join(f"- {t.name}: {t.description}" for t in _tools(actions)))
+        parts.append(f"{tools}\n\n" + "\n".join(f"- {t.name}: {t.description}" for t in _tools(actions, plugins)))
         if inventory:
             parts.append(inventory)
         return "\n\n".join(parts)
@@ -403,9 +406,9 @@ class Assistant:
         labels = list(dict.fromkeys(f"{GUIDE_LABEL[lang]}: {p.page}" for p in found))
         return f"{FROM_GUIDE[lang]}\n\n" + "\n\n".join(blocks), labels
 
-    def _messages(self, inventory: str | None = None, actions: bool = False) -> list[Message]:
+    def _messages(self, inventory: str | None = None, actions: bool = False, plugins: list = ()) -> list[Message]:
         """The system prompt and the history as the model sees it (filtered when external)."""
-        messages = [Message("system", self.system_prompt(inventory, actions))]
+        messages = [Message("system", self.system_prompt(inventory, actions, plugins))]
         for turn in self.history:
             if turn.role == "user":
                 messages.append(Message("user", self._filter.outgoing(turn.text)))
@@ -427,9 +430,27 @@ class Assistant:
             return {k: self._incoming(v) for k, v in value.items()}
         return value
 
-    def _run_call(self, call: ToolCall, document: Any, act: Callable | None = None) -> tuple[Message, str, dict]:
-        """The tool message of ``call``, its label for ``read`` and the result as the tool gave it."""
+    def _plugin_tools(self, document: Any) -> list:
+        """The tools the plugins offer for ``document`` that may reach the model: a name longer than
+        TOOL_NAME_LIMIT characters (what the services accept) or one of the program's own tools is left out."""
+        program = {t.name for t in TOOLS}
+        out = []
+        for tool in _plugin_tools.tools(document):
+            name = tool.spec.name
+            if len(name) > TOOL_NAME_LIMIT:
+                log.warning("assistant tool %s left out: its name is longer than %d characters", name, TOOL_NAME_LIMIT)
+            elif name in program:
+                log.warning("assistant tool %s left out: the program has a tool of that name", name)
+            else:
+                out.append(tool)
+        return out
+
+    def _run_call(self, call: ToolCall, document: Any, act: Callable | None = None,
+                  plugins: dict | None = None) -> tuple[Message, str, dict]:
+        """The tool message of ``call``, its label for ``read`` and the result as the tool gave it. ``plugins``: the
+        tools of the plugins offered in this turn, by name; their results in a local frame keep their coordinates."""
         lang = self.language
+        plugin = (plugins or {}).get(call.name)
         arguments = call.arguments if isinstance(call.arguments, dict) else {}
         if "_invalid_json" in arguments:
             raw = str(arguments["_invalid_json"])[:200]
@@ -437,13 +458,14 @@ class Assistant:
         else:
             # a placeholder in an argument (chunk "chunk 1") names the real chunk; an action gets the real names
             arguments = {k: self._incoming(v) for k, v in arguments.items()}
-            result = run_tool(call.name, arguments, document, self.index, act=act)
+            extra = {"plugins": plugins} if plugin is not None else {}
+            result = run_tool(call.name, arguments, document, self.index, act=act, **extra)
             if not isinstance(result, dict):
                 result = {"error": f"the tool {call.name} returned {type(result).__name__}, not an object"}
         label = f"{TOOL_LABEL[lang]}: {read_label(call.name, result, lang)}"
         if call.from_text:
             label += f" - {FROM_TEXT[lang]}"
-        safe = self._filter.facts(result)
+        safe = self._filter.facts(result, local_frame=bool(plugin is not None and plugin.local_frame))
         content = json.dumps(safe, ensure_ascii=False, default=str)
         if len(content) > TOOL_RESULT_CHARS:  # one result never fills the context by itself
             content = content[:TOOL_RESULT_CHARS] + TRUNCATED[lang]
@@ -505,8 +527,10 @@ class Assistant:
         ``act(action, arguments) -> dict``: the window's way to carry out an action (:mod:`.actions`), called from
         this thread with the arguments the model gave, placeholders already turned back into the real names; it
         answers ``{"ran": True, ...}``, ``{"declined": True}``, ``{"stopped": True}`` or ``{"error": ...}``, which
-        go back to the model through the filter. Only with ``act`` are the action tools offered. An action that
-        answers ``stopped`` ends the turn at once (no other round): its text says so and ``cancelled`` is set."""
+        go back to the model through the filter. Only with ``act`` are the action tools offered, and the tools of the
+        plugins (:mod:`.plugin_tools`), which run in this thread; the most ``rounds`` they ask raises the bound of the
+        rounds of this turn. An action that answers ``stopped`` ends the turn at once (no other round): its text says
+        so and ``cancelled`` is set."""
         lang = self.language
         document = self._document_now()
         block = _inventory.text(_inventory.filtered(inventory, self._filter), lang) if inventory is not None else None
@@ -528,15 +552,19 @@ class Assistant:
         self.history.append(Turn("user", question))
         self.history.append(turn)
         actions = act is not None
+        plugins = self._plugin_tools(document) if actions else []
         if actions and self.context_chars:  # the actions' rule and tools need room the model's context may not have
-            needed = len(self.system_prompt(block, True)) + len(composed) + \
-                sum(len(t.description) + len(json.dumps(t.parameters)) for t in TOOLS)
+            needed = len(self.system_prompt(block, True, plugins)) + len(composed) + \
+                sum(len(t.description) + len(json.dumps(t.parameters)) for t in _tools(True, plugins))
             if self.context_chars - needed < ACTIONS_ROOM:
-                actions, act = False, None
+                actions, act, plugins = False, None, []
                 off = ACTIONS_OFF[lang].format(_integer(self.context_chars, lang), _integer(ACTIONS_ROOM, lang))
                 turn.note = f"{turn.note} · {off}" if turn.note else off
-        offered = _tools(actions)
-        messages = self._messages(block, actions)[:-1] + [Message("user", composed)]
+        offered = _tools(actions, plugins)
+        by_name = {t.spec.name: t for t in plugins}
+        # a plugin's work may need more rounds (a reconstruction read part by part); no tool round stays no round
+        cap = max([self.max_tool_rounds] + [_rounds(t) for t in plugins]) if self.max_tool_rounds else 0
+        messages = self._messages(block, actions, plugins)[:-1] + [Message("user", composed)]
 
         def stream(delta: str) -> None:
             if on_text is not None:
@@ -552,10 +580,10 @@ class Assistant:
         why = None  # the reason the window gave (the project changed...)
         try:
             while True:
-                with_tools = rounds < self.max_tool_rounds and repeats < REPEAT_ROUNDS
+                with_tools = rounds < cap and repeats < REPEAT_ROUNDS
                 if not with_tools and rounds:
                     # the bound of the rounds first; else the model only repeated calls it already made
-                    last = ANSWER_NOW[lang] if rounds >= self.max_tool_rounds else HAVE_RESULTS[lang]
+                    last = ANSWER_NOW[lang] if rounds >= cap else HAVE_RESULTS[lang]
                     messages.append(Message("user", last))
                     turn.sent.append(self._mark(last))
                 reply = self._complete(messages, offered if with_tools else None, stream, cancel, state)
@@ -578,7 +606,7 @@ class Assistant:
                         turn.read.append(f"{TOOL_LABEL[lang]}: {read_label(call.name, {'stopped': True}, lang)}")
                     else:
                         new_call = True
-                        message, label, result = self._run_call(call, document, act)
+                        message, label, result = self._run_call(call, document, act, by_name)
                         done[key] = message
                         turn.read.append(label)
                         if result.get("stopped") is True and action_name(call.name) is not None and not stopped:
@@ -628,9 +656,18 @@ class Assistant:
 _NO_DOCUMENT = object()  # before the first question
 
 
-def _tools(actions: bool) -> list:
-    """The tools offered: those that read, and the actions when there is a window to act in."""
-    return [t for t in TOOLS if actions or not t.acts]
+def _tools(actions: bool, plugins: list = ()) -> list:
+    """The tools offered: those that read, and the actions when there is a window to act in, then the tools of the
+    plugins (``plugins``, offered only with the window)."""
+    return [t for t in TOOLS if actions or not t.acts] + [t.spec for t in plugins]
+
+
+def _rounds(tool: Any) -> int:
+    """The rounds a plugin's tool asks for; 0 when it says something that is not a number."""
+    try:
+        return max(0, int(tool.rounds or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _ref(document: Any) -> Any:

@@ -59,6 +59,10 @@ _REFERENCE_TOKENS = frozenset({"reference", "references"})
 _GEOMETRY_TOKENS = frozenset({"polygon", "polygons", "line", "lines", "points", "point", "path", "vertices", "outline",
                               "ring", "contour", "contours", "poly", "linestring"})
 _CRS_TOKENS = frozenset({"crs", "epsg", "srs", "proj", "utm"})
+# the shift of a local frame (Blender's scene, the project's shifted coordinates) and what places that frame on the
+# Earth: never sent, whatever the case of the key and however deep it sits; a local-frame result loses also its system
+SHIFT_KEYS = frozenset({"ppg_shift", "bl_x_shift", "bl_y_shift", "bl_z_shift", "geo_position"})
+_LOCAL_FRAME_KEYS = SHIFT_KEYS | {"crs", "epsg"}
 # a WKT geometry: the word (optionally Z/M/ZM), then "(" or EMPTY - never a text that merely starts with it
 # ("point_cloud", "Polygon of the trench", "Curve di livello")
 _WKT_GEOMETRY = re.compile(r"^\s*(?:SRID=\d+;)?\s*(?:MULTI)?(?:POINT|LINESTRING|POLYGON|CURVE|SURFACE|GEOMETRYCOLLECTION)"
@@ -722,11 +726,16 @@ class Filter:
         return name
 
     # ------------------------------------------------------------------ tool results
-    def facts(self, data: Any) -> Any:
+    def facts(self, data: Any, local_frame: bool = False) -> Any:
         """A copy of a tool result that is safe to send: no absolute coordinates, the system named by its kind,
         the names as placeholders, the paths as file names, no account of whoever wrote a record
-        (:data:`ACCOUNT_FIELDS`).  The people the result itself names in an attribute of :data:`PEOPLE_FIELDS`
-        are learned first: they leave as placeholders wherever the result holds them, and stay known after."""
+        (:data:`ACCOUNT_FIELDS`), never the shift of a local frame (:data:`SHIFT_KEYS`).  The people the result itself
+        names in an attribute of :data:`PEOPLE_FIELDS` are learned first: they leave as placeholders wherever the
+        result holds them, and stay known after.
+
+        ``local_frame``: the result is in a shifted local frame (a plugin's tool over Blender's scene): its
+        coordinates, extents and heights stay, since without the shift they place nothing on the Earth; the shift, the
+        system (``crs``, ``epsg``) and WKT geometries go, names and paths keep their rules."""
         if not self.active:
             return data
         known = len(self._names)
@@ -737,7 +746,7 @@ class Filter:
                         self._add("person", name)
         if len(self._names) != known:
             self._compile()
-        out = self._facts(data)
+        out = self._facts(data, local_frame)
         return None if out is _DROP else out
 
     def _plain(self, data: Any) -> Any:
@@ -747,8 +756,14 @@ class Filter:
             return data.tolist()
         return data
 
-    def _drops(self, key: Any, value: Any) -> bool:
-        """Whether a key says the value is a raw coordinate, extent, absolute height or geometry."""
+    def _drops(self, key: Any, value: Any, local_frame: bool = False) -> bool:
+        """Whether a key says the value is a raw coordinate, extent, absolute height or geometry; in a
+        ``local_frame`` only a shift and a WKT geometry are dropped."""
+        bare = str(key).strip().lower()
+        if bare in SHIFT_KEYS or local_frame and bare in _LOCAL_FRAME_KEYS:
+            return True
+        if local_frame:
+            return _is_wkt(value)
         kl = str(key).lower()
         if kl in ABSOLUTE_KEYS and kl not in _REFERENCE_TOKENS or kl in ELEVATION_KEYS or _is_wkt(value):
             return True
@@ -764,23 +779,26 @@ class Filter:
             return True
         return False
 
-    def _facts(self, data: Any) -> Any:
+    def _facts(self, data: Any, local_frame: bool = False) -> Any:
         data = self._plain(data)
         if isinstance(data, Mapping):
             out: dict = {}
             for k, v in data.items():
                 v = self._plain(v)
                 toks = set(_key_tokens(k))
+                kl = str(k).strip().lower()
+                if kl in SHIFT_KEYS or local_frame and (kl in _LOCAL_FRAME_KEYS or _is_wkt(v)):
+                    continue
                 if "wkt" in toks:
                     if _is_wkt(v):
                         continue
                     new = _crs_label(v if v is not None else CRS_UNKNOWN)
                 elif toks & _CRS_TOKENS:
                     new = _crs_label(v)
-                elif is_account_field(k) or self._drops(k, v):
+                elif is_account_field(k) or self._drops(k, v, local_frame):
                     continue
                 else:
-                    new = self._facts(v)
+                    new = self._facts(v, local_frame)
                     if new is _DROP:
                         continue
                 key = self.outgoing(k) if isinstance(k, str) else k
@@ -795,7 +813,7 @@ class Filter:
             items = list(data)
             if isinstance(data, (set, frozenset)):
                 items = sorted(items, key=str)
-            kept = [x for x in (self._facts(v) for v in items) if x is not _DROP]
+            kept = [x for x in (self._facts(v, local_frame) for v in items) if x is not _DROP]
             return tuple(kept) if isinstance(data, tuple) else kept
         if isinstance(data, (bytes, bytearray, memoryview)):
             return _DROP

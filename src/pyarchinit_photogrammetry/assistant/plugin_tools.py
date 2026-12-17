@@ -3,8 +3,10 @@
 A plugin registers a provider with ``context.add_assistant_tools(provider)`` (:mod:`..plugins.api`); when the
 assistant prepares its tools, ``provider(document)`` is called with the open project (None when there is none) and
 returns a list of :class:`PluginTool`. Their names reach the model prefixed with the name of the plugin
-(``<owner>_<name>``), so two plugins cannot take the same name nor one of the program's tools. A provider that
-fails is written in the log and left out: the assistant keeps working without its tools.
+(``<owner>_<name>``), so two plugins hardly take the same name (when they do, the first keeps it). The session
+(:mod:`.session`) offers them only when it has a window, and leaves out a name longer than 64 characters or one of
+the program's own tools. A provider that fails is written in the log and left out: the assistant keeps working
+without its tools.
 """
 
 from __future__ import annotations

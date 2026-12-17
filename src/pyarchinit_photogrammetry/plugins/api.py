@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from ..assistant.plugin_tools import HOOK as _ASSISTANT_HOOK
+
 API_VERSION = 1  # raised when a change of this module breaks plugins written for the previous one
 
 
@@ -509,7 +511,7 @@ class Context:
 
         self.contributions.site.append(site_plugins.register(provider, owner=self.name, with_site=with_site))
 
-    assistant_hook = 1  # the form of add_assistant_tools (absent before: the program has no hook)
+    assistant_hook = _ASSISTANT_HOOK  # the form of add_assistant_tools (absent before: the program has no hook)
 
     def add_assistant_tools(self, provider: Callable) -> None:
         """Tools the plugin gives the AI assistant. ``provider(document)`` is called with the open project every
