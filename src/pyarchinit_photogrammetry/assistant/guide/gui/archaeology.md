@@ -135,7 +135,13 @@ the proxy is built again by itself in the same way, and when only its number or 
 proxy each. The first is called `US1`, the second, as the name is taken, `2.US1` (area, then name), in the pane, in the
 files, in the OBJ, in the IFC and on the web site; a name that does not clash stays short. A proxy of an earlier
 version that does not record its area is taken as the unit of that number; the names already in a project do not change
-when it is opened.
+when it is opened. The *site* counts in the same way: US 1 of area 1 of two sites are two proxies, `US1` and `1.US1`.
+Areas `1` and `01` are the same one, as in the US forms. When numbers are exchanged the names follow at once; a file
+keeps its old name while the one it would take belongs to another proxy, also of the project as last saved.
+
+**Published again.** The media in PyArchInit is that of the form it is linked to: a proxy whose unit was put in another
+area goes to the media of that area (`2.US1`), and its own link of before is removed. The links made by hand, and the
+media, stay.
 
 **Approximate volumes.** The proxies built by the program have the exact volume of their solid. One modelled in Blender
 whose parts overlap, or whose surface crosses itself, has an estimate: the pane says *about* before the number, and

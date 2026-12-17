@@ -63,7 +63,8 @@ The US forms (`node_uuid`, relations, periods) are read the same way from the wi
 and the assistant - the site of the project in the PyArchInit database of `config.cfg` (the connected one
 in the window; `--sito` names another, `--no-pyarchinit` reads none) - so a unit gets the same GlobalId
 from all three. A form is found by area, number and type: two areas with the same US number never share
-a form.
+a form, and a form of another area is not used even when it is the only one with that number. Where the form or the
+unit has no area, the number is enough.
 
 ### Property sets renamed in 2.2
 
@@ -144,7 +145,8 @@ chunks), the first keeps the `node_uuid` and the next gets its stable one.
 
 A relationship is written once, from the unit the edge starts from, whichever form declares it
 (*Copre 2* in the form of US 1 and *Coperto da 1* in that of US 2 are one connection, US 1 to US 2).
-Its `Description` is the edge of the Extended Matrix:
+One that names the area of the other unit reaches the unit of that area only, and is left out when the
+file does not have it. Its `Description` is the edge of the Extended Matrix:
 
 | US form (it / en / de) | Written as | Extended Matrix edge |
 | --- | --- | --- |

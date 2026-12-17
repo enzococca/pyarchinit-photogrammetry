@@ -65,7 +65,8 @@ Le schede US (`node_uuid`, rapporti, periodi) si leggono allo stesso modo dalla 
 comando e dall'assistente - il sito del progetto nel database PyArchInit di `config.cfg` (quello collegato
 nella finestra; `--sito` ne indica un altro, `--no-pyarchinit` non ne legge) - così un'unità ha lo stesso
 GlobalId da tutti e tre. Una scheda si trova per area, numero e tipo: due aree con lo stesso numero di US
-non condividono mai una scheda.
+non condividono mai una scheda, e quella di un'altra area non si usa nemmeno quando è l'unica con quel numero. Se la
+scheda o l'unità non ha l'area, basta il numero.
 
 ### Insiemi di proprietà rinominati nella 2.2
 
@@ -147,7 +148,8 @@ unità (due chunk), il primo tiene il `node_uuid` e il successivo riceve il suo 
 
 Un rapporto viene scritto una volta sola, dall'unità da cui parte l'arco, qualunque sia la scheda
 che lo dichiara (*Copre 2* nella scheda della US 1 e *Coperto da 1* in quella della US 2 sono una
-sola connessione, dalla US 1 alla US 2). La sua `Description` è l'arco dell'Extended Matrix:
+sola connessione, dalla US 1 alla US 2). Un rapporto che indica l'area dell'altra unità raggiunge solo
+l'unità di quell'area, e viene tralasciato quando il file non la contiene. La sua `Description` è l'arco dell'Extended Matrix:
 
 | Scheda US (it / en / de) | Scritto come | Arco dell'Extended Matrix |
 | --- | --- | --- |
