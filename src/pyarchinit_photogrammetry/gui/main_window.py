@@ -7,6 +7,7 @@ import copy
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -14,6 +15,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 import weakref
 from pathlib import Path
 
@@ -8317,8 +8319,6 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         names = dict(CROP_PRODUCTS)
         if v["action"] == "export":
-            import re
-
             folder = Path(v["folder"] or Path(self._last_dir()) / "ritagli")
             stem = re.sub(r"[^\w.-]+", "_", (v["name"] or "ritaglio").strip()) or "ritaglio"
             ext = {"dem": "_dem.tif", "orthomosaic": "_ortofoto.tif", "model": f"_modello.{v['model_format']}",
@@ -8915,8 +8915,6 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                      "Modifiche da QField riporta qui ciò che è stato disegnato o corretto."))
         if not v:
             return
-        import uuid
-
         for u in self.units:  # the identity of every feature in the package, kept with the drawings
             if not str((u.attributes or {}).get("_layer") or "").startswith("US da PyArchInit - "):
                 u.attributes.setdefault("ppg_id", uuid.uuid4().hex)
@@ -12621,7 +12619,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   "il DEM del progetto, quella inferiore la base scelta. Il volume è quello del computo.")
         if not v:
             return
-        from ..archaeo.proxies import drop_files, entry_site, place_proxies, proxies_for_units, save_proxy
+        from ..archaeo.proxies import drop_files, entry_site, place_proxies, proxies_for_units
 
         base = {"plane": v["z"], "dem": v["dem"] or None, "min": None, "thickness": None}[v["base"]]
         thickness = v["thickness"] if v["base"] == "thickness" else None
@@ -12634,48 +12632,47 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             units = drawn if v["units"] == "drawn" else self.pa.us_polygons(site, crs=self.chunk.crs)
             proxies = proxies_for_units(self.chunk.dem_path, units, base=base, thickness=thickness,
                                         progress=p.sub(0, 0.9))
-            folder = self.chunk.data_dir / "proxies"
             entries = []
 
             def identity(px):
                 gid = px.attributes.get("gid")
                 return px.attributes.get(ID_FIELD) or (stable_id("pyarchinit", site, gid) if gid is not None else None)
 
-            # the proxy each one replaces: that of its unit, never of a unit of another area with its number
-            places = place_proxies(self.chunk.meta.get("proxies", []),
-                                   [(px.tipo, px.us, px.area, identity(px)) for px in proxies])
-            for px, (old, name) in zip(proxies, places):
-                px.name = name
-                path = save_proxy(px, folder, "ply")
+            for px, file in zip(proxies, self._save_new_proxies(self.chunk, proxies)):
                 pid = identity(px)
                 # the base kept with its value: the proxy is built again the same way when its unit changes
                 entries.append({"name": px.name, "us": px.us, "area": px.area, "tipo": px.tipo, "sito": entry_site(
                     px.sito, site if v["units"].startswith("pa:") else "", self.doc.meta.get("sito")),
-                                "file": str(path.relative_to(self.chunk.data_dir)), "volume_m3": px.volume_m3,
+                                "file": file, "volume_m3": px.volume_m3,
                                 "area_m2": px.area_m2, "z_top": list(px.z_top), "z_bottom": list(px.z_bottom),
                                 "base": v["base"], **({"base_z": float(v["z"])} if v["base"] == "plane" else {}),
                                 **({"thickness": float(thickness)} if thickness is not None else {}),
                                 **({"base_dem": str(base)} if v["base"] == "dem" else {}),
                                 **({"ppg_id": pid} if pid else {})})
-                replaced.append(old.get("name") if old is not None else None)
             return entries
-
-        replaced: list[str | None] = []  # the name of the entry each new one takes the place of
 
         def done(entries):
             kept, files = list(self.chunk.meta.get("proxies", [])), []
+            # the proxy each one replaces: that of its unit, never of a unit of another area or site with its number
+            places = place_proxies(kept, [(e["tipo"], e["us"], e["area"], e.get("ppg_id"), e["sito"]) for e in entries])
             at: dict[str, int] = {}  # where the new ones are: a unit in pieces is one entry
-            before = {x.get("name"): i for i, x in reversed(list(enumerate(kept)))}
-            for old, e in zip(replaced, entries):
-                i = at.get(e["name"], before.get(old) if old is not None else None)
+            before = {id(x): i for i, x in enumerate(kept)}
+            own = {}  # the file each had
+            for e, (old, name) in zip(entries, places):
+                e["name"] = name
+                i = at.get(name, before.get(id(old)))
                 if i is None:
                     i = len(kept)
                     kept.append(e)
                 else:
                     files.append(kept[i].get("file"))
+                    own.setdefault(i, kept[i].get("file"))
                     kept[i] = e
-                at[e["name"]] = i
+                at[name] = i
             self.chunk.meta["proxies"] = kept
+            saved = self._saved_proxy_files(self.chunk)
+            for i in at.values():
+                self._place_proxy_file(self.chunk, kept[i], own.get(i), saved)
             drop_files(self.chunk.data_dir, files, kept)
             self.proxies_pane.set_proxies(self.chunk.meta["proxies"])
             self._show_pane(self.left_tabs, self.proxies_pane)
@@ -12683,6 +12680,52 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self.log_pane.info(proxies_created_line(entries))
 
         self.run_task("Proxy delle US", job, done)
+
+    @staticmethod
+    def _save_new_proxies(ch, proxies: list) -> list[str]:
+        """The solids just built, in files of their own beside the others, for the worker thread (relative paths):
+        :meth:`_place_proxy_file` gives them their names when the step is over."""
+        from ..archaeo.proxies import save_proxy
+
+        files, tag = [], uuid.uuid4().hex[:8]
+        try:
+            for k, px in enumerate(proxies):
+                path = save_proxy(px, ch.data_dir / "proxies", "ply", stem=f".{tag}-{k}")
+                files.append(str(path.relative_to(ch.data_dir)))
+        except BaseException:
+            for f in files:
+                (ch.data_dir / f).unlink(missing_ok=True)
+            raise
+        return files
+
+    def _saved_proxy_files(self, ch) -> dict[str, str | None]:
+        """The files of the proxies of ``ch`` in the project as it is saved (``{name of the file: ppg_id}``): another
+        proxy written there would be shown in their place if the project is not saved again."""
+        from ..archaeo.proxies import file_stem
+
+        try:
+            chunks = json.loads(Path(self.doc.path).read_text()).get("chunks") or [] if self.doc.path else []
+        except (OSError, ValueError):
+            return {}
+        return {file_stem(e).casefold(): e.get("ppg_id") for c in chunks if c.get("key") == ch.key
+                for e in (c.get("meta") or {}).get("proxies") or []}
+
+    def _place_proxy_file(self, ch, e: dict, own: str | None, saved: dict) -> None:
+        """The file of the proxy ``e`` takes its name, or the place of ``own`` (the file it had) when the name is that
+        of a file in use (:func:`~..archaeo.proxies.free_stem`)."""
+        from ..archaeo.proxies import file_stem, free_stem
+
+        path = ch.data_dir / str(e.get("file") or "")
+        if not e.get("file") or not path.exists():
+            return
+        others = [x for x in ch.meta.get("proxies") or [] if x is not e]
+        pid = e.get("ppg_id")
+        stem = free_stem(e["name"], file_stem({"file": own}), others,
+                         {s for s, p in saved.items() if not pid or p != pid})
+        target = path.with_name(stem + path.suffix)
+        if target != path:
+            path.replace(target)  # no entry uses the name: a file there is left from an older proxy
+            e["file"] = str(target.relative_to(ch.data_dir))
 
     def _proxy_objects(self, rows=None):
         import trimesh
@@ -14194,23 +14237,32 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _proxy_entries(self, u, before: tuple) -> list[dict]:
         """The proxies of the chunk built for ``u`` (``before``: its ``(tipo, us, area)`` when they
-        were named): by its identity, else by the name it had."""
-        from ..archaeo.proxies import same_number
+        were named): by its identity, else by its number, area and site of then, when they cannot be of another."""
+        from ..archaeo.proxies import agree, entry_site, number_text, same_number
 
         entries = (self.chunk.meta.get("proxies") or []) if self.chunk is not None else []
         pid = (u.attributes or {}).get(ID_FIELD)
         mine = [e for e in entries if pid and e.get("ppg_id") == pid]
         if mine:
             return mine
-        tipo, us, area = before[0], before[1], str(before[2] or "").strip()
-        old = [e for e in entries if not e.get("ppg_id") and us and same_number(e, tipo, us, area)]
-        exact = [e for e in old if str(e.get("area") or "").strip() == area]
+        tipo, us, area = before[0], before[1], number_text(before[2])
+
+        def site(v) -> str:
+            return entry_site(v.sito, "", self.project_site()).strip()
+
+        here = site(u)
+        old = [e for e in entries if not e.get("ppg_id") and us and same_number(e, tipo, us, area)
+               and agree(e.get("sito"), here)]
+        twins = [v for v in self.units if v is not u and str(v.us or "") == str(us)
+                 and (v.tipo or "US") == (tipo or "US")]
+        exact = [e for e in old if number_text(e.get("area")) == area]
         if exact:
-            return exact
-        if any(v is not u and str(v.us or "") == str(us) and (v.tipo or "US") == (tipo or "US")
-               and str(v.area or "").strip() != area for v in self.units):
+            elsewhere = any(number_text(v.area) == area and not agree(site(v), here) for v in twins)
+            return [e for e in exact if not elsewhere or (e.get("sito") or "").strip() == here]
+        if any(number_text(v.area) != area or not agree(site(v), here) for v in twins):
             return []  # one of the two has no area, and another unit has that number: it may be the proxy of either
-        return [e for e in old if not area or not str(e.get("area") or "").strip()]
+        old = [e for e in old if agree(e.get("area"), area)]
+        return old if len({number_text(e.get("area")) for e in old}) == 1 else []
 
     def _follow_proxies(self, items: list) -> None:
         """The proxies of units whose polygon changed are built again with the base they were built
@@ -14242,30 +14294,34 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._run_qgis_waiting()
 
     def _rename_proxies(self, items: list) -> None:
-        """The proxies of units whose type, number or area changed (``[(entry, unit), ...]``) take their new names,
-        and their files with them: together, so that numbers exchanged or shifted stay short names."""
-        from ..archaeo.proxies import proxy_file, proxy_names
+        """The proxies of units whose type, number or area changed (``[(entry, unit), ...]``) take their new names:
+        together, so that numbers exchanged or shifted stay short names. The files follow while their new name is free;
+        one that another proxy, or the saved project, uses is left to it (:meth:`_place_proxy_file`)."""
+        from ..archaeo.proxies import proxy_names
 
-        entries, folder = self.chunk.meta["proxies"], self.chunk.data_dir
+        entries = self.chunk.meta["proxies"]
         items = list({id(e): (e, u) for e, u in items}.values())  # the pieces of a unit have one proxy
         names = proxy_names(entries, [(e, u.tipo, u.us, u.area) for e, u in items])
-        moves = []
-        for k, ((e, u), new) in enumerate(zip(items, names)):
+        saved = None
+        for (e, u), new in zip(items, names):
             e["us"], e["area"], e["tipo"] = u.us, u.area, u.tipo or "US"
             old = e.get("name")
             if new == old:
                 continue
             e["name"] = new
-            path = folder / str(e.get("file") or "")
-            shared = any(x is not e and x.get("file") == e.get("file") for x in entries)
-            if e.get("file") and path.exists() and not shared:
-                aside = path.with_name(f".{k}-{proxy_file(new)}{path.suffix}")  # its new place may be another's still
-                path.rename(aside)
-                moves.append((e, aside, path.with_name(proxy_file(new) + path.suffix)))
+            waiting = self._qgis_waiting["proxies"]  # to be built again under the name it has now
+            waiting[:] = [(p, new if (p, n) == (e.get("ppg_id"), old) else n, base) for p, n, base in waiting]
+            if saved is None:
+                saved = self._saved_proxy_files(self.chunk)
+            if not any(x is not e and x.get("file") == e.get("file") for x in entries):
+                self._place_proxy_file(self.chunk, e, e.get("file"), saved)
             self.log_pane.info(tr("Il proxy {0} si chiama ora {1}", old, new))
-        for e, aside, target in moves:  # no entry uses the name: a file there is left from an older proxy
-            aside.replace(target)
-            e["file"] = str(target.relative_to(folder))
+
+    @staticmethod
+    def _proxy_of(ch, pid, name) -> dict | None:
+        """The proxy of the polygon ``pid`` in ``ch``; the one called ``name`` when it has several."""
+        mine = [e for e in ch.meta.get("proxies") or [] if e.get("ppg_id") == pid]
+        return mine[0] if len(mine) == 1 else next((e for e in mine if e.get("name") == name), None)
 
     def _proxy_base(self, e: dict) -> dict | None:
         """``{"base", "thickness"}`` of :func:`proxies_for_units` the proxy of entry ``e`` was built with;
@@ -14306,7 +14362,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _rebuild_proxies(self, items: list) -> None:
         """Build again the proxies of ``items`` (``(unit identity, proxy name, base)``) on the polygons
         of their units now, in the background."""
-        from ..archaeo.proxies import drop_files, proxies_for_units, proxy_names, save_proxy
+        from ..archaeo.proxies import drop_files, proxies_for_units
         from ..archaeo.stratigraphy import UnitPolygon
 
         ch = self.chunk
@@ -14319,48 +14375,48 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                                 sito=by_id[pid].sito))
                 # waiting twice for the same proxy (its outline changed again meanwhile): built once
                 for (pid, name), params in {(pid, name): params for pid, name, params in items}.items()
-                if pid in by_id]
+                if pid in by_id and self._proxy_of(ch, pid, name) is not None]
         if not work:
             return
-        dem, folder = ch.dem_path, ch.data_dir / "proxies"
-        entries, names = ch.meta.get("proxies") or [], []  # the names now: a unit of another area keeps its own
-        for pid, name, _params, unit in work:
-            e = next((e for e in entries if e.get("ppg_id") == pid and e.get("name") == name), None)
-            names += proxy_names(entries, [(e, unit.tipo, unit.us, unit.area)], taken=names)
+        dem = ch.dem_path
 
         def job(p):
             out = []
             for k, (pid, name, params, unit) in enumerate(work):
                 p(k / len(work), tr("Proxy {0}", name))
                 made = proxies_for_units(dem, [unit], base=params["base"], thickness=params["thickness"])
-                if not made:
-                    out.append((pid, name, None, None))
-                    continue
-                made[0].name = names[k]
-                path = save_proxy(made[0], folder, "ply")
-                out.append((pid, name, made[0], str(path.relative_to(ch.data_dir))))
-            return out
+                out.append((pid, name, unit, made[0] if made else None))
+            files = iter(self._save_new_proxies(ch, [px for *_, px in out if px is not None]))
+            return [(*r, next(files) if r[3] is not None else None) for r in out]
 
         def done(results):
             entries, files = ch.meta.get("proxies") or [], []
-            for pid, name, px, rel in results:
-                e = next((e for e in entries if e.get("ppg_id") == pid and e.get("name") == name), None)
-                if e is None:
+            saved = self._saved_proxy_files(ch)
+            # their units as they are now: a number or an area may have changed while the solids were built
+            units = {(u.attributes or {}).get(ID_FIELD): u for u in self.units} if ch is self.chunk else {}
+            for pid, name, unit, px, rel in results:
+                e = self._proxy_of(ch, pid, name)
+                if e is None:  # deleted meanwhile
+                    files.append(rel)
                     continue
                 if px is None:
                     self.log_pane.warning(tr("Il proxy {0} non è stato ricostruito: il nuovo poligono non tocca "
                                              "il DEM", name))
                     continue
-                files.append(e.get("file"))
-                e.update(name=px.name, us=px.us, area=px.area, tipo=px.tipo, file=rel, volume_m3=px.volume_m3,
-                         area_m2=px.area_m2, z_top=list(px.z_top), z_bottom=list(px.z_bottom))
+                own = e.get("file")
+                files.append(own)
+                e.update(file=rel, volume_m3=px.volume_m3, area_m2=px.area_m2, z_top=list(px.z_top),
+                         z_bottom=list(px.z_bottom))
+                self._place_proxy_file(ch, e, own, saved)
+                if ch is self.chunk:
+                    self._rename_proxies([(e, units.get(pid) or unit)])
                 for mark in ("approximate", "unchecked"):  # of the solid there was before
                     e.pop(mark, None)
-                self.log_pane.info(tr("Proxy {0} ricostruito sul nuovo poligono: {1} m3", px.name,
+                self.log_pane.info(tr("Proxy {0} ricostruito sul nuovo poligono: {1} m3", e["name"],
                                       number(px.volume_m3, 3)))
                 if e.get("id_media") is not None:
                     self.log_pane.info(tr("{0}: pubblicato in PyArchInit con la forma di prima, da ripubblicare",
-                                          px.name))
+                                          e["name"]))
             drop_files(ch.data_dir, files, entries)
             self.proxies_pane.set_proxies(entries)
             if self.model_view.kind == "proxies":

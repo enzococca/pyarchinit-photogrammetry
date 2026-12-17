@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from pathlib import Path, PurePath
+from pathlib import Path
 
 import numpy as np
 
@@ -138,18 +138,37 @@ def _word(value) -> str:
     return "" if value is None else str(value).strip()
 
 
+def number_text(value) -> str | None:
+    """A number of a form (an area, a unit) as text: stripped, without leading zeros ("01" is "1"); None when empty."""
+    t = _word(value)
+    return ((t.lstrip("0") or "0") if t.isdigit() else t) or None
+
+
+def named_with_area(name, label: str, area) -> bool:
+    """Whether ``name`` is ``label`` (``US1``) with ``area`` before it: ``2.US1``."""
+    prefix, _, rest = str(name or "").rpartition("." + label)
+    return not rest and bool(prefix) and number_text(prefix) == number_text(area)
+
+
 def same_number(entry: dict, tipo, us, area=None) -> bool:
     """Whether ``entry`` (of ``chunk.meta["proxies"]``) is of a unit of this type and number, whatever its area: by
     its fields, or by its name when it has no number (``area``: the one its name may start with)."""
     if _word(entry.get("us")) and _word(us):
         return _word(entry["us"]) == _word(us) and (_word(entry.get("tipo")) or "US") == (_word(tipo) or "US")
     label = proxy_name(tipo, us)
-    return entry.get("name") in (label, f"{_word(area)}.{label}")
+    return entry.get("name") == label or named_with_area(entry.get("name"), label, area)
 
 
-def _keeps(name, label: str, area: str) -> bool:
+def agree(a, b) -> bool:
+    """Whether two areas, or two sites, may be the same one: equal, or either not known."""
+    a, b = number_text(a), number_text(b)
+    return a is None or b is None or a == b
+
+
+def _keeps(name, label: str, area) -> bool:
     """Whether ``name`` is one :func:`proxy_names` gives to the unit ``label`` (``US12``) of ``area``."""
-    return any(name == n or re.fullmatch(re.escape(n) + r"-\d+", str(name or "")) for n in (label, f"{area}.{label}"))
+    names = (str(name or ""), re.sub(r"-\d+$", "", str(name or "")))
+    return any(n == label or named_with_area(n, label, area) for n in names)
 
 
 def proxy_names(entries, wanted, taken=()) -> list[str]:
@@ -166,14 +185,12 @@ def proxy_names(entries, wanted, taken=()) -> list[str]:
     for e in entries or ():
         if id(e) not in own:
             use(e.get("name"))
-            if e.get("file"):
-                used.add(PurePath(str(e["file"]).replace("\\", "/")).stem.casefold())
     for name in taken:
         use(name)
     out: list[str | None] = []
     for e, tipo, us, area in wanted:
         name = e.get("name") if e is not None else None
-        kept = bool(name) and _keeps(name, proxy_name(tipo, us), _word(area)) and str(name).casefold() not in used
+        kept = bool(name) and _keeps(name, proxy_name(tipo, us), area) and str(name).casefold() not in used
         out.append(name if kept else None)
         if kept:
             use(name)
@@ -191,17 +208,22 @@ def proxy_names(entries, wanted, taken=()) -> list[str]:
 
 
 def place_proxies(entries, units) -> list[tuple[dict | None, str]]:
-    """Where the proxies built for ``units`` (``[(tipo, us, area, ppg_id or None), ...]``) go among the ``entries`` of
-    a chunk: for each ``(the entry it replaces or None, its name)``.
+    """Where the proxies built for ``units`` (``[(tipo, us, area, ppg_id or None, site), ...]``) go among the
+    ``entries`` of a chunk: for each ``(the entry it replaces or None, its name)``.
 
-    The area is part of the identity of a unit: an entry is replaced by the unit of its type, number and area; by the
-    polygon it was built on (``ppg_id``) also when that was put in another area. When either has no area the entry is
-    taken as the unit of that number, if no other unit has a better claim: so blender-em reads it, and so the program
-    has always read the entries of earlier versions. The polygons of one unit are one proxy."""
-    units = [(tipo, us, area, pid) for tipo, us, area, pid in units]
+    The area and the site are part of the identity of a unit: an entry is replaced by the unit of its type, number,
+    area and site; by the polygon it was built on (``ppg_id``) also when that was put in another area. An area or a
+    site that is not known, of the entry or of the unit, is any, if no other unit has a better claim: so blender-em
+    reads them, and so the program has always read the entries of earlier versions. The polygons of one unit are one
+    proxy."""
+    units = [tuple(u) for u in units]
+    keys = [(_word(tipo) or "US", _word(us), number_text(area), _word(site)) for tipo, us, area, _pid, site in units]
     groups: dict[tuple, list[int]] = {}
-    for i, (tipo, us, area, _pid) in enumerate(units):
-        groups.setdefault((_word(tipo) or "US", _word(us), _word(area)), []).append(i)
+    for i, key in enumerate(keys):
+        if not key[3]:  # a piece without its site is of the only site its unit has here
+            sites = list(dict.fromkeys(k[3] for k in keys if k[:3] == key[:3] and k[3]))
+            key = (*key[:3], sites[0]) if len(sites) == 1 else key
+        groups.setdefault(key, []).append(i)
     found: dict[tuple, dict] = {}
     claimed: set[int] = set()
 
@@ -209,20 +231,21 @@ def place_proxies(entries, units) -> list[tuple[dict | None, str]]:
         for key, members in groups.items():
             if key in found:
                 continue
-            tipo, us, area = key
+            tipo, us, area, site = key
             free = [e for e in entries or () if id(e) not in claimed and same_number(e, tipo, us, area)
-                    and match(e, area, {units[i][3] for i in members} - {None, ""})]
+                    and match(e, area, site, {units[i][3] for i in members} - {None, ""})]
             if free:
                 e = next((e for e in free if e.get("name") == proxy_name(tipo, us)), free[0])
                 found[key] = e
                 claimed.add(id(e))
 
-    claim(lambda e, _area, pids: e.get("ppg_id") in pids)
-    claim(lambda e, area, _pids: _word(e.get("area")) == area)
-    claim(lambda e, area, _pids: not area or not _word(e.get("area")))
+    claim(lambda e, _area, _site, pids: e.get("ppg_id") in pids)
+    claim(lambda e, area, site, _pids: number_text(e.get("area")) == area and _word(e.get("sito")) == site)
+    claim(lambda e, area, site, _pids: number_text(e.get("area")) == area and agree(e.get("sito"), site))
+    claim(lambda e, area, site, _pids: agree(e.get("area"), area) and agree(e.get("sito"), site))
     wanted = []
     for key, members in groups.items():
-        tipo, us, area, _pid = units[members[0]]
+        tipo, us, area, _pid, _site = units[members[0]]
         wanted.append((found.get(key), tipo, us, area))
     names = dict(zip(groups, proxy_names(entries, wanted)))
     out: list = [None] * len(units)
@@ -230,6 +253,26 @@ def place_proxies(entries, units) -> list[tuple[dict | None, str]]:
         for i in members:
             out[i] = (found.get(key), names[key])
     return out
+
+
+def file_stem(entry: dict) -> str:
+    """The name of the file of ``entry``, without folder and suffix; ``""`` when it has none."""
+    return Path(str(entry.get("file") or "").replace("\\", "/")).stem
+
+
+def free_stem(name: str, own: str, entries, saved=frozenset()) -> str:
+    """The file name for a proxy called ``name`` whose solid is in the file ``own`` (``""``: in none yet): the name;
+    ``own`` when that is a file of one of the other ``entries`` or of the project as it is saved (``saved``: the file
+    names it may not use); then ``US1-2``... A solid never takes the place of another that can still be read."""
+    used = {file_stem(e).casefold() for e in entries}
+    taken = used | (set(saved) - {own.casefold()})
+    stem, k = proxy_file(name), 2
+    for s in (stem, own):
+        if s and s.casefold() not in taken:
+            return s
+    while f"{stem}-{k}".casefold() in taken:
+        k += 1
+    return f"{stem}-{k}"
 
 
 def drop_files(folder: str | Path, files, entries) -> None:
@@ -373,8 +416,9 @@ def proxies_for_units(dem_path, units, base=None, thickness=None, top_dem=None, 
     return out
 
 
-def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=None) -> Path:
-    """Write the proxy mesh (world coordinates; ``offset`` subtracted when given). A PLY keeps the
+def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=None, stem: str | None = None) -> Path:
+    """Write the proxy mesh (world coordinates; ``offset`` subtracted when given) in a file called as the proxy, or
+    ``stem``. A PLY keeps the
     coordinates in double precision: in single precision a UTM northing of 4 500 km keeps only half a
     metre, and the proxy would collapse onto a grid of that step."""
     folder = Path(folder)
@@ -382,7 +426,7 @@ def save_proxy(proxy: UnitProxy, folder: str | Path, fmt: str = "ply", offset=No
     mesh = proxy.mesh.copy()
     if offset is not None:
         mesh.vertices = np.asarray(mesh.vertices) - np.asarray(offset, float)
-    path = folder / f"{proxy_file(proxy.name)}.{fmt}"
+    path = folder / f"{stem or proxy_file(proxy.name)}.{fmt}"
     if fmt == "obj":
         mesh.metadata["name"] = proxy.name
         text = mesh.export(file_type="obj", include_normals=False)

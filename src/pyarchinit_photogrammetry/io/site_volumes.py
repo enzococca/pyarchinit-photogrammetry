@@ -16,6 +16,7 @@ entry.
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 
@@ -299,7 +300,8 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
     (:func:`..archaeo.proxies.is_approximate`) has ``approximate: true``."""
     import json
 
-    from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_approximate, is_virtual
+    from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_approximate, is_virtual, \
+        named_with_area, proxy_name
     from .site import DECIMALS, TITLES
 
     if not prepared:
@@ -312,8 +314,9 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
         tipo = str(e.get("tipo") or "US")
         us = e.get("us")
         label = f"{tipo} {us}" if us not in (None, "") else tipo
-        if e.get("area") not in (None, "") and str(e.get("name") or "").startswith(f"{e['area']}.{tipo}"):
-            label = f"{e['area']}.{label}"  # a unit of another area has the number too: called with its area
+        if named_with_area(re.sub(r"-\d+$", "", str(e.get("name") or "")), proxy_name(tipo, us), e.get("area")):
+            # a unit of another area has the number too: called with its area
+            label = f"{str(e['area']).strip()}.{label}"
         v = {"key": key, "label": scrub(label),
              "us": None if us in (None, "") else scrub(str(us)),
              "area": None if e.get("area") in (None, "") else scrub(str(e["area"])), "tipo": scrub(tipo),
