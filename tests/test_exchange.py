@@ -87,6 +87,7 @@ def test_webodm_gcp_list_round_trip(chunk, tmp_path):
     from pyarchinit_photogrammetry.io.exchange import export_webodm
 
     out = export_webodm(chunk, tmp_path / "odm")
+    assert (tmp_path / "odm" / "images.txt").read_text().splitlines()[0] == "../photos/IMG_000.JPG"
     assert {"images.txt", "gcp_list.txt", "geo.txt", "cameras.json", "README.txt", "check_points.txt"} <= set(out["files"])
     g = parse_gcp_list((tmp_path / "odm" / "gcp_list.txt").read_text())
     assert g["crs"] == "EPSG:32633"
@@ -244,7 +245,7 @@ def test_metashape_bundler_round_trip(chunk, tmp_path):
     off = out["offset"]
     assert np.all(np.mod(off, 100) == 0) and np.linalg.norm(off) > 1e6  # a round shift near the photos
     listed = (tmp_path / "ms" / "list.txt").read_text().splitlines()
-    assert [Path(p).name for p in listed] == [Path(c.path).name for c in chunk.cameras]
+    assert listed == [Path(c.path).name for c in chunk.cameras]  # bare names: no folders of this computer
     _s, rot, _t = geometry.decompose_similarity(chunk.transform)
     flip = np.diag([1.0, -1.0, -1.0])
     for c, (f, k1, k2, r, t) in zip(chunk.cameras, cams):

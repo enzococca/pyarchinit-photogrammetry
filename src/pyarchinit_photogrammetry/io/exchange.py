@@ -105,6 +105,15 @@ def _image_names(cameras) -> dict[int, str]:
     return names
 
 
+def _relative(path, folder: Path) -> str:
+    """``path`` relative to ``folder`` (forward slashes), or absolute when there is no relative path (another
+    drive on Windows)."""
+    try:
+        return Path(os.path.relpath(Path(path).resolve(), Path(folder).resolve())).as_posix()
+    except ValueError:
+        return Path(path).resolve().as_posix()
+
+
 def _odm_crs_line(crs: str) -> str:
     """The CRS of a chunk as ODM reads it on the first line of its files: ``EPSG:<code>`` (the horizontal
     part of a compound system), else a PROJ string."""
@@ -265,9 +274,9 @@ def export_webodm(chunk, out, photos: str = "list", accuracy: float = DEFAULT_AC
     missing = [c for c in cams if not Path(c.path).exists()]
     missing_keys = {c.key for c in missing}
     if missing:
-        warns.append(f"{len(missing)} photos not found on this computer (first: {missing[0].path})")
+        warns.append(f"{len(missing)} photos not found on this computer (first: {Path(missing[0].path).name})")
     if photos == "list":
-        (out / "images.txt").write_text("".join(f"{Path(c.path).resolve()}\n" for c in cams), encoding="utf-8")
+        (out / "images.txt").write_text("".join(f"{_relative(c.path, out)}\n" for c in cams), encoding="utf-8")
         files.append("images.txt")
         renamed = [c for c in cams if names[c.key] != Path(c.path).name]
         if renamed:
@@ -379,7 +388,8 @@ def _webodm_readme(photos: str, files: list[str], lens: list[str], label: str) -
              "Files:"]
     desc = {
         "images/": "the photos of the task",
-        "images.txt": "the paths of the photos: upload these files (or put them in images/)",
+        "images.txt": "the photos to upload, relative to this folder (ODM does not read this file: upload the "
+                      "photos with the task or put them in images/)",
         "gcp_list.txt": "ground control points measured in the photos (ODM's GCP file; WebODM: add it to the "
                         "photos of the task, ODM picks it up from the project folder or with --gcp)",
         "check_points.txt": "check points in the same format: ODM has none, keep them to verify the result",
@@ -562,7 +572,7 @@ def write_bundler(chunk, out, max_points: int | None = None) -> dict:
         n_obs += len(obs)
         lines.append(" ".join(parts) + "\n")
     (out / "cameras.out").write_text("".join(lines), encoding="utf-8")
-    (out / "list.txt").write_text("".join(f"{Path(c.path).resolve()}\n" for c in cams), encoding="utf-8")
+    (out / "list.txt").write_text("".join(f"{Path(c.path).name}\n" for c in cams), encoding="utf-8")
     return {"offset": off, "cameras": len(aligned), "points": len(world), "observations": n_obs}
 
 
@@ -707,7 +717,8 @@ def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
         f"Agisoft Metashape folder from the chunk \"{chunk.label}\" (PyArchInit Photogrammetry)",
         "",
         "Steps in Metashape:",
-        "1. Workflow > Add Photos: the photos listed in list.txt (same order and names).",
+        "1. Workflow > Add Photos: the photos listed in list.txt (file names, same order; Metashape matches them "
+        "by name).",
         "2. File > Import > Import Cameras, format Bundler (*.out): cameras.out, with list.txt as the image list.",
         "   The photos come aligned with the tie points, in a local frame (transform.txt: world = local + offset "
         f"{off[0]:.3f} {off[1]:.3f} {off[2]:.3f}).",
