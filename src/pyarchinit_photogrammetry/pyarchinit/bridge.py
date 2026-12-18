@@ -462,8 +462,9 @@ class PyArchInit(TopographicMixin):
         """The attachments of the units ``id_us`` as PyArchInit links them (``media_to_entity_table``,
         ``entity_type = "US"``): ``id_us`` -> ``{"id_media", "filepath", "filetype", "mediatype", "descrizione",
         "original", "resize", "thumb", "remote"}`` in the order of ``id_media``. ``original``, ``resize`` and
-        ``thumb`` are the files on this computer (None where missing); ``remote`` marks a file on a remote store
-        (never downloaded). Units without attachments are not in the result. Read only."""
+        ``thumb`` are the files on this computer (None where missing; a relative ``filepath`` is read in the media
+        folder: ``media_root``, else the parent of ``THUMB_PATH``); ``remote`` marks a file on a remote store (never
+        downloaded). Units without attachments are not in the result. Read only."""
         from .config import is_remote
 
         wanted = {int(i) for i in id_us if i is not None}
@@ -479,6 +480,11 @@ class PyArchInit(TopographicMixin):
         media = self._rows_by_id_media("media_table", ids)
         thumbs = self._rows_by_id_media("media_thumb_table", ids)
         thumb_dir, resize_dir = self._preview_dirs()
+        cfg = self.db.config
+        if self.media_root is not None:
+            media_dir = self.media_root
+        else:
+            media_dir = Path(cfg.media_dir) if cfg and cfg.media_dir and not is_remote(cfg.media_dir) else None
 
         def existing(folder, name):
             if folder is None or not name:
@@ -486,11 +492,18 @@ class PyArchInit(TopographicMixin):
             p = folder / str(name)
             return p if p.exists() else None
 
+        def located(filepath: str) -> Path | None:
+            # a relative path is read in the media folder of PyArchInit, never in the folder the program runs from
+            p = Path(filepath).expanduser()
+            if p.is_absolute():
+                return p
+            return media_dir / p if media_dir is not None else None
+
         raw: dict[int, dict] = {}
         for id_media, m in media.items():
             filepath = str(m.get("filepath") or "")
             remote = is_remote(filepath)
-            original = Path(filepath) if filepath and not remote else None
+            original = located(filepath) if filepath and not remote else None
             t = thumbs.get(id_media, {})
             raw[id_media] = {"id_media": id_media, "filepath": m.get("filepath"), "filetype": m.get("filetype"),
                              "mediatype": m.get("mediatype"), "descrizione": m.get("descrizione"),
@@ -518,6 +531,9 @@ class PyArchInit(TopographicMixin):
         from . import paradata_store
 
         problems = []
+        # every query of the bridge runs on a connection of its own (``with engine.connect()``), closed - and so
+        # rolled back - when it fails: a failed media query leaves no aborted transaction for the queries after it,
+        # on PostgreSQL as on SQLite
         try:
             media = self.media_rows([r.get("id_us") for r in rows])
         except NoSuchTableError as e:

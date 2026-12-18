@@ -328,3 +328,30 @@ def test_source_without_media_tables(pa_db, no_qgis):
     source = PyArchInit.connect().paradata_source([{"id_us": id_us1, "sito": "Saggio"}], ["Saggio"], today=TODAY)
     assert source.media == {} and source.sites["Saggio"] is None
     assert source.problems == ["attachments not readable: no table media_to_entity_table"]
+
+
+def test_relative_media_paths(pa_db, tmp_path, monkeypatch, no_qgis):
+    """A relative ``filepath`` is read in PyArchInit's media folder (``media_root``, else the parent of the
+    thumbnails), never in the folder the program runs from."""
+    import sqlite3
+
+    from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+
+    in_media = _jpeg(tmp_path / "media" / "foto" / "relativa.jpg")
+    in_root = _jpeg(tmp_path / "m" / "foto" / "relativa.jpg")
+    cwd = tmp_path / "cwd"
+    _jpeg(cwd / "foto" / "solo_qui.jpg")
+    monkeypatch.chdir(cwd)
+    with sqlite3.connect(pa_db) as con:
+        id_us1 = con.execute("SELECT id_us FROM us_table WHERE sito='Saggio' AND us='1'").fetchone()[0]
+        first = con.execute("SELECT coalesce(max(id_media), 0) + 1 FROM media_table").fetchone()[0]
+        for id_media, path in ((first, "foto/relativa.jpg"), (first + 1, "foto/solo_qui.jpg")):
+            con.execute("INSERT INTO media_table (id_media, mediatype, filename, filetype, filepath) "
+                        "VALUES (?, 'image', 'x', 'jpg', ?)", (id_media, path))
+            con.execute("INSERT INTO media_to_entity_table (id_entity, entity_type, table_name, id_media) "
+                        "VALUES (?, 'US', 'us_table', ?)", (id_us1, id_media))
+    pa = PyArchInit.connect()
+    rel, cwd_only = pa.media_rows([id_us1])[id_us1]
+    assert rel["original"] == in_media and cwd_only["original"] is None and rel["filepath"] == "foto/relativa.jpg"
+    rel, cwd_only = PyArchInit(pa.db, media_root=tmp_path / "m").media_rows([id_us1])[id_us1]
+    assert rel["original"] == in_root and cwd_only["original"] is None

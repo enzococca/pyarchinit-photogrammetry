@@ -58,8 +58,9 @@ def test_kind_of():
     assert kind_of(Path("a.dat"), "FOTO") == "image"
     assert kind_of(Path("a.pdf")) == "pdf" and kind_of(Path("a.PDF"), "image") == "pdf"
     assert kind_of(Path("a.mp4"), "video") == "file"
-    for ext in (".html", ".htm", ".xhtml", ".svg", ".js", ".mjs", ".xml"):
-        assert kind_of(Path("a" + ext.upper()), "image") == "active"
+    for ext in (".html", ".htm", ".xhtml", ".svg", ".js", ".mjs", ".xml", ".svgz", ".xht", ".xsl", ".xslt", ".shtml",
+                ".cjs", ".mht", ".mhtml"):
+        assert kind_of(Path("a" + ext.upper()), "image") == "active" and kind_of(Path("a" + ext)) == "active"
 
 
 def test_image_without_metadata(tmp_path):
@@ -287,3 +288,257 @@ def test_never_writes_beside_the_originals(tmp_path):
     a.add(_item(1, src))
     a.write()
     assert sorted(p.name for p in src.parent.iterdir()) == before and src.stat().st_mtime_ns == mtime
+
+
+def test_active_content_by_its_first_bytes(tmp_path):
+    """Whatever its extension, a file that starts as HTML, SVG or XML is active content."""
+    a = Attachments(tmp_path / "data", "data", scrub)
+    heads = {"nota.txt": b"  <!DOCTYPE html><p>x</p>", "disegno.dat": b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+             "traccia.kml": b"\xef\xbb\xbf\n<?xml version='1.0'?><kml/>", "foto.jpg": b"<HTML><script>1</script>",
+             "senza": b"\r\n<html>"}
+    for n, (name, head) in enumerate(heads.items(), 1):
+        src = tmp_path / "in" / name
+        src.parent.mkdir(exist_ok=True)
+        src.write_bytes(head)
+        assert a.add(_item(n, src, mediatype="documento")) is None, name
+    assert [r["reason"] for r in a.report] == ["active content"] * len(heads)
+    assert [r["type"] for r in a.refused] == ["txt", "dat", "kml", "jpg", ""]
+    assert not (tmp_path / "data" / "media").exists() or not any((tmp_path / "data" / "media").iterdir())
+    plain = tmp_path / "in" / "testo.txt"
+    plain.write_bytes(b"Strato di crollo, vedi <html> nel testo")
+    assert a.add(_item(99, plain, mediatype="documento")) == "1"
+
+
+def _hand_pdf(body: bytes) -> bytes:
+    """A small PDF written by hand (enough for a scan of its objects, not for a viewer)."""
+    return (b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R " + body + b" >>\nendobj\n"
+            b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R >>\nendobj\n"
+            b"4 0 obj\n<< /Length 20 >>\nstream\n/JS /AA BT ET q Q 1\nendstream\nendobj\n"
+            b"trailer\n<< /Root 1 0 R >>\n%%EOF\n")
+
+
+@pytest.mark.parametrize("pypdf_present", [False, True])
+def test_pdf_with_scripts_or_actions_left_out(tmp_path, monkeypatch, pypdf_present):
+    import zlib
+
+    if pypdf_present:
+        pytest.importorskip("pypdf")
+    else:
+        monkeypatch.setitem(sys.modules, "pypdf", None)
+    objstm = zlib.compress(b"5 0 << /S /JavaScript /JS (app.alert(1)) >>")
+    bodies = {
+        "js": b"/OpenAction << /S /JavaScript /JS (app.alert(1)) >>",
+        "aa": b"/AA << /O << /S /GoTo /D [3 0 R /Fit] >> >>",
+        "launch": b"/OpenAction << /S /Launch /F (calc.exe) >>",
+        "embedded": b"/Names << /EmbeddedFiles << /Names [] >> >>",
+        "richmedia": b"/Extra << /Type /RichMedia >>",
+        "xfa": b"/AcroForm << /XFA 9 0 R >>",
+        "escaped": b"/OpenAction << /S /J#61vaScript >>",
+        "objstm": b">>\nendobj\n9 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length "
+                  + str(len(objstm)).encode() + b" >>\nstream\n" + objstm + b"\nendstream\nendobj\n10 0 obj\n<<",
+    }
+    a = Attachments(tmp_path / "data", "data", scrub)
+    for n, (name, body) in enumerate(bodies.items(), 1):
+        src = tmp_path / "in" / f"{name}.pdf"
+        src.parent.mkdir(exist_ok=True)
+        src.write_bytes(_hand_pdf(body))
+        assert site_media.pdf_active(src), name
+        assert a.add(_item(n, src, mediatype="documento", descrizione=name)) is None, name
+    assert [r["reason"] for r in a.report] == ["active content"] * len(bodies)
+    assert [r["caption"] for r in a.refused] == list(bodies)
+    assert not (tmp_path / "data" / "media").exists() or not any((tmp_path / "data" / "media").iterdir())
+    # a link to a page of its own (no script, no launch) and names inside a page's content stream are not actions
+    plain = tmp_path / "in" / "plain.pdf"
+    plain.write_bytes(_hand_pdf(b"/OpenAction [3 0 R /Fit] /PageMode /UseNone"))
+    assert not site_media.pdf_active(plain)
+
+
+def _xmp(text: str) -> bytes:
+    return (b'<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://ns.adobe.com/rdf">'
+            + text.encode() + b"</rdf:RDF></x:xmpmeta>")
+
+
+def _pdf_with_photo(tmp_path: Path) -> Path:
+    """A PDF (pypdf) showing a JPEG with EXIF (GPS, artist) and a comment, the image with its own XMP, the font
+    with XMP, a /PieceInfo on the page, an Info dictionary with an author."""
+    import io
+
+    import pypdf
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject, \
+        StreamObject
+
+    photo = _gps_jpeg(tmp_path / "in" / "foto_pdf.jpg", (64, 48))
+    jpeg = photo.read_bytes()
+    jpeg = jpeg[:2] + b"\xff\xfe\x00\x0dNome Finto!" + jpeg[2:]  # a COM segment too
+    w = pypdf.PdfWriter()
+    page = w.add_blank_page(100, 100)
+
+    def meta(text):
+        m = DecodedStreamObject()
+        m.set_data(_xmp(text))
+        m.update({NameObject("/Type"): NameObject("/Metadata"), NameObject("/Subtype"): NameObject("/XML")})
+        return w._add_object(m)
+
+    img = StreamObject()
+    img._data = jpeg
+    img.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
+                NameObject("/Width"): NumberObject(64), NameObject("/Height"): NumberObject(48),
+                NameObject("/ColorSpace"): NameObject("/DeviceRGB"), NameObject("/BitsPerComponent"): NumberObject(8),
+                NameObject("/Filter"): ArrayObject([NameObject("/DCTDecode")]),
+                NameObject("/Metadata"): meta("Nome Finto immagine")})
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+                             NameObject("/BaseFont"): NameObject("/Helvetica"),
+                             NameObject("/Metadata"): meta("Nome Finto font")})
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/XObject"): DictionaryObject({NameObject("/Im0"): w._add_object(img)}),
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): w._add_object(font)})})
+    page[NameObject("/PieceInfo")] = DictionaryObject({NameObject("/App"): DictionaryObject(
+        {NameObject("/Private"): meta("Nome Finto privato")})})
+    content = DecodedStreamObject()
+    content.set_data(b"q 64 0 0 48 0 0 cm /Im0 Do Q")
+    page[NameObject("/Contents")] = w._add_object(content)
+    w._root_object[NameObject("/Metadata")] = meta("Nome Finto documento")
+    w.add_metadata({"/Author": "Nome Finto", "/Creator": "Programma Finto"})
+    out = io.BytesIO()
+    w.write(out)
+    src = tmp_path / "in" / "con_foto.pdf"
+    src.write_bytes(out.getvalue())
+    raw = src.read_bytes()
+    assert raw.count(b"Nome Finto") >= 6 and b"Exif" in raw and b"/Metadata" in raw
+    return src
+
+
+def test_pdf_deep_clean(tmp_path):
+    pytest.importorskip("pypdf")
+    import io
+
+    import pypdf
+
+    src = _pdf_with_photo(tmp_path)
+    dst = tmp_path / "pulito.pdf"
+    assert clean_pdf(src, dst)
+    raw = dst.read_bytes()
+    for leak in (b"Nome Finto", b"Programma Finto", b"Exif", b"/Metadata", b"/PieceInfo", b"http://ns.adobe.com",
+                 b"xmpmeta", b"/Author"):
+        assert leak not in raw, leak
+    reader = pypdf.PdfReader(dst)
+    image = reader.pages[0]["/Resources"]["/XObject"]["/Im0"].get_object()
+    with Image.open(io.BytesIO(image._data)) as im, Image.open(tmp_path / "in" / "foto_pdf.jpg") as before:
+        assert im.size == (64, 48) and im.tobytes() == before.tobytes()  # the image data untouched
+    a = Attachments(tmp_path / "data", "data", scrub)
+    a.add(_item(1, src, mediatype="documento"))
+    assert a.report[0]["cleaned"] and not a.uncleaned
+
+
+def test_pdf_not_verified_is_named(tmp_path, monkeypatch):
+    """When the scrubbing leaves something the check finds, the PDF is published as it is and named."""
+    pytest.importorskip("pypdf")
+    src = _pdf_with_photo(tmp_path)
+    monkeypatch.setattr(site_media, "_strip_jpeg", lambda data: data)
+    assert not clean_pdf(src, tmp_path / "x.pdf") and not (tmp_path / "x.pdf").exists()
+    a = Attachments(tmp_path / "data", "data", scrub)
+    a.add(_item(1, src, mediatype="documento", descrizione="Con foto"))
+    assert a.uncleaned == [{"type": "pdf", "caption": "Con foto", "file": "data/media/1.pdf"}]
+
+
+def test_colour_profile_converted_to_srgb(tmp_path, monkeypatch):
+    from PIL import ImageCms
+
+    src = tmp_path / "in" / "profilo.jpg"
+    src.parent.mkdir()
+    icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    Image.new("RGB", (40, 30), (200, 100, 50)).save(src, quality=95, icc_profile=icc)
+    calls = []
+    real = ImageCms.profileToProfile
+
+    def spy(im, inp, out, **kw):
+        calls.append(kw.get("outputMode"))
+        return real(im, inp, out, **kw)
+
+    monkeypatch.setattr(ImageCms, "profileToProfile", spy)
+    out = clean_image(src, tmp_path / "out" / "1")
+    assert calls == ["RGB"]
+    with Image.open(out) as im:
+        assert "icc_profile" not in im.info and all(abs(x - y) <= 4 for x, y in zip(im.getpixel((5, 5)), (200, 100, 50)))
+    monkeypatch.setattr(ImageCms, "profileToProfile", lambda *a, **k: (_ for _ in ()).throw(ImageCms.PyCMSError("x")))
+    out = clean_image(src, tmp_path / "out" / "2")  # a profile that cannot be applied: dropped, the image goes on
+    with Image.open(out) as im:
+        assert "icc_profile" not in im.info
+
+
+def test_sixteen_bit_grey(tmp_path):
+    import numpy as np
+
+    src = tmp_path / "in" / "grigio16.png"
+    src.parent.mkdir()
+    Image.fromarray(np.full((20, 30), 4000, dtype=np.uint16)).save(src)
+    with Image.open(clean_image(src, tmp_path / "out" / "1")) as im:
+        assert abs(im.getpixel((3, 3))[0] - 4000 // 257) <= 1
+    tif = tmp_path / "in" / "grigio16.tif"
+    Image.fromarray(np.full((20, 30), 65535, dtype=np.uint16)).save(tif)
+    with Image.open(clean_image(tif, tmp_path / "out" / "2")) as im:
+        assert im.getpixel((3, 3))[0] >= 254
+
+
+def test_unreadable_original_falls_back_to_its_copy(tmp_path):
+    heic = tmp_path / "in" / "telefono.heic"
+    heic.parent.mkdir()
+    heic.write_bytes(b"\x00\x00\x00\x18ftypheic" + os.urandom(500))
+    resize = _gps_jpeg(tmp_path / "pa" / "resize" / "telefono_r.jpg", (800, 600))
+    a = Attachments(tmp_path / "data", "data", scrub)
+    k = a.add(_item(1, heic, resize=resize))
+    assert k == "1" and a.report[0]["source"] == "resize" and a.report[0]["reason"] is None and not a.refused
+    assert b"Exif" not in (tmp_path / "data" / "media" / "1.jpg").read_bytes()
+
+
+def test_copy_that_fails_has_its_reason(tmp_path, monkeypatch):
+    src = tmp_path / "in" / "video.mp4"
+    src.parent.mkdir()
+    src.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+    def refuse(a, b):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(site_media.shutil, "copyfile", refuse)
+    a = Attachments(tmp_path / "data", "data", scrub)
+    assert a.add(_item(1, src, mediatype="video")) is None
+    assert a.report[0]["reason"] == "file not readable" and not list((tmp_path / "data" / "media").iterdir())
+
+
+@pytest.mark.parametrize("fmt", ["PNG", "WEBP", "TIFF"])
+def test_other_formats_without_metadata(tmp_path, fmt):
+    from PIL import PngImagePlugin
+
+    src = tmp_path / "in" / f"foto.{fmt.lower()}"
+    src.parent.mkdir()
+    im = Image.new("RGB", (300, 200), (90, 160, 30))
+    im.paste((5, 5, 5), (0, 0, 150, 50))
+    exif = Image.Exif()
+    exif[0x013B] = "Nome Finto"
+    exif[0x0112] = 6
+    exif[0x8825] = {1: "N", 2: (41.0, 53.0, 0.0)}
+    kw = {"exif": exif.tobytes()}
+    if fmt == "PNG":
+        info = PngImagePlugin.PngInfo()
+        info.add_text("Author", "Nome Finto")
+        info.add_itxt("XML:com.adobe.xmp", _xmp("Nome Finto").decode())
+        kw["pnginfo"] = info
+    else:
+        kw["xmp"] = _xmp("Nome Finto")
+    im.save(src, fmt, **kw)
+    assert b"Nome Finto" in src.read_bytes()
+    out = clean_image(src, tmp_path / "out" / "1")
+    raw = out.read_bytes()
+    assert b"Nome Finto" not in raw and b"Exif" not in raw and b"ns.adobe.com" not in raw
+    with Image.open(out) as im:
+        assert im.size == (200, 300) and dict(im.getexif()) == {}
+        assert im.getpixel((im.width - 3, 3))[0] < 60  # oriented
+
+
+def test_decompression_bomb_warning_refused(tmp_path, monkeypatch):
+    src = _gps_jpeg(tmp_path / "in" / "grande.jpg", (400, 300))
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100_000)  # 120000 px: over the cap, under twice the cap
+    with pytest.raises(ValueError):
+        clean_image(src, tmp_path / "out" / "1")
+    assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
