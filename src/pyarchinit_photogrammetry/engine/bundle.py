@@ -92,20 +92,27 @@ ROBUST_FUNCTION_TOLERANCE = 1e-6
 #   is not judged; so is a control point SUSPECT_RATIO times off where the others place it, they fitting the
 #   block without it, where the gain is not as clear as a suspect's. A suspect found on the block as given is
 #   one only if the block adjusted without it still passes SUSPECT_RATIO times its uncertainty away from it:
-#   else it was a deformation the other control points cured, and it comes back. With a suspect set aside and
-#   fewer than SUSPECT_JUDGED left the block is not judged either (two control points wrong by the same amount
-#   get a correct third one accused, and the rest then "fit"). And the tie points are loosened only for
-#   SUSPECT_JUDGED control points or more, none doubtful: fewer could not have named a wrong one among them, and
-#   a wrong one must not buy a bend. In all three cases the block is the one of the stated weights, and the
-#   record says what it rests on (judged, doubtful, reason);
+#   else it was a deformation the other control points cured, and it comes back. A suspect is set aside only
+#   if SUSPECT_JUDGED control points are left to vouch for that: with fewer it is doubtful too - named, not
+#   acted upon. Two control points wrong by the same amount get a correct third one accused, and on a small
+#   domed block of six targets (ALB26CN, 2026-12-18) five of them accused the one at its edge, which was right:
+#   leaving it out took the sixth from 2 cm to 6 cm. And the tie points are loosened only for SUSPECT_JUDGED
+#   control points or more, none doubtful: fewer could not have named a wrong one among them, and a wrong one
+#   must not buy a bend. In these cases the block is the one of the stated weights with all its control
+#   points - the result of adjust() -, and the record says what it rests on (judged, doubtful, reason);
 # * the photos may not move, from where the stated weights leave them, more than BLOCK_SHIFT_MAX times what the
 #   control points were off there: control points a few centimetres off that ask the photos to move metres have
 #   coordinates worse than their stated accuracy (the default is 5 mm), and the tie points are right to resist;
 # * the factor never passes TIE_SIGMA_MAX, in at most REFERENCE_STAGES adjustments, each multiplying it by what
 #   is left of the misfit over its expectation, TIE_SIGMA_STEP at least, while the misfit still falls;
-# * where that does not end with the control points honoured, the block returned is the one with the lowest
-#   misfit among those within these limits - the one of the stated weights if no other is -, and the record says
-#   why; with the rolling shutter in the adjustment (its velocities are not in the misfit) or GNSS positions of
+# * where that does not end with the control points honoured, the record says why and the block returned is the
+#   one of the stated weights: tie points loosened to their cap, or as far as it brought the block nearer, that
+#   still leave it off its control points say that no weighting explains them - coordinates worse than stated,
+#   not a bent block (Wadi Yunus, 2026-12-18: seven stakes measured by a hand-held receiver, good to a metre or
+#   two and left at 5 mm, pulled the photos 32 cm at a factor of 100 and were still 2.2 times off). Only where the
+#   limit on the shift ended a path that was bringing the block to them is the last block within that limit
+#   kept (ALB26CN, five targets of a dome: 1.10 for a bound of 1.02, the sixth target from 11.5 cm to 1.9 cm);
+#   with the rolling shutter in the adjustment (its velocities are not in the misfit) or GNSS positions of
 #   the photos (a second kind of reference, weighed by its accuracy) the block is adjusted once, as stated.
 # The measurements of the markers keep their sigma: a few per photo, each made on its own. The adjustments of the
 # path stop at REFERENCE_FUNCTION_TOLERANCE (Ceres' default): the last digits of such a block are a crawl along
@@ -131,7 +138,6 @@ REFERENCES_FEW = "few_controls"
 REFERENCES_SHIFT = "shift"  # the photos would move far more than the control points are off
 REFERENCES_CAP = "cap"  # the factor or the number of adjustments at its limit
 REFERENCES_STALLED = "stalled"  # the misfit stopped falling
-REFERENCES_FEW_LEFT = "few_left"  # a suspect set aside and too few control points left to judge the block
 REFERENCES_DOUBT = "doubt"  # one of several control points is off, and the data do not say which
 REFERENCES_UNCHECKED = "unchecked"  # off its control points, too few to check each other: nothing is loosened
 NATIVE_MISSING = "the native core with the bundle adjustment (API 12) is not installed"
@@ -908,7 +914,7 @@ def _seek_suspects(rows: list[dict]) -> tuple[list[int], list[int]]:
         # do not say which of the two is off
         apart = 3.0 * SUSPECT_RATIO ** 2 / (3 * (len(left) - 1))
         rivals = [k for k in without if k != worst and without[k] ** 2 - without[worst] ** 2 < apart]
-        if rivals:
+        if rivals or len(left) - 1 < SUSPECT_JUDGED:  # or too few would be left to vouch for setting it aside
             return suspects, sorted(rows[k]["marker"] for k in [worst] + rivals)
         suspects.append(rows[worst]["marker"])
         left.remove(worst)
@@ -921,15 +927,15 @@ def suspect_controls(rows: list[dict]) -> list[int]:
     :data:`SUSPECT_GAIN` times better than with it, and it stands more than :data:`SUSPECT_RATIO` times off where
     they place it, in units of its uncertainty and of that of the place (the covariance of their fit: few
     control points place another loosely, and what is no more than that looseness accuses nobody). One at a time,
-    the worst first, while :data:`SUSPECT_JUDGED` are left: fewer do not check each other (among four, an error
-    in height is the one number by which they are not in a plane, and it is everyone's). Where leaving out
+    the worst first, while :data:`SUSPECT_JUDGED` are left without it: fewer do not check each other (among
+    four, an error in height is the one number by which they are not in a plane, and it is everyone's), and a
+    control point that would leave fewer is doubtful, not a suspect. Where leaving out
     another control point explains the data about as well, none of the two is named, and a control point that
     stands off where the others place it without the gain being that clear is not named either
     (:func:`_seek_suspects` returns those as doubtful). Two errors of about one size hide each other, or get a
-    correct control point named in their place: :func:`adjust_to_references` does not call a block judged by the
-    few left after a suspect. A control point that samples alone a deformation the block really has (the centre
-    of a dome among corners) cannot be told from a wrong one and is named too: the reader of the name is told
-    both."""
+    correct control point named in their place. A control point that samples alone a deformation the block
+    really has (the centre of a dome among corners) cannot be told from a wrong one and is named too: the reader
+    of the name is told both."""
     return _seek_suspects(rows)[0]
 
 
@@ -948,12 +954,12 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
     by one factor and the block adjusted again from there, without the suspects, until the misfit is one correct
     data give. The path ends without that where the photos would move more than :data:`BLOCK_SHIFT_MAX` times
     what the control points were off, the factor would pass :data:`TIE_SIGMA_MAX`, :data:`REFERENCE_STAGES`
-    adjustments were made or the misfit stopped falling; the block returned is then the one with the lowest
-    misfit among those within the limits - the one of the stated weights if no other is. With a suspect set aside
-    and fewer than :data:`SUSPECT_JUDGED` control points left, the block is adjusted without it by the stated
-    weights and not judged: so few cannot tell which of them is the wrong one. Nor is it judged where the data
-    do not say which of several control points is off (``doubtful``: all stay in the adjustment), and the tie
-    points are never loosened for fewer than :data:`SUSPECT_JUDGED` control points. ``keep_controls``: no suspect
+    adjustments were made or the misfit stopped falling; the block returned is then the one of the stated
+    weights - or, where only the limit on the shift ended the path, the last one within it. Where the data do not
+    say which of several control points is off, or setting one aside would leave fewer than
+    :data:`SUSPECT_JUDGED`, none is set aside (``doubtful``: all stay in the adjustment) and the block is that of
+    the stated weights, not judged; and the tie points are never loosened for fewer than :data:`SUSPECT_JUDGED`
+    control points. ``keep_controls``: no suspect
     is sought - the word of who knows the control points to be right, where one of them was set aside because it
     alone samples a deformation of the block.
 
@@ -1011,11 +1017,13 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
         return replace(pb, gcps=[g for g in pb.gcps if g[0] not in suspects])
 
     def doubt(markers):
-        log.warning("camera optimisation: control point %s: the others place it elsewhere, but the data do not say "
-                    "for sure that it is the wrong one, nor which if they are several (or the block is really "
-                    "deformed there): all of them stay in the adjustment, the control points are not said to be "
-                    "honoured and the tie points keep their sigma. Check their coordinates and their measurements "
-                    "in the photos; more control points would tell them apart", ", ".join(str(m) for m in markers))
+        log.warning("camera optimisation: control point %s: the others place it elsewhere, but they are too few to "
+                    "say for sure that it is the wrong one, or which if they are several - or it is right, and "
+                    "the block is really deformed there. All stay in the adjustment, the control points are not "
+                    "said to be honoured and the tie points keep their sigma. If its coordinates or its "
+                    "measurements in the photos are wrong, correct them or switch it off and optimise again; if "
+                    "they are right, optimise again keeping every control point (keep_controls); more control "
+                    "points would tell", ", ".join(str(m) for m in markers))
         return [int(m) for m in markers]
 
     # suspects are sought on the block as given, which no adjustment has yet bent towards a wrong coordinate
@@ -1069,8 +1077,7 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
     expected, bound = reference_bounds(len(driving))
     record.update(expected=expected, bound=bound, suspects=[int(m) for m in suspects], doubtful=doubtful,
                   judged=len(driving))
-    # doubtful control points, or a suspect and few left: they vouch for no block, loosened or not
-    undecided = bool(doubtful) or (bool(suspects) and len(driving) < SUSPECT_JUDGED)
+    undecided = bool(doubtful)  # they vouch for no block, loosened or not
     unchecked = len(driving) < SUSPECT_JUDGED  # too few to have named a wrong one: nothing is loosened for them
     if tolerance != FUNCTION_TOLERANCE and (misfit <= bound or undecided or unchecked):
         tolerance = FUNCTION_TOLERANCE  # the stated weights are kept: to the last digit
@@ -1089,12 +1096,7 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
              stated.iterations, stated.termination)
     best, best_rows, best_stage, reason = stated, rows, start, None
     if undecided:
-        reason = REFERENCES_DOUBT if doubtful else REFERENCES_FEW_LEFT
-        if not doubtful:
-            log.warning("camera optimisation: with control point %s set aside the block is judged by %d control "
-                        "points only, too few to be sure which of them is the wrong one (two wrong by the same "
-                        "amount get a correct one accused): the control points are not said to be honoured, and "
-                        "the tie points keep their sigma", ", ".join(str(m) for m in suspects), len(driving))
+        reason = REFERENCES_DOUBT
     elif misfit > bound and unchecked:
         reason = REFERENCES_UNCHECKED
     elif misfit > bound:
@@ -1125,6 +1127,8 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
             current, best, best_rows, best_stage, lowest = res, res, now_rows, len(stages) - 1, now
             if now <= bound:
                 break
+        if reason in (REFERENCES_CAP, REFERENCES_STALLED):  # no weighting explains them: nothing is loosened
+            best, best_rows, best_stage, lowest = stated, rows, start, stages[start]["misfit"]
         misfit = lowest
     for k, stage in enumerate(stages):
         stage["kept"] = k == best_stage

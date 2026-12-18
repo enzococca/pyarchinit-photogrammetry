@@ -3749,8 +3749,8 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
     ``keep_controls=True`` is the word that the control points are right, and none is then set aside), never for
     fewer than five control points (they do not check each other), never with GNSS positions or the rolling
     shutter in the adjustment. ``report["references"]`` says what was done: ``factor``, ``honoured`` (None where
-    the block was not judged: a suspect set aside and fewer than five left, or control points the data cannot
-    tell apart - ``doubtful``, ``doubtful_labels``), ``reason``, ``judged`` (on how many control points),
+    the block was not judged: control points the others place elsewhere without being enough to say which is
+    wrong - ``doubtful``, ``doubtful_labels``: all stay in the adjustment, nothing is loosened), ``reason``, ``judged`` (on how many control points),
     ``misfit_before``,
     ``misfit_after``, ``expected``, ``bound``, ``suspects`` (marker keys) and ``suspect_labels``, ``controls``
     (per control point ``key``, ``label``, ``clicks``, ``error_m``, ``ratio``, ``suspect``, ``doubtful``),

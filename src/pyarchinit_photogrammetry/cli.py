@@ -1778,14 +1778,12 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
                  + " (either their coordinates or their measurements in the photos are wrong: correct them or "
                  "switch them off and optimise again; or they are right and the block is really deformed where "
                  "they alone can tell: optimise again with --keep-controls)")
-        if refs.get("reason") == "few_left":
-            text += (f", the block is judged by {refs.get('judged')} control points only after leaving them out: "
-                     "too few to be sure which is the wrong one, the control points are not said to be honoured")
     if refs.get("doubtful_labels"):
         text += (", doubtful control points: " + ", ".join(map(str, refs["doubtful_labels"]))
-                 + " (the others place them elsewhere, but the data do not say for sure which is wrong, or whether "
-                 "the block is deformed there: all stay in the adjustment, the tie points are not loosened and "
-                 "the control points are not said to be honoured; check them, or add control points)")
+                 + " (the others place them elsewhere, but are too few to say for sure which is wrong, or whether "
+                 "the block is really deformed there: all stay in the adjustment, the tie points are not loosened "
+                 "and the control points are not said to be honoured; if wrong, correct them or switch them off "
+                 "and optimise again; if right, optimise again with --keep-controls; or add control points)")
     if refs.get("honoured") is not None:
         if (refs.get("factor") or 1.0) > 1.0:
             text += f", tie points loosened {refs['factor']:.3g} times to honour the control points"

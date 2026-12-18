@@ -306,15 +306,12 @@ def test_the_parameters_say_how_the_control_points_were_honoured():
     assert value("it", failed)[0].startswith("NON rispettati (2.81 volte la loro incertezza, al massimo 0.96")
     assert value("en", {"honoured": None, "reason": "gnss", "suspect_labels": []}) == []
     assert value("en", None) == []
-    # not judged, and why: a suspect with too few left, or points the data cannot tell apart; too few to loosen
-    few = {"honoured": None, "reason": "few_left", "judged": 4, "factor": 1.0, "suspect_labels": ["T3"]}
-    assert value("en", few)[0].endswith("T3; not judged: without the suspects 4 control points are left, too few "
-                                        "to be sure which is the wrong one")
-    assert "non giudicati: esclusi i sospetti restano 4 punti di controllo" in value("it", few)[0]
+    # not judged, and why: points the others place elsewhere without being enough to say which is wrong
     doubt = {"honoured": None, "reason": "doubt", "judged": 5, "factor": 1.0, "suspect_labels": [],
              "doubtful_labels": ["T1", "T3"]}
-    assert value("en", doubt) == ["not judged: the data do not say which of these points is wrong, all stay in the "
-                                  "adjustment and the tie points are not loosened: T1, T3"]
+    assert value("en", doubt) == ["not judged: the other points place these elsewhere, but are too few to say which "
+                                  "is wrong (or the block is really deformed there); all stay in the adjustment "
+                                  "and the tie points are not loosened: T1, T3"]
     assert value("it", doubt)[0].endswith("i punti di legame non sono allentati: T1, T3")
     unchecked = {**failed, "reason": "unchecked"}
     assert value("en", unchecked)[0].endswith("; fewer than 5 control points do not check each other: the tie "

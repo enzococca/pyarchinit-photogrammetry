@@ -7493,16 +7493,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                        "giusti e il blocco è davvero deformato dove solo loro lo vedono (ottimizzare di nuovo con "
                        "«Tieni tutti i punti di controllo»). La georeferenziazione li usa ancora",
                        ", ".join(refs["suspect_labels"]))
-            if refs.get("reason") == "few_left":
-                text += tr("; esclusi quelli, il blocco è giudicato su {0} punti di controllo soltanto: troppo pochi "
-                           "per essere certi di quale sia sbagliato, i punti di controllo non sono dati per "
-                           "rispettati", refs.get("judged"))
         if refs.get("doubtful_labels"):
-            text += tr("; punti di controllo dubbi: {0} (gli altri li collocano altrove, ma i dati non dicono con "
-                       "certezza quale sia sbagliato, o se il blocco è deformato lì): restano tutti nella "
-                       "compensazione, i punti di legame non vengono allentati e i punti di controllo non sono dati "
-                       "per rispettati. Controllare coordinate e misure nelle foto, o aggiungere punti di controllo",
-                       ", ".join(refs["doubtful_labels"]))
+            text += tr("; punti di controllo dubbi: {0} (gli altri li collocano altrove, ma sono troppo pochi per "
+                       "dire con certezza quale sia sbagliato, o se il blocco è davvero deformato lì): restano tutti "
+                       "nella compensazione, i punti di legame non vengono allentati e i punti di controllo non sono "
+                       "dati per rispettati. Se sono sbagliati: correggerli o disattivarli, poi ottimizzare di "
+                       "nuovo; se sono giusti: ottimizzare di nuovo con «Tieni tutti i punti di controllo»; oppure "
+                       "aggiungere punti di controllo", ", ".join(refs["doubtful_labels"]))
         if refs.get("honoured") is None:
             return text
         if (refs.get("factor") or 1.0) > 1.0:

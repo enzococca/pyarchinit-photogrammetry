@@ -233,14 +233,12 @@ TEXT: dict[str, tuple[str, str]] = {  # key: (Italian, English)
                             "davvero deformato e solo loro lo vedono; la georeferenziazione li usa ancora): {labels}",
                             "suspects, left out of the adjustment (wrong, or right where the block is really "
                             "deformed and they alone can tell; the georeferencing still uses them): {labels}"),
-    "references_few_left": ("non giudicati: esclusi i sospetti restano {judged} punti di controllo, troppo pochi "
-                            "per essere certi di quale sia sbagliato",
-                            "not judged: without the suspects {judged} control points are left, too few to be sure "
-                            "which is the wrong one"),
-    "references_doubtful": ("non giudicati: i dati non dicono quale di questi punti sia sbagliato, restano tutti "
-                            "nella compensazione e i punti di legame non sono allentati: {labels}",
-                            "not judged: the data do not say which of these points is wrong, all stay in the "
-                            "adjustment and the tie points are not loosened: {labels}"),
+    "references_doubtful": ("non giudicati: gli altri punti collocano altrove questi, ma sono troppo pochi per "
+                            "dire quale sia sbagliato (o il blocco è davvero deformato lì); restano tutti nella "
+                            "compensazione e i punti di legame non sono allentati: {labels}",
+                            "not judged: the other points place these elsewhere, but are too few to say which is "
+                            "wrong (or the block is really deformed there); all stay in the adjustment and the "
+                            "tie points are not loosened: {labels}"),
     "references_unchecked": ("meno di 5 punti di controllo non si controllano a vicenda: i punti di legame non "
                              "sono allentati per loro",
                              "fewer than 5 control points do not check each other: the tie points are not loosened "
@@ -1213,8 +1211,6 @@ def _references_value(w: Words, value) -> str | None:
             parts.append(w("references_unchecked"))
     if value.get("suspect_labels"):
         parts.append(w("references_suspects").format(labels=", ".join(map(str, value["suspect_labels"]))))
-        if value.get("reason") == "few_left":
-            parts.append(w("references_few_left").format(judged=value.get("judged")))
     if value.get("doubtful_labels"):
         parts.append(w("references_doubtful").format(labels=", ".join(map(str, value["doubtful_labels"]))))
     return "; ".join(parts) or None

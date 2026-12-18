@@ -987,13 +987,15 @@ giusto e il blocco è davvero deformato dove solo lui lo vede (si ottimizza di n
 `--keep-controls`, *Tieni tutti i punti di controllo*: nessuno viene allora escluso); la georeferenziazione lo
 usa ancora. I punti di controllo si controllano a vicenda solo se sono ridondanti: con meno di cinque non si
 cerca alcun sospetto e i punti di legame non vengono mai allentati; dove i dati non dicono quale di più punti
-sia sbagliato (un angolo troppo alto equivale all'angolo opposto troppo basso) quei punti sono *dubbi*, restano
-tutti nella compensazione e il blocco non viene giudicato; non viene giudicato nemmeno quando, escluso un
-sospetto, ne restano meno di cinque. Le foto non possono spostarsi più di tre volte quanto i punti
+sia sbagliato (un angolo troppo alto equivale all'angolo opposto troppo basso), o dove escludendo un sospetto
+ne resterebbero meno di cinque, quei punti sono *dubbi*: nominati, restano tutti nella compensazione, niente
+viene allentato e il blocco non viene giudicato. Le foto non possono spostarsi più di tre volte quanto i punti
 di controllo erano lontani (coordinate peggiori dell'accuratezza dichiarata - il predefinito è 5 mm -
-piegherebbero altrimenti il blocco); il fattore non supera mai 100. `report["references"]` dice che cosa è
+piegherebbero altrimenti il blocco); il fattore non supera mai 100, e se il percorso finisce a quel limite, o dove allentare non avvicina più il
+blocco, con i punti di controllo ancora non rispettati, il blocco resta quello dei pesi dichiarati (nessun peso
+spiega punti di controllo così: le coordinate sono peggiori del dichiarato). `report["references"]` dice che cosa è
 stato fatto: `factor`, `honoured` (None: non giudicati), `reason` (`shift`, `cap`, `stalled`, `unchecked` - meno
-di cinque - quando i punti di controllo non sono rispettati; `few_left`, `doubt`, `gnss`, `rolling_shutter`,
+di cinque - quando i punti di controllo non sono rispettati; `doubt`, `gnss`, `rolling_shutter`,
 `few_controls` quando non sono stati giudicati), `judged` (su quanti punti di controllo), `misfit_before`,
 `misfit_after`, `expected`, `bound`, `suspects`, `suspect_labels`, `doubtful`, `doubtful_labels`,
 `keep_controls`, `controls` (per punto `key`, `label`, `clicks`, `error_m`, `ratio`, `suspect`, `doubtful`),

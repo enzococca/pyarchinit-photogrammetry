@@ -948,12 +948,15 @@ deformed where it alone can tell (optimise again with `keep_controls=True`, `--k
 control point*: none is then set aside); the georeferencing still uses it. Control points check each other
 only with redundancy: no suspect is sought among fewer than five, and the tie points are never loosened for
 fewer than five; where the data do not say which of several control points is off (a corner too high is the
-opposite corner too low) they are *doubtful*, all stay in the adjustment and the block is not judged; nor is
-it judged when fewer than five are left after a suspect. The photos may not move more than three times what
+opposite corner too low), or setting a suspect aside would leave fewer than five, the control points in
+question are *doubtful*: named, all stay in the adjustment, nothing is loosened and the block is not judged.
+The photos may not move more than three times what
 the control points were off (coordinates worse than their stated accuracy - the default is 5 mm - would
-otherwise bend the block); the factor never passes 100. `report["references"]` says what was done: `factor`,
+otherwise bend the block); the factor never passes 100, and a path that ends at that cap, or where loosening no longer brings the block
+nearer, with the control points still not honoured leaves the block as the stated weights give it (no
+weighting explains such control points: their coordinates are worse than stated). `report["references"]` says what was done: `factor`,
 `honoured` (None: not judged), `reason` (`shift`, `cap`, `stalled`, `unchecked` - fewer than five - when the
-control points are not honoured; `few_left`, `doubt`, `gnss`, `rolling_shutter`, `few_controls` when they
+control points are not honoured; `doubt`, `gnss`, `rolling_shutter`, `few_controls` when they
 were not judged), `judged` (on how many control points), `misfit_before`, `misfit_after`, `expected`, `bound`,
 `suspects`, `suspect_labels`, `doubtful`, `doubtful_labels`, `keep_controls`, `controls` (per point `key`,
 `label`, `clicks`, `error_m`, `ratio`, `suspect`, `doubtful`), `shift_m`, `shift_allowed_m`,
