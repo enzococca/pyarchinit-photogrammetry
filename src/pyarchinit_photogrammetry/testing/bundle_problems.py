@@ -63,7 +63,8 @@ def _look_down(yaw: float, pitch: float = 0.0) -> np.ndarray:
     return np.array([[c, 0, s], [0, 1.0, 0], [-s, 0, c]]) @ turned
 
 
-def block(seed, model: str = "OPENCV", n_points: int = 600, rolling=None, tilt: float = 0.0) -> tuple[Problem, dict]:
+def block(seed, model: str = "OPENCV", n_points: int = 600, rolling=None, tilt: float = 0.0,
+          markers=None) -> tuple[Problem, dict]:
     """A drone block observed exactly: 3 strips of 6 photos looking down from 30 m above rolling ground
     (the strips 12 m apart, the photos 8 m apart), ``n_points`` tie points drawn by ``seed`` (an int, or a
     generator to go on drawing from) over 50 x 36 m and five markers, each seen in the photos where it
@@ -74,6 +75,8 @@ def block(seed, model: str = "OPENCV", n_points: int = 600, rolling=None, tilt: 
     back on the others (a gimbal pitched on a back-and-forth flight). Looking straight down (``tilt`` 0), a
     block over nearly flat ground cannot tell its focal length from the depth of the ground: the same pixels
     come from a shorter focal length and a ground nearer to every camera, whatever holds the cameras.
+    ``markers``: the positions of the markers, (n, 3), in place of the five (the corners of a rectangle and its
+    centre).
     Returns the problem and the truth: ``rotations``, ``centres``, ``points``, ``markers``."""
     import pycolmap
 
@@ -86,7 +89,9 @@ def block(seed, model: str = "OPENCV", n_points: int = 600, rolling=None, tilt: 
     rotations, centres = np.array(rotations), np.array(centres)
     xy = rng.uniform([-25, -18], [25, 18], (n_points, 2))
     points = np.column_stack([xy, 0.6 * np.sin(xy[:, 0] / 7) + 0.4 * np.cos(xy[:, 1] / 5)])
-    markers = np.array([[-15.0, -10, 0.1], [15, -10, 0.2], [15, 10, -0.1], [-15, 10, 0.3], [0, 0, 0.0]])
+    if markers is None:
+        markers = [[-15.0, -10, 0.1], [15, -10, 0.2], [15, 10, -0.1], [-15, 10, 0.3], [0, 0, 0.0]]
+    markers = np.array(markers, float).reshape(-1, 3)
     params = list(MODEL_PARAMS[model])
     cam = pycolmap.Camera(model=model, width=W, height=H, params=params)
     vel = np.asarray(rolling, float) if rolling is not None else np.zeros((len(centres), 3))

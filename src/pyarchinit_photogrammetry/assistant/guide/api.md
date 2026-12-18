@@ -24,7 +24,7 @@ longer explanations follow the table.
 | `detect_markers(target_type="aruco_4x4_50", min_photos=None)` | markers `target <code>` with their projections; ArUco/AprilTag dictionaries or the circular coded targets `circular_12bit`, `circular_14bit`, `circular_16bit`, `circular_20bit` numbered as in Metashape (from 1); `min_photos` (default 2 for circular targets, 1 otherwise): a number seen in fewer photos does not become a new marker |
 | `match_photos(quality, keypoint_limit, tiepoint_limit, generic=None, reference=None, apply_masks="keypoints", guided_matching=False, exclude_stationary=False, reset=True, gpu=None, matcher="sift", engine=None)` | keypoints and matches, with the choices of Metashape's *Align Photos* (*Pairs*, below); SIFT or learned points (*Learned points*, below); the classic or the native engine (*The native matching*, below) |
 | `align_cameras(mapper="auto", use_gps=None, adaptive_fitting=False, reset=True, tiepoint_limit=None, ba_global_ratio=None, ba_global_refinements=None, gps_height_by_flight=None, engine=None)` | the photos placed, by the global, the incremental or the hierarchical mapper (*Mappers*, below) or by the global mapper of the native engine (*The native alignment*, below), held to the GPS of the photos; the transform is reset and the georeference made again when references exist (`gps_height_by_flight`: as in `update_transform`) |
-| `optimize_cameras(fit_principal_point=False, use_markers=True, marker_weight=4, gnss="auto", engine="auto", hold_undetermined=True)` | bundle adjustment of poses, calibration and tie points, on the control points and scale bars when there are any, else held by the accurate GNSS positions of the photos (*Camera optimisation*, below); `engine="auto"` (the default, as for the other steps) is COLMAP's formulation for now (`engine.sfm.OPTIMIZE_AUTO_ENGINE`), `"ppg"` our own; each group of the intrinsics of a camera is refined only where the block determines it (`hold_undetermined`); returns the reprojection error (px) |
+| `optimize_cameras(fit_principal_point=False, use_markers=True, marker_weight=4, gnss="auto", engine="auto", hold_undetermined=True, keep_controls=False)` | bundle adjustment of poses, calibration and tie points, on the control points and scale bars when there are any, else held by the accurate GNSS positions of the photos (*Camera optimisation*, below); `engine="auto"` (the default, as for the other steps) is COLMAP's formulation for now (`engine.sfm.OPTIMIZE_AUTO_ENGINE`), `"ppg"` our own; each group of the intrinsics of a camera is refined only where the block determines it (`hold_undetermined`); returns the reprojection error (px) |
 | `import_reference(csv, crs, columns="nxyz")` | references of markers and cameras from a text file: `n` label, `x y z`, `a` accuracy, `-` skip |
 | `export_reference(csv)` | the references to a text file |
 | `add_marker(...)`, `add_marker_projection(...)` | markers by hand (how they are placed: *Scale bars*) |
@@ -956,6 +956,39 @@ place and the size of such a block; `bundle.Problem.absolute` says whether the r
 (why the native one did not run though it was wanted), the `seconds` of the solve, `linear_solver`;
 the processing report prints a *Solver* row when the native one ran or when scipy stood in for it,
 with the reason (`ppg optimize --engine ppg --solver native`).
+
+With three control points or more (and neither GNSS positions nor the rolling shutter in the adjustment) our
+own adjustment honours them where the data allow it (`bundle.adjust_to_references`). Tie points are weighed
+as independent measurements of a pixel each, and a block has millions of them against a handful of
+coordinates: on a long strip that bends between its control points they outvote them. The block is adjusted
+by the stated weights first; if its control points are then farther from it than correct ones would be - the
+misfit, their residuals over their accuracy and over what their clicks leave uncertain, against the
+chi-square of 3n - 7 degrees of freedom -, the sigma of the tie points is raised by one factor until they are
+not. It is hedged: a control point that disagrees with the block and with the others alike is a *suspect*,
+named and left out of the adjustment. A suspect has two readings: its coordinates or its measurements in the
+photos are wrong (correct it or switch it off, then optimise again), or it is right and the block is really
+deformed where it alone can tell (optimise again with `keep_controls=True`, `--keep-controls`, *Keep every
+control point*: none is then set aside); the georeferencing still uses it. Control points check each other
+only with redundancy: no suspect is sought among fewer than five, and the tie points are never loosened for
+fewer than five; where the data do not say which of several control points is off (a corner too high is the
+opposite corner too low), or setting a suspect aside would leave fewer than five, the control points in
+question are *doubtful*: named, all stay in the adjustment, nothing is loosened and the block is not judged.
+The photos may not move more than three times what
+the control points were off (coordinates worse than their stated accuracy - the default is 5 mm - would
+otherwise bend the block); the factor never passes 100, and a path that ends with the control points still not honoured - at that cap, at the limit on the shift, or
+where loosening no longer brings the block nearer - leaves the block as the stated weights give it, unless the
+last loosened block within the limits is within 1.25 times the bound (far from it no weighting explains such
+control points: their coordinates are worse than stated). `keep_controls` changes none of these limits, and
+COLMAP's adjustment refuses it. `report["references"]` says what was done: `factor`,
+`honoured` (None: not judged), `reason` (`shift`, `cap`, `stalled`, `unchecked` - fewer than five - when the
+control points are not honoured; `doubt`, `gnss`, `rolling_shutter`, `few_controls` when they
+were not judged), `judged` (on how many control points), `misfit_before`, `misfit_after`, `expected`, `bound`,
+`suspects`, `suspect_labels`, `doubtful`, `doubtful_labels`, `keep_controls`, `controls` (per point `key`,
+`label`, `clicks`, `error_m`, `ratio`, `suspect`, `doubtful`), `shift_m`, `shift_allowed_m`,
+`focal_change`, `click_sigma`, `stages`. With a factor above 1 the errors of the control points are what the
+adjustment aimed at, not a measure of its accuracy: the check points are. The summary of the optimisation and
+the *Control points in the adjustment* row of the processing report say the same. `bundle.adjust(...,
+function_tolerance=)` sets the relative decrease of the cost that ends an adjustment.
 
 ### Our own bundle adjustment
 

@@ -46,6 +46,582 @@ def test_a_block_comes_back_to_its_control_points(solver):
         assert res.linear_solver is None and res.termination in ("function", "gradient", "parameters")
 
 
+GRID = [[x, y, 0.1 * np.sin(x) + 0.005 * y] for y in (-10.0, 0.0, 10.0) for x in (-15.0, 0.0, 15.0)] + [[7.0, 5.0, 0.0]]
+
+
+def _noisy(seed, markers=None, n_points=1500, px=0.3):
+    """A block that determines its shape (cameras pitched along the strips), its observations and the clicks on
+    its markers with ``px`` pixels of noise."""
+    rng = np.random.default_rng(seed)
+    pb, truth = block(rng, n_points=n_points, tilt=0.25, markers=markers)
+    pb.obs_xy = pb.obs_xy + rng.normal(0, px, pb.obs_xy.shape)
+    pb.mobs_xy = pb.mobs_xy + rng.normal(0, px, pb.mobs_xy.shape)
+    return pb, truth, rng
+
+
+def _bent_control(seed=5, bend=0.1, sigma=0.005):
+    """Nine control points on a grid (a tenth marker is the check) that ask the block for a bend no rigid motion
+    gives - a cylinder ``bend`` metres high at its ends -, the calibration held: thousands of tie points against
+    twenty-seven coordinates, and no control point to blame alone."""
+    pb, truth, _rng = _noisy(seed, markers=GRID)
+    m = truth["markers"]
+    asked = m + np.outer(bend * (m[:, 0] / 15.0) ** 2, [0.0, 0.0, 1.0])
+    pb.gcps = [(k, asked[k], np.full(3, sigma)) for k in range(9)]
+    pb.free_intrinsics = [[]]
+    return pb, truth
+
+
+def _check_error(pb, res, truth, marker=4):
+    """How far the marker ``marker`` (no control point) is from the truth, triangulated on the adjusted block."""
+    at = bundle.replace(bundle.problem_at(pb, res), gcps=[(marker, truth["markers"][marker], np.full(3, 1.0))] * 3)
+    return float(np.linalg.norm(bundle.control_residuals(at)[0]["residual"]))
+
+
+def test_what_correct_control_points_give():
+    """``reference_bounds``: the expectation of the misfit of n correct control points - seven of their 3n
+    coordinates place the block - and the chi-square bound it is accepted up to."""
+    from scipy.stats import chi2
+
+    for n in (3, 4, 7, 20):
+        expected, bound = bundle.reference_bounds(n)
+        assert expected == pytest.approx(np.sqrt((3 * n - 7) / (3 * n)))
+        assert bound == pytest.approx(np.sqrt(chi2.ppf(bundle.REFERENCE_CONFIDENCE, 3 * n - 7) / (3 * n)))
+        assert expected < bound < 1.5
+    assert bundle.reference_bounds(7)[0] == pytest.approx(0.816, abs=1e-3)
+
+
+def test_the_misfit_of_the_control_points_is_in_units_of_what_they_are_known_to():
+    """``control_residuals`` and ``control_misfit``: the control points triangulated from their clicks against
+    their coordinates, whitened by their accuracy and by what the clicks leave uncertain; the marker of the problem
+    is not asked; a control point with two clicks is far less of a witness than one with many; noisy clicks say
+    their own sigma; fewer than three control points with two clicks give no misfit."""
+    pb, truth = block(np.random.default_rng(3))
+    pb.gcps = _gcps(truth, sigma=0.002)
+    assert bundle.control_misfit(pb) < 1e-6
+    pb.markers = pb.markers + 5.0  # where the adjustment has its markers does not matter
+    assert bundle.control_misfit(pb) < 1e-6
+    off = np.array([0.2, 0, 0.2])
+    pb.gcps = [(m, truth["markers"][m] + off, np.array([0.1, 0.1, 0.2])) for m in (0, 1, 2, 3)]
+    rows = bundle.control_residuals(pb)
+    assert [r["marker"] for r in rows] == [0, 1, 2, 3] and all(r["click_sigma"] == pb.marker_sigma for r in rows)
+    for r in rows:
+        assert np.allclose(r["residual"], -off, atol=1e-6) and r["clicks"] == int((pb.mobs_marker == r["marker"]).sum())
+        clicks = r["covariance"] - np.diag([0.1, 0.1, 0.2]) ** 2  # what the clicks add: positive, and small here
+        assert np.all(np.linalg.eigvalsh(clicks) > 0) and np.trace(clicks) < 0.1 ** 2
+        assert r["ratio"] == pytest.approx(np.sqrt(r["chi2"] / 3))
+        assert 0.8 * np.sqrt(5 / 3) < r["ratio"] < np.sqrt(5 / 3)
+    misfit = bundle.control_misfit(pb)
+    assert misfit == pytest.approx(np.sqrt(np.mean([r["chi2"] for r in rows]) / 3))
+    assert bundle.control_misfit(pb, exclude=[0]) == pytest.approx(np.sqrt(np.mean([r["chi2"] for r in rows[1:]]) / 3))
+    assert bundle.control_misfit(pb, exclude=[0, 1]) is None
+    assert bundle.control_misfit(bundle.replace(pb, gcps=pb.gcps[:2])) is None
+    # two clicks in neighbouring photos: the same residual is a fraction of the uncertainty of the point
+    keep = np.ones(len(pb.mobs_marker), bool)
+    keep[np.flatnonzero(pb.mobs_marker == 0)[2:]] = False
+    few = bundle.replace(pb, mobs_image=pb.mobs_image[keep], mobs_marker=pb.mobs_marker[keep],
+                         mobs_xy=pb.mobs_xy[keep])
+    weak = bundle.control_residuals(few)[0]
+    stated = np.diag([0.1, 0.1, 0.2]) ** 2
+    assert weak["clicks"] == 2 and np.trace(weak["covariance"] - stated) > 3 * np.trace(rows[0]["covariance"] - stated)
+    assert weak["ratio"] < rows[0]["ratio"]
+    # one click: no point
+    keep[np.flatnonzero(pb.mobs_marker == 0)[1:]] = False
+    one = bundle.replace(pb, mobs_image=pb.mobs_image[keep], mobs_marker=pb.mobs_marker[keep],
+                         mobs_xy=pb.mobs_xy[keep])
+    assert [r["marker"] for r in bundle.control_residuals(one)] == [1, 2, 3]
+    assert bundle.control_misfit(bundle.replace(one, gcps=one.gcps[:3])) is None
+    # clicks two pixels off say so, and count for less
+    noisy = bundle.replace(pb, mobs_xy=pb.mobs_xy + np.random.default_rng(1).normal(0, 2.0, pb.mobs_xy.shape))
+    assert 1.5 < bundle.control_residuals(noisy)[0]["click_sigma"] < 2.6
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_tie_points_do_not_outvote_the_control_points(solver):
+    """Control points the tie points disagree with, none of them alone: by the stated weights the adjustment
+    leaves the block off them; ``adjust_to_references`` raises the sigma of the tie points - the clicks on the
+    markers keep theirs - by what the misfit asks, stage after stage, until the block fits them as correct data
+    would, within the limits on the factor and on how far the photos move, and says what it did."""
+    pb, truth = _bent_control()
+    plain = bundle.adjust(pb, solver=solver, max_iterations=60)
+    expected, bound = bundle.reference_bounds(9)
+    assert bundle.control_misfit(bundle.problem_at(pb, plain)) > 1.5 * bound
+    seen = []
+    real = bundle.adjust
+    try:
+        bundle.adjust = lambda problem, **kw: seen.append((problem.pixel_sigma, problem.marker_sigma, kw)) or real(
+            problem, **kw)
+        res, record = bundle.adjust_to_references(pb, solver=solver, max_iterations=60)
+    finally:
+        bundle.adjust = real
+    assert record["honoured"] and record["reason"] is None and record["suspects"] == []
+    assert (record["expected"], record["bound"]) == (expected, bound)
+    assert record["misfit_before"] > record["misfit_after"] and record["misfit_after"] <= bound
+    assert bundle.control_misfit(bundle.problem_at(pb, res)) == pytest.approx(record["misfit_after"])
+    stages = record["stages"]
+    assert [s["kept"] for s in stages] == [False] * (len(stages) - 1) + [True] and 2 <= len(stages) <= 5
+    assert stages[0]["factor"] == 1.0 and stages[0]["misfit"] > bound and stages[0]["shift"] == 0.0
+    for a, b in zip(stages, stages[1:]):  # by what is left of the misfit over its expectation, 1.5 at least
+        assert b["factor"] == pytest.approx(a["factor"] * max(a["misfit"] / expected, bundle.TIE_SIGMA_STEP))
+        assert b["misfit"] < a["misfit"] and b["shift"] > a["shift"]
+    assert all(s["misfit"] > bound for s in stages[:-1])  # it stops at the first that honours
+    assert record["factor"] == stages[-1]["factor"] <= bundle.TIE_SIGMA_MAX
+    assert 0 < record["shift"] == stages[-1]["shift"] <= record["shift_allowed"]
+    assert {s["function_tolerance"] for s in stages} == {bundle.REFERENCE_FUNCTION_TOLERANCE}
+    # the tie points are loosened, the clicks are not; the stated weights are called as adjust() is
+    assert [call[0] for call in seen] == pytest.approx([s["factor"] for s in stages])
+    assert {call[1] for call in seen} == {pb.marker_sigma}
+    assert res.solver == solver and res.success
+    assert res.iterations == sum(s["iterations"] for s in stages) and res.seconds > 0
+    assert res.reprojection_before < 0.5 and res.reprojection_after < 1.0  # in pixels, whatever the sigma
+    assert [c["marker"] for c in record["controls"]] == list(range(9)) and record["focal_change"] == 0.0
+    assert not any(c["suspect"] for c in record["controls"]) and record["click_sigma"] == pb.marker_sigma
+    worst = max(record["controls"], key=lambda c: c["ratio"])
+    assert worst["error"] < 0.1 and worst["clicks"] >= 2
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_a_block_that_honours_its_control_points_keeps_the_stated_weights(solver):
+    """Control points the block agrees with - exact ones, and ones with the errors their accuracy states (correct
+    data are not asked for a fit tighter than they give: no warning, no factor): one adjustment by the stated
+    weights, the one ``adjust`` makes."""
+    pb, truth, rng = _noisy(6)
+    pb.gcps = _gcps(truth, sigma=0.01)
+    res, record = bundle.adjust_to_references(pb, solver=solver, max_iterations=60)
+    assert record["misfit_before"] < record["bound"] and record["honoured"] and record["factor"] == 1.0
+    assert [(s["factor"], s["function_tolerance"], s["kept"]) for s in record["stages"]] == [
+        (1.0, bundle.FUNCTION_TOLERANCE, True)]
+    assert record["reason"] is None and record["shift_allowed"] is None and record["suspects"] == []
+    plain = bundle.adjust(pb, solver=solver, max_iterations=60)
+    assert np.array_equal(res.centres, plain.centres) and np.array_equal(res.markers, plain.markers)
+    # a block given off its control points that the stated weights bring back to them: with four control points,
+    # for which nothing would be loosened, adjusted once to the last digit
+    perturb(pb, rng, centre=0.05, angle=0.002, point=0.05)
+    assert bundle.control_misfit(pb) > record["bound"]  # off them as given
+    res, record = bundle.adjust_to_references(pb, solver=solver, max_iterations=60)
+    assert record["misfit_before"] > record["bound"] and record["honoured"] and record["factor"] == 1.0
+    assert [(s["factor"], s["function_tolerance"], s["kept"]) for s in record["stages"]] == [
+        (1.0, bundle.FUNCTION_TOLERANCE, True)]
+    assert np.abs(res.centres - plain.centres).max() < 0.005  # the same block, as far as either solver repeats it
+    # with five, a path could follow: adjusted as stated, the last digits asked for once it is seen to honour them
+    pb.gcps = _gcps(truth, sigma=0.01, which=range(5))
+    res, record = bundle.adjust_to_references(pb, solver=solver, max_iterations=60)
+    assert record["misfit_before"] > record["bound"] and record["honoured"] and record["factor"] == 1.0
+    assert [(s["factor"], s["function_tolerance"], s["kept"]) for s in record["stages"]] == [
+        (1.0, bundle.REFERENCE_FUNCTION_TOLERANCE, False), (1.0, bundle.FUNCTION_TOLERANCE, True)]
+
+
+@needs_native
+def test_honest_control_points_get_no_warning(caplog):
+    """Control points whose errors are what their accuracy states, eight draws: every block ends honoured at the
+    stated weights - the threshold is what correct data give, not a fit tighter than that."""
+    for seed in range(8):
+        pb, truth, rng = _noisy(100 + seed)
+        pb.gcps = [(m, truth["markers"][m] + rng.normal(0, 0.01, 3), np.full(3, 0.01)) for m in (0, 1, 2, 3)]
+        with caplog.at_level(logging.WARNING):
+            res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+        assert record["honoured"] and record["factor"] == 1.0 and record["suspects"] == [], seed
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+SIX = (0, 2, 4, 6, 8, 9)  # of GRID: the corners, the centre and one more
+
+
+@needs_native
+@pytest.mark.parametrize("wrong, offset", [(2, (1.0, 0, 0)), (2, (0.2, 0, 0)), (4, (0, 0, 1.0)), (9, (0, 0, 0.2))])
+def test_a_mistyped_control_point_is_a_suspect_and_bends_nothing(wrong, offset, caplog):
+    """One control point of six with a coordinate mistyped, in plan or in height: it disagrees with the block and
+    with the other five alike, is named a suspect - with both readings of it and the way to overrule - and set
+    aside; the tie points are not loosened for it, the five left are honoured by the stated weights, and the
+    block is better than the stated weights with it leave it."""
+    pb, truth, _rng = _noisy(7, markers=GRID)
+    pb.gcps = [(m, truth["markers"][m] + (np.array(offset) if m == wrong else 0), np.full(3, 0.01)) for m in SIX]
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    with caplog.at_level(logging.WARNING):
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [wrong] and record["doubtful"] == [] and record["factor"] == 1.0
+    assert record["honoured"] is True and record["reason"] is None and record["judged"] == 5
+    assert [c["suspect"] for c in record["controls"]] == [m == wrong for m in SIX]
+    row = record["controls"][SIX.index(wrong)]
+    assert row["error"] == pytest.approx(np.linalg.norm(offset), rel=0.1) and row["ratio"] > 5
+    assert max(c["ratio"] for c in record["controls"] if not c["suspect"]) < 1.5
+    assert all(s["factor"] == 1.0 for s in record["stages"])
+    said = [r.getMessage() for r in caplog.records]
+    named = next(t for t in said if f"control point {wrong} disagrees" in t)
+    assert "are wrong" in named and "really deformed" in named and "keep_controls" in named
+    assert _check_error(pb, res, truth, marker=1) < 0.02
+    assert _check_error(pb, res, truth, marker=1) < 0.7 * _check_error(pb, plain, truth, marker=1)
+    assert np.abs(res.centres - truth["centres"]).max() < 0.7 * np.abs(plain.centres - truth["centres"]).max()
+
+
+@needs_native
+def test_a_suspect_is_not_set_aside_when_too_few_would_be_left(caplog):
+    """One control point of five mistyped: the other four place it elsewhere, but four are too few to vouch for
+    setting it aside (they could not name a wrong one among themselves). It is named as doubtful, with both
+    readings and both ways out, stays in the adjustment, nothing is loosened, the block is the one of the stated
+    weights and is not said to honour its control points."""
+    pb, truth, _rng = _noisy(7)
+    pb.gcps = [(m, truth["markers"][m] + ([0.2, 0, 0] if m == 2 else 0), np.full(3, 0.01)) for m in range(5)]
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    with caplog.at_level(logging.WARNING):
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [] and record["doubtful"] == [2] and record["judged"] == 5
+    assert record["honoured"] is None and record["reason"] == bundle.REFERENCES_DOUBT and record["factor"] == 1.0
+    assert all(s["factor"] == 1.0 for s in record["stages"])
+    assert np.abs(res.centres - plain.centres).max() < 0.002
+    said = next(r.getMessage() for r in caplog.records if "control point 2:" in r.getMessage())
+    assert "too few to say for sure" in said and "really deformed" in said
+    assert "switch it off" in said and "keep_controls" in said
+
+
+@needs_native
+def test_a_suspect_is_kept_on_the_word_of_the_user(caplog):
+    """``keep_controls``: no suspect is sought, every control point takes part in the adjustment and in the
+    misfit - what the limits of the path then allow is all that is done for them."""
+    pb, truth, _rng = _noisy(7, markers=GRID)
+    pb.gcps = [(m, truth["markers"][m] + ([0.2, 0, 0] if m == 2 else 0), np.full(3, 0.01)) for m in SIX]
+    with caplog.at_level(logging.WARNING):
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200, keep_controls=True)
+    assert record["keep_controls"] and record["suspects"] == [] == record["doubtful"] and record["judged"] == 6
+    assert not any(c["suspect"] for c in record["controls"]) and record["honoured"] is not None
+    assert not any("disagrees" in r.getMessage() for r in caplog.records)
+    _res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [2] and not record["keep_controls"]
+
+
+def _rigid_rows(rng, n, sigma=0.01, gross=None):
+    """Control points on a rigid block that fits them to their accuracy; the second one off by ``gross``."""
+    rows = []
+    for k in range(n):
+        target = np.array([rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(-2, 2)])
+        residual = rng.normal(0, sigma, 3) + (gross if gross is not None and k == 1 else 0)
+        rows.append({"marker": k, "position": target + residual, "residual": residual,
+                     "covariance": np.eye(3) * sigma ** 2})
+    return rows
+
+
+def test_correct_control_points_are_not_accused():
+    """The test of a suspect counts what the others leave uncertain of where they place it: on a rigid block that
+    fits correct control points to their accuracy none is named - five, six or seven, hundreds of draws (without
+    the covariance of the fit, one block of four in eight had a suspect) - and none is doubtful; a coordinate
+    20 cm off in plan is named nearly always: a suspect where five are left without it, doubtful among five.
+    Four control points do not check each other: no suspect among them, whatever one of them is off."""
+    rng = np.random.default_rng(1)
+    for n in (5, 6, 7):
+        assert not any(any(bundle._seek_suspects(_rigid_rows(rng, n))) for _ in range(300)), n
+        found = [bundle._seek_suspects(_rigid_rows(rng, n, gross=np.array([0.2, 0, 0]))) for _ in range(100)]
+        named = sum(f == (([], [1]) if n == 5 else ([1], [])) for f in found)
+        assert named >= 90, (n, named)
+    for gross in (None, np.array([1.0, 0, 0]), np.array([0, 0, 1.0])):
+        assert not any(any(bundle._seek_suspects(_rigid_rows(rng, 4, gross=gross))) for _ in range(100))
+
+
+@needs_native
+@pytest.mark.parametrize("offset", [(1.0, 0, 0), (0, 0, 0.2)])
+def test_four_control_points_buy_no_loosening(offset, caplog):
+    """Four control points, one of them wrong: they cannot name it (among four, an error in height is everyone's),
+    so nothing is loosened for them - a wrong coordinate buys no bend. The block is the one of the stated weights,
+    not honoured, and the warning says that more control points are needed."""
+    pb, truth, _rng = _noisy(7)
+    pb.gcps = [(m, truth["markers"][m] + (np.array(offset) if m == 2 else 0), np.full(3, 0.01)) for m in (0, 1, 2, 3)]
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    with caplog.at_level(logging.WARNING):
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [] == record["doubtful"] and record["judged"] == 4
+    assert record["honoured"] is False and record["reason"] == bundle.REFERENCES_UNCHECKED
+    assert [s["factor"] for s in record["stages"]] == [1.0] and record["factor"] == 1.0  # adjusted once
+    assert record["stages"][0]["function_tolerance"] == bundle.FUNCTION_TOLERANCE
+    assert np.array_equal(res.centres, plain.centres)
+    assert any("too few to check each other" in r.getMessage() for r in caplog.records)
+
+
+@needs_native
+def test_control_points_that_cannot_be_told_apart_are_doubtful(caplog):
+    """A corner 1 m too high among four corners and a centre is the opposite corner 1 m too low, the block tilted
+    about the diagonal between them: none of the two is set aside, both are named as doubtful, the block is not
+    judged and stays the one of the stated weights with all its control points."""
+    pb, truth, _rng = _noisy(7)
+    pb.gcps = [(m, truth["markers"][m] + ([0, 0, 1.0] if m == 0 else 0), np.full(3, 0.01)) for m in range(5)]
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    with caplog.at_level(logging.WARNING):
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [] and record["doubtful"] == [0, 2] and record["judged"] == 5
+    assert record["honoured"] is None and record["reason"] == bundle.REFERENCES_DOUBT and record["factor"] == 1.0
+    assert [c["doubtful"] for c in record["controls"]] == [True, False, True, False, False]
+    assert all(s["factor"] == 1.0 for s in record["stages"])
+    assert np.abs(res.centres - plain.centres).max() < 0.002
+    assert any("control point 0, 2" in r.getMessage() and "too few to say" in r.getMessage() for r in caplog.records)
+
+
+@needs_native
+def test_two_control_points_wrong_alike_leave_the_block_unjudged(caplog):
+    """Two control points of five wrong by the same half metre: a correct one stands off where the others place it
+    and is the one the rule sees. Four would be left without it, too few to be sure: it is named as doubtful,
+    not set aside; the block is the one of the stated weights and is not said to honour its control points."""
+    pb, truth, _rng = _noisy(7)
+    pb.gcps = [(m, truth["markers"][m] + ([0.5, 0, 0] if m in (0, 3) else 0), np.full(3, 0.01)) for m in range(5)]
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    with caplog.at_level(logging.WARNING):
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [] and record["doubtful"] == [4]  # the correct centre: what the rule cannot see
+    assert record["honoured"] is None and record["reason"] == bundle.REFERENCES_DOUBT and record["factor"] == 1.0
+    assert np.abs(res.centres - plain.centres).max() < 0.002
+    assert any("too few to say for sure that it is the wrong one" in r.getMessage() for r in caplog.records)
+
+
+@needs_native
+def test_a_suspect_the_adjustment_cures_comes_back(monkeypatch):
+    """A control point named on the block as given is a suspect only if the block adjusted without it still passes
+    far from it: where it does not - the block was deformed there, and the others cured it - it is taken back."""
+    pb, truth, rng = _noisy(100)
+    pb.gcps = [(m, truth["markers"][m] + rng.normal(0, 0.01, 3), np.full(3, 0.01)) for m in range(5)]
+    answers = [([2], []), ([], [])]
+    monkeypatch.setattr(bundle, "_seek_suspects", lambda rows: answers.pop(0))
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["suspects"] == [] and record["judged"] == 5 and record["honoured"] and not answers
+    assert len(record["stages"]) >= 2 and record["stages"][-1]["kept"]
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    assert np.abs(res.centres - plain.centres).max() < 0.002
+
+
+@needs_native
+def test_a_block_off_its_control_points_at_the_last_digit_goes_on(monkeypatch):
+    """A block within the bound at the tolerance of the path and beyond it after the adjustment to the last digit
+    is not left there unexplained: the path goes on from it, and a block not honoured always says why."""
+    pb, truth, rng = _noisy(100)
+    pb.gcps = [(m, truth["markers"][m] + rng.normal(0, 0.01, 3), np.full(3, 0.01)) for m in range(5)]
+    pb.centres = pb.centres + [0.0, 0.0, 0.3]  # off its control points as given: the path starts at its tolerance
+    real, moved = bundle.adjust, []
+
+    def drifting(problem, **kw):
+        res = real(problem, **kw)
+        if "function_tolerance" not in kw and problem.pixel_sigma == 1.0 and not moved:
+            moved.append(True)
+            res.centres = res.centres + [0.0, 0.0, 0.2]
+        return res
+
+    monkeypatch.setattr(bundle, "adjust", drifting)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    stages = record["stages"]
+    assert moved and [s["function_tolerance"] for s in stages[:2]] == [1e-6, 1e-9]
+    assert stages[0]["misfit"] <= record["bound"] < stages[1]["misfit"]
+    assert len(stages) >= 3 and stages[2]["factor"] > 1.0
+    assert record["honoured"] or record["reason"] is not None
+
+
+def test_one_click_on_the_wrong_target_does_not_loosen_every_control_point():
+    """The sigma of the clicks is what their own reprojection residuals say, by their median: one click 40 px off
+    leaves it where it was, and the other control points as sharp witnesses as before."""
+    pb, truth, _rng = _noisy(7)
+    pb.gcps = [(m, truth["markers"][m].copy(), np.full(3, 0.01)) for m in range(5)]
+    honest = bundle.control_residuals(pb)
+    k = np.flatnonzero(pb.mobs_marker == 0)[0]
+    pb.mobs_xy = pb.mobs_xy.copy()
+    pb.mobs_xy[k] += [40.0, 0.0]
+    rows = bundle.control_residuals(pb)
+    assert rows[0]["click_sigma"] == pytest.approx(honest[0]["click_sigma"], rel=0.3)
+    assert rows[0]["click_sigma"] < 1.0 and len({r["click_sigma"] for r in rows}) == 1
+    for now, then in zip(rows[1:], honest[1:]):
+        assert np.allclose(now["covariance"], then["covariance"], rtol=0.7)
+
+
+def test_suspects_are_sought_one_at_a_time_and_never_among_four():
+    """``suspect_controls``: none among control points that fit; the one that is off among five; none when a bend
+    is shared by all of them; none among four or three."""
+    pb, truth = block(np.random.default_rng(3), markers=GRID)
+    exact = [(k, truth["markers"][k].copy(), np.full(3, 0.01)) for k in range(9)]
+
+    def suspects(gcps):
+        return bundle.suspect_controls(bundle.control_residuals(bundle.replace(pb, gcps=gcps)))
+
+    assert suspects(exact) == []
+    off = [(k, t + ([0.3, 0, 0] if k == 4 else 0), s) for k, t, s in exact]
+    assert suspects(off) == [4] and suspects(off[2:8]) == [4]
+    assert bundle._seek_suspects(bundle.control_residuals(bundle.replace(pb, gcps=off[2:7]))) == ([], [4])
+    two = [(k, t + ([0.3, 0, 0] if k == 4 else [0, 0, -5.0] if k == 7 else 0), s) for k, t, s in exact]
+    assert suspects(two) == [7, 4]  # the worst first; two errors of one size hide each other (none is named)
+    alike = [(k, t + ([0.3, 0, 0] if k == 4 else [0, 0, -0.4] if k == 7 else 0), s) for k, t, s in exact]
+    assert suspects(alike) == []
+    bent = [(k, t + [0, 0, 0.3 * (t[0] / 15.0) ** 2], s) for k, t, s in exact]
+    assert suspects(bent) == []
+    assert suspects(off[3:6]) == [] == suspects(off[2:6])  # three fit any rigid body, four do not check each other
+
+
+@needs_native
+def test_accuracies_too_optimistic_do_not_bend_the_block(caplog):
+    """Coordinates good to 5 cm with the accuracy left at 5 mm: the control points disagree with the block, none
+    of them alone, and fitting them would move the photos far more than they are off. The tie points stay as
+    stated - the block is the one ``adjust`` gives -, the record says the control points are not honoured and
+    why, and a warning says what to check."""
+    for seed in range(3):
+        pb, truth, rng = _noisy(200 + seed)
+        pb.gcps = [(m, truth["markers"][m] + rng.normal(0, 0.05, 3), np.full(3, 0.005)) for m in range(5)]
+        plain = bundle.adjust(pb, solver="native", max_iterations=200)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING):
+            res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+        assert record["honoured"] is False and record["reason"] == bundle.REFERENCES_SHIFT and record["factor"] == 1.0
+        assert record["misfit_after"] > record["bound"] and record["shift"] == 0.0
+        stages = record["stages"]
+        assert [s["kept"] for s in stages] == [True, False] and stages[1]["shift"] > record["shift_allowed"]
+        assert np.abs(res.centres - plain.centres).max() < 0.002  # the stated weights (at 1e-6: the same block)
+        assert any("coordinates worse than their stated accuracy" in r.getMessage() for r in caplog.records)
+
+
+@needs_native
+def test_the_limits_of_the_path_and_what_is_returned_when_it_fails(monkeypatch):
+    """The cap on the factor and on the number of adjustments, the stop when the misfit no longer falls, and the
+    block returned when the control points are not honoured: the one of the stated weights - tie points loosened
+    all the way that still leave the block off its control points say that no weighting explains them -, or the
+    last one within the limit on the shift where that alone ended the path."""
+    pb, truth = _bent_control()
+    _expected, bound = bundle.reference_bounds(9)
+    plain = bundle.adjust(pb, solver="native", max_iterations=60,
+                          function_tolerance=bundle.REFERENCE_FUNCTION_TOLERANCE)
+    # the factor may not pass its cap: the path ends there, and the block is the one of the stated weights
+    monkeypatch.setattr(bundle, "TIE_SIGMA_MAX", 3.0)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    stages = record["stages"]
+    assert record["honoured"] is False and record["reason"] == bundle.REFERENCES_CAP
+    assert [s["factor"] for s in stages][-1] == 3.0 and bound < stages[-1]["misfit"] < stages[0]["misfit"]
+    assert record["factor"] == 1.0 and [s["kept"] for s in stages] == [True] + [False] * (len(stages) - 1)
+    assert record["misfit_after"] == stages[0]["misfit"] and np.array_equal(res.centres, plain.centres)
+    assert bundle.control_misfit(bundle.problem_at(pb, res)) == pytest.approx(record["misfit_after"])
+    monkeypatch.setattr(bundle, "TIE_SIGMA_MAX", 100.0)
+    # nor the adjustments their number
+    monkeypatch.setattr(bundle, "REFERENCE_STAGES", 1)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert len(record["stages"]) == 2 and record["reason"] == bundle.REFERENCES_CAP and not record["honoured"]
+    assert record["factor"] == 1.0 and np.array_equal(res.centres, plain.centres)
+    # one rule for every ending: a loosened block not honoured is kept only near the bound
+    near = record["stages"][1]["misfit"] / bound
+    assert near > bundle.REFERENCE_NEAR == 1.25
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 1.01 * near)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["reason"] == bundle.REFERENCES_CAP and record["honoured"] is False
+    assert record["factor"] == record["stages"][1]["factor"] > 1.0 and record["stages"][1]["kept"]
+    assert record["misfit_after"] == record["stages"][1]["misfit"] and not np.array_equal(res.centres, plain.centres)
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 0.99 * near)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["factor"] == 1.0 and np.array_equal(res.centres, plain.centres)
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 1.25)
+    monkeypatch.setattr(bundle, "REFERENCE_STAGES", 4)
+    # a loosened adjustment that brings the block no nearer ends the path; the stated weights are what is returned
+    real = bundle.adjust
+
+    def stuck(problem, **kw):
+        return real(problem, **kw) if problem.pixel_sigma == 1.0 else real(problem, **{**kw, "max_iterations": 0})
+
+    monkeypatch.setattr(bundle, "adjust", stuck)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["reason"] == bundle.REFERENCES_STALLED and record["honoured"] is False and record["factor"] == 1.0
+    assert [s["kept"] for s in record["stages"]] == [True, False] and np.array_equal(res.centres, plain.centres)
+    monkeypatch.setattr(bundle, "adjust", real)
+    # photos that would move more than the control points are off: the stage is not kept
+    monkeypatch.setattr(bundle, "BLOCK_SHIFT_MAX", 0.5)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["reason"] == bundle.REFERENCES_SHIFT and record["honoured"] is False
+    kept = [s for s in record["stages"] if s["kept"]]
+    assert len(kept) == 1 and kept[0]["shift"] <= record["shift_allowed"] < record["stages"][-1]["shift"]
+    assert record["factor"] == kept[0]["factor"] and record["shift"] == kept[0]["shift"]
+    # the same rule where the limit on the shift ends the path: far from the bound, the stated weights
+    assert kept[0]["misfit"] <= bundle.REFERENCE_NEAR * bound or kept[0]["factor"] == 1.0
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 0.0)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["reason"] == bundle.REFERENCES_SHIFT and record["factor"] == 1.0 and record["shift"] == 0.0
+    assert np.array_equal(res.centres, plain.centres)
+
+
+@needs_native
+def test_control_points_with_two_clicks_are_no_witness_against_the_block():
+    """Exact control points clicked in two neighbouring photos each: what their triangulation leaves uncertain is
+    in the misfit, and the tie points are not loosened to make two rays meet."""
+    for seed in range(3):
+        pb, truth, _rng = _noisy(300 + seed)
+        keep = np.ones(len(pb.mobs_marker), bool)
+        for m in (0, 1, 2, 3):
+            keep[np.flatnonzero(pb.mobs_marker == m)[2:]] = False
+        pb = bundle.replace(pb, mobs_image=pb.mobs_image[keep], mobs_marker=pb.mobs_marker[keep],
+                            mobs_xy=pb.mobs_xy[keep])
+        pb.gcps = _gcps(truth, sigma=0.005)
+        res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+        assert record["honoured"] and record["factor"] == 1.0 and [c["clicks"] for c in record["controls"]] == [2] * 4
+
+
+def test_references_of_two_kinds_and_the_rolling_shutter_are_adjusted_as_stated(monkeypatch):
+    """GNSS positions of the photos beside the control points (the accuracies weigh them against each other), the
+    rolling shutter in the adjustment (its velocities are not in the misfit) or fewer than three control points:
+    the adjustment is made once, as ``adjust`` is called, and the record says why."""
+    pb, truth = _bent_control()
+    calls = []
+    real = bundle.adjust
+    monkeypatch.setattr(bundle, "adjust", lambda problem, **kw: calls.append((problem, kw)) or real(problem, **kw))
+    with_gnss = bundle.replace(pb, gnss=[(i, c.copy(), np.full(3, 0.05), 0) for i, c in enumerate(truth["centres"])])
+    cases = [(with_gnss, bundle.REFERENCES_GNSS), (bundle.replace(pb, rolling_shutter=True),
+                                                    bundle.REFERENCES_ROLLING_SHUTTER),
+             (bundle.replace(pb, gcps=pb.gcps[:2]), bundle.REFERENCES_FEW), (bundle.replace(pb, gcps=[]),
+                                                                              bundle.REFERENCES_FEW)]
+    for problem, reason in cases:
+        _res, record = bundle.adjust_to_references(problem, solver="scipy", max_iterations=3)
+        assert record["reason"] == reason and record["honoured"] is None and record["stages"] == []
+        assert record["factor"] == 1.0 and record["suspects"] == [] and record["controls"] == []
+    assert [c[0].pixel_sigma for c in calls] == [1.0] * 4 and all("function_tolerance" not in kw for _pb, kw in calls)
+    # an adjustment by the stated weights is called as before: what stands in for adjust() in a test still does
+    calls.clear()
+    agreed, truth, _rng = _noisy(7)
+    agreed.gcps = _gcps(truth, sigma=0.01)
+    bundle.adjust_to_references(agreed, solver="scipy", max_iterations=5)
+    assert len(calls) == 1 and "function_tolerance" not in calls[0][1]
+
+
+@needs_native
+def test_the_rolling_shutter_is_not_judged_by_a_misfit_without_it():
+    """With the rolling shutter in the adjustment the result is the one ``adjust`` gives: the misfit, which knows
+    no velocities, does not loosen the tie points of a block that fits."""
+    velocity = np.zeros((18, 3))
+    velocity[:, 0] = 0.2
+    velocity[6:12, 0] = -0.2
+    rng = np.random.default_rng(11)
+    pb, truth = block(rng, n_points=1500, tilt=0.25, rolling=velocity)
+    pb.obs_xy = pb.obs_xy + rng.normal(0, 0.3, pb.obs_xy.shape)
+    pb.mobs_xy = pb.mobs_xy + rng.normal(0, 0.3, pb.mobs_xy.shape)
+    pb.gcps = _gcps(truth, sigma=0.01)
+    pb.rolling_shutter = True
+    plain = bundle.adjust(pb, solver="native", max_iterations=200)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
+    assert record["reason"] == bundle.REFERENCES_ROLLING_SHUTTER and record["honoured"] is None
+    assert np.array_equal(res.centres, plain.centres) and np.array_equal(res.rolling_shutter, plain.rolling_shutter)
+
+
+def test_a_cancelled_path_stops_between_its_adjustments():
+    """Cancelling during an adjustment of the path raises out of it: no further adjustment is made."""
+    pb, _truth = _bent_control()
+    progress = Progress()
+    made = []
+    real = bundle.adjust
+
+    def cancelling(problem, **kw):
+        made.append(problem.pixel_sigma)
+        res = real(problem, **kw)
+        if len(made) == 2:
+            progress.cancel()
+            kw["progress"](0.5, "")
+        return res
+
+    try:
+        bundle.adjust = cancelling
+        with pytest.raises(Cancelled):
+            bundle.adjust_to_references(pb, solver="scipy", max_iterations=60, progress=progress)
+    finally:
+        bundle.adjust = real
+    assert len(made) == 2 and made[0] == 1.0 < made[1]
+
+
+def test_the_function_tolerance_of_an_adjustment_is_checked():
+    pb, _truth = block(np.random.default_rng(8))
+    with pytest.raises(ValueError, match="function_tolerance"):
+        bundle.adjust(pb, solver="scipy", function_tolerance=0.0)
+
+
 @pytest.mark.parametrize("solver", SOLVERS)
 def test_scale_bars_give_the_size_of_a_free_block(solver):
     rng = np.random.default_rng(2)
@@ -347,6 +923,44 @@ def _copy_of_the_trench(processed, tmp_path):
     return ppg.Document.open(d / doc.path.name)
 
 
+@needs_native
+def test_own_adjustment_names_a_mistyped_control_point(processed, tmp_path):
+    """``optimize_cameras(engine="ppg")`` on the trench with one coordinate of a control point 30 cm off: the
+    record of the chunk names it, by key and label, as a suspect set aside; the others are honoured by the stated
+    weights, the tie points are not loosened, and the check points stay within the thresholds of the pipeline."""
+    from pyarchinit_photogrammetry.markers import gcp
+
+    ch = _copy_of_the_trench(processed, tmp_path).chunk
+    for m in ch.markers[:2]:
+        m.checkpoint = True
+    wrong = gcp.control_markers(ch)[3]
+    wrong.reference.location = (np.asarray(wrong.reference.location, float) + [0.3, 0.0, 0.0]).tolist()
+    gcp.update_transform(ch)
+    ch.optimize_cameras(engine="ppg", solver="native")
+    rep = ch.meta["sfm"]["optimize"]
+    refs = rep["references"]
+    assert refs["suspects"] == [wrong.key] and refs["suspect_labels"] == [wrong.label]
+    assert refs["doubtful"] == [] == refs["doubtful_labels"] and refs["keep_controls"] is False
+    assert refs["judged"] == len(refs["controls"]) - 1 >= bundle.SUSPECT_JUDGED
+    assert refs["honoured"] and refs["factor"] == 1.0 and refs["reason"] is None
+    row = next(c for c in refs["controls"] if c["key"] == wrong.key)
+    assert row["suspect"] and row["label"] == wrong.label and row["error_m"] == pytest.approx(0.3, abs=0.02)
+    assert max(c["error_m"] for c in refs["controls"] if not c["suspect"]) < 0.004
+    assert refs["shift_m"] == 0.0 and refs["shift_allowed_m"] is None and len(refs["stages"]) >= 2
+    import json
+
+    json.dumps(refs)  # the record is kept in the project file
+    # the transform of the chunk is still fitted on every control point, the wrong one too (the user is told to
+    # check it): the check points carry a share of its 30 cm, not a bend of the block
+    assert rep["after"]["check"] < 0.15
+    # the word of the user that it is right: none is set aside; an option of our own adjustment alone
+    with pytest.raises(ValueError, match="keep_controls is an option of engine='ppg'"):
+        ch.optimize_cameras(engine="colmap", keep_controls=True)
+    ch.optimize_cameras(engine="ppg", solver="native", keep_controls=True)
+    refs = ch.meta["sfm"]["optimize"]["references"]
+    assert refs["keep_controls"] is True and refs["suspects"] == [] and not any(c["suspect"] for c in refs["controls"])
+
+
 @pytest.mark.parametrize("solver", SOLVERS)
 def test_own_adjustment_of_the_trench(processed, tmp_path, monkeypatch, solver):
     """``optimize_cameras(engine="ppg", solver=...)`` on the synthetic trench, by either solver: control
@@ -374,6 +988,12 @@ def test_own_adjustment_of_the_trench(processed, tmp_path, monkeypatch, solver):
     assert rep["solver"]["fallback"] is None and rep["solver"]["seconds"] > 0
     assert rep["solver"]["linear_solver"] == ("dense" if solver == "native" else None)
     assert rep["focal_held"] is None and seen[-1].absolute and seen[-1].free_intrinsics == [[0, 1, 4, 5, 6, 7]]
+    refs = rep["references"]  # the control points are honoured, and by the stated weights: the block agrees with them
+    assert refs["honoured"] and refs["misfit_after"] <= refs["bound"] and refs["factor"] == 1.0
+    assert refs["suspects"] == refs["suspect_labels"] == [] and refs["reason"] is None
+    controls = {m.key: m.label for m in gcp.control_markers(ch)}
+    assert {c["key"]: c["label"] for c in refs["controls"]} == controls
+    assert max(c["error_m"] for c in refs["controls"]) < 0.004 and all(c["clicks"] >= 2 for c in refs["controls"])
     assert tuple(sensor.params[:2]) != focal  # refined
     # the photos of the trench have a global shutter: asked for, the velocities stay close to nothing
     ch.optimize_cameras(engine="ppg", rolling_shutter=True, solver=solver)
@@ -454,8 +1074,29 @@ def test_the_plain_problem_of_a_reconstruction_is_the_tie_part_of_the_chunks(pro
     posed = {iid for iid, im in rec.images.items() if im.has_pose}
     assert len(plain.obs_image) == sum(sum(1 for el in p.track.elements if el.image_id in posed)
                                        for p in rec.points3D.values())
+    # each observation is an element of the track of its point, where the photo has it; the observations of a
+    # point follow each other, the points in the order of the ids
+    assert np.all(np.diff(plain.obs_point) >= 0)
+    first = np.searchsorted(plain.obs_point, np.arange(len(ids["points"]) + 1))
+    for n in np.linspace(0, len(ids["points"]) - 1, 300).astype(int):
+        mine = sorted((ids["images"][i], *xy) for i, xy in zip(plain.obs_image[first[n]:first[n + 1]],
+                                                                 plain.obs_xy[first[n]:first[n + 1]].tolist()))
+        track = sorted((el.image_id, *rec.images[el.image_id].points2D[el.point2D_idx].xy.tolist())
+                       for el in rec.points3D[ids["points"][n]].track.elements if el.image_id in posed)
+        assert mine == track and len(mine) >= 2
     assert len(plain.obs_image) == sum(rec.images[iid].num_points3D for iid in posed)
     assert len(plain.points) == rec.num_points3D() and len(plain.centres) == len(posed) == len(ch.aligned_cameras)
+    # the two readings of the features of a photo that have a point go in one order (drop_missing_points pairs them)
+    for iid in ids["images"][:3]:
+        image = rec.images[iid]
+        assert [p.point3D_id for p in image.get_observation_points2D()] == [
+            image.points2D[k].point3D_id for k in image.get_observation_point2D_idxs()]
+    # a feature linked to a point the model does not hold (models of versions before 0.5) is no observation
+    image = rec.images[ids["images"][0]]
+    free = next(k for k in range(image.num_points2D()) if not image.points2D[k].has_point3D())
+    image.set_point3D_for_point2D(free, max(ids["points"]) + 7)
+    again, _ids = bundle.problem_from_reconstruction(rec)
+    assert np.array_equal(again.obs_point, plain.obs_point) and np.array_equal(again.obs_xy, plain.obs_xy)
 
 
 def test_a_fixed_sensor_holds_its_calibration_and_no_photo(processed):
