@@ -474,7 +474,7 @@ def test_paradata_json_and_records(tmp_path):
     assert att["refused"] == [{"type": "svg", "caption": "Schema D.3", "reason": "active content", "chunk": "1"}]
     assert {"label": "Schema D.3", "type": "active", "reason": "active content", "chunk": "1"} in att["left_out"]
     assert att["over_pages"] == []
-    assert report["held"] == {"sites": [], "until": [], "not_placed": [], "date_not_readable": []}
+    assert report["held"] == {"sites": [], "until": [], "not_placed": [], "unreadable": [], "date_not_readable": []}
     assert report["licence_problem"] == ""
 
 
@@ -528,10 +528,14 @@ def test_embargo_keeps_units_drops_paradata(tmp_path):
     doc = _site_document(tmp_path / "progetto")
     plain = _built(doc, tmp_path / "plain", unit_records=_site_rows())[1]
     cases = [({"embargoes": ("2099-01-01",)},
-              {"sites": [SITE], "until": ["2099-01-01"], "not_placed": [], "date_not_readable": []}),
-             ({"embargoes": ("presto",)}, {"sites": [SITE], "until": [], "not_placed": [], "date_not_readable": [SITE]}),
+              {"sites": [SITE], "until": ["2099-01-01"], "not_placed": [], "unreadable": [], "date_not_readable": []}),
+             ({"embargoes": ("presto",)},
+              {"sites": [SITE], "until": [], "not_placed": [], "unreadable": [], "date_not_readable": [SITE]}),
              ({"licence": None, "held": True, "problem": NOT_PLACED},
-              {"sites": [SITE], "until": [], "not_placed": [SITE], "date_not_readable": []})]
+              {"sites": [SITE], "until": [], "not_placed": [SITE], "unreadable": [], "date_not_readable": []}),
+             # a store that is there but cannot be read: held, and said as unreadable, not as "not found"
+             ({"licence": None, "held": True, "problem": "paradata store unreadable: broken"},
+              {"sites": [SITE], "until": [], "not_placed": [], "unreadable": [SITE], "date_not_readable": []})]
     for n, (site_kw, held) in enumerate(cases):
         site, manifest, records, graph, media, report = _built(
             doc, tmp_path / f"site{n}", unit_records=_site_rows(), paradata=_source(tmp_path, **site_kw),
@@ -551,7 +555,9 @@ def test_embargo_keeps_units_drops_paradata(tmp_path):
         assert {"what": "paradata", "reason": "held back by an embargo", "count": 12} in report["left_out"]
         # the codes of the paradata stay in the relations of the unit records (ruling F18)
         assert any(">>" in str(rel) for rel in records[_key(records, "USVS 101")]["relations"])
-    assert NOT_PLACED in " ".join(report["problems"])
+        if n == 2:
+            assert NOT_PLACED in " ".join(report["problems"])
+    assert "paradata store unreadable: broken" in " ".join(report["problems"])
 
 
 def test_problems_reach_the_report(tmp_path):
@@ -936,3 +942,13 @@ def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
     assert r.exit_code == 0, r.output
     assert "paradata held: the paradata store of Saggio is not found" in r.output
     assert not (tmp_path / "held" / "data" / "paradata.json").exists()
+
+    # a store that is there but cannot be read: said as such, not as "not found"
+    broken = tmp_path / "rotto.graphml"
+    broken.write_text("<graphml", encoding="utf-8")
+    monkeypatch.setattr(paradata_store, "store_path", lambda db, sito: broken)
+    r = run.invoke(app, base + [str(tmp_path / "broken"), *units, "--paradata"])
+    assert r.exit_code == 0, r.output
+    assert "paradata held: the paradata store of Saggio cannot be read" in r.output
+    assert "is not found" not in r.output
+    assert not (tmp_path / "broken" / "data" / "paradata.json").exists()

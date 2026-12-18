@@ -6462,7 +6462,8 @@ def _site_paradata_report(folder: Path) -> None:
             typer.echo(f"  {item.get('count', 0)} paradata records: {item.get('reason', '')}")
     held = report.get("held") or {}
     not_placed, unreadable = held.get("not_placed") or [], held.get("date_not_readable") or []
-    embargo = [s for s in held.get("sites") or [] if s not in not_placed and s not in unreadable]
+    broken = held.get("unreadable") or []  # a store there but not readable
+    embargo = [s for s in held.get("sites") or [] if s not in not_placed and s not in unreadable and s not in broken]
     if embargo and held.get("until"):
         typer.echo(f"paradata held by an embargo until {' or '.join(held['until'])}: "
                    + ", ".join(repr(s) for s in embargo))
@@ -6470,6 +6471,8 @@ def _site_paradata_report(folder: Path) -> None:
         typer.echo(f"paradata held: the embargo date of {s} cannot be read")
     for s in not_placed:
         typer.echo(f"paradata held: the paradata store of {s} is not found")
+    for s in broken:
+        typer.echo(f"paradata held: the paradata store of {s} cannot be read")
 
     def named(u: dict) -> str:
         return f"{u.get('type') or 'file'} '{u.get('caption') or u.get('file') or u.get('label') or '?'}'"

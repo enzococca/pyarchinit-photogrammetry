@@ -180,6 +180,7 @@ def paradata_texts(plan) -> list[str]:
         out.append(tr("{0} schede di paradati escluse ({1}).", number(item["count"]),
                       left.get(item["reason"], item["reason"])))
     why = {"store not found": tr("archivio dei paradati non trovato"),
+           "store not readable": tr("archivio dei paradati non leggibile"),
            "embargo date not readable": tr("data dell'embargo non leggibile")}
     for h in getattr(plan, "held_sites", []):
         if h["reason"] == "embargo" and h.get("until"):
@@ -238,6 +239,8 @@ def built_paradata_texts(report: dict) -> tuple[int, list[str]]:
         out.append(tr("Paradati trattenuti da un embargo fino al {0}", tr(" o ").join(date_text(d) for d in until)))
     out += [tr("Paradati trattenuti: archivio dei paradati del sito non trovato ({0})", s)
             for s in texts("not_placed")]
+    out += [tr("Paradati trattenuti: archivio dei paradati del sito non leggibile ({0})", s)
+            for s in texts("unreadable")]
     out += [tr("Paradati trattenuti: data dell'embargo non leggibile ({0})", s) for s in texts("date_not_readable")]
     refused = att.get("refused") if isinstance(att.get("refused"), list) else []
     if refused:

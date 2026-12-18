@@ -839,8 +839,8 @@ class _Paradata:
     def report(self) -> dict:
         """What :data:`REPORT` holds: the paradata kept (``kept`` nodes, ``records`` of paradata, ``generic``
         edges), what was left out (the links reported, the paradata connected to no published unit, those held
-        back), the attachments, the sites held (``until`` dates, ``not_placed`` stores, ``date_not_readable``
-        embargoes), the licence problem and every problem of the sources, also when nothing was published."""
+        back), the attachments, the sites held (``until`` dates, ``not_placed`` stores, ``unreadable`` stores - there
+        but not readable -, ``date_not_readable`` embargoes), the licence problem and every problem of the sources, also when nothing was published."""
         from .site_paradata import is_paradata
 
         left_out = list(self.left_out)
@@ -857,18 +857,20 @@ class _Paradata:
         sites = self.source.sites
         held_sites = sorted(str(s) for s in self.held)
         until = sorted({sites[s].embargo for s in self.held if sites.get(s) is not None and sites[s].embargo})
-        not_placed = sorted(str(s) for s in self.held if sites.get(s) is not None and sites[s].held)
+        stored = [s for s in self.held if sites.get(s) is not None and sites[s].held]  # held for their store
+        unreadable = sorted(str(s) for s in stored if sites[s].problem.startswith(self.sp.STORE_UNREADABLE))
+        not_placed = sorted(str(s) for s in stored if str(s) not in unreadable)
         # held by an embargo whose until date is missing or cannot be read: it counts as in force
-        unreadable = sorted(str(s) for s in self.held
-                            if sites.get(s) is not None and not sites[s].held and sites[s].embargo is None)
+        no_date = sorted(str(s) for s in self.held
+                         if sites.get(s) is not None and not sites[s].held and sites[s].embargo is None)
         problems = list(self.source.problems)
         problems += [f"{s}: {site.problem}" for s, site in sorted(sites.items(), key=lambda kv: str(kv[0]))
                      if site is not None and site.problem]
         licence_problem = self.sp.licence_of(list(sites.values()))[1] if sites else ""
         return {"paradata": {"kept": self.kept, "records": self.records, "generic": self.generic},
                 "left_out": left_out, "attachments": self.attachments,
-                "held": {"sites": held_sites, "until": until, "not_placed": not_placed,
-                         "date_not_readable": unreadable},
+                "held": {"sites": held_sites, "until": until, "not_placed": not_placed, "unreadable": unreadable,
+                         "date_not_readable": no_date},
                 "licence_problem": licence_problem, "problems": problems}
 
 

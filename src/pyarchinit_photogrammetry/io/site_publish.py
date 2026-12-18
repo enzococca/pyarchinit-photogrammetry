@@ -344,7 +344,8 @@ class Plan:
     uncleaned: list = field(default_factory=list)  # published with their metadata: {"type", "caption", "chunk", "n"}
     refused: list = field(default_factory=list)  # active content, image not readable: {"type", "caption", "reason",
     #                                              "chunk", "n"}
-    held: list = field(default_factory=list)  # paradata held back: until dates, "store not found", "date not readable"
+    held: list = field(default_factory=list)  # paradata held back: until dates, "store not found", "store not
+    #                                           readable", "date not readable"
     excluded: list = field(default_factory=list)  # the other attachments left out, as ``refused`` (type: the kind)
     held_sites: list = field(default_factory=list)  # {"site", "reason", "until"}: "embargo", "store not found", ...
     build_problems: list = field(default_factory=list)  # the problems of the sources (REPORT["problems"]): warnings
@@ -608,8 +609,11 @@ def _read_paradata(p: Plan, manifest: dict) -> None:
     held = report.get("held") if isinstance(report.get("held"), dict) else {}
     until = _texts(held.get("until"))
     not_placed, unreadable = _texts(held.get("not_placed")), _texts(held.get("date_not_readable"))
-    p.held = until + (["store not found"] if not_placed else []) + (["date not readable"] if unreadable else [])
+    broken = _texts(held.get("unreadable"))  # a store there but not readable
+    p.held = until + (["store not found"] if not_placed else []) + (["store not readable"] if broken else []) + \
+        (["date not readable"] if unreadable else [])
     p.held_sites = [{"site": s, "reason": "store not found", "until": []} if s in not_placed else
+                    {"site": s, "reason": "store not readable", "until": []} if s in broken else
                     {"site": s, "reason": "embargo date not readable", "until": []} if s in unreadable else
                     {"site": s, "reason": "embargo", "until": until} for s in _texts(held.get("sites"))]
     licence = manifest.get("licence")

@@ -309,8 +309,9 @@ on the public WorldView-3 datasets.
   paradata of the units (documents, extractors, combiners, properties of the Extended Matrix, as PyArchInit keeps
   them) as records and as the card of each hypothesis; the attachments of the records, images and PDFs without their
   metadata, active content left out; the licence of the site; the embargoes of PyArchInit's paradata store honoured;
-  the looks of the hypotheses modelled in Blender, with remains, reconstruction and phase switches. Off unless asked
-  for (box *Paradati e allegati*, `ppg web build --pyarchinit --paradata`), everything named before publishing
+  the looks of the hypotheses modelled in Blender, with remains, reconstruction and phase switches (on with the unit
+  volumes). The paradata and the attachments are off unless asked for (box **Paradata and attachments** [*Paradati e
+  allegati*], `ppg web build --pyarchinit --paradata`), everything named before publishing
   ([reconstructions, paradata and attachments](gui/web-publish.md#reconstructions-paradata-and-attachments)).
 * **Walls traced on the plan** (done, released in 2.0.0; checked on four walls of a real site, automatic tracing
   improved in 2.1.0): the elevation of a wall that turns

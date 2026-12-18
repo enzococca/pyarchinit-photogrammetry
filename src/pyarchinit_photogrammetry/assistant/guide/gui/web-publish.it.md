@@ -259,7 +259,8 @@ fotografie, i disegni e i documenti che PyArchInit collega a un'unità), con la 
   pianta la sua immagine vista dall'alto, ritagliata sulla sua impronta con un sottile contorno scuro; un clic
   sull'una o sull'altra dà la scheda dell'ipotesi. In cima all'elenco dei livelli (pianta e 3D): **Resti** (il
   modello, la nuvola, l'ortofoto, il rilievo e i volumi misurati; le ipotesi nascoste, anche i loro poligoni),
-  **Ricostruzione** (gli aspetti, e il volume trasparente di un'ipotesi che non ne ha; l'ortofoto, il rilievo e il DEM
+  **Ricostruzione** (gli aspetti, e il volume trasparente di un'ipotesi che non ne ha; sulla pianta l'ortofoto, il
+  rilievo e il DEM nascosti, le US e i disegni tenuti; nella vista 3D il modello, la nuvola e i volumi misurati
   nascosti) o **Entrambi**; la casella **Volumi** mostra ogni ipotesi come il suo volume trasparente invece del suo
   aspetto; **Fasi**: *tutte*, o *una alla volta* con l'elenco delle fasi - i volumi, gli aspetti e i poligoni delle
   unità delle altre fasi nascosti, quelli senza fase tenuti. Le fasi sono i gruppi dei volumi (le epoche del plugin
@@ -311,19 +312,21 @@ PyArchInit, con i percorsi del computer tolti. Che cosa il programma non fa:
 - le **immagini che non si leggono**, di cui quindi non si potevano togliere la posizione e i metadati: mai
   pubblicate come sono. Quando PyArchInit ha una copia ridotta dell'immagine (la sua copia ridimensionata, altrimenti
   la sua miniatura) il programma pulisce e pubblica quella, e dice quante immagini vengono da una copia così;
-- un file che manca da questo computer, uno su un archivio remoto (mai scaricato), uno oltre 315 MB.
+- un file che manca da questo computer, uno che non si legge, uno su un archivio remoto (mai scaricato), uno oltre
+  315 MB.
 
 Un allegato senza didascalia è nominato negli elenchi con il suo numero e il suo chunk (*allegato 2 del chunk 1*).
 
 **Dimensioni e R2.** Gli allegati contano nella dimensione del sito con i raster, le sezioni e i disegni: al modello
 e alla nuvola va quello che resta del limite. Il passo 2 dice quanto ne prendono (*di cui allegati 12,3 MB*). Vanno
-dove vanno i dati: su Pages quando ogni file del sito ci sta (un file oltre 25 MiB manda i dati su R2), altrimenti
+dove vanno i dati: su Pages quando ogni file del sito ci sta (un file oltre 25 MiB, o più di 20.000 file in tutto, manda i dati su
+R2), altrimenti
 nel bucket - tutti, anche quelli abbastanza piccoli da restare su Pages, perché la pagina legge ogni allegato
 all'indirizzo dei dati.
 
 **Licenza ed embargo.** PyArchInit tiene la licenza, gli embarghi e gli autori di un sito nel suo **archivio dei
 paradati**, un file GraphML `paradata_<sito>.graphml` (il nome del sito in minuscolo, ogni carattere che non è una
-lettera, una cifra o `_` reso `_`). Il programma lo legge soltanto, dove lo mette PyArchInit: per un database SQLite
+lettera, una cifra o `_` reso `_`, i `_` ai due capi tolti). Il programma lo legge soltanto, dove lo mette PyArchInit: per un database SQLite
 accanto al file del database; per PostgreSQL in `<radice>/<host>_<porta>_<database>/<sito>/`, dove la radice è
 `PYARCHINIT_WORKSPACE_DIR`, altrimenti l'impostazione di QGIS di PyArchInit *paradata_workspace* (letta dalle
 impostazioni del profilo che QGIS apre in partenza), altrimenti `pyarchinit/pyarchinit_DB_folder` nella vostra
@@ -336,8 +339,9 @@ cartella home.
   legge come `AAAA-MM-GG`): un embargo che nessuno sa datare non è mai preso per finito. Le schede delle unità e i
   loro allegati sono pubblicati comunque, e i codici dei paradati restano nei rapporti delle schede US come sono
   scritti. Il motivo di un embargo non viene mai letto.
-- Un archivio che c'è ma **non si legge** trattiene i paradati come farebbe un embargo (potrebbe contenerne uno);
-  così un archivio che il programma non riesce a collocare (*archivio dei paradati non trovato*).
+- Un archivio che c'è ma **non si legge** trattiene i paradati come farebbe un embargo (potrebbe contenerne uno), ed
+  è nominato così (*archivio dei paradati non leggibile*); così un archivio che il programma non riesce a collocare
+  (*archivio dei paradati non trovato*).
 - Un sito SQLite **senza archivio** non trattiene niente e non ha licenza.
 - Un archivio PostgreSQL **non trovato** non trattiene niente - la sua cartella dipende da impostazioni che il
   programma può non vedere - ma il passo 4 lo nomina con la cartella in cui ha cercato (*paradata store not found
@@ -582,7 +586,7 @@ partenza.
 la licenza ([sopra](#ricostruzioni-paradati-e-allegati)); senza `--pyarchinit` lo dice e non ne pubblica nessuno.
 Dopo la dimensione del sito scrive `paradata: N records, M attachments (X MB)`, poi ogni elemento lasciato fuori con
 il suo motivo, i siti trattenuti (`paradata held by an embargo until AAAA-MM-GG: ...`, `the embargo date of ...
-cannot be read`, `the paradata store of ... is not found`), ogni file pubblicato con i suoi metadati (`metadata not
+cannot be read`, `the paradata store of ... is not found`, `the paradata store of ... cannot be read`), ogni file pubblicato con i suoi metadati (`metadata not
 removed`) o lasciato fuori, i problemi incontrati (`problem: ...`) e perché non è scritta una licenza. Quando i
 paradati non si leggono dal database il sito è costruito senza, e l'errore è stampato. `--product looks` sono gli
 aspetti delle ipotesi (con `proxies`), anche loro tra i prodotti presi in partenza.

@@ -403,6 +403,8 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
 # ---------------------------------------------------------------- site-level paradata: licence, embargo, authors
 #: The problem of a store, or of a set of sites, that carries more than one licence.
 SEVERAL_LICENCES = "several licences"
+#: How the problem of a store that is there but cannot be read begins (the reason follows).
+STORE_UNREADABLE = "paradata store unreadable"
 
 
 @dataclass(frozen=True)

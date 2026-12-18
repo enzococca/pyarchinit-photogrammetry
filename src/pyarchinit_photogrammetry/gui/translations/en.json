@@ -4229,6 +4229,7 @@
   "paradati e allegati": "paradata and attachments",
   "Paradati trattenuti da un embargo fino al {0}": "Paradata held back by an embargo until {0}",
   "Paradati trattenuti: archivio dei paradati del sito non trovato ({0})": "Paradata held back: the paradata store of the site not found ({0})",
+  "Paradati trattenuti: archivio dei paradati del sito non leggibile ({0})": "Paradata held back: the paradata store of the site not readable ({0})",
   "Paradati trattenuti: data dell'embargo non leggibile ({0})": "Paradata held back: embargo date not readable ({0})",
   "{0} allegati esclusi (immagini non leggibili o contenuto attivo)": "{0} attachments left out (images not readable or active content)",
   "di cui allegati {0}": "of which attachments {0}",
@@ -4300,6 +4301,7 @@
   "{0} senza didascalia (allegato {1} del chunk {2}): escluso ({3})": "{0} without caption (attachment {1} of chunk {2}): left out ({3})",
   "(chunk {0})": "(chunk {0})",
   "archivio dei paradati non trovato": "paradata store not found",
+  "archivio dei paradati non leggibile": "paradata store not readable",
   "Sito «{0}»: paradati trattenuti da un embargo fino al {1}.": "Site '{0}': paradata held back by an embargo until {1}.",
   " o ": " or ",
   "1 immagine pubblicata dalla copia ridotta di PyArchInit.": "1 image published from PyArchInit's reduced copy."

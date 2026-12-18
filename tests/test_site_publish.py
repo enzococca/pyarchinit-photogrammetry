@@ -913,6 +913,16 @@ def test_plan_report_malformed_or_partial(tmp_path):
     assert "site 'S': paradata held back (embargo date not readable)" in p.public
     assert not any("paradata records and" in x for x in p.public)
     assert "the codes of the paradata stay in the relations of the unit records" in p.public
+    # a store that is there but cannot be read: said as such, never as "not found"
+    (folder / REPORT).write_text(json.dumps({"paradata": {"records": 0}, "held": {"sites": ["S"], "until": [],
+                                                                                   "not_placed": [],
+                                                                                   "unreadable": ["S"],
+                                                                                   "date_not_readable": []}}))
+    p = sp.plan(folder, "scavo")
+    assert p.held == ["store not readable"]
+    assert p.held_sites == [{"site": "S", "reason": "store not readable", "until": []}]
+    assert "site 'S': paradata held back (store not readable)" in p.public
+    assert not any("not found" in x for x in p.public)
 
 
 def test_plan_counts_per_chunk_are_said_so(tmp_path):

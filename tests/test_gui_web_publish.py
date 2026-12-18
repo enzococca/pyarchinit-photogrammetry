@@ -634,8 +634,8 @@ def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_win
                               "left_out": [{"label": "Pianta", "type": "active", "reason": "active content",
                                             "chunk": "0"},
                                            {"label": "Foto", "type": "image", "reason": "remote", "chunk": "0"}]},
-              "held": {"sites": ["Sito B", "Sito E"], "until": ["2099-01-01"], "not_placed": [],
-                       "date_not_readable": ["Sito E"]},
+              "held": {"sites": ["Sito B", "Sito E", "Sito F"], "until": ["2099-01-01"], "not_placed": [],
+                       "unreadable": ["Sito F"], "date_not_readable": ["Sito E"]},
               "problems": ["attachments not readable: y"]}
     report["attachments"]["from_copies"] = [{"label": "F", "source": "thumb", "chunk": "0"}]
     (folder / REPORT).write_text(json.dumps(report))
@@ -649,6 +649,7 @@ def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_win
     assert shown.count("Sito B") == 1 and shown.count("Sito E") == 1  # a held site stated once
     assert "I codici dei paradati restano nei rapporti delle schede US." in shown
     assert "Sito «Sito E»: paradati trattenuti (data dell'embargo non leggibile)." in shown
+    assert "Sito «Sito F»: paradati trattenuti (archivio dei paradati non leggibile)." in shown
     assert "Problema della costruzione: attachments not readable: y" in shown  # a warning
     assert "1 immagine pubblicata dalla copia ridotta di PyArchInit." in shown
     pane.b_publish.click()  # declined: nothing sent

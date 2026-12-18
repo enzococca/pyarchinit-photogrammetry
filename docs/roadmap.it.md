@@ -316,8 +316,9 @@ dataset pubblici WorldView-3.
   delle unità (documenti, estrattori, combinatori, proprietà dell'Extended Matrix, come li tiene PyArchInit) come
   schede e come schema di ogni ipotesi; gli allegati delle schede, immagini e PDF senza i loro metadati, il contenuto
   attivo lasciato fuori; la licenza del sito; gli embarghi dell'archivio dei paradati di PyArchInit rispettati; gli
-  aspetti delle ipotesi modellate in Blender, con i comandi resti, ricostruzione e fasi. Spenti se non li si chiede
-  (casella *Paradati e allegati*, `ppg web build --pyarchinit --paradata`), tutto nominato prima di pubblicare
+  aspetti delle ipotesi modellate in Blender, con i comandi resti, ricostruzione e fasi (accesi con i volumi delle
+  US). I paradati e gli allegati sono spenti se non li si chiede (casella *Paradati e allegati*, `ppg web build
+  --pyarchinit --paradata`), tutto nominato prima di pubblicare
   ([ricostruzioni, paradati e allegati](gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)).
 * **Muri tracciati in pianta** (fatto, pubblicato nella 2.0.0; verificato su quattro muri di un sito vero, tracciamento
   automatico migliorato nella 2.1.0): il prospetto di un muro che gira

@@ -248,7 +248,8 @@ modelled in Blender, the **paradata** that tell what a hypothesis rests on, and 
   on the plan its picture seen from above, cut to its footprint with a thin dark outline; a click on either gives the
   record of the hypothesis. At the head of the list of the layers (plan and 3D): **Remains** (the model, the cloud,
   the orthophoto, the relief and the volumes measured; the hypotheses hidden, their polygons too), **Reconstruction**
-  (the looks, and the translucent volume of a hypothesis without one; the orthophoto, the relief and the DEM hidden)
+  (the looks, and the translucent volume of a hypothesis without one; on the plan the orthophoto, the relief and the
+  DEM hidden, the units and the drawings kept; in the 3D view the model, the cloud and the measured volumes hidden)
   or **Both**; the box **Volumes** shows every hypothesis as its translucent volume instead of its look; **Phases**:
   *all*, or *one at a time* with the list of the phases - the volumes, the looks and the unit polygons of the other
   phases hidden, those in no phase kept. The phases are the groups of the volumes (the epochs of the blender-em
@@ -300,19 +301,20 @@ media in PyArchInit, with the paths of the computer cut out. What the program do
 - the **images that cannot be read**, whose position and metadata could therefore not be removed: never published as
   they are. When PyArchInit has a reduced copy of the image (its resized copy, else its thumbnail) the program cleans
   and publishes that instead, and says how many images came from such a copy;
-- a file missing from this computer, one on a remote store (never downloaded), one over 315 MB.
+- a file missing from this computer, one that cannot be read, one on a remote store (never downloaded), one over
+  315 MB.
 
 An attachment without a caption is named in the lists by its number and its chunk (*attachment 2 of chunk 1*).
 
 **Sizes and R2.** The attachments count in the size of the site with the rasters, the sections and the drawings:
 the model and the cloud get what is left of the budget. Step 2 says how much of the size they take (*of which
-attachments 12.3 MB*). They go wherever the data go: on Pages when every file of the site fits (a file over 25 MiB
-sends the data to R2), else in the bucket - all of them, even those small enough to stay on Pages, since the page
+attachments 12.3 MB*). They go wherever the data go: on Pages when every file of the site fits (a file over 25 MiB,
+or more than 20,000 files in all, sends the data to R2), else in the bucket - all of them, even those small enough to stay on Pages, since the page
 reads every attachment at the address of the data.
 
 **Licence and embargo.** PyArchInit keeps the licence, the embargoes and the authors of a site in its **paradata
 store**, a GraphML file `paradata_<site>.graphml` (the name of the site in lower case, each character that is not a
-letter, a digit or `_` made `_`). The program only reads it, where PyArchInit puts it: for a SQLite database beside
+letter, a digit or `_` made `_`, the `_` at its two ends dropped). The program only reads it, where PyArchInit puts it: for a SQLite database beside
 the database file; for PostgreSQL in `<root>/<host>_<port>_<database>/<site>/`, the root being
 `PYARCHINIT_WORKSPACE_DIR`, else PyArchInit's QGIS setting *paradata_workspace* (read from the settings of the QGIS
 profile that opens by default), else `pyarchinit/pyarchinit_DB_folder` in your home folder.
@@ -324,8 +326,9 @@ profile that opens by default), else `pyarchinit/pyarchinit_DB_folder` in your h
   (a date is read as `YYYY-MM-DD`): an embargo nobody can date is never taken as ended. The records of the units and
   their attachments are still published, and the codes of the paradata stay in the relations of the unit records as
   they are written. The reason of an embargo is never read.
-- A store that is there but **cannot be read** holds the paradata back as an embargo would (it may hold one); so does
-  a store the program cannot place (*paradata store not found*).
+- A store that is there but **cannot be read** holds the paradata back as an embargo would (it may hold one), and is
+  named as such (*paradata store not readable*); so does a store the program cannot place (*paradata store not
+  found*).
 - A SQLite site **without a store** holds nothing back and has no licence.
 - A PostgreSQL store **not found** holds nothing back - its folder depends on settings the program may not see - but
   step 4 names it with the folder looked in (*paradata store not found for a PostgreSQL database: looked in ...*):
@@ -566,7 +569,7 @@ says so in the Log pane. `--usm-heights` is the choice of the heights of the mas
 the licence ([above](#reconstructions-paradata-and-attachments)); without `--pyarchinit` it says so and publishes
 none. After the size of the site it prints `paradata: N records, M attachments (X MB)`, then each item left out
 with its reason, the sites held back (`paradata held by an embargo until YYYY-MM-DD: ...`, `the embargo date of
-... cannot be read`, `the paradata store of ... is not found`), each file published with its metadata
+... cannot be read`, `the paradata store of ... is not found`, `the paradata store of ... cannot be read`), each file published with its metadata
 (`metadata not removed`) or left out, the problems met (`problem: ...`) and why no licence is written. When the
 paradata cannot be read from the database the site is built without them, and the error is printed.
 `--product looks` is the looks of the hypotheses (with `proxies`), also among the products taken by default.

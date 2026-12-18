@@ -18,7 +18,7 @@ from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
-from ..io.site_paradata import SEVERAL_LICENCES, SiteParadata
+from ..io.site_paradata import SEVERAL_LICENCES, STORE_UNREADABLE, SiteParadata
 
 NS = "{http://graphml.graphdrawing.org/xmlns}"
 NODE_LABEL = "{http://www.yworks.com/xml/graphml}NodeLabel"
@@ -172,11 +172,11 @@ def read_site_paradata(path: Path | None, *, postgres: bool = False) -> SitePara
             return SiteParadata(problem=f"paradata store not found for a PostgreSQL database: looked in {path.parent}")
         return None
     except OSError as exc:
-        return SiteParadata(held=True, problem=f"paradata store unreadable: {exc}")
+        return SiteParadata(held=True, problem=f"{STORE_UNREADABLE}: {exc}")
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError, UnicodeDecodeError, ValueError) as exc:
-        return SiteParadata(held=True, problem=f"paradata store unreadable: {exc}")
+        return SiteParadata(held=True, problem=f"{STORE_UNREADABLE}: {exc}")
     keys = {k.get("attr.name"): k.get("id") for k in root.iter(f"{NS}key") if k.get("attr.name")}
     desc_key, attrs_key, url_key = keys.get("description"), keys.get("pyarchinit.paradata_attrs"), keys.get("url")
 

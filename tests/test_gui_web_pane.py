@@ -609,6 +609,13 @@ def test_build_with_paradata_held_and_refused_says_so(win, qapp, tmp_path):
     text = pane.states["build"].text()
     assert f"Paradati trattenuti: archivio dei paradati del sito non trovato ({SITE})" in text
     assert "embargo fino al" not in text
+    # a store that is there but cannot be read: said as unreadable, never as not found
+    pane.set_pa(FakePyArchInit(source=_paradata_source(tmp_path / "media", held=True,
+                                                       problem="paradata store unreadable: broken")))
+    _build(w, qapp, pane, tmp_path / "terzo", products=("dem", "units"))
+    text = pane.states["build"].text()
+    assert f"Paradati trattenuti: archivio dei paradati del sito non leggibile ({SITE})" in text
+    assert "non trovato" not in text
 
 
 def test_build_with_paradata_not_readable_builds_without(win, qapp, tmp_path, caplog):
