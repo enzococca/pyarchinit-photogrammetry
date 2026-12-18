@@ -193,15 +193,21 @@ def test_a_block_that_honours_its_control_points_keeps_the_stated_weights(solver
     assert record["reason"] is None and record["shift_allowed"] is None and record["suspects"] == []
     plain = bundle.adjust(pb, solver=solver, max_iterations=60)
     assert np.array_equal(res.centres, plain.centres) and np.array_equal(res.markers, plain.markers)
-    # a block given off its control points that the stated weights bring back to them: adjusted as stated, the
-    # last digits asked for once it is seen to honour them
+    # a block given off its control points that the stated weights bring back to them: with four control points,
+    # for which nothing would be loosened, adjusted once to the last digit
     perturb(pb, rng, centre=0.05, angle=0.002, point=0.05)
     assert bundle.control_misfit(pb) > record["bound"]  # off them as given
     res, record = bundle.adjust_to_references(pb, solver=solver, max_iterations=60)
     assert record["misfit_before"] > record["bound"] and record["honoured"] and record["factor"] == 1.0
     assert [(s["factor"], s["function_tolerance"], s["kept"]) for s in record["stages"]] == [
-        (1.0, bundle.REFERENCE_FUNCTION_TOLERANCE, False), (1.0, bundle.FUNCTION_TOLERANCE, True)]
+        (1.0, bundle.FUNCTION_TOLERANCE, True)]
     assert np.abs(res.centres - plain.centres).max() < 0.005  # the same block, as far as either solver repeats it
+    # with five, a path could follow: adjusted as stated, the last digits asked for once it is seen to honour them
+    pb.gcps = _gcps(truth, sigma=0.01, which=range(5))
+    res, record = bundle.adjust_to_references(pb, solver=solver, max_iterations=60)
+    assert record["misfit_before"] > record["bound"] and record["honoured"] and record["factor"] == 1.0
+    assert [(s["factor"], s["function_tolerance"], s["kept"]) for s in record["stages"]] == [
+        (1.0, bundle.REFERENCE_FUNCTION_TOLERANCE, False), (1.0, bundle.FUNCTION_TOLERANCE, True)]
 
 
 @needs_native
@@ -322,8 +328,9 @@ def test_four_control_points_buy_no_loosening(offset, caplog):
         res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=200)
     assert record["suspects"] == [] == record["doubtful"] and record["judged"] == 4
     assert record["honoured"] is False and record["reason"] == bundle.REFERENCES_UNCHECKED
-    assert all(s["factor"] == 1.0 for s in record["stages"]) and record["factor"] == 1.0
-    assert np.abs(res.centres - plain.centres).max() < 0.002
+    assert [s["factor"] for s in record["stages"]] == [1.0] and record["factor"] == 1.0  # adjusted once
+    assert record["stages"][0]["function_tolerance"] == bundle.FUNCTION_TOLERANCE
+    assert np.array_equal(res.centres, plain.centres)
     assert any("too few to check each other" in r.getMessage() for r in caplog.records)
 
 
@@ -485,6 +492,18 @@ def test_the_limits_of_the_path_and_what_is_returned_when_it_fails(monkeypatch):
     res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
     assert len(record["stages"]) == 2 and record["reason"] == bundle.REFERENCES_CAP and not record["honoured"]
     assert record["factor"] == 1.0 and np.array_equal(res.centres, plain.centres)
+    # one rule for every ending: a loosened block not honoured is kept only near the bound
+    near = record["stages"][1]["misfit"] / bound
+    assert near > bundle.REFERENCE_NEAR == 1.25
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 1.01 * near)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["reason"] == bundle.REFERENCES_CAP and record["honoured"] is False
+    assert record["factor"] == record["stages"][1]["factor"] > 1.0 and record["stages"][1]["kept"]
+    assert record["misfit_after"] == record["stages"][1]["misfit"] and not np.array_equal(res.centres, plain.centres)
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 0.99 * near)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["factor"] == 1.0 and np.array_equal(res.centres, plain.centres)
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 1.25)
     monkeypatch.setattr(bundle, "REFERENCE_STAGES", 4)
     # a loosened adjustment that brings the block no nearer ends the path; the stated weights are what is returned
     real = bundle.adjust
@@ -504,6 +523,12 @@ def test_the_limits_of_the_path_and_what_is_returned_when_it_fails(monkeypatch):
     kept = [s for s in record["stages"] if s["kept"]]
     assert len(kept) == 1 and kept[0]["shift"] <= record["shift_allowed"] < record["stages"][-1]["shift"]
     assert record["factor"] == kept[0]["factor"] and record["shift"] == kept[0]["shift"]
+    # the same rule where the limit on the shift ends the path: far from the bound, the stated weights
+    assert kept[0]["misfit"] <= bundle.REFERENCE_NEAR * bound or kept[0]["factor"] == 1.0
+    monkeypatch.setattr(bundle, "REFERENCE_NEAR", 0.0)
+    res, record = bundle.adjust_to_references(pb, solver="native", max_iterations=60)
+    assert record["reason"] == bundle.REFERENCES_SHIFT and record["factor"] == 1.0 and record["shift"] == 0.0
+    assert np.array_equal(res.centres, plain.centres)
 
 
 @needs_native
@@ -928,7 +953,9 @@ def test_own_adjustment_names_a_mistyped_control_point(processed, tmp_path):
     # the transform of the chunk is still fitted on every control point, the wrong one too (the user is told to
     # check it): the check points carry a share of its 30 cm, not a bend of the block
     assert rep["after"]["check"] < 0.15
-    # the word of the user that it is right: none is set aside
+    # the word of the user that it is right: none is set aside; an option of our own adjustment alone
+    with pytest.raises(ValueError, match="keep_controls is an option of engine='ppg'"):
+        ch.optimize_cameras(engine="colmap", keep_controls=True)
     ch.optimize_cameras(engine="ppg", solver="native", keep_controls=True)
     refs = ch.meta["sfm"]["optimize"]["references"]
     assert refs["keep_controls"] is True and refs["suspects"] == [] and not any(c["suspect"] for c in refs["controls"])

@@ -3746,7 +3746,9 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
     the block farther from them than correct control points would be, the sigma of the tie points is raised until
     it is not - never by more than the limits there, never for a control point that disagrees with the others (a
     suspect: set aside and named - it is wrong, or it alone samples a deformation the block really has;
-    ``keep_controls=True`` is the word that the control points are right, and none is then set aside), never for
+    ``keep_controls=True`` is the word that the control points are right, and none is then set aside or doubted -
+    the limits on the shift and on the factor and the floor of five control points still hold; with
+    ``engine="colmap"`` it is refused before any work), never for
     fewer than five control points (they do not check each other), never with GNSS positions or the rolling
     shutter in the adjustment. ``report["references"]`` says what was done: ``factor``, ``honoured`` (None where
     the block was not judged: control points the others place elsewhere without being enough to say which is
@@ -3839,6 +3841,8 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
         raise ValueError(f"solver {solver!r}: auto, native or scipy")
     if engine == "colmap" and solver != "auto":
         raise ValueError(f"solver={solver!r} is an option of engine='ppg': COLMAP's adjustment has no solver to choose")
+    if engine == "colmap" and keep_controls:
+        raise ValueError("keep_controls is an option of engine='ppg': COLMAP's adjustment sets no control point aside")
     before = {False: _gnss_offsets(chunk), True: _gnss_offsets(chunk, placed=True)}
     frame = _internal_frame(chunk)  # where the cameras are in the internal frame, under which georeference
     kept = None

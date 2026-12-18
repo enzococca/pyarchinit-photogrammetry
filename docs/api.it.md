@@ -991,9 +991,11 @@ sia sbagliato (un angolo troppo alto equivale all'angolo opposto troppo basso), 
 ne resterebbero meno di cinque, quei punti sono *dubbi*: nominati, restano tutti nella compensazione, niente
 viene allentato e il blocco non viene giudicato. Le foto non possono spostarsi più di tre volte quanto i punti
 di controllo erano lontani (coordinate peggiori dell'accuratezza dichiarata - il predefinito è 5 mm -
-piegherebbero altrimenti il blocco); il fattore non supera mai 100, e se il percorso finisce a quel limite, o dove allentare non avvicina più il
-blocco, con i punti di controllo ancora non rispettati, il blocco resta quello dei pesi dichiarati (nessun peso
-spiega punti di controllo così: le coordinate sono peggiori del dichiarato). `report["references"]` dice che cosa è
+piegherebbero altrimenti il blocco); il fattore non supera mai 100, e se il percorso finisce con i punti di controllo ancora non rispettati - a quel limite, al limite sullo
+spostamento, o dove allentare non avvicina più il blocco - il blocco resta quello dei pesi dichiarati, a meno
+che l'ultimo blocco allentato entro i limiti sia entro 1,25 volte la soglia (lontano da lì nessun peso spiega
+punti di controllo così: le coordinate sono peggiori del dichiarato). `keep_controls` non cambia nessuno di
+questi limiti, e la compensazione di COLMAP lo rifiuta. `report["references"]` dice che cosa è
 stato fatto: `factor`, `honoured` (None: non giudicati), `reason` (`shift`, `cap`, `stalled`, `unchecked` - meno
 di cinque - quando i punti di controllo non sono rispettati; `doubt`, `gnss`, `rolling_shutter`,
 `few_controls` quando non sono stati giudicati), `judged` (su quanti punti di controllo), `misfit_before`,

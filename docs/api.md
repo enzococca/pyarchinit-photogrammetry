@@ -952,9 +952,11 @@ opposite corner too low), or setting a suspect aside would leave fewer than five
 question are *doubtful*: named, all stay in the adjustment, nothing is loosened and the block is not judged.
 The photos may not move more than three times what
 the control points were off (coordinates worse than their stated accuracy - the default is 5 mm - would
-otherwise bend the block); the factor never passes 100, and a path that ends at that cap, or where loosening no longer brings the block
-nearer, with the control points still not honoured leaves the block as the stated weights give it (no
-weighting explains such control points: their coordinates are worse than stated). `report["references"]` says what was done: `factor`,
+otherwise bend the block); the factor never passes 100, and a path that ends with the control points still not honoured - at that cap, at the limit on the shift, or
+where loosening no longer brings the block nearer - leaves the block as the stated weights give it, unless the
+last loosened block within the limits is within 1.25 times the bound (far from it no weighting explains such
+control points: their coordinates are worse than stated). `keep_controls` changes none of these limits, and
+COLMAP's adjustment refuses it. `report["references"]` says what was done: `factor`,
 `honoured` (None: not judged), `reason` (`shift`, `cap`, `stalled`, `unchecked` - fewer than five - when the
 control points are not honoured; `doubt`, `gnss`, `rolling_shutter`, `few_controls` when they
 were not judged), `judged` (on how many control points), `misfit_before`, `misfit_after`, `expected`, `bound`,

@@ -105,13 +105,17 @@ ROBUST_FUNCTION_TOLERANCE = 1e-6
 #   coordinates worse than their stated accuracy (the default is 5 mm), and the tie points are right to resist;
 # * the factor never passes TIE_SIGMA_MAX, in at most REFERENCE_STAGES adjustments, each multiplying it by what
 #   is left of the misfit over its expectation, TIE_SIGMA_STEP at least, while the misfit still falls;
-# * where that does not end with the control points honoured, the record says why and the block returned is the
-#   one of the stated weights: tie points loosened to their cap, or as far as it brought the block nearer, that
-#   still leave it off its control points say that no weighting explains them - coordinates worse than stated,
-#   not a bent block (Wadi Yunus, 2026-12-18: seven stakes measured by a hand-held receiver, good to a metre or
-#   two and left at 5 mm, pulled the photos 32 cm at a factor of 100 and were still 2.2 times off). Only where the
-#   limit on the shift ended a path that was bringing the block to them is the last block within that limit
-#   kept (ALB26CN, five targets of a dome: 1.10 for a bound of 1.02, the sixth target from 11.5 cm to 1.9 cm);
+# * where that does not end with the control points honoured, the record says why, and the block returned is
+#   the one of the stated weights unless the path came near: a loosened block within the limits is kept only if
+#   its misfit is no more than REFERENCE_NEAR times the bound, whatever ended the path. Tie points loosened a long
+#   way that still leave the block far off its control points say that no weighting explains them - coordinates
+#   worse than stated, not a bent block (Wadi Yunus, 2026-12-18: seven stakes measured by a hand-held receiver,
+#   good to a metre or two and left at 5 mm, pulled the photos 32 cm at a factor of 100 and were still 2.1 bounds
+#   off) -, while a path the limit on the shift stopped a step from the bound was right to go (ALB26CN, five
+#   targets of a dome: 1.09 and 1.20 bounds, the sixth target from 11.5 to 1.9 cm and from 9.3 to 1.4 cm). 1.25
+#   bounds are, for five to ten control points, the 99.8 % quantile of what correct ones give, where the bound is
+#   the 95 % one: a block there is still one that correct control points could have left. Between the two the
+#   real blocks do not tell (ALB at 2.04 bounds was a gain, Wadi at 2.07 a harm), and the stated weights stand;
 #   with the rolling shutter in the adjustment (its velocities are not in the misfit) or GNSS positions of
 #   the photos (a second kind of reference, weighed by its accuracy) the block is adjusted once, as stated.
 # The measurements of the markers keep their sigma: a few per photo, each made on its own. The adjustments of the
@@ -125,6 +129,7 @@ REFERENCE_CONFIDENCE = 0.95
 TIE_SIGMA_STEP = 1.5
 TIE_SIGMA_MAX = 100.0
 REFERENCE_STAGES = 4  # adjustments with loosened tie points, at most
+REFERENCE_NEAR = 1.25  # a loosened block not honoured is kept within this many bounds
 MISFIT_STILL_FALLS = 0.98  # a stage that leaves the misfit above this share of the one before ends the path
 BLOCK_SHIFT_MAX = 3.0
 SUSPECT_RATIO = 3.0
@@ -955,7 +960,8 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
     data give. The path ends without that where the photos would move more than :data:`BLOCK_SHIFT_MAX` times
     what the control points were off, the factor would pass :data:`TIE_SIGMA_MAX`, :data:`REFERENCE_STAGES`
     adjustments were made or the misfit stopped falling; the block returned is then the one of the stated
-    weights - or, where only the limit on the shift ended the path, the last one within it. Where the data do not
+    weights - or the last loosened one within the limits, if its misfit is within :data:`REFERENCE_NEAR` times
+    the bound. Where the data do not
     say which of several control points is off, or setting one aside would leave fewer than
     :data:`SUSPECT_JUDGED`, none is set aside (``doubtful``: all stay in the adjustment) and the block is that of
     the stated weights, not judged; and the tie points are never loosened for fewer than :data:`SUSPECT_JUDGED`
@@ -1036,7 +1042,9 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
             loose = set_aside(found)
     # by the stated weights; a block off its control points as given is taken there without the last digits, which
     # are asked for only if it then honours them (the adjustment adjust() makes)
-    tolerance = FUNCTION_TOLERANCE if before <= bound and not suspects else REFERENCE_FUNCTION_TOLERANCE
+    settled = bool(doubtful) or len(rows) - len(suspects) < SUSPECT_JUDGED  # the stated weights will be kept
+    tolerance = FUNCTION_TOLERANCE if settled or (before <= bound and not suspects) \
+        else REFERENCE_FUNCTION_TOLERANCE
     stated = run(loose, 1.0, tolerance, 0.0, 0.3)
     first = stated
     rows = control_residuals(problem_at(pb, stated))
@@ -1127,7 +1135,7 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
             current, best, best_rows, best_stage, lowest = res, res, now_rows, len(stages) - 1, now
             if now <= bound:
                 break
-        if reason in (REFERENCES_CAP, REFERENCES_STALLED):  # no weighting explains them: nothing is loosened
+        if lowest > REFERENCE_NEAR * bound:  # not near: no weighting explains them, and nothing is loosened
             best, best_rows, best_stage, lowest = stated, rows, start, stages[start]["misfit"]
         misfit = lowest
     for k, stage in enumerate(stages):

@@ -1720,7 +1720,8 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
                  help="with --engine ppg: set no control point aside as a suspect. A control point that disagrees "
                       "with the block and with the others is left out of the adjustment and named: it is wrong, or "
                       "it is right and alone samples a deformation of the block - this option is the word that it "
-                      "is right"),
+                      "is right. Nothing else changes: the tie points are still loosened only for five control "
+                      "points or more, and within the limits on the shift of the photos and on the factor"),
              chunk: Optional[str] = None):
     """Optimize the cameras (global bundle adjustment), on the control points and scale bars when there are any, else
     held by the accurate GNSS positions of the photos; an optimisation that takes the cameras away from those
@@ -1740,6 +1741,9 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
                                  param_hint="--gnss")
     if solver not in SOLVERS:
         raise typer.BadParameter(f"one of {', '.join(SOLVERS)}", param_hint="--solver")
+    if used == "colmap" and keep_controls:
+        raise typer.BadParameter("--keep-controls needs --engine ppg (COLMAP's adjustment sets no control point "
+                                 "aside)", param_hint="--keep-controls")
     if used == "colmap" and solver != "auto":
         raise typer.BadParameter(f"{solver} needs --engine ppg (COLMAP's adjustment has no solver to choose)",
                                  param_hint="--solver")

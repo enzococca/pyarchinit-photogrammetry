@@ -588,7 +588,8 @@ class Chunk:
         ``meta["sfm"]["optimize"]["intrinsics"]`` says which groups of which sensors and why; False refines every
         calibration whatever the block determines). ``keep_controls`` (``engine="ppg"``): no control point is set
         aside as a suspect - the word that they are right, where one was left out because it alone samples a
-        deformation of the block (``meta["sfm"]["optimize"]["references"]``). Returns the mean reprojection error
+        deformation of the block; the limits of the path and its floor of five control points still hold, and
+        COLMAP's adjustment refuses it (``meta["sfm"]["optimize"]["references"]``). Returns the mean reprojection error
         in pixels; the
         control/check point, scale bar and GNSS report is in ``meta["sfm"]["optimize"]``."""
         from ..engine import sfm
