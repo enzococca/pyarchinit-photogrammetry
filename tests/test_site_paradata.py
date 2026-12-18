@@ -952,3 +952,15 @@ def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
     assert "paradata held: the paradata store of Saggio cannot be read" in r.output
     assert "is not found" not in r.output
     assert not (tmp_path / "broken" / "data" / "paradata.json").exists()
+
+
+def test_site_size_leaves_out_the_hidden_report(tmp_path):
+    """The size of a site is what is published: the hidden report of the paradata (and any hidden file) not counted."""
+    from pyarchinit_photogrammetry.io import site
+
+    (tmp_path / "data").mkdir()
+    (tmp_path / "index.html").write_bytes(b"x" * 10)
+    (tmp_path / "data" / "a.json").write_bytes(b"x" * 5)
+    (tmp_path / site.REPORT).write_bytes(b"x" * 1000)
+    (tmp_path / site.PUBLISH_STATE).write_bytes(b"x" * 100)
+    assert site.site_size(tmp_path) == 15

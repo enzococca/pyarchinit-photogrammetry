@@ -1695,8 +1695,11 @@ def record_site(document, manifest: str | os.PathLike, options: dict, sources: d
 
 
 def site_size(folder: str | os.PathLike) -> int:
-    """The bytes of the files of a site folder."""
-    return sum(f.stat().st_size for f in Path(folder).rglob("*") if f.is_file())
+    """The bytes of the files of a site folder that are published (:func:`.site_publish.site_files`): the hidden
+    ones (the report of the paradata, the record of the publications) not counted."""
+    from .site_publish import site_files
+
+    return sum(e.size for e in site_files(folder))
 
 
 def site_record(document) -> dict | None:
