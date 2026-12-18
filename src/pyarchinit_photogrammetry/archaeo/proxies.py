@@ -333,7 +333,10 @@ def prism_mesh(top: np.ndarray, bottom: np.ndarray, mask: np.ndarray, x0: float,
     """The closed solid of the cells of ``mask`` between the grids ``top`` and ``bottom`` (``top >= bottom``,
     as :func:`surfaces` gives them). Cell ``(r, c)`` spans ``x0 + c dx .. x0 + (c+1) dx`` and
     ``y0 + r dy .. y0 + (r+1) dy``; corners are shared (each the mean of the inside cells around it), so the
-    solid is watertight and its volume is the sum of the cells'."""
+    solid is watertight and its volume is the sum of the cells'. Two cells that touch only at a corner (a
+    diagonal, the other two cells outside) do not share it: each keeps its own copy, at its own heights, or the
+    vertical edge there would bound four walls and the solid would not be closed. The copies may lie at the
+    same point, so the mesh is built without merging vertices."""
     import trimesh
 
     h, w = mask.shape
@@ -353,27 +356,50 @@ def prism_mesh(top: np.ndarray, bottom: np.ndarray, mask: np.ndarray, x0: float,
 
     ztop, used = corners(top)
     zbot, _ = corners(bottom)
+    # corners where two cells meet on a diagonal only: the cell of the second one gets a copy of the corner
+    pad = np.pad(mask, 1)
+    nw, ne, sw, se = pad[:-1, :-1], pad[:-1, 1:], pad[1:, :-1], pad[1:, 1:]
+    main = nw & se & ~ne & ~sw  # cells (i-1, j-1) and (i, j); the copy is corner a of (i, j)
+    anti = ne & sw & ~nw & ~se  # cells (i-1, j) and (i, j-1); the copy is corner b of (i, j-1)
+    mi, mj = np.nonzero(main)
+    ai, aj = np.nonzero(anti)
+    ztop[mi, mj], zbot[mi, mj] = top[mi - 1, mj - 1], bottom[mi - 1, mj - 1]
+    ztop[ai, aj], zbot[ai, aj] = top[ai - 1, aj], bottom[ai - 1, aj]
     idx_t = -np.ones((h + 1, w + 1), np.int64)
     idx_t[used] = np.arange(used.sum())
     n = int(used.sum())
     idx_b = np.where(used, idx_t + n, -1)
+    # per cell, its corners a, b, c, d (as in the loop below)
+    cell_t = np.stack([idx_t[:-1, :-1], idx_t[:-1, 1:], idx_t[1:, 1:], idx_t[1:, :-1]], axis=-1)
+    cell_b = np.stack([idx_b[:-1, :-1], idx_b[:-1, 1:], idx_b[1:, 1:], idx_b[1:, :-1]], axis=-1)
+    k_main, k = len(mi), len(mi) + len(ai)
+    extra = np.arange(k)
+    cell_t[mi, mj, 0], cell_b[mi, mj, 0] = 2 * n + extra[:k_main], 2 * n + k + extra[:k_main]
+    cell_t[ai, aj - 1, 1], cell_b[ai, aj - 1, 1] = 2 * n + extra[k_main:], 2 * n + k + extra[k_main:]
     rr, cc = np.nonzero(used)
-    xs = x0 + cc * dx
-    ys = y0 + rr * dy
-    verts = np.vstack([np.column_stack([xs, ys, ztop[rr, cc]]), np.column_stack([xs, ys, zbot[rr, cc]])])
+    er, ec = np.concatenate([mi, ai]), np.concatenate([mj, aj])
+    et = np.concatenate([top[mi, mj], top[ai, aj - 1]])
+    eb = np.concatenate([bottom[mi, mj], bottom[ai, aj - 1]])
+
+    def points(r, c, z):
+        return np.column_stack([x0 + c * dx, y0 + r * dy, z])
+
+    verts = np.vstack([points(rr, cc, ztop[rr, cc]), points(rr, cc, zbot[rr, cc]), points(er, ec, et),
+                       points(er, ec, eb)])
     faces = []
     for r, c in zip(*np.nonzero(mask)):
-        a, b, cr, d = (r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c)
-        ta, tb, tc, td = idx_t[a], idx_t[b], idx_t[cr], idx_t[d]
-        ba, bb, bc, bd = idx_b[a], idx_b[b], idx_b[cr], idx_b[d]
+        ta, tb, tc, td = cell_t[r, c]
+        ba, bb, bc, bd = cell_b[r, c]
         faces += [(ta, td, tc), (ta, tc, tb), (ba, bb, bc), (ba, bc, bd)]
-        for (nr, nc), (p, q) in (((r - 1, c), (a, b)), ((r, c + 1), (b, cr)), ((r + 1, c), (cr, d)), ((r, c - 1), (d, a))):
+        for (nr, nc), (tp, tq, bp, bq) in (((r - 1, c), (ta, tb, ba, bb)), ((r, c + 1), (tb, tc, bb, bc)),
+                                           ((r + 1, c), (tc, td, bc, bd)), ((r, c - 1), (td, ta, bd, ba))):
             if not (0 <= nr < h and 0 <= nc < w and mask[nr, nc]):
-                faces += [(idx_t[p], idx_b[q], idx_b[p]), (idx_t[p], idx_t[q], idx_b[q])]
+                faces += [(tp, bq, bp), (tp, tq, bq)]
     # top faces are counter-clockwise seen from above for a north-up grid (dy < 0), bottom
     # and wall faces follow, so the winding is consistent by construction; a south-up grid
-    # turns everything inside out, which the volume sign reveals
-    mesh = trimesh.Trimesh(verts, np.asarray(faces, np.int64), process=True)
+    # turns everything inside out, which the volume sign reveals. Every vertex is used and finite, and merging
+    # would join the copies of a diagonal corner again
+    mesh = trimesh.Trimesh(verts, np.asarray(faces, np.int64), process=False)
     if mesh.volume < 0:
         mesh.invert()
     return mesh
@@ -437,6 +463,9 @@ def proxies_for_units(dem_path, units, base=None, thickness=None, top_dem=None, 
             p.mesh = trimesh.util.concatenate([q.mesh for q in parts])
             p.volume_m3 = sum(q.volume_m3 for q in parts)
             p.area_m2 = sum(q.area_m2 for q in parts)
+            # each pair is (min, max) of its surface: the unit's spans every part, not the first only
+            p.z_top = (min(q.z_top[0] for q in parts), max(q.z_top[1] for q in parts))
+            p.z_bottom = (min(q.z_bottom[0] for q in parts), max(q.z_bottom[1] for q in parts))
         proxy = parts[0]
         proxy.attributes = {k: v for k, v in (u.attributes or {}).items() if not str(k).startswith("_")}
         proxy.sito = getattr(u, "sito", None)
