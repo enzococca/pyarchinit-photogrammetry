@@ -174,16 +174,36 @@ def test_qgis_workspace_setting(monkeypatch, tmp_path):
 
 
 def test_qgis_settings_path_by_platform(monkeypatch, tmp_path):
+    """The QGIS3.ini of the profile QGIS opens (``profiles.ini`` ``[core] defaultProfile``, else ``default``); on
+    macOS QSettings files it under the organisation domain ``qgis.org``. Fake home: never the user's real files."""
+    monkeypatch.setattr(paradata_store, "_home", lambda: tmp_path)
+    mac = tmp_path / "Library" / "Application Support" / "QGIS" / "QGIS3" / "profiles"
     monkeypatch.setattr(paradata_store.sys, "platform", "darwin")
-    assert paradata_store.qgis_settings_path() == (Path.home() / "Library" / "Application Support" / "QGIS"
-                                                   / "QGIS3" / "profiles" / "default" / "QGIS" / "QGIS3.ini")
+    assert paradata_store.qgis_settings_path() == mac / "default" / "qgis.org" / "QGIS3.ini"
+    mac.mkdir(parents=True)
+    (mac / "profiles.ini").write_text("[core]\ndefaultProfile=scavo\n", encoding="utf-8")
+    assert paradata_store.qgis_settings_path() == mac / "scavo" / "qgis.org" / "QGIS3.ini"
+    (mac / "profiles.ini").write_text("[core]\ndefaultProfile=../../fuori\n", encoding="utf-8")
+    assert paradata_store.qgis_settings_path() == mac / "default" / "qgis.org" / "QGIS3.ini"
     monkeypatch.setattr(paradata_store.sys, "platform", "linux")
-    assert paradata_store.qgis_settings_path() == (Path.home() / ".local" / "share" / "QGIS" / "QGIS3" / "profiles"
+    assert paradata_store.qgis_settings_path() == (tmp_path / ".local" / "share" / "QGIS" / "QGIS3" / "profiles"
                                                    / "default" / "QGIS" / "QGIS3.ini")
     monkeypatch.setattr(paradata_store.sys, "platform", "win32")
-    monkeypatch.setenv("APPDATA", str(tmp_path))
-    assert paradata_store.qgis_settings_path() == (tmp_path / "QGIS" / "QGIS3" / "profiles" / "default" / "QGIS"
-                                                   / "QGIS3.ini")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    assert paradata_store.qgis_settings_path() == (tmp_path / "roaming" / "QGIS" / "QGIS3" / "profiles" / "default"
+                                                   / "QGIS" / "QGIS3.ini")
+
+
+def test_qgis_value_as_qsettings_writes_it(monkeypatch, tmp_path):
+    """QSettings (Qt 5) writes non-ASCII characters as ``\\xHHHH`` and escapes a following hex digit too; a broken
+    unrelated line elsewhere in the file does not hide the setting."""
+    ini = tmp_path / "QGIS3.ini"
+    monkeypatch.setattr(paradata_store, "qgis_settings_path", lambda: ini)
+    ini.write_text("[General]\nriga rotta senza uguale\n\n[pyarchinit]\n"
+                   "paradata_workspace=/Users/x/Citt\\xe0\\x31 vecchia\n", encoding="utf-8")
+    assert paradata_store._qgis_workspace() == "/Users/x/Citt\u00e01 vecchia"
+    ini.write_text('[pyarchinit]\nparadata_workspace="/dati/caf\\xe9, \\\\scavi"\n', encoding="utf-8")
+    assert paradata_store._qgis_workspace() == "/dati/caf\u00e9, \\scavi"
 
 
 def test_postgres_store_not_found_is_named(tmp_path):

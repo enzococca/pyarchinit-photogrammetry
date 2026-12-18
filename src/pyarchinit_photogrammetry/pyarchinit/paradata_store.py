@@ -37,30 +37,80 @@ def _safe(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", text)
 
 
-def qgis_settings_path() -> Path:
-    """The settings file of QGIS's default profile (``QgsSettings``), where PyArchInit keeps its options."""
+def _home() -> Path:
+    return Path.home()
+
+
+def _qgis_profiles() -> Path:
+    """QGIS's profiles folder (``QgsUserProfileManager`` root)."""
     if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        base = Path(os.environ.get("APPDATA") or _home() / "AppData" / "Roaming")
     elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
+        base = _home() / "Library" / "Application Support"
     else:
-        base = Path.home() / ".local" / "share"
-    return base / "QGIS" / "QGIS3" / "profiles" / "default" / "QGIS" / "QGIS3.ini"
+        base = _home() / ".local" / "share"
+    return base / "QGIS" / "QGIS3" / "profiles"
+
+
+def _qsettings_value(text: str) -> str:
+    """A string value as Qt's QSettings writes it to an ini file: the double quotes around runs with ``,`` or ``;``
+    dropped, ``\\xHHHH`` escapes (non-ASCII characters, and a hex digit right after one), ``\\\\``, ``\\"`` and
+    the C escapes undone."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    simple = {"a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v", "0": "\0"}
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            pass
+        elif ch == "\\" and i + 1 < n:
+            i += 1
+            esc = text[i]
+            if esc == "x":
+                j = i + 1
+                while j < n and text[j] in "0123456789abcdefABCDEF":
+                    j += 1
+                if j > i + 1:
+                    out.append(chr(int(text[i + 1:j], 16) & 0xFFFF))
+                i = j - 1
+            else:
+                out.append(simple.get(esc, esc))
+        else:
+            out.append(ch)
+        i += 1
+    # two escapes in a row may be the halves of one character beyond the Basic Multilingual Plane
+    return "".join(out).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+def _ini_value(path: Path, section: str, key: str) -> str:
+    """One value of a QSettings ini file, read only; ``""`` when absent or not readable. A malformed line elsewhere
+    in the file does not hide it: ``configparser`` keeps every section it could read before reporting the error."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            parser.read_file(fh)
+    except configparser.ParsingError:
+        pass
+    except (configparser.Error, OSError, UnicodeDecodeError):
+        return ""
+    return _qsettings_value(parser.get(section, key, fallback="").strip())
+
+
+def qgis_settings_path() -> Path:
+    """The settings file of the profile QGIS opens (``profiles.ini`` ``[core] defaultProfile``, else ``default``),
+    where ``QgsSettings`` and so PyArchInit keep their options; on macOS QSettings files it under the organisation
+    domain (``qgis.org``)."""
+    profiles = _qgis_profiles()
+    name = _ini_value(profiles / "profiles.ini", "core", "defaultProfile").strip()
+    if not name or name in (".", "..") or "/" in name or "\\" in name:
+        name = "default"
+    return profiles / name / ("qgis.org" if sys.platform == "darwin" else "QGIS") / "QGIS3.ini"
 
 
 def _qgis_workspace() -> str:
     """PyArchInit's QGIS setting ``pyarchinit/paradata_workspace`` (copied into ``PYARCHINIT_WORKSPACE_DIR`` only
     inside QGIS, ``pyarchinitPlugin.initGui``), read only; ``""`` when not set or not readable."""
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    try:
-        parser.read(qgis_settings_path(), encoding="utf-8")
-        value = parser.get("pyarchinit", "paradata_workspace", fallback="")
-    except (configparser.Error, OSError, UnicodeDecodeError):
-        return ""
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] == '"':  # QSettings quotes values with special characters
-        value = value[1:-1]
-    return value.replace("\\\\", "\\")  # and doubles every backslash
+    return _ini_value(qgis_settings_path(), "pyarchinit", "paradata_workspace").strip()
 
 
 def workspace_root() -> Path:
