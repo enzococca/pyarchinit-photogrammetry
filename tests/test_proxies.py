@@ -243,3 +243,20 @@ def test_a_unit_of_several_polygons_keeps_the_heights_of_all_its_parts(tmp_path)
     assert p.z_top[1] == pytest.approx(hi) and p.z_bottom[0] == pytest.approx(lo)
     assert p.volume_m3 == pytest.approx(36 + 100) and p.area_m2 == pytest.approx(36 + 100)
 
+
+@pytest.mark.parametrize("mask", [[[1, 0], [0, 1]], [[0, 1], [1, 0]],
+                                  [[1, 0, 1], [0, 1, 0], [1, 0, 1]], [[1, 1, 0], [1, 0, 1], [0, 1, 1]]])
+def test_cells_touching_at_a_corner_make_a_closed_solid(mask, tmp_path):
+    mask = np.array(mask, bool)
+    top = np.arange(mask.size, dtype=float).reshape(mask.shape) + 2.0
+    bottom = np.zeros(mask.shape)
+    m = proxies.prism_mesh(top, bottom, mask, 0.0, 0.0, 1.0, -1.0)
+    assert m.is_watertight and m.is_winding_consistent and m.volume > 0
+    assert m.volume == pytest.approx(top[mask].sum(), rel=0.2)
+    flat = proxies.prism_mesh(np.ones(mask.shape), bottom, mask, 0.0, 0.0, 1.0, -1.0)
+    assert flat.is_watertight and flat.volume == pytest.approx(mask.sum())
+    p = proxies.UnitProxy("US1", "1", None, "US", flat, flat.volume, float(mask.sum()), (1.0, 1.0), (0.0, 0.0))
+    import trimesh
+
+    back = trimesh.load(str(proxies.save_proxy(p, tmp_path)), process=False, force="mesh")
+    assert back.is_watertight and back.volume == pytest.approx(mask.sum())
