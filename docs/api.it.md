@@ -1749,20 +1749,29 @@ installato nulla e la pagina non chiede niente fuori dalla propria cartella (nes
 
 | Chiamata | Descrizione |
 | --- | --- |
-| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none")` | il sito dei chunk (oggetti, chiavi o etichette, o chunk di altri progetti; predefinito ogni chunk con qualcosa da pubblicare); restituisce il percorso di `site.json`. Dalla 1.10.0 la nuvola, le sezioni, le date, il limite di dimensione (sotto); dalla 2.1.0 i nomi delle persone (`people`), le schede delle unità (`unit_records`, `usm_heights`) e il prodotto `proxies` (sotto) |
+| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None)` | il sito dei chunk (oggetti, chiavi o etichette, o chunk di altri progetti; predefinito ogni chunk con qualcosa da pubblicare); restituisce il percorso di `site.json`. Dalla 1.10.0 la nuvola, le sezioni, le date, il limite di dimensione (sotto); dalla 2.1.0 i nomi delle persone (`people`), le schede delle unità (`unit_records`, `usm_heights`) e il prodotto `proxies` (sotto); dalla 2.4.0 i paradati, gli allegati e la licenza (`paradata`) e il prodotto `looks` (sotto) |
 | `io.site.build_notes(manifest)` | dalla 1.10.0: quello che la costruzione ha ridotto o lasciato fuori (`build.notes` di `site.json`, pubblicate con il sito; dalla 2.0.0 dell'errore di un plugin danno solo il tipo, il suo testo è nel log del programma) |
 | `io.site.chunk_date(chunk)` | dalla 1.10.0: la data di un rilievo, `AAAA-MM-GG`: quella impostata sul chunk (`archaeo.timeline.set_phase_date`), altrimenti la prima delle sue foto |
 | `io.site.export_site(document, folder, ...)` | lo stesso come funzione di modulo |
 | `io.site.server(folder, host="127.0.0.1", port=0, ranges=True)` | un server statico con richieste HTTP a intervalli (range) per la cartella di un sito, non avviato (`serve_forever()`, `shutdown()`, `server_close()`); `port=0` una porta libera, in `server_address`; `ranges=False` risponde con i file interi, come un host senza richieste a intervalli |
 | `io.site.Preview(folder, host="127.0.0.1", port=0, ranges=True)` | lo stesso server in un suo thread: `.start()`, `.url`, `.port`, `.stop()` (il thread concluso, la porta liberata); l'anteprima della finestra |
 | `io.site.record_site(document, manifest, options, sources)`, `site_record(document)`, `site_stale(document, record)` | l'ultimo sito costruito tenuto in `document.meta["web_site"]` (cartella relativa al progetto quando sta lì, scelte, ora, dimensione, lo stato dei suoi prodotti da `site_sources(document, chunks, products)` preso prima della costruzione); `site_stale` elenca i prodotti ricostruiti o cambiati da allora |
-| `ppg web build project.ppg CARTELLA [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=AAAA-MM-GG]... [--label CHUNK=TESTO]... [--timeline] [--pyarchinit [--url URL]] [--people] [--usm-heights none\|relative\|absolute]` | riga di comando: il sito scritto, e quello che la costruzione ha ridotto; `--chunk ALTRO.ppg:ETICHETTA` prende un chunk di un altro progetto; dalla 2.1.0 `--pyarchinit` le schede delle unità dal database del `config.cfg` di PyArchInit (o `--url`: un percorso SQLite o un URL SQLAlchemy), con `records: N of M units` e le unità senza scheda stampate - codice di uscita 1, niente costruito, quando il database non si legge; `--people` i nomi delle persone; `--usm-heights` le quote delle USM (predefinito `none`) |
+| `ppg web build project.ppg CARTELLA [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=AAAA-MM-GG]... [--label CHUNK=TESTO]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute]` | riga di comando: il sito scritto, e quello che la costruzione ha ridotto; `--chunk ALTRO.ppg:ETICHETTA` prende un chunk di un altro progetto; dalla 2.1.0 `--pyarchinit` le schede delle unità dal database del `config.cfg` di PyArchInit (o `--url`: un percorso SQLite o un URL SQLAlchemy), con `records: N of M units` e le unità senza scheda stampate - codice di uscita 1, niente costruito, quando il database non si legge; `--people` i nomi delle persone; `--usm-heights` le quote delle USM (predefinito `none`); dalla 2.4.0 `--paradata` (spenta in partenza) i paradati, gli allegati e la licenza, con quello che è stato pubblicato, lasciato fuori e trattenuto stampato |
 | `io.site_records.published_columns(people=False)` | dalla 2.1.0: le colonne di `us_table` che un sito pubblica (101, poi `schedatore`, `direttore_us`, `responsabile_us` con `people`); `RECORD_FIELDS` (i gruppi), `PEOPLE_COLUMNS`, `NEVER_COLUMNS` (27), `USM_HEIGHTS` (`"none"`, `"relative"`, `"absolute"`) |
 | `io.site_records.match_unit(rows, sito, area, tipo, us)` | dalla 2.1.0: la riga di `us_table` di un'unità, come `Found` (`row`, `step`: 0 nessuna, 1 area e tipo, 2 solo area, 3 ogni area; `reason`: `"no number"`, `"no site"`, `"no row"`, `"several rows"`; `ignored`) |
 | `io.site_records.unit_sites(document, chunks=None)` | dalla 2.1.0: i siti delle cui righe possono essere le unità dei chunk (quello di ogni poligono e contorno, altrimenti `document.meta["sito"]`; anche quello del progetto quando un chunk ha volumi); mai uno vuoto |
 | `io.site_records.match_report(document, chunks, rows, *, read=True, products=None)`, `summary(report)` | dalla 2.1.0: come le unità corrispondono alle righe, senza scrivere niente (un dizionario per unità: `chunk`, `what`, `label`, `step`, `reason`, `ignored`; `read=False` i volumi non letti, come conta il pannello); `summary` dà `(abbinate, totale)` |
 | `io.site_volumes.thin_volume(mesh, target_faces)` | dalla 2.1.0: un volume di unità sfoltito per il sito, chiuso e con il suo spessore: `(mesh, how)`, `how` fra `"kept"`, `"quadric"`, `"regrid"`, `"dropped"` (mesh None); `VOLUME_FACES` (20.000), `CHUNK_VOLUME_FACES` (600.000) |
 | `PyArchInit.us_rows(sites)` | dalla 2.1.0: le righe di `us_table` dei `sites` (ognuno letto una volta, senza spazi; uno vuoto lasciato fuori; un solo testo è un sito), mai una richiesta senza sito |
+| `io.site_paradata.chunk_paradata(records, rows, *, frame, dz, fixed, usm_heights, people, scrub, held_sites=frozenset())` | dalla 2.4.0: i paradati di `rows` (`us_table`) collegati alle unità con la scheda di un chunk (`records`, un `io.site_records.ChunkRecords`), o None: un `ChunkParadata` (`nodes`, `edges`, `rests_on`, `records`, `media_of`, `generic`, `report`, `kept_rows`); le righe di un sito in `held_sites` non sono mai raggiunte |
+| `io.site_paradata.edge_type(source_tipo, target_tipo)`, `node_kind(tipo)`, `canonical_type(tipo)`, `is_paradata(row)`, `edges(rows)` | dalla 2.4.0: l'arco dell'Extended Matrix fra due tipi di `unita_tipo` (la prima di `EDGE_RULES` che corrisponde in questo verso, altrimenti `GENERIC`, `"generic_connection"`), il tipo di un nodo (`document`, `extractor`, `combiner`, `property`, `hypothesis`, `unit`), un tipo scritto come lo scrive PyArchInit (`PARADATA_TYPES`: `DOC`, `Extractor`, `Combinar`, `property`), i legami scritti nei rapporti; `DATA_MODEL` `"1.6.72"` |
+| `io.site_paradata.SiteParadata`, `ParadataSource`, `embargo_in_force(site, today)`, `licence_of(sites)` | dalla 2.4.0: la licenza, gli embarghi e gli autori di un sito (`held`, `problem`, `embargo`: l'ultima data di fine); quello che PyArchInit dà a un sito oltre le schede (`media`, `sites`, `today`, `problems`); se i paradati di un sito sono trattenuti; l'unica licenza dei siti, `(dict, "")` o `(None, "several licences")` |
+| `io.site_media.Attachments(folder, rel, scrub)` | dalla 2.4.0: gli allegati di un chunk in `folder/media/`: `add(item)` (un elemento di `PyArchInit.media_rows`; la sua chiave `k`, o None quando resta fuori), `write()` (`media.json`), `items`, `report`, `uncleaned`, `refused` |
+| `io.site_media.clean_image(src, dst_stem, side=2048)`, `clean_pdf(src, dst)`, `kind_of(path, mediatype=None)`, `looks_active(path)`, `pdf_active(path)` | dalla 2.4.0: un'immagine ricodificata senza i suoi metadati (`.jpg`, o `.png` con trasparenza; `ValueError` quando non si legge); un PDF riscritto senza i suoi metadati (`False` quando non si può: pypdf assente, cifrato, rovinato, immagini JPEG 2000); `"active"`, `"pdf"`, `"image"` o `"file"` dal nome; un file che comincia come HTML, SVG o XML; un PDF con script, azioni, file incorporati, contenuti multimediali o XFA; `ACTIVE_TYPES`, `IMAGE_SIDE` (2048), `THUMB_SIDE` (256) |
+| `io.site_reconstructions.look_of(chunk, entry)`, `present(chunk)`, `check(chunk, kept, notes, scrub=None)`, `write(...)`, `repack_glb(data, translation, name)` | dalla 2.4.0: l'aspetto di una voce dei volumi quando è valido (sotto), le voci che ne hanno uno, quali vanno nel sito (entro i limiti), i file scritti (`looks/<k>.glb`, `looks/<k>.png`, `looks.json`), un GLB pulito (niente `extras`, nomi, generatore o copyright, estensioni tenute solo da `EXTENSIONS`, le sue immagini ricodificate); `LOOK_SIDE` (1024), `CHUNK_LOOK_BYTES` (60 MiB), `MAX_POSITION` (100 km) |
+| `PyArchInit.media_rows(id_us)` | dalla 2.4.0: gli allegati delle unità `id_us` come li collega PyArchInit (`media_to_entity_table`, `entity_type` `US`): `id_us` -> `[{"id_media", "filepath", "filetype", "mediatype", "descrizione", "original", "resize", "thumb", "remote"}]` nell'ordine di `id_media`, i file su questo computer o None; solo lettura |
+| `PyArchInit.paradata_source(rows, sites, today=None)` | dalla 2.4.0: un `io.site_paradata.ParadataSource` per `export_site(paradata=)`: gli allegati delle unità delle righe e l'archivio dei paradati di ogni sito (`pyarchinit.paradata_store.store_path`, `read_site_paradata`); un database senza le tabelle dei media non dà allegati e dà un problema, non un errore |
+| `pyarchinit.paradata_store.store_path(db, sito)`, `read_site_paradata(path, *, postgres=False)`, `workspace_root()`, `store_name(sito)` | dalla 2.4.0: dove PyArchInit tiene l'archivio dei paradati di un sito (accanto a un database SQLite; `<radice>/<host>_<porta>_<database>/<sito>/` per PostgreSQL, la radice da `PYARCHINIT_WORKSPACE_DIR`, dall'impostazione di QGIS `pyarchinit/paradata_workspace`, altrimenti `~/pyarchinit/pyarchinit_DB_folder`), letto con la sola libreria standard: None quando non c'è, un `SiteParadata` trattenuto quando non si colloca o non si legge |
 | `ppg web serve CARTELLA [--port 8765] [--host 127.0.0.1] [--open] [--no-ranges]` | riga di comando: il sito servito per guardarlo, su questo solo computer se `--host` non dice altro; `--no-ranges` per vedere la pagina come su un host senza richieste a intervalli |
 
 **La cartella**: `index.html`, `site.json` (il manifesto: formato `ppg-site` versione 1, titolo, lingue,
@@ -1911,6 +1920,61 @@ rows = PyArchInit.connect().us_rows(site_records.unit_sites(doc))
 print(site_records.summary(site_records.match_report(doc, None, rows)))   # (abbinate, totale)
 doc.export_site("sito_schede", unit_records=rows, usm_heights="relative")
 ```
+
+**Paradati, allegati e licenza** (dalla 2.4.0, `paradata`, solo con `unit_records` - senza, una nota, e niente
+di questo pubblicato): `paradata` è quello che restituisce `PyArchInit.paradata_source(rows,
+io.site_records.unit_sites(doc))`. Ogni chunk riceve i paradati collegati alle sue unità con la scheda
+(`io.site_paradata.chunk_paradata`: da quelle unità in avanti lungo i legami di `rapporti`, con il tipo dato dalle
+regole dell'Extended Matrix del modello dei dati 1.6.72 come le legge PyArchInit; un'unità o un'ipotesi raggiunta è un
+capolinea) in `data/[<n>/]paradata.json` (`nodes`: chiave -> `{"kind", "label", "record", "media"}`, i nodi dei
+paradati con le chiavi `p1`, `p2`..., le unità raggiunte che il sito non pubblica `x1`, `x2`... senza scheda;
+`edges`: `[da, a, tipo]`; `rests_on`: chiave di un documento -> le ipotesi che si basano su di esso), le loro schede
+dopo quelle delle unità in `records.json` (`records.count` conta ancora le unità), e gli allegati di ogni unità con
+la scheda e di ogni nodo dei paradati puliti (`io.site_media.Attachments`) in `data/[<n>/]media/<k>.<ext>` (con le
+loro miniature `<k>-t.jpg` o `.png`) e `media.json` (`{"media": {k: {"type", "file", "thumb", "caption",
+"bytes"}}}`); una scheda o un nodo elenca i suoi allegati in `media`, e il chunk in `site.json` riceve `paradata` e
+`media` (`url`, `count`, e i `bytes` degli allegati). Il contenuto attivo e le immagini che non si leggono restano
+fuori, i file senza pulitore sono pubblicati come sono. I paradati di un sito sotto un embargo in vigore, o il cui
+archivio non si è potuto collocare o leggere, restano fuori; gli allegati delle sue unità no. `site.json` riceve
+`licence` (`{"spdx", "url"}`, l'url solo se `https://`) e, con `people`, `authors` (dei siti non trattenuti). Quello
+che è stato tenuto, lasciato fuori, trattenuto o pubblicato con i suoi metadati va nel file nascosto
+`.ppg-site-report.json` (`io.site.REPORT`), scritto per ultimo e mai pubblicato: `site_publish.plan` lo legge per
+quello che diventa pubblico. None (il predefinito): niente di tutto questo, il sito come senza. Quello che il
+pannello mostra e chiede: [Ricostruzioni, paradati e allegati](gui/web-publish.it.md#ricostruzioni-paradati-e-allegati).
+
+```python
+from pyarchinit_photogrammetry.io import site_records
+from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+
+pa = PyArchInit.connect()
+sites = site_records.unit_sites(doc)
+rows = pa.us_rows(sites)
+doc.export_site("sito_paradati", unit_records=rows, paradata=pa.paradata_source(rows, sites))
+```
+
+**Gli aspetti delle ipotesi** (dalla 2.4.0, `"looks"`, preso in partenza per un chunk che li ha, con `"proxies"`):
+un'ipotesi ricostruttiva fra `chunk.meta["proxies"]` può avere un aspetto, scritto da un plugin (blender-em) nella sua
+voce:
+
+```python
+entry["look"] = {
+    "version": 1,
+    "model": "looks/a.glb",            # il binario glTF, relativo alla cartella proxies/ del chunk, al suo interno
+    "plan": "looks/a.png",             # l'immagine vista dall'alto, per la pianta
+    "plan_bounds": [xmin, ymin, xmax, ymax],   # dove sta l'immagine, nelle coordinate del chunk
+    "origin": [x, y, z],               # il punto a cui sono relative le posizioni del GLB (zeri se manca)
+    "epoch": "...",                    # facoltativo
+}
+```
+
+Il GLB ha la Y in alto (come glTF), le posizioni relative a `origin` (un float32 non tiene le coordinate vere: una
+posizione a più di 100 km da esso fa rifiutare l'aspetto), è autosufficiente (niente `uri`), le sue texture JPEG o
+PNG dentro di lui, nessuna estensione che la pagina non sa leggere senza un decodificatore (niente Draco, meshopt,
+Basis o WebP). Un aspetto va nel sito quando ha al massimo 20.000 facce e texture e immagine della pianta di al
+massimo 1024 pixel per lato, tocca la scatola del suo volume allargata del 10 %, ogni file sta sotto i 25 MiB e gli
+aspetti del chunk restano sotto i 60 MiB; ogni altro resta fuori con una nota e il suo volume resta trasparente. Ogni
+aspetto è pulito (`repack_glb`) e scritto come `data/[<n>/]looks/<k>.glb` e `looks/<k>.png` con `looks.json` (`key`,
+`model`, `plan`, `bounds`, `footprint`, `group`, `record`); il suo volume in `proxies.json` riceve `"look": true`.
 
 **Quello che aggiungono i plugin** (dalla 1.10.0): un plugin registra `context.add_site_contributions(provider)` (vedi
 [Plugin](plugins.it.md#nel-sito-web-di-un-rilievo)); i suoi livelli sono disegnati in pianta con una legenda e i loro

@@ -312,6 +312,13 @@ dataset pubblici WorldView-3.
   Con essa: l'errore GPS volo per volo e uno scarto di quota per volo, i termini radiali dei blocchi piatti giudicati
   lungo la loro valle, una focale che il blocco non determina portata su quella dell'obiettivo su ogni sistema, il
   tracciamento automatico dei muri accanto ad altre strutture.
+* **2.4.0 - Ricostruzioni, paradati e allegati nel sito pubblicato** (fatto, nel prossimo rilascio): i paradati
+  delle unità (documenti, estrattori, combinatori, proprietà dell'Extended Matrix, come li tiene PyArchInit) come
+  schede e come schema di ogni ipotesi; gli allegati delle schede, immagini e PDF senza i loro metadati, il contenuto
+  attivo lasciato fuori; la licenza del sito; gli embarghi dell'archivio dei paradati di PyArchInit rispettati; gli
+  aspetti delle ipotesi modellate in Blender, con i comandi resti, ricostruzione e fasi. Spenti se non li si chiede
+  (casella *Paradati e allegati*, `ppg web build --pyarchinit --paradata`), tutto nominato prima di pubblicare
+  ([ricostruzioni, paradati e allegati](gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)).
 * **Muri tracciati in pianta** (fatto, pubblicato nella 2.0.0; verificato su quattro muri di un sito vero, tracciamento
   automatico migliorato nella 2.1.0): il prospetto di un muro che gira
   gli spigoli o curva, la sua linea cliccata o seguita sulla pianta e agganciata alla faccia, disteso girando gli

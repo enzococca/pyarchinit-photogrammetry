@@ -151,7 +151,7 @@ non cambia la misura. Un chunk con i volumi e senza modello ha una vista 3D con 
 
 ![La scheda di un'unità nel sito pubblicato: i campi per gruppo e i rapporti come pulsanti](../img/gui/web-site-record.png)
 
-**Le due caselle** nel passo 1 del pannello, sotto i prodotti:
+**Le caselle** nel passo 1 del pannello, sotto i prodotti:
 
 - **Schede US da PyArchInit** (spenta in partenza) si può spuntare quando PyArchInit è collegato (menu *PyArchInit*);
   fino ad allora lo dice il suo suggerimento. Spuntata, il pannello scrive accanto quante unità dei chunk spuntati
@@ -160,6 +160,8 @@ non cambia la misura. Un chunk con i volumi e senza modello ha una vista 3D con 
   scheda con questo numero*, *più schede possibili*) e quelle la cui scheda è stata trovata ignorando il tipo o
   l'area. Un database che non si legge è segnalato in rosso accanto alla casella (*PyArchInit non leggibile*,
   l'errore nel suggerimento).
+- **Paradati e allegati** (dalla 2.4.0, sotto le schede): vedi
+  [Ricostruzioni, paradati e allegati](#ricostruzioni-paradati-e-allegati).
 - **Nomi delle persone** (spenta in partenza): vedi [Nomi delle persone](#nomi-delle-persone).
 
 ![Il passo 1 del pannello Pubblica sul web: Schede US da PyArchInit spuntata con il conto delle unità trovate, Quote delle USM e Nomi delle persone](../img/gui/web-pane-records.png){ width=420 }
@@ -171,7 +173,8 @@ formazione, scavo, misure, quote, rapporti, la scheda della muratura), 101 in tu
 chi ha scritto una scheda, i numeri di catalogo e gli elenchi di documenti e luoghi che fuori dal database non
 significano niente (27 colonne), e ogni colonna che un PyArchInit più nuovo aggiunge e il programma non conosce. Le
 tre colonne con i nomi delle persone (`schedatore`, `direttore_us`, `responsabile_us`) solo con la casella **Nomi
-delle persone**. Nessuna fotografia di un'unità va nel sito. Il passo 4 elenca le schede tra quello che diventa
+delle persone**. Nessuna fotografia di un'unità va nel sito senza la casella **Paradati e allegati**
+([sotto](#ricostruzioni-paradati-e-allegati)). Il passo 4 elenca le schede tra quello che diventa
 pubblico (**Controlla**, e `--dry-run` dalla riga di comando), e **Pubblica...** lo dice nella sua conferma:
 *diventano pubbliche anche le schede di 12 unità stratigrafiche, testi compresi: i nomi scritti dentro un testo non
 vengono cercati*. Un nome scritto dentro una descrizione, un'interpretazione o una nota viene pubblicato com'è
@@ -228,6 +231,131 @@ gruppo *Senza gruppo*.
 momento della costruzione, il pannello costruisce il sito senza le schede e lo dice nel pannello Log (*Sito senza le
 schede US: ...*); la costruzione non si ferma. La riga di comando invece si ferma: `ppg web build --pyarchinit`
 termina con il codice 1 e non costruisce niente quando il database non si legge (sotto).
+
+## Ricostruzioni, paradati e allegati
+
+Dalla 2.4.0 un sito con le schede delle unità può portare altre tre cose: gli **aspetti delle ipotesi ricostruttive**
+modellati in Blender, i **paradati** che dicono su che cosa si basa un'ipotesi, e gli **allegati** delle schede (le
+fotografie, i disegni e i documenti che PyArchInit collega a un'unità), con la **licenza** del sito.
+
+**Che cosa trova il visitatore.**
+
+- *I paradati.* In PyArchInit un documento (`DOC`), un estrattore (`Extractor`), un combinatore (`Combinar`) e una
+  proprietà (`property`) sono righe di `us_table` come le unità, distinte dal loro tipo, e i legami fra loro sono
+  scritti nei loro rapporti: sono i nodi dell'Extended Matrix. Ogni nodo che il sito pubblica ha la sua scheda, che si
+  apre come quella di un'unità (gli stessi campi, senza rapporti stratigrafici). La scheda di un'ipotesi (un'unità
+  virtuale) finisce con il suo **schema**: un piccolo grafo in colonne - le unità su cui si basa, l'ipotesi, le sue
+  proprietà, i combinatori, gli estrattori, i documenti - in cui ogni nodo è un pulsante che apre la sua scheda, e un
+  nodo che il sito non pubblica è testo semplice. **Apri in grande** mostra lo stesso grafo in una finestra grande,
+  per un grafo troppo largo per il pannello laterale (*Chiudi* o Esc la chiude). La scheda di un documento elenca le
+  **Ipotesi che si basano su questo documento**, ognuna un pulsante. Un'ipotesi disegnata nel programma e non ancora
+  in PyArchInit dice *non ancora in PyArchInit*.
+- *Gli allegati.* Sotto una scheda (di un'unità o di un nodo), **Allegati**: le immagini come miniature - un clic
+  mostra l'immagine intera nel pannello, con la sua didascalia - e i PDF e gli altri file come collegamenti che si
+  aprono a parte.
+- *La licenza.* In fondo alla pagina: il suo nome, un collegamento al suo testo quando l'indirizzo comincia con
+  `https://`, e dopo gli autori quando il sito è costruito con **Nomi delle persone**.
+- *Le ricostruzioni.* Un'ipotesi con un aspetto lo mostra nella vista 3D al posto del suo volume trasparente, e sulla
+  pianta la sua immagine vista dall'alto, ritagliata sulla sua impronta con un sottile contorno scuro; un clic
+  sull'una o sull'altra dà la scheda dell'ipotesi. In cima all'elenco dei livelli (pianta e 3D): **Resti** (il
+  modello, la nuvola, l'ortofoto, il rilievo e i volumi misurati; le ipotesi nascoste, anche i loro poligoni),
+  **Ricostruzione** (gli aspetti, e il volume trasparente di un'ipotesi che non ne ha; l'ortofoto, il rilievo e il DEM
+  nascosti) o **Entrambi**; la casella **Volumi** mostra ogni ipotesi come il suo volume trasparente invece del suo
+  aspetto; **Fasi**: *tutte*, o *una alla volta* con l'elenco delle fasi - i volumi, gli aspetti e i poligoni delle
+  unità delle altre fasi nascosti, quelli senza fase tenuti. Le fasi sono i gruppi dei volumi (le epoche del plugin
+  blender-em): ci sono anche in un sito senza aspetti.
+
+**La casella Paradati e allegati** nel passo 1 del pannello, sotto **Schede US da PyArchInit**: si può spuntare solo
+con le schede spuntate e PyArchInit collegato (il suo suggerimento dice perché quando non si può). Spuntare le schede
+la spunta anche - toglietela per pubblicare solo le schede; togliere le schede la toglie. Come le schede è spenta in
+partenza, ed è tenuta con le altre scelte del pannello. Gli aspetti sono il prodotto **Ricostruzione**, spuntato in
+partenza per un chunk le cui ipotesi ne hanno uno; richiedono il prodotto **Volumi delle US** (senza, una nota della
+costruzione) e non richiedono la casella.
+
+**Che cosa diventa pubblico** con la casella:
+
+- i paradati **collegati** alle unità pubblicate: da ogni unità con la scheda la costruzione segue i legami dei
+  rapporti (`>>` e `<<`), nel verso in cui sono scritti, finché uno dei due capi è un nodo dei paradati; un'unità o
+  un'ipotesi raggiunta è un capolinea. Un'unità raggiunta che il sito non pubblica compare in uno schema con il solo
+  nome, senza scheda né allegati. Il tipo di ogni legame (*has documentation*, *has property*, *has data
+  provenance*, *combines*, *extracted from*...) è letto come lo legge PyArchInit (le regole di connessione
+  dell'Extended Matrix, modello dei dati 1.6.72); un legame disegnato al contrario resta un legame generico e non è
+  percorso all'indietro. I paradati non collegati a nessuna unità pubblicata restano fuori, contati;
+- le schede di quei nodi, con le colonne delle schede delle unità (i nomi delle persone solo con la loro casella);
+- **tutti gli allegati** di ogni unità con la scheda e di ogni nodo dei paradati pubblicato: immagini, PDF e altri
+  file, puliti come sotto;
+- la **licenza** del sito.
+
+**La pulizia, e i suoi limiti.** Ogni immagine è rifatta: girata come dice il suo orientamento, i colori in sRGB, al
+massimo 2048 pixel sul lato lungo (mai ingrandita) con una miniatura di 256, senza EXIF, XMP, IPTC, posizione GPS,
+profilo di colore né altro testo dell'originale. Un PDF è riscritto (con pypdf, l'extra `pdf`, in `[all]` e nelle
+applicazioni) senza le informazioni del documento, senza l'XMP di nessuna sua parte, senza i nomi degli autori delle
+sue note, e le sue immagini JPEG senza EXIF, XMP e IPTC; il risultato è controllato. Un file è pubblicato con un
+numero (`media/3.jpg`), mai con il suo nome o il suo percorso; la sua didascalia è la descrizione del media in
+PyArchInit, con i percorsi del computer tolti. Che cosa il programma non fa:
+
+- non guarda dentro i testi: un nome scritto in una didascalia, nella descrizione di un nodo o in una scheda dei
+  paradati è pubblicato com'è scritto, come per le schede delle unità; né guarda che cosa mostra un'immagine;
+- non ha un pulitore per gli altri file (documenti d'ufficio, video, archivi, modelli 3D...), né per un PDF che non
+  riesce a riscrivere o a controllare (pypdf assente, cifrato, rovinato, immagini JPEG 2000): questi sono pubblicati
+  **come sono**, con quello che contengono i loro metadati, e ognuno è nominato nel passo 4 e nella conferma
+  (*metadati non rimossi*). Togliete dai media di PyArchInit, o dalla casella, quello che non deve andare.
+
+**Allegati lasciati fuori**, ognuno elencato nel passo 4 e nella conferma con il suo motivo:
+
+- il **contenuto attivo**, che girerebbe all'indirizzo del sito o in un lettore di PDF: i file `.html`, `.htm`,
+  `.xhtml`, `.xht`, `.shtml`, `.mht`, `.mhtml`, `.svg`, `.svgz`, `.js`, `.mjs`, `.cjs`, `.xml`, `.xsl`, `.xslt`;
+  ogni file i cui primi byte sono HTML, SVG o XML qualunque sia il suo nome - quindi anche i file di dati XML (KML,
+  GPX, GML, COLLADA, progetti QGIS, X3D...); e i PDF con script, azioni, file incorporati, contenuti multimediali o
+  moduli XFA;
+- le **immagini che non si leggono**, di cui quindi non si potevano togliere la posizione e i metadati: mai
+  pubblicate come sono. Quando PyArchInit ha una copia ridotta dell'immagine (la sua copia ridimensionata, altrimenti
+  la sua miniatura) il programma pulisce e pubblica quella, e dice quante immagini vengono da una copia così;
+- un file che manca da questo computer, uno su un archivio remoto (mai scaricato), uno oltre 315 MB.
+
+Un allegato senza didascalia è nominato negli elenchi con il suo numero e il suo chunk (*allegato 2 del chunk 1*).
+
+**Dimensioni e R2.** Gli allegati contano nella dimensione del sito con i raster, le sezioni e i disegni: al modello
+e alla nuvola va quello che resta del limite. Il passo 2 dice quanto ne prendono (*di cui allegati 12,3 MB*). Vanno
+dove vanno i dati: su Pages quando ogni file del sito ci sta (un file oltre 25 MiB manda i dati su R2), altrimenti
+nel bucket - tutti, anche quelli abbastanza piccoli da restare su Pages, perché la pagina legge ogni allegato
+all'indirizzo dei dati.
+
+**Licenza ed embargo.** PyArchInit tiene la licenza, gli embarghi e gli autori di un sito nel suo **archivio dei
+paradati**, un file GraphML `paradata_<sito>.graphml` (il nome del sito in minuscolo, ogni carattere che non è una
+lettera, una cifra o `_` reso `_`). Il programma lo legge soltanto, dove lo mette PyArchInit: per un database SQLite
+accanto al file del database; per PostgreSQL in `<radice>/<host>_<porta>_<database>/<sito>/`, dove la radice è
+`PYARCHINIT_WORKSPACE_DIR`, altrimenti l'impostazione di QGIS di PyArchInit *paradata_workspace* (letta dalle
+impostazioni del profilo che QGIS apre in partenza), altrimenti `pyarchinit/pyarchinit_DB_folder` nella vostra
+cartella home.
+
+- La **licenza** (il suo nome SPDX e il suo indirizzo) è scritta in fondo alla pagina, anche quando un embargo
+  trattiene i paradati. Siti con licenze diverse non ne hanno nessuna, e il passo 4 lo dice.
+- Un **embargo in vigore** trattiene i paradati del suo sito: le loro schede, i loro nodi e i loro allegati. È in
+  vigore quando uno degli embarghi del sito finisce dopo oggi, o quando la sua data manca o non si legge (una data si
+  legge come `AAAA-MM-GG`): un embargo che nessuno sa datare non è mai preso per finito. Le schede delle unità e i
+  loro allegati sono pubblicati comunque, e i codici dei paradati restano nei rapporti delle schede US come sono
+  scritti. Il motivo di un embargo non viene mai letto.
+- Un archivio che c'è ma **non si legge** trattiene i paradati come farebbe un embargo (potrebbe contenerne uno);
+  così un archivio che il programma non riesce a collocare (*archivio dei paradati non trovato*).
+- Un sito SQLite **senza archivio** non trattiene niente e non ha licenza.
+- Un archivio PostgreSQL **non trovato** non trattiene niente - la sua cartella dipende da impostazioni che il
+  programma può non vedere - ma il passo 4 lo nomina con la cartella in cui ha cercato (*paradata store not found
+  for a PostgreSQL database: looked in ...*): se PyArchInit tiene l'archivio altrove, un embargo che vi sta non si
+  vede. Controllate prima di pubblicare.
+- Gli **autori** vanno solo con **Nomi delle persone**, e solo quelli dei siti non trattenuti.
+
+**Il consenso.** Il passo 4 (**Controlla**, e `--dry-run` dalla riga di comando) e la conferma di **Pubblica...**
+elencano quello che i paradati aggiungono: quante schede di paradati e quanti allegati diventano pubblici (immagini,
+PDF, altri file; con più chunk, contati in ogni chunk che li pubblica), ogni file pubblicato con i suoi metadati,
+ogni allegato lasciato fuori e perché, i paradati lasciati fuori (non collegati a un'unità pubblicata, o trattenuti
+da un embargo), ogni sito trattenuto con la data del suo embargo o il motivo, che i codici dei paradati restano nei
+rapporti, le immagini prese dalla copia ridotta di PyArchInit, la licenza scritta sulla pagina o perché non c'è, e i
+problemi incontrati dalla costruzione (un database vecchio senza le tabelle dei media, un archivio non trovato). La
+costruzione scrive tutto questo in `.ppg-site-report.json` nella cartella del sito, un file nascosto che non viene
+mai pubblicato. Costruire di nuovo il sito chiede sempre un nuovo **Controlla**; e se la cartella del sito viene
+costruita di nuovo fra **Controlla** e **Pubblica...** (con `ppg web build`, per esempio) con un cambiamento qualsiasi
+in questi elenchi o nella licenza, la pubblicazione si ferma e chiede un nuovo controllo.
 
 ## Altri raster
 
@@ -310,6 +438,8 @@ layer, tabelle e legende). Nel progetto e in PyArchInit non cambia niente: i nom
 **La casella Nomi delle persone** (dalla 2.1.0, passo 1 del pannello, spenta in partenza; `ppg web build --people`,
 `export_site(people=True)`): spuntata, i nomi vanno nel sito - gli attributi qui sopra dovunque il sito li
 pubblicherebbe, e nelle schede delle unità il gruppo *Persone* con `schedatore`, `direttore_us` e `responsabile_us`.
+Dalla 2.4.0, con la casella **Paradati e allegati**, mette anche gli autori dei siti (dall'archivio dei paradati di
+PyArchInit) in fondo alla pagina, dopo la licenza.
 Gli account di chi ha scritto una scheda non vengono mai pubblicati, spuntata o no. Un sito costruito con i nomi lo
 dice in `site.json` (`"people": true`), il passo 4 li elenca tra quello che diventa pubblico e **Pubblica...** lo
 dice nella sua conferma (*diventano pubblici i nomi delle persone delle schede e dei disegni*). Se il sito viene
@@ -437,6 +567,7 @@ Dalla 2.1.0, con le schede delle unità e i nomi delle persone:
     ppg web build PROGETTO.ppg CARTELLA_SITO --pyarchinit --url DATABASE          # un percorso SQLite o un URL SQLAlchemy
     ppg web build PROGETTO.ppg CARTELLA_SITO --pyarchinit --usm-heights relative  # none (predefinito), relative, absolute
     ppg web build PROGETTO.ppg CARTELLA_SITO --people                             # anche i nomi delle persone
+    ppg web build PROGETTO.ppg CARTELLA_SITO --pyarchinit --paradata              # dalla 2.4.0: paradati, allegati, licenza
 
 `--pyarchinit` legge le righe di `us_table` dei siti delle unità (il database del `config.cfg` di PyArchInit, o
 `--url`), scrive `records: N of M units` e, per ogni unità senza scheda, il suo chunk e il motivo (`no number`, `no
@@ -446,6 +577,15 @@ nel pannello Log. `--usm-heights` è la scelta delle quote delle USM ([sopra](#s
 `--frame crs` le due quote vanno come sono scritte, qualunque cosa dica; `--people` funziona con o senza
 `--pyarchinit` (anche i nomi dei disegni). `--product proxies` sono i volumi delle US, tra i prodotti presi in
 partenza.
+
+`--paradata` (dalla 2.4.0, spenta in partenza, come la casella) aggiunge a `--pyarchinit` i paradati, gli allegati e
+la licenza ([sopra](#ricostruzioni-paradati-e-allegati)); senza `--pyarchinit` lo dice e non ne pubblica nessuno.
+Dopo la dimensione del sito scrive `paradata: N records, M attachments (X MB)`, poi ogni elemento lasciato fuori con
+il suo motivo, i siti trattenuti (`paradata held by an embargo until AAAA-MM-GG: ...`, `the embargo date of ...
+cannot be read`, `the paradata store of ... is not found`), ogni file pubblicato con i suoi metadati (`metadata not
+removed`) o lasciato fuori, i problemi incontrati (`problem: ...`) e perché non è scritta una licenza. Quando i
+paradati non si leggono dal database il sito è costruito senza, e l'errore è stampato. `--product looks` sono gli
+aspetti delle ipotesi (con `proxies`), anche loro tra i prodotti presi in partenza.
 
 ## Altri hosting
 

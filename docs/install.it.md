@@ -57,8 +57,9 @@ pip install -U pip && pip install "pyarchinit-photogrammetry[all]"
 ```
 
 `[all]` comprende modelli (Open3D), IFC, PostgreSQL, interfaccia desktop, scansioni E57, file raw delle
-fotocamere (rawpy) e colori
-Munsell; `[sam]` aggiunge Segment Anything 2.1 (PyTorch). Il nucleo nativo in Rust (mappe di
+fotocamere (rawpy), colori
+Munsell e pypdf (dalla 2.4.0: i PDF allegati a un sito web pubblicato riscritti senza i loro metadati; da solo è
+`[pdf]`); `[sam]` aggiunge Segment Anything 2.1 (PyTorch). Il nucleo nativo in Rust (mappe di
 profondità e ortofoto molto più veloci) è `[fast]` (`pip install "pyarchinit-photogrammetry[fast]"`: wheel per
 macOS, Windows x64 e Linux x86-64 e aarch64; altrove si costruisce dai sorgenti, sotto); le applicazioni desktop
 lo contengono già. Il PPK delle posizioni GNSS richiede il nucleo 0.5 o più recente, che contiene
