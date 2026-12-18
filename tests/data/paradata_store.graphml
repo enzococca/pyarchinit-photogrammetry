@@ -1,0 +1,51 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns" xmlns:y="http://www.yworks.com/xml/graphml">
+  <key id="d7" for="node" attr.name="pyarchinit.paradata_attrs" attr.type="string"/>
+  <key id="d3" for="node" yfiles.type="nodegraphics"/>
+  <key id="d0" for="node" attr.name="EMID" attr.type="string"/>
+  <key id="d5" for="node" attr.name="description" attr.type="string"/>
+  <key id="d1" for="node" attr.name="URI" attr.type="string"/>
+  <key id="d2" for="node" attr.name="url" attr.type="string"/>
+  <key for="node" id="d4" attr.name="pyarchinit.sito" attr.type="string"/><graph id="paradata_scavo_finto" edgedefault="directed">
+    <node id="019e0000-0000-7000-8000-000000000001">
+      <data key="d5">_s3d_node_type:AuthorNode</data>
+      <data key="d3">
+        <y:ImageNode>
+          <y:NodeLabel>Nome Finto</y:NodeLabel>
+        </y:ImageNode>
+      </data>
+      <data key="d0">019e0000-0000-7000-8000-000000000001</data>
+      <data key="d7">{"original_id": "019e0000-0000-7000-8000-000000000001", "paradata_attrs": "{\"sito\": \"Scavo Finto\", \"name\": \"Nome Finto\", \"role\": \"curator\"}", "sito": "Scavo Finto", "name": "Nome Finto", "orcid": "", "role": "curator", "node_uuid": "019e0000-0000-7000-8000-000000000001"}</data>
+    <data key="d4">Scavo Finto</data></node>
+    <node id="019e0000-0000-7000-8000-000000000002">
+      <data key="d5">_s3d_node_type:LicenseNode</data>
+      <data key="d3">
+        <y:ImageNode>
+          <y:NodeLabel>CC-BY-4.0</y:NodeLabel>
+        </y:ImageNode>
+      </data>
+      <data key="d0">019e0000-0000-7000-8000-000000000002</data>
+      <data key="d7">{"original_id": "019e0000-0000-7000-8000-000000000002", "sito": "Scavo Finto", "spdx_id": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/", "node_uuid": "019e0000-0000-7000-8000-000000000002"}</data>
+    <data key="d4">Scavo Finto</data></node>
+    <node id="019e0000-0000-7000-8000-000000000003">
+      <data key="d5">_s3d_node_type:EmbargoNode</data>
+      <data key="d3">
+        <y:ImageNode>
+          <y:NodeLabel>Embargo until 2099-01-01</y:NodeLabel>
+        </y:ImageNode>
+      </data>
+      <data key="d0">019e0000-0000-7000-8000-000000000003</data>
+      <data key="d7">{"sito": "Scavo Finto", "until_date": "2099-01-01", "reason": "Motivo inventato", "node_uuid": "019e0000-0000-7000-8000-000000000003"}</data>
+    <data key="d4">Scavo Finto</data></node>
+    <node id="019e0000-0000-7000-8000-000000000004">
+      <data key="d5">Un documento inventato
+_s3d_node_type:DocumentNode</data>
+      <data key="d3">
+        <y:ImageNode>
+          <y:NodeLabel>D.99</y:NodeLabel>
+        </y:ImageNode>
+      </data>
+      <data key="d0">019e0000-0000-7000-8000-000000000004</data>
+    <data key="d4">Scavo Finto</data></node>
+  </graph>
+</graphml>

@@ -56,7 +56,8 @@ pip install -U pip && pip install "pyarchinit-photogrammetry[all]"
 ```
 
 `[all]` brings the mesh (Open3D), IFC, PostgreSQL, the desktop interface, E57 scans, camera raw
-files (rawpy) and Munsell colours; `[sam]` adds Segment Anything 2.1 (PyTorch). The native core in Rust (depth maps and
+files (rawpy), Munsell colours and pypdf (since 2.4.0: the PDFs attached to a published web site rewritten without
+their metadata; alone it is `[pdf]`); `[sam]` adds Segment Anything 2.1 (PyTorch). The native core in Rust (depth maps and
 orthophotos several times faster) is `[fast]` (`pip install "pyarchinit-photogrammetry[fast]"`: wheels for macOS,
 Windows x64 and Linux x86-64 and aarch64; elsewhere it is built from the source, below); the desktop applications
 include it. The PPK of the GNSS positions needs the core 0.5 or later, which holds RTKLIB, and the

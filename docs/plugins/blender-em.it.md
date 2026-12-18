@@ -530,18 +530,18 @@ Limiti dell'aspetto realistico:
 * Ciò che il programma aggiorna in Blender azzera il suo *ripeti* (Ctrl+Shift+Z), non il suo *annulla*.
 * Chiudere il programma chiude il collegamento, mai Blender.
 
-**Quanto riesce un modello.** Il 17 dicembre 2026 a Qwen4-35B-A3B, sul servizio PCSS, sono state chieste in italiano dieci ricostruzioni su due
+**Quanto riesce un modello.** Il 17 e il 18 dicembre 2026 a Qwen4-35B-A3B, sul servizio PCSS, sono state chieste in italiano dieci ricostruzioni su due
 trincee sintetiche e una su una torre circolare a scarpa, tre volte ciascuna, misurando ciò che costruiva (altezze entro 5 cm, pianta entro il 10 %). Con gli strumenti
 come sono ora:
 
 | | ultimo giro | tutti i giri, mentre si correggevano gli strumenti |
 |---|---|---|
-| prima trincea | 14 su 15 | da 12 a 15 su 15, in 16 giri |
-| seconda trincea, il controllo (non richiesta dopo le ultime modifiche, sulle torri che pendono) | 14 su 15 | da 11 a 15 su 15, in 9 giri |
-| torre a scarpa | 3 su 3 | da 1 a 3 su 3, in 10 giri |
+| prima trincea | 15 su 15 | da 12 a 15 su 15, in 17 giri |
+| seconda trincea, il controllo | 14 su 15 | da 11 a 15 su 15, in 10 giri |
+| torre a scarpa | 3 su 3 | da 1 a 3 su 3, in 11 giri |
 
 Un primo giro, quando il plugin non faceva ancora da sé i solidi, ne aveva dati 5 su 15. Gli strumenti sono stati migliorati sulla prima trincea, quindi dice poco di altri siti, e due messaggi sono stati corretti dopo un errore visto sul controllo: nemmeno
-questo è del tutto a parte. Sulle trincee, in tutti i giri, è fallita circa una richiesta su dieci; sulla torre 7 su 30. Controlla le misure. Che cosa è fallito: un'ipotesi costruita e poi non
+questo è del tutto a parte. Sulle trincee, in tutti i giri, è fallita circa una richiesta su dieci; sulla torre 7 su 33. Controlla le misure. Che cosa è fallito: un'ipotesi costruita e poi non
 proposta, la luce di una porta misurata male, un basamento a due gradini con il gradino alla quota sbagliata, una torre cominciata da terra invece che dalla sommità dei resti, un arco cominciato 30 cm sotto i pilastri che aveva misurato. Non sono stati provati né
 resti veri né altri modelli.
 
@@ -555,6 +555,24 @@ epoche. Il visualizzatore li mostra nella legenda di *Volumi delle US*, colorati
 gruppo; i volumi che non stanno in nessun gruppo vanno sotto *Senza gruppo*, con i colori del programma. Si inviano
 solo nomi, colori e numeri delle unità: nulla della scena di Blender (percorsi, sistema di riferimento, traslazione)
 arriva al sito, e senza un em.json leggibile il sito si costruisce senza gruppi.
+
+**Gli aspetti delle ipotesi.** Da pyarchinit-photogrammetry 2.4.0 il sito può mostrare un'ipotesi com'è in Blender,
+al posto del suo volume trasparente, con i comandi *Resti*, *Ricostruzione* ed *Entrambi*
+([ricostruzioni, paradati e allegati](../gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)). Il programma
+legge l'aspetto dalla voce dell'ipotesi fra i proxy del chunk (`entry["look"]`,
+[il formato](../api.it.md#il-rilievo-come-sito-web)): un binario glTF e un'immagine vista dall'alto con i suoi
+limiti, entrambi nella cartella `proxies/` del chunk. Che cosa deve essere un aspetto, per chiunque lo scriva:
+
+* **Y in alto**, come in glTF (il programma lo porta alla Z in alto del sito);
+* le posizioni **relative a `origin`**, il punto del mondo scritto con lui: un float32 non tiene le coordinate vere,
+  e una posizione a più di 100 km dall'origine fa rifiutare l'aspetto;
+* **niente Draco, meshopt, Basis o WebP**: la pagina non porta decodificatori, e un aspetto che ne richiede uno resta
+  fuori;
+* le texture **JPEG o PNG incorporate** nel GLB (nessun file nominato fuori), al massimo 1024 pixel per lato, anche
+  l'immagine della pianta; al massimo 20.000 facce, a contatto con la scatola del suo volume.
+
+Un aspetto che non va bene resta fuori con una nota della costruzione, e il suo volume resta nel sito com'è. Nomi,
+`extras`, generatore e metadati delle texture sono tolti da ogni aspetto prima della pubblicazione.
 
 ## Tempo reale: come funziona { #realtime }
 

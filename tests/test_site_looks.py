@@ -31,7 +31,7 @@ def test_every_word_of_the_page_is_in_both_languages():
     assert set(words) == {"it", "en"}
     assert words["it"] == words["en"], words["it"] ^ words["en"]
     used = set()
-    for name in ("main.js", "records.js", "extras.js"):
+    for name in ("main.js", "records.js", "extras.js", "paradata.js"):
         used |= set(re.findall(r"\bword\('(\w+)'\)", (APP / name).read_text(encoding="utf-8")))
     assert used - words["it"] == set()
     looks = {"layerStyle", "opacity", "colour", "lineWidth", "pointSize", "fill", "fillOpacity", "reset"}

@@ -145,7 +145,7 @@ model gets a 3D view with the volumes alone.
 
 ![A unit's record in the published site: the fields by group and the relations as buttons](../img/gui/web-site-record.png)
 
-**The two boxes** in step 1 of the pane, under the products:
+**The boxes** in step 1 of the pane, under the products:
 
 - **Unit records from PyArchInit** (off by default) can be ticked once PyArchInit is connected (*PyArchInit* menu);
   until then its tooltip says so. Ticked, the pane says beside it how many units of the ticked chunks have their
@@ -153,6 +153,8 @@ model gets a 3D view with the volumes alone.
   ticked; its tooltip lists the units without a record with the reason (*no number*, *no site*, *no record with this
   number*, *several possible records*) and those whose record was found ignoring the type or the area. A database
   that cannot be read is said in red beside the box (*PyArchInit cannot be read*, the error in its tooltip).
+- **Paradata and attachments** (since 2.4.0, under the records): see
+  [Reconstructions, paradata and attachments](#reconstructions-paradata-and-attachments).
 - **Names of people** (off by default): see [Names of people](#names-of-people).
 
 ![Step 1 of the pane Publish on the web: Unit records from PyArchInit ticked with the count of the units matched, Heights of the masonry units and Names of people](../img/gui/web-pane-records.png){ width=420 }
@@ -164,7 +166,8 @@ excavation, measures, heights, relations, the masonry tab), 101 in all, with the
 of whoever wrote a record, the catalogue numbers and the lists of documents and places that mean nothing outside the
 database (27 columns), and any column that a newer PyArchInit adds and the program does not know. The three columns
 with the names of people (`schedatore`, `direttore_us`, `responsabile_us`) only with the box **Names of people**. No
-photograph of a unit goes to the site. Step 4 lists the records under what becomes public (**Check**, and
+photograph of a unit goes to the site without the box **Paradata and attachments**
+([below](#reconstructions-paradata-and-attachments)). Step 4 lists the records under what becomes public (**Check**, and
 `--dry-run` on the command line), and **Publish...** says it in its confirmation: *the records of 12 stratigraphic
 units become public too, their texts included: names typed in a text are not looked for*. A name written inside a
 description, an interpretation or a note is published as it is written, with the box **Names of people** on or off:
@@ -217,6 +220,133 @@ then the legend has a switch for each group, the volumes in no group in a last g
 the moment of the build, the pane builds the site without the records and says so in the Log pane (*Site without
 the unit records: ...*); the build is not stopped. The command line instead stops: `ppg web build --pyarchinit`
 ends with code 1 and builds nothing when the database cannot be read (below).
+
+## Reconstructions, paradata and attachments
+
+Since 2.4.0 a site with the unit records can carry three things more: the **looks of the reconstructive hypotheses**
+modelled in Blender, the **paradata** that tell what a hypothesis rests on, and the **attachments** of the records
+(the photographs, drawings and documents that PyArchInit links to a unit), with the **licence** of the site.
+
+**What the visitor gets.**
+
+- *The paradata.* In PyArchInit a document (`DOC`), an extractor (`Extractor`), a combiner (`Combinar`) and a
+  property (`property`) are rows of `us_table` like the units, told apart by their type, and the links between them
+  are written in their relations: these are the nodes of the Extended Matrix. Each node the site publishes has its
+  record, opened like that of a unit (the same fields, no stratigraphic relations). The record of a hypothesis (a
+  virtual unit) ends with its **card**: a small graph in columns - the units it rests on, the hypothesis, its
+  properties, the combiners, the extractors, the documents - in which every node is a button that opens its record,
+  and a node the site does not publish is plain text. **Open wide** shows the same graph in a large window, for a
+  graph too wide for the side panel (*Close* or Esc closes it). The record of a document lists the **Hypotheses
+  resting on this document**, each a button. A hypothesis drawn in the program and not yet in PyArchInit says *not
+  yet in PyArchInit*.
+- *The attachments.* Under a record (of a unit or of a node), **Attachments**: the pictures as thumbnails - a click
+  shows the picture whole in the panel, with its caption - and the PDFs and the other files as links that open
+  apart.
+- *The licence.* At the foot of the page: its name, a link to its text when the address starts with `https://`,
+  and the authors after it when the site is built with **Names of people**.
+- *The reconstructions.* A hypothesis with a look shows it in the 3D view in place of its translucent volume, and
+  on the plan its picture seen from above, cut to its footprint with a thin dark outline; a click on either gives the
+  record of the hypothesis. At the head of the list of the layers (plan and 3D): **Remains** (the model, the cloud,
+  the orthophoto, the relief and the volumes measured; the hypotheses hidden, their polygons too), **Reconstruction**
+  (the looks, and the translucent volume of a hypothesis without one; on the plan the orthophoto, the relief and the
+  DEM hidden, the units and the drawings kept; in the 3D view the model, the cloud and the measured volumes hidden)
+  or **Both**; the box **Volumes** shows every hypothesis as its translucent volume instead of its look; **Phases**:
+  *all*, or *one at a time* with the list of the phases - the volumes, the looks and the unit polygons of the other
+  phases hidden, those in no phase kept. The phases are the groups of the volumes (the epochs of the blender-em
+  plugin): they are there also on a site without looks.
+
+**The box Paradata and attachments** in step 1 of the pane, under **Unit records from PyArchInit**: it can be
+ticked only with the records ticked and PyArchInit connected (its tooltip says why when it cannot). Ticking the
+records ticks it too - untick it to publish the records alone; unticking the records unticks it. Like the records it
+is off at first, and it is kept with the other settings of the pane. The looks are the product **Reconstruction**,
+ticked by default for a chunk whose hypotheses have one; they need the product **Unit volumes** (without it, a note
+of the build) and do not need the box.
+
+**What becomes public** with the box:
+
+- the paradata **connected** to the published units: from each unit with a record the build follows the links of
+  the relations (`>>` and `<<`), in the direction written, as long as one of the two ends is a paradata node; a unit
+  or a hypothesis reached is an end. A unit reached that the site does not publish appears in a card by its name
+  alone, without record or attachments. The type of each link (*has documentation*, *has property*, *has data
+  provenance*, *combines*, *extracted from*...) is read as PyArchInit reads it (the connection rules of the Extended
+  Matrix, data model 1.6.72); a link drawn the wrong way round stays a generic link and is not walked backwards.
+  Paradata connected to no published unit are left out and counted;
+- the records of those nodes, with the columns of the records of the units (the names of people only with their
+  box);
+- **every attachment** of each unit with a record and of each paradata node published: images, PDFs and other
+  files, cleaned as below;
+- the **licence** of the site.
+
+**The cleaning, and its limits.** Every image is made again: turned as its orientation says, its colours in sRGB, at
+most 2048 pixels on its long side (never enlarged) with a thumbnail of 256, without EXIF, XMP, IPTC, GPS position,
+colour profile or any other text of the original. A PDF is rewritten (with pypdf, the extra `pdf`, in `[all]` and in
+the applications) without its document information, without the XMP of any of its parts, without the names of the
+authors of its notes, and its JPEG pictures without their EXIF, XMP and IPTC; the result is checked. A file is
+published under a number (`media/3.jpg`), never under its name or its path; its caption is the description of the
+media in PyArchInit, with the paths of the computer cut out. What the program does not do:
+
+- it does not look into the texts: a name typed in a caption, a description of a node or a record of the paradata is
+  published as it is written, as with the records of the units; nor does it look at what a picture shows;
+- it has no cleaner for the other files (office documents, videos, archives, 3D models...), nor for a PDF it cannot
+  rewrite or check (pypdf missing, encrypted, broken, JPEG 2000 pictures): those are published **as they are**, with
+  whatever their metadata hold, and each is named in step 4 and in the confirmation (*metadata not removed*). Leave
+  out of PyArchInit's media, or of the box, what must not go.
+
+**Attachments left out**, each listed in step 4 and in the confirmation with its reason:
+
+- **active content**, which would run on the address of the site or in a PDF reader: the files `.html`, `.htm`,
+  `.xhtml`, `.xht`, `.shtml`, `.mht`, `.mhtml`, `.svg`, `.svgz`, `.js`, `.mjs`, `.cjs`, `.xml`, `.xsl`, `.xslt`;
+  the XML data files `.kml`, `.kmz`, `.gpx`, `.gml`, `.qgs`, `.qgz`, `.dae`, `.x3d`, `.xsd`, `.rss`, `.atom`, `.rdf`,
+  `.owl`, `.xspf`; any file whose first bytes are markup (`<` followed by a letter, `?` or `!`: HTML, SVG, XML of
+  any kind) whatever its name; and the PDFs with scripts, actions, embedded files, rich media or XFA forms;
+- the **images that cannot be read**, whose position and metadata could therefore not be removed: never published as
+  they are. When PyArchInit has a reduced copy of the image (its resized copy, else its thumbnail) the program cleans
+  and publishes that instead, and says how many images came from such a copy;
+- a file missing from this computer, one that cannot be read, one on a remote store (never downloaded), one over
+  315 MB.
+
+An attachment without a caption is named in the lists by its number and its chunk (*attachment 2 of chunk 1*).
+
+**Sizes and R2.** The attachments count in the size of the site with the rasters, the sections and the drawings:
+the model and the cloud get what is left of the budget. Step 2 says how much of the size they take (*of which
+attachments 12.3 MB*). They go wherever the data go: on Pages when every file of the site fits (a file over 25 MiB,
+or more than 20,000 files in all, sends the data to R2), else in the bucket - all of them, even those small enough to stay on Pages, since the page
+reads every attachment at the address of the data.
+
+**Licence and embargo.** PyArchInit keeps the licence, the embargoes and the authors of a site in its **paradata
+store**, a GraphML file `paradata_<site>.graphml` (the name of the site in lower case, each character that is not a
+letter, a digit or `_` made `_`, the `_` at its two ends dropped). The program only reads it, where PyArchInit puts it: for a SQLite database beside
+the database file; for PostgreSQL in `<root>/<host>_<port>_<database>/<site>/`, the root being
+`PYARCHINIT_WORKSPACE_DIR`, else PyArchInit's QGIS setting *paradata_workspace* (read from the settings of the QGIS
+profile that opens by default), else `pyarchinit/pyarchinit_DB_folder` in your home folder.
+
+- The **licence** (its SPDX name and its address) is written at the foot of the page, also when an embargo holds the
+  paradata back. Sites with different licences get none, and step 4 says so.
+- An **embargo in force** holds back the paradata of its site: their records, their nodes and their attachments. It
+  is in force when one of the embargoes of the site ends after today, or when its date is missing or cannot be read
+  (a date is read as `YYYY-MM-DD`): an embargo nobody can date is never taken as ended. The records of the units and
+  their attachments are still published, and the codes of the paradata stay in the relations of the unit records as
+  they are written. The reason of an embargo is never read.
+- A store that is there but **cannot be read** holds the paradata back as an embargo would (it may hold one), and is
+  named as such (*paradata store not readable*); so does a store the program cannot place (*paradata store not
+  found*).
+- A SQLite site **without a store** holds nothing back and has no licence.
+- A PostgreSQL store **not found** holds nothing back - its folder depends on settings the program may not see - but
+  step 4 names it with the folder looked in (*paradata store not found for a PostgreSQL database: looked in ...*):
+  if PyArchInit keeps the store elsewhere, an embargo in it is not seen. Check before publishing.
+- The **authors** go only with **Names of people**, and only those of the sites not held back.
+
+**The consent.** Step 4 (**Check**, and `--dry-run` on the command line) and the confirmation of **Publish...** list
+what the paradata add: how many paradata records and attachments become public (images, PDFs, other files; with
+several chunks, counted in every chunk that publishes them), each file published with its metadata, each attachment
+left out and why, the paradata left out (not connected to a published unit, or held by an embargo), each site held
+back with the date of its embargo or the reason, that the codes of the paradata stay in the relations, the images
+taken from PyArchInit's reduced copy, the licence written on the page or why there is none, and the problems met by
+the build (an old database without the media tables, a store not found). The build writes all this in
+`.ppg-site-report.json` in the site folder, a hidden file that is never published. Building the site again always
+asks for a new **Check**; and if the site folder is built again between **Check** and **Publish...** (by
+`ppg web build`, for instance) with any change in these lists or in the licence, the publication stops and asks for
+a new check.
 
 ## Other rasters
 
@@ -298,6 +428,8 @@ layers, tables and legends). Nothing changes in the project or in PyArchInit: th
 **The box Names of people** (since 2.1.0, step 1 of the pane, off by default; `ppg web build --people`,
 `export_site(people=True)`): ticked, the names go to the site - the attributes above wherever the site would publish
 them, and in the records of the units the group *People* with `schedatore`, `direttore_us` and `responsabile_us`.
+Since 2.4.0, with the box **Paradata and attachments**, it also puts the authors of the sites (from PyArchInit's
+paradata store) at the foot of the page, after the licence.
 The accounts of whoever wrote a record are never published, ticked or not. A site built with the names says so in
 `site.json` (`"people": true`), step 4 lists them under what becomes public and **Publish...** says it in its
 confirmation (*the names of people of the records and drawings become public*). If the site is built again between
@@ -424,6 +556,7 @@ The site itself is built by `ppg web build` ([A survey as a web site](../api.md#
     ppg web build PROJECT.ppg SITE_FOLDER --pyarchinit --url DATABASE          # a SQLite path or an SQLAlchemy URL
     ppg web build PROJECT.ppg SITE_FOLDER --pyarchinit --usm-heights relative  # none (default), relative, absolute
     ppg web build PROJECT.ppg SITE_FOLDER --people                             # the names of people too
+    ppg web build PROJECT.ppg SITE_FOLDER --pyarchinit --paradata              # since 2.4.0: paradata, attachments, licence
 
 `--pyarchinit` reads the rows of `us_table` of the sites of the units (the database of PyArchInit's `config.cfg`,
 or `--url`), prints `records: N of M units` and, for each unit without a record, its chunk and the reason (`no
@@ -432,6 +565,15 @@ read: ...` and ends with code 1, building nothing - unlike the pane, which build
 says so in the Log pane. `--usm-heights` is the choice of the heights of the masonry units
 ([above](#unit-records-and-volumes)); with `--frame crs` both heights go as written, whatever it says; `--people` works with or without `--pyarchinit`
 (the names of the drawings too). `--product proxies` is the unit volumes, among the products taken by default.
+
+`--paradata` (since 2.4.0, off by default, like the box) adds to `--pyarchinit` the paradata, the attachments and
+the licence ([above](#reconstructions-paradata-and-attachments)); without `--pyarchinit` it says so and publishes
+none. After the size of the site it prints `paradata: N records, M attachments (X MB)`, then each item left out
+with its reason, the sites held back (`paradata held by an embargo until YYYY-MM-DD: ...`, `the embargo date of
+... cannot be read`, `the paradata store of ... is not found`, `the paradata store of ... cannot be read`), each file published with its metadata
+(`metadata not removed`) or left out, the problems met (`problem: ...`) and why no licence is written. When the
+paradata cannot be read from the database the site is built without them, and the error is printed.
+`--product looks` is the looks of the hypotheses (with `proxies`), also among the products taken by default.
 
 ## Other hostings
 

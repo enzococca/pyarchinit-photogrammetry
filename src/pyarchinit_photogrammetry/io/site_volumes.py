@@ -288,7 +288,8 @@ def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict |
     return None
 
 
-def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, notes: list[str]) -> dict | None:
+def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, notes: list[str],
+          looks=None) -> dict | None:
     """Write the volumes ``prepared`` (:func:`prepare`) of ``chunk`` in ``data``: ``proxies.glb`` (one mesh and one
     node per volume, named by its key, Y-up as the tiles of the model) and ``proxies.json`` (what the viewer shows
     of each), and return their layer of ``site.json``; None when no volume is left (``prepared`` None).
@@ -299,7 +300,9 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
     its index). The ``sito`` of an entry, its file and its ids are never written. A reconstructive hypothesis
     (:func:`..archaeo.proxies.is_virtual`) has ``virtual: true``, the colour of the virtual units of the Extended
     Matrix and an ``opacity`` of its own, whatever its group; a volume that is an estimate
-    (:func:`..archaeo.proxies.is_approximate`) has ``approximate: true``."""
+    (:func:`..archaeo.proxies.is_approximate`) has ``approximate: true``. ``looks``: the ids (``id(entry)``) of the
+    hypotheses whose look goes on the site (:func:`.site_reconstructions.check`): those, and only those, have
+    ``look: true``."""
     import json
 
     from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_approximate, is_virtual, \
@@ -337,6 +340,8 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
             v.update(virtual=True, colour=VIRTUAL_COLOUR, opacity=VIRTUAL_OPACITY)
         if is_approximate(e):
             v["approximate"] = True
+        if looks and id(e) in looks:
+            v["look"] = True
     (data / "proxies.glb").write_bytes(prepared["blob"])
     (data / "proxies.json").write_text(json.dumps({"title": TITLES["volumes"], "volumes": volumes,
                                                    "groups": legend},
