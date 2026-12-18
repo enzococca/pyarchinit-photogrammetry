@@ -11,7 +11,10 @@ the direction the row wrote it. An edge allowed only the other way round stays :
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from ..archaeo.proxies import is_virtual
+from .site_records import NO_ROW, SEVERAL
 
 #: The paradata codes of ``unita_tipo``, spelt as PyArchInit writes them.
 PARADATA_TYPES = ("DOC", "Extractor", "Combinar", "property")
@@ -118,3 +121,249 @@ def edge_type(source_tipo, target_tipo) -> str:
         if source & sources and target & targets:
             return name
     return GENERIC
+
+
+# --- the paradata graph of a chunk (design 6.2 "Only the connected part", 7.1, 7.3) ---
+
+#: The kinds of the paradata nodes, in the order their keys are numbered.
+PARADATA_KINDS = ("document", "extractor", "combiner", "property")
+
+OTHER_AREA = "other area"
+LINK = "link"
+
+
+def _text(value) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _code(value) -> str:
+    return _text(value).casefold()
+
+
+def is_paradata(row: dict) -> bool:
+    """Whether ``row`` of ``us_table`` is a paradata node (a document, an extractor, a combiner or a property)."""
+    return node_kind(row.get("unita_tipo")) in PARADATA_KINDS
+
+
+def _twins(rows: list[dict]) -> set[int]:
+    """The ids of the paradata rows whose (site, area, code) another paradata row shares: never a target nor a
+    source, as no link can tell them apart."""
+    seen: dict[tuple, list[dict]] = {}
+    for r in rows:
+        if is_paradata(r):
+            seen.setdefault((_text(r.get("sito")), _text(r.get("area")), _code(r.get("us"))), []).append(r)
+    return {id(r) for group in seen.values() if len(group) > 1 for r in group}
+
+
+def _resolve(same: list[dict], row: dict, area: str) -> tuple[dict | None, str]:
+    """:func:`resolve` among ``same``, the rows of the target's site with its code."""
+    family = is_paradata(row)
+    mine = [r for r in same if is_paradata(r) == family]
+    other = [r for r in same if is_paradata(r) != family]
+    here = [[r for r in group if _text(r.get("area")) == area] for group in (mine, other)]
+    if any(here):
+        steps, reason = here, ""
+    else:
+        steps, reason = [mine, other], OTHER_AREA
+    for found in steps:
+        if len(found) == 1:
+            return found[0], reason
+        if found:
+            return None, SEVERAL
+    return None, NO_ROW
+
+
+def resolve(rows: list[dict], row: dict, code, area, site) -> tuple[dict | None, str]:
+    """The row a ``>>`` / ``<<`` entry of ``row`` (``code``, ``area``, ``site``) names, and a note.
+
+    The site and the area are the entry's, else ``row``'s; the code is compared trimmed and casefolded. Within that
+    area the rows of ``row``'s family (paradata for a paradata row, units for a unit) come first, then the other
+    family; when the area has no row of either, the rows of the site with that code in every area, ``row``'s
+    family first, and the one found carries ``"other area"``. Exactly one row in a step gives it; several end the
+    search (``"several rows"``, never a guess on a looser step); none at all gives ``"no row"``."""
+    site, area, code = _text(site) or _text(row.get("sito")), _text(area) or _text(row.get("area")), _code(code)
+    if not code:
+        return None, NO_ROW
+    same = [r for r in rows if _text(r.get("sito")) == site and _code(r.get("us")) == code]
+    return _resolve(same, row, area)
+
+
+def _label(row: dict) -> str:
+    return f"{canonical_type(row.get('unita_tipo')) or 'US'} {_text(row.get('us'))}"
+
+
+def _links(rows: list[dict]) -> tuple[list[tuple[int, int, str]], list[tuple[int, dict]]]:
+    """:func:`edges`, the report entries with the id of the row that wrote them."""
+    from ..pyarchinit.bridge import parse_relationships
+
+    twins = _twins(rows)
+    index: dict[tuple[str, str], list[dict]] = {}
+    for r in rows:
+        index.setdefault((_text(r.get("sito")), _code(r.get("us"))), []).append(r)
+    out: dict[tuple[int, int, str], None] = {}
+    report: list[tuple[int, dict]] = []
+    for row in rows:
+        if id(row) in twins:
+            continue
+        try:
+            relations = parse_relationships(row.get("rapporti"))
+        except Exception:  # noqa: BLE001 - a broken text gives no link, never a failed site
+            continue
+        for kind, code, area, site in relations:
+            kind = _text(kind)
+            if kind not in (">>", "<<") or not _text(code):
+                continue
+            site = _text(site) or _text(row.get("sito"))
+            target, reason = _resolve(index.get((site, _code(code)), []), row,
+                                      _text(area) or _text(row.get("area")))
+            if reason:
+                report.append((id(row), {"what": LINK, "label": f"{_label(row)} {kind} {_text(code)}",
+                                         "reason": reason}))
+            if target is None or target is row:
+                continue
+            source, target = (row, target) if kind == ">>" else (target, row)
+            out[(id(source), id(target), edge_type(source.get("unita_tipo"), target.get("unita_tipo")))] = None
+    return list(out), report
+
+
+def edges(rows: list[dict]) -> tuple[list[tuple[int, int, str]], list[dict]]:
+    """The paradata links written in ``rows`` (``rapporti`` entries ``>>``, row -> target, and ``<<``, target ->
+    row; :func:`resolve`), as ``(id(source), id(target), edge type)`` (:func:`edge_type`, in the direction of the
+    link), each once, and the report: ``{"what": "link", "label": "<tipo> <us> >> <code>", "reason"}`` for every
+    link with no row, with several, or found in another area. The ordinary relations are not links. Paradata rows
+    that share their site, area and code are never sources (nor targets: :func:`resolve` finds them both)."""
+    found, report = _links(rows)
+    return found, [entry for _id, entry in report]
+
+
+@dataclass
+class ChunkParadata:
+    """The paradata of the published units of a chunk (:func:`chunk_paradata`): ``nodes`` (key -> ``{"kind",
+    "label", "record", "media"}``), ``edges`` (``[from, to, type]``), ``rests_on`` (document key -> the keys of
+    the hypotheses resting on it), ``records`` (paradata key -> record, as ``records.json`` holds them),
+    ``media_of`` (node key -> ``id_us``, whose attachments are read), ``generic`` (the ``generic_connection``
+    edges kept) and ``report``."""
+    nodes: dict
+    edges: list[list[str]]
+    rests_on: dict[str, list[str]]
+    records: dict[str, dict]
+    media_of: dict[str, int] = field(default_factory=dict)
+    generic: int = 0
+    report: list[dict] = field(default_factory=list)
+
+
+def _follows(edge: str, source: dict, target: dict) -> bool:
+    """Whether the walk goes along ``edge`` from ``source`` to ``target``: a typed edge with a paradata end, a
+    generic one between two paradata rows."""
+    if edge == GENERIC:
+        return is_paradata(source) and is_paradata(target)
+    return is_paradata(source) or is_paradata(target)
+
+
+def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, people, scrub,
+                   held_sites: frozenset[str] = frozenset()) -> ChunkParadata | None:
+    """The part of the paradata of ``rows`` connected to the units of a chunk that have a record (``records``,
+    :class:`.site_records.ChunkRecords`), or None when no paradata row is connected.
+
+    The walk starts from those units and goes forward along the links (:func:`edges`) it :func:`_follows`; a unit
+    or a hypothesis reached is an end, never left (a document never comes in through a unit, design 6.2): an
+    unpublished one becomes a node ``x1``, ``x2``... with no record. The paradata rows of a site in ``held_sites``
+    (an embargo) are never reached. An edge is kept when both its ends are and one is a paradata row. The paradata
+    rows kept get the keys ``p1``, ``p2``... in the order (site, area, kind - documents, extractors, combiners,
+    properties -, code) and records built as the units' (``frame``, ``dz``, ``fixed``, ``usm_heights``,
+    ``people``, ``scrub``: :func:`.site_records.chunk_records`) with no relations. ``rests_on``: for every
+    document kept, the hypotheses that reach it forward along :data:`REST_EDGES` only, through no other unit or
+    hypothesis."""
+    from .site_records import _natural, _record, _type, field_value, published_columns
+
+    scrub = scrub or (lambda text: text)
+    held = {_text(s) for s in held_sites}
+    by_id = {id(r): r for r in rows}
+    found, link_report = _links(rows)
+    out_of: dict[int, list[tuple[int, str]]] = {}
+    for s, t, e in found:
+        out_of.setdefault(s, []).append((t, e))
+
+    def blocked(r: dict) -> bool:
+        return is_paradata(r) and _text(r.get("sito")) in held
+
+    published = {id(r): key for key, r in records.rows.items()}
+    kept: dict[int, dict] = {id(r): r for r in records.rows.values()}
+    todo = list(kept)
+    while todo:
+        here = kept[todo.pop(0)]
+        for t, e in out_of.get(id(here), []):
+            target = by_id[t]
+            if t in kept or blocked(target) or not _follows(e, here, target):
+                continue
+            kept[t] = target
+            if is_paradata(target):  # a unit or a hypothesis reached is an end
+                todo.append(t)
+    if not any(is_paradata(r) for r in kept.values()):
+        return None
+
+    order = {k: n for n, k in enumerate(PARADATA_KINDS)}
+
+    def place(r: dict) -> tuple:
+        return _text(r.get("sito")), _text(r.get("area"))
+
+    paradata = sorted((r for r in kept.values() if is_paradata(r)),
+                      key=lambda r: (*place(r), order[node_kind(r.get("unita_tipo"))],
+                                     _natural(_text(r.get("us")))))
+    others = sorted((r for i, r in kept.items() if not is_paradata(r) and i not in published),
+                    key=lambda r: (*place(r), _type(r.get("unita_tipo")), _natural(_text(r.get("us")))))
+    key_of = dict(published)
+    key_of.update({id(r): f"p{n}" for n, r in enumerate(paradata, 1)})
+    key_of.update({id(r): f"x{n}" for n, r in enumerate(others, 1)})
+
+    nodes: dict[str, dict] = {}
+    media_of: dict[str, int] = {}
+    for r in sorted(kept.values(), key=lambda r: _natural(key_of[id(r)])):
+        key = key_of[id(r)]
+        has_record = id(r) in published or is_paradata(r)
+        nodes[key] = {"kind": node_kind(r.get("unita_tipo")), "label": scrub(_label(r)),
+                      "record": key if has_record else None, "media": []}
+        try:
+            media_of[key] = int(r.get("id_us"))
+        except (TypeError, ValueError):
+            pass
+
+    kept_edges = [[key_of[s], key_of[t], e] for s, t, e in found
+                  if s in kept and t in kept and (is_paradata(by_id[s]) or is_paradata(by_id[t]))]
+    kept_edges.sort(key=lambda x: (_natural(x[0]), _natural(x[1]), x[2]))
+
+    forward: dict[str, list[str]] = {}
+    for s, t, e in kept_edges:
+        if e in REST_EDGES:
+            forward.setdefault(s, []).append(t)
+    rests_on: dict[str, list[str]] = {key_of[id(r)]: [] for r in paradata
+                                      if node_kind(r.get("unita_tipo")) == "document"}
+    for start, node in nodes.items():
+        if node["kind"] != "hypothesis":
+            continue
+        seen, todo_keys = {start}, [start]
+        while todo_keys:
+            here_key = todo_keys.pop()
+            for t in forward.get(here_key, []):
+                if t in seen:
+                    continue
+                seen.add(t)
+                if t in rests_on and start not in rests_on[t]:
+                    rests_on[t].append(start)
+                if nodes[t]["kind"] not in ("unit", "hypothesis"):
+                    todo_keys.append(t)
+    for key in rests_on:
+        rests_on[key].sort(key=_natural)
+
+    columns = published_columns(people)
+    paradata_records = {}
+    for r in paradata:
+        definition = field_value("d_stratigrafica", r.get("d_stratigrafica"), scrub)
+        title = _label(r) + (f" - {definition}" if definition not in (None, "") else "")
+        paradata_records[key_of[id(r)]] = {
+            "title": scrub(title),
+            "groups": _record(r, columns, frame=frame, dz=dz, fixed=fixed, usm_heights=usm_heights, scrub=scrub),
+            "relations": []}
+    report = [entry for writer, entry in link_report if writer in kept]
+    return ChunkParadata(nodes=nodes, edges=kept_edges, rests_on=rests_on, records=paradata_records,
+                         media_of=media_of, generic=sum(1 for e in kept_edges if e[2] == GENERIC), report=report)
