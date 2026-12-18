@@ -634,7 +634,10 @@ def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_win
                               "left_out": [{"label": "Pianta", "type": "active", "reason": "active content",
                                             "chunk": "0"},
                                            {"label": "Foto", "type": "image", "reason": "remote", "chunk": "0"}]},
-              "held": {"sites": ["Sito B"], "until": ["2099-01-01"], "not_placed": [], "date_not_readable": []}}
+              "held": {"sites": ["Sito B", "Sito E"], "until": ["2099-01-01"], "not_placed": [],
+                       "date_not_readable": ["Sito E"]},
+              "problems": ["attachments not readable: y"]}
+    report["attachments"]["from_copies"] = [{"label": "F", "source": "thumb", "chunk": "0"}]
     (folder / REPORT).write_text(json.dumps(report))
     pane = _check(w, qapp)
     shown = pane.cf_plan.text()
@@ -644,7 +647,9 @@ def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_win
     assert "immagine «Foto»: escluso (file remoto, non scaricato)" in shown
     assert "Paradati trattenuti da un embargo fino al 2099-01-01." in shown
     assert "I codici dei paradati restano nei rapporti delle schede US." in shown
-    assert "Sito B" in shown
+    assert "Sito B" in shown and "Sito «Sito E»: paradati trattenuti (data dell'embargo non leggibile)." in shown
+    assert "attachments not readable: y" in shown
+    assert "1 immagini pubblicate dalla copia ridotta di PyArchInit." in shown
     pane.b_publish.click()  # declined: nothing sent
     _settle(w, qapp)
     text = w.asked[0][1]
@@ -653,6 +658,7 @@ def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_win
     assert text.index("metadati non rimossi") < text.index("Pubblicare?")
     assert sum("Pianta" in x for x in text.splitlines()) == 1
     assert "immagine «Foto»: escluso (file remoto, non scaricato)" in text
+    assert "attachments not readable: y" in text and "data dell'embargo non leggibile" in text
     assert [c for c in fake.calls(home) if c[:1] == ["pages"]] == []
     assert web_pane.paradata_texts(pane.cf_plan_obj)
 

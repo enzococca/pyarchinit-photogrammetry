@@ -774,10 +774,14 @@ def _write_report(folder: Path, **over) -> dict:
                                             "reason": "image not readable", "chunk": "0"},
                                            {"label": "Foto perduta", "type": "image", "reason": "missing",
                                             "chunk": "0"}],
-                              "from_copies": []},
+                              "from_copies": [{"label": "Foto 1", "source": "resize", "chunk": "0"},
+                                              {"label": "Foto 1", "source": "resize", "chunk": "1"},
+                                              {"label": "Foto 2", "source": "thumb", "chunk": "0"}]},
               "held": {"sites": ["Sito B", "Sito C"], "until": ["2099-01-01"], "not_placed": ["Sito C"],
                        "date_not_readable": []},
-              "licence_problem": "", "problems": []}
+              "licence_problem": "",
+              "problems": ["paradata store not found for Sito D (looked in the folder of the database)",
+                           "attachments not readable: x"]}
     report.update(over)
     (folder / REPORT).write_text(json.dumps(report), encoding="utf-8")
     return report
@@ -806,6 +810,9 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     assert "paradata held back by an embargo until 2099-01-01" in pub
     assert "the codes of the paradata stay in the relations of the unit records" in pub
     assert any("Sito C" in x and "store not found" in x for x in pub)
+    assert "paradata store not found for Sito D (looked in the folder of the database)" in p.build_problems
+    assert "attachments not readable: x" in pub
+    assert p.from_copies == 2 and "2 images published from PyArchInit's reduced copy" in pub
     assert not any("counted" in x for x in pub)  # one chunk
     assert any("records of 2 stratigraphic units" in x for x in pub)  # the unit records alone
     assert p.as_dict()["paradata"] == 3 and p.as_dict()["attachments"] == {"image": 2, "pdf": 1, "file": 1}
@@ -836,6 +843,7 @@ def test_plan_report_malformed_or_partial(tmp_path):
                                                                                    "date_not_readable": ["S"]}}))
     p = sp.plan(folder, "scavo")
     assert p.held == ["date not readable"]
+    assert "site 'S': paradata held back (embargo date not readable)" in p.public
     assert not any("paradata records and" in x for x in p.public)
     assert "the codes of the paradata stay in the relations of the unit records" in p.public
 

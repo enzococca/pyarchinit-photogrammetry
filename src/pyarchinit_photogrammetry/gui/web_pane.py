@@ -156,11 +156,14 @@ def paradata_texts(plan) -> list[str]:
         else:
             out.append(tr("Paradati trattenuti da un embargo fino al {0}.", h))
     why = {"embargo": tr("embargo"), "store not found": tr("archivio non trovato"),
-           "date not readable": tr("data dell'embargo non leggibile")}
+           "embargo date not readable": tr("data dell'embargo non leggibile")}
     for h in getattr(plan, "held_sites", []):
         out.append(tr("Sito «{0}»: paradati trattenuti ({1}).", h["site"], why.get(h["reason"], h["reason"])))
     if held:
         out.append(tr("I codici dei paradati restano nei rapporti delle schede US."))
+    if getattr(plan, "from_copies", 0):
+        out.append(tr("{0} immagini pubblicate dalla copia ridotta di PyArchInit.", number(plan.from_copies)))
+    out += [tr("Problema della costruzione: {0}", x) for x in getattr(plan, "build_problems", [])]
     licence = getattr(plan, "licence", None)
     if licence:
         out.append(tr("Licenza scritta sulla pagina: {0}.", licence["spdx"] +
@@ -203,7 +206,7 @@ def plan_text(plan) -> str:
     if getattr(plan, "people", False):
         public += " " + tr("Anche i nomi delle persone (chi ha schedato, diretto, disegnato).")
     rows.append(public)
-    rows += [esc(line) for line in paradata_texts(plan)]
+    rows += [esc(line, quote=False) for line in paradata_texts(plan)]  # text, not attributes
     texts = issue_texts()
     for kind, code, values in plan.codes:
         line = esc(texts[code].format(*values)) if code in texts else esc(code)

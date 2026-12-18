@@ -342,6 +342,8 @@ class Plan:
     held: list = field(default_factory=list)  # paradata held back: until dates, "store not found", "date not readable"
     excluded: list = field(default_factory=list)  # the other attachments left out: {"type", "caption", "reason"}
     held_sites: list = field(default_factory=list)  # {"site", "reason"}: "embargo", "store not found", ...
+    build_problems: list = field(default_factory=list)  # the problems of the sources (REPORT["problems"]), as is
+    from_copies: int = 0  # images published from PyArchInit's reduced copy (resize or thumbnail), not the original
     paradata_left_out: list = field(default_factory=list)  # {"reason", "count"}
     licence: dict | None = None  # ``site.json`` -> ``licence`` ({"spdx", "url"})
     licence_problem: str = ""
@@ -425,6 +427,9 @@ class Plan:
                         "date not readable": "paradata held back by an embargo whose end date cannot be read"}.get(
                 h, f"paradata held back by an embargo until {h}"))
         out += [f"site '{h['site']}': paradata held back ({h['reason']})" for h in self.held_sites]
+        if self.from_copies:
+            out.append(f"{self.from_copies} images published from PyArchInit's reduced copy")
+        out += list(self.build_problems)
         if self.held:
             out.append("the codes of the paradata stay in the relations of the unit records")
         if self.licence:
@@ -558,6 +563,9 @@ def _read_paradata(p: Plan, manifest: dict) -> None:
         p.excluded = _once([{"type": text(u.get("type")), "caption": caption(u.get("label")),
                              "reason": text(u.get("reason"))} for u in _dicts(att.get("left_out"))
                             if text(u.get("reason")) and u.get("reason") not in REFUSED])
+        p.from_copies = len(_once([{"label": text(u.get("label")), "source": text(u.get("source"))}
+                                   for u in _dicts(att.get("from_copies"))]))
+    p.build_problems = list(dict.fromkeys(_texts(report.get("problems"))))
     left: dict[str, int] = {}
     for item in _dicts(report.get("left_out")):
         if item.get("what") == "paradata" and _count(item.get("count")) and isinstance(item.get("reason"), str):
@@ -568,7 +576,7 @@ def _read_paradata(p: Plan, manifest: dict) -> None:
     p.held = _texts(held.get("until")) + (["store not found"] if not_placed else []) + \
         (["date not readable"] if unreadable else [])
     p.held_sites = [{"site": s, "reason": "store not found" if s in not_placed else
-                     "date not readable" if s in unreadable else "embargo"} for s in _texts(held.get("sites"))]
+                     "embargo date not readable" if s in unreadable else "embargo"} for s in _texts(held.get("sites"))]
     licence = manifest.get("licence")
     if isinstance(licence, dict) and isinstance(licence.get("spdx"), str) and licence["spdx"]:
         url = licence.get("url")

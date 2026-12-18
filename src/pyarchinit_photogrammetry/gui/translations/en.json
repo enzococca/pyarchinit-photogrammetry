@@ -4278,7 +4278,9 @@
   "I codici dei paradati restano nei rapporti delle schede US.": "The codes of the paradata stay in the relations of the unit records.",
   "Licenza scritta sulla pagina: {0}.": "Licence written on the page: {0}.",
   "Nessuna licenza scritta sulla pagina: i siti hanno licenze diverse.": "No licence written on the page: the sites have different licences.",
-  "Nessuna licenza scritta sulla pagina: {0}.": "No licence written on the page: {0}."
+  "Nessuna licenza scritta sulla pagina: {0}.": "No licence written on the page: {0}.",
+  "{0} immagini pubblicate dalla copia ridotta di PyArchInit.": "{0} images published from PyArchInit's reduced copy.",
+  "Problema della costruzione: {0}": "Problem of the build: {0}"
  },
  "formats": {
   "circa {0}": "about {0}",
