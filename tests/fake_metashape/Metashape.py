@@ -125,6 +125,8 @@ class Chunk:
 
     def importCameras(self, path, format=None, image_list=None, load_image_list=False):
         _call("importCameras", path, format=format, image_list=image_list, load_image_list=load_image_list)
+        if os.environ.get("FAKE_METASHAPE_CRASH_IMPORT"):  # Metashape ends by itself, its result left "running"
+            os._exit(3)
         if os.environ.get("FAKE_METASHAPE_FAIL_IMPORT"):
             raise RuntimeError("Can't import cameras")
         if os.environ.get("FAKE_METASHAPE_PAUSE_IMPORT"):  # a long step, to stop Metashape in the middle

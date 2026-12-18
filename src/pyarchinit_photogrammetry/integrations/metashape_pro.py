@@ -197,6 +197,10 @@ def run_in_metashape(folder, exe=None, open_after: bool = False, optimize: bool 
     except (OSError, ValueError):
         raise RuntimeError(f"Metashape ended (code {code}) without {RESULT}"
                            + (f":\n{output}" if output else "")) from None
+    if result.get("state") == "running":  # Metashape ended by itself (a crash, quit) in the middle of the script
+        _remove_begun(folder)
+        raise RuntimeError(f"Metashape ended (code {code}) before the script finished; the project it had begun "
+                           f"was removed" + (f":\n{output}" if output else ""))
     result["returncode"] = code
     if not result.get("ok") or code != 0:
         raise RuntimeError(f"Metashape: {result.get('error') or f'code {code}'}"

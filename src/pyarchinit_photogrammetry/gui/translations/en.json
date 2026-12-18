@@ -25,6 +25,7 @@
   "Cartella per Metashape pronta": "Folder for Metashape ready",
   "Metashape Professional non trovato su questo computer (la versione Standard non esegue script): indicalo nel campo Metashape Pro, oppure apri la cartella a mano seguendo README.txt.": "Metashape Professional not found on this computer (the Standard edition does not run scripts): choose it in the Metashape Pro field, or open the folder by hand following README.txt.",
   "Metashape Pro non si trova più in {0}: indicalo di nuovo nel campo Metashape Pro.": "Metashape Pro is no longer at {0}: choose it again in the Metashape Pro field.",
+  "Metashape Pro non si trova in {0} (variabile d'ambiente PPG_METASHAPE): indicalo nel campo Metashape Pro o correggi la variabile.": "Metashape Pro is not at {0} (environment variable PPG_METASHAPE): choose it in the Metashape Pro field or correct the variable.",
   "Il programma Metashape Professional (MetashapePro.app, metashape.exe o metashape.sh); trovato da solo nelle cartelle di installazione": "The Metashape Professional program (MetashapePro.app, metashape.exe or metashape.sh); found by itself in the install folders",
   "Metashape Professional esegue import_to_metashape.py della cartella e salva il progetto .psx accanto ai file ({0})": "Metashape Professional runs import_to_metashape.py of the folder and saves the .psx project beside the files ({0})",
   "Crea il progetto in Metashape Pro (.psx)": "Create the project in Metashape Pro (.psx)",

@@ -196,3 +196,23 @@ def test_metashape_pro_wrong_saved_path_says_so(qapp, tmp_path, monkeypatch):
         w.setWindowModified(False)
         w.close()
         _settle(qapp)
+
+
+def test_metashape_pro_wrong_variable_said_in_italian(qapp, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.integrations import metashape_pro
+
+    monkeypatch.setenv("PPG_METASHAPE", str(tmp_path / "gone" / "MetashapePro"))
+    monkeypatch.setattr(metashape_pro, "standard_locations", lambda platform=None, home=None: [])
+    w, mw, out = _window(qapp, tmp_path, monkeypatch)
+    w.settings.remove("metashape/pro_path")
+    asked = []
+    monkeypatch.setattr(mw.ParamDialog, "ask", classmethod(lambda cls, p, t, fields, intro="": asked.append(
+        {f.name: f for f in fields})))
+    try:
+        w.export_for_metashape()
+        tip = asked[0]["psx"].tip
+        assert "PPG_METASHAPE" in tip and "gone" in tip and "not found" not in tip and "non si trova" in tip
+    finally:
+        w.setWindowModified(False)
+        w.close()
+        _settle(qapp)

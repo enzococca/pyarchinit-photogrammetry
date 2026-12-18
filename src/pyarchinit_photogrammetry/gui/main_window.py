@@ -9056,9 +9056,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             why = "" if exe else tr("Metashape Professional non trovato su questo computer (la versione Standard non "
                                     "esegue script): indicalo nel campo Metashape Pro, oppure apri la cartella a mano "
                                     "seguendo README.txt.")
-        except FileNotFoundError as exc:
-            exe, why = None, tr("Metashape Pro non si trova più in {0}: indicalo di nuovo nel campo Metashape Pro.",
-                                saved or str(exc))
+        except FileNotFoundError:
+            exe = None
+            why = tr("Metashape Pro non si trova più in {0}: indicalo di nuovo nel campo Metashape Pro.", saved) \
+                if saved else tr("Metashape Pro non si trova in {0} (variabile d'ambiente PPG_METASHAPE): indicalo "
+                                 "nel campo Metashape Pro o correggi la variabile.",
+                                 os.environ.get(metashape_pro.ENV, ""))
         made = tr("Metashape Professional esegue import_to_metashape.py della cartella e salva il progetto .psx "
                   "accanto ai file ({0})", str(exe)) if exe else why
         found = (lambda path: bool(path) and metashape_pro.executable_at(path) is not None)

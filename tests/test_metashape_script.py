@@ -509,3 +509,16 @@ def test_command_wrong_metashape_path(tmp_path):
     r = CliRunner().invoke(app, ["export-metashape", str(ch.document.path), str(tmp_path / "ms"), "--psx",
                                  "--metashape", str(tmp_path / "nothing")])
     assert r.exit_code != 0 and "nothing" in r.output and "Traceback" not in r.output
+
+
+@needs_sh
+def test_metashape_ending_by_itself_leaves_no_half_project(tmp_path, monkeypatch):
+    """Metashape crashes (or quits) after the first save: the result still says running, the project goes."""
+    from pyarchinit_photogrammetry.integrations.metashape_pro import run_in_metashape
+
+    _, out, _ = _export(tmp_path)
+    monkeypatch.setenv("FAKE_METASHAPE_CRASH_IMPORT", "1")
+    with pytest.raises(RuntimeError, match="code 3"):
+        run_in_metashape(out, _fake_exe(tmp_path))
+    assert not (out / "Saggio.psx").exists() and not (out / "Saggio.files").exists()
+    assert json.loads((out / "import_to_metashape_result.json").read_text())["state"] == "stopped"
