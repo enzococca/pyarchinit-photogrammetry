@@ -12,6 +12,7 @@ the direction the row wrote it. An edge allowed only the other way round stays :
 from __future__ import annotations
 
 import ast
+import re
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -393,3 +394,79 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
     report = [entry for writer, entry in link_report if writer in walked]
     return ChunkParadata(nodes=nodes, edges=kept_edges, rests_on=rests_on, records=paradata_records,
                          media_of=media_of, generic=sum(1 for e in kept_edges if e[2] == GENERIC), report=report)
+
+
+# ---------------------------------------------------------------- site-level paradata: licence, embargo, authors
+@dataclass(frozen=True)
+class SiteParadata:
+    """The site-level paradata of one PyArchInit site, as :mod:`..pyarchinit.paradata_store` reads them.
+
+    ``licence`` is ``{"spdx", "url"}`` (the url as written), ``embargoes`` the until date of each embargo as
+    written (``""`` when none was), ``authors`` the names of the authors. ``problem`` says why the store could not
+    be read (then it counts as absent) or that it holds several licences; ``held`` marks a store that could not be
+    placed: the site is then held back as if under embargo.
+    """
+
+    licence: dict | None = None
+    embargoes: tuple[str, ...] = ()
+    authors: tuple[str, ...] = ()
+    problem: str = ""
+    held: bool = False
+
+    @property
+    def embargo(self) -> str | None:
+        """The latest readable until date, else the first unreadable text, None without embargoes."""
+        readable = [d for d in (_iso_date(t) for t in self.embargoes) if d is not None]
+        if readable:
+            return max(readable).isoformat()
+        return self.embargoes[0] if self.embargoes else None
+
+
+def _iso_date(text: str):
+    from datetime import date
+
+    try:
+        return date.fromisoformat(str(text).strip())
+    except ValueError:
+        return None
+
+
+def embargo_in_force(sp: SiteParadata | None, today) -> bool:
+    """True when the site is held (its store could not be placed) or when any of its embargoes has an until date
+    that is missing, unreadable or after ``today``. No store (None) or an unreadable one holds nothing."""
+    if sp is None:
+        return False
+    if sp.held:
+        return True
+    for text in sp.embargoes:
+        until = _iso_date(text)
+        if until is None or until > today:
+            return True
+    return False
+
+
+def licence_of(sps: list[SiteParadata]) -> tuple[dict | None, str]:
+    """The one licence of the sites (``{"spdx", "url"}``) and ``""``, or ``(None, "several licences")``.
+
+    Sites without a licence do not count. The url is kept only when it starts with ``https://``: it is the only
+    link a site page carries from the paradata.
+    """
+    found: dict[str, str] = {}
+    for sp in sps:
+        if sp is None:
+            continue
+        if sp.problem == "several licences":
+            return None, "several licences"
+        if not sp.licence or not sp.licence.get("spdx"):
+            continue
+        url = str(sp.licence.get("url") or "")
+        url = url if re.match(r"^https://", url) else ""
+        spdx = str(sp.licence["spdx"])
+        if found.setdefault(spdx, url) == "" and url:
+            found[spdx] = url
+    if len(found) > 1:
+        return None, "several licences"
+    if not found:
+        return None, ""
+    spdx, url = next(iter(found.items()))
+    return {"spdx": spdx, "url": url}, ""
