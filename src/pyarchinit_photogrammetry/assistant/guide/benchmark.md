@@ -13,6 +13,9 @@ the quality of the results.
 * **Versions**: pyarchinit-photogrammetry 2.3.5, run in December 2026. Version 1.1, of October 2026, used
   the CPU only: it stays in the tables as the earlier column, to show the progress. The Metashape runs
   are those of October 2026, with version 2.1.3. ODM 3.6.2 was run in October and again in December.
+  Two changes made after 2.3.5 (*since 2.4.0*) were measured in December 2026 and have sections of their
+  own: the ground covered on Tell Sultan and the control points on Tell Tuqan. The tables of the times
+  are still those of 2.3.5.
 * **Data**: Tell Sultan (Syria), a DJI drone with an FC8482 camera (4032 × 2268 pixels):
   the 57 photos of the [tutorial](tutorials/tell.md) (about 110 m above the ground, 3.6 cm per pixel)
   and the whole survey of 425 photos (nadir flights at about 40, 65 and 110 m, and oblique photos).
@@ -91,7 +94,8 @@ Notes:
   (18 s against 36 s) and in the mesh, ppg in the depth maps with the dense cloud, in the texture and in the orthophoto.
 * ppg built its mesh from the whole dense cloud, 3.7 M points. The first attempt of the Poisson surface failed
   and the program repeated it: the 48 s include both. The same happened on the 425 photos and on Tell Tuqan.
-* Metashape covers more of the ground: 93 % against 73 % in the orthophoto, 100 % against 94 % in the DEM.
+* With 2.3.5 Metashape covers more of the ground: 93 % against 73 % in the orthophoto, 100 % against 94 % in
+  the DEM. Since 2.4.0 ppg covers as much (*Since 2.4.0: the ground of two photos*, below).
 * ODM's second run gave a worse DEM than the first with the same settings: 21.4 cm (NMAD) and 1.16 m
   (95th percentile) against 14.2 cm and 75 cm. Its result changes from run to run, so one run is not
   enough to judge it.
@@ -103,7 +107,7 @@ Notes:
   photos; beyond it two photos see the ground. The dense cloud of ppg keeps the points seen by at least
   three photos. In version 1.1 the surface beyond the line was about 20 cm higher; this was not measured
   again. The hillshades also show a rough patch west of the tell in ppg's DEM, and one north of it in
-  Metashape's.
+  Metashape's. Since 2.4.0 the ground beyond the line enters the cloud of a survey from the air (below).
 * A block flown at one height and placed by the GPS of the drone alone does not fix the scale of its own
   heights. This was measured with version 1.1: against Metashape's DEM of the whole survey (425 photos,
   three heights), the heights of the 57-photo surveys of *both* programs were stretched by about 3 %
@@ -111,6 +115,30 @@ Notes:
   for ppg). The comparison above, between the products of the same 57 photos, does not see it.
 * ppg's orthophoto is the sharpest: for every spot it takes the photo that sees it at the highest
   resolution.
+
+### Since 2.4.0: the ground of two photos
+
+Two changes for a survey from the air, one most of whose photos look down (the median of the camera axes
+within 30 degrees of the vertical). The ground that only two photos see enters the dense cloud: on the GPU
+fusion, pair maps add their points where the cloud of three photos leaves the ground empty, and nowhere
+else. The orthophoto paints the ground that photos see up to 75 degrees from the vertical, instead of 70.
+An orbit around a structure, photos from the ground and close range keep the depth maps and the 70 degrees
+of 2.3.5. On the 57 photos, compared with Metashape as above:
+
+| | ppg 2.3.5 | ppg since 2.4.0 | Metashape |
+|---|---:|---:|---:|
+| Ground covered by the DEM ⁵ | 94 % | 100 % | 100 % |
+| Ground covered by the orthophoto ⁷ | 73 % | 94.0 % | 92.8 % |
+| DEM against Metashape's: NMAD / 95th percentile | 12.8 / 48 cm | 12.4 / 51 cm | - |
+| Orthophoto sharpness ⁶ | 60.1 | 60.3 | 51.7 |
+
+* The DEM covers as much ground as Metashape's, the orthophoto a little more. The new ground is seen by
+  two photos only: its heights are less sure, and the 95th percentile of the differences grows by 3 cm;
+  the NMAD does not change.
+* Seven oblique photos from the southern edge of the flight see the fields north of the tell 70-75 degrees
+  from the vertical: that ground had heights in the DEM but stayed transparent in the orthophoto at the
+  limit of 70 degrees, where Metashape paints it.
+* The times were not measured again on an idle computer: the tables above are those of 2.3.5.
 
 ## 425 photos (the whole survey)
 
@@ -159,7 +187,7 @@ Notes:
 * ppg's dense cloud keeps the points seen by at least three photos: at the margins of the flights it is
   sparse and the DEM is interpolated there (smoother than Metashape's), while it is far denser where
   dozens of photos overlap (the low flights over the centre). Its DEM covers a little less ground than
-  Metashape's, and than that of version 1.1.
+  Metashape's, and than that of version 1.1. Since 2.4.0 it covers 99 % (below).
 * Once each survey is placed on the other, the two DEMs agree within 9.3 cm (NMAD). A broad difference
   remains: a ring around the centre of the tell up to about 10 cm lower than Metashape, the borders higher. With
   version 1.1 the ring was 15-25 cm lower, and it was traced to a difference of self-calibration: ppg
@@ -169,6 +197,20 @@ Notes:
   Metashape's alignment, those of version 1.1 agreed with Metashape's tie points within 2 cm per photo.
   Placed by the GPS of the drone alone, neither survey can be called right. The benchmark on Tell Tuqan
   below, with ground control points, measures the absolute accuracy of both programs.
+
+### Since 2.4.0
+
+The same two changes on the 425 photos (75 degrees in the orthophoto), compared
+with Metashape as above:
+
+| | ppg 2.3.5 | ppg since 2.4.0 | Metashape |
+|---|---:|---:|---:|
+| Ground covered by the DEM ⁵ | 95 % | 99 % | 100 % |
+| Ground covered by the orthophoto ⁷ | 52 % | 76 % | 49 % |
+| DEM against Metashape's: NMAD / 95th percentile | 9.3 / 38 cm | 9.6 / 38 cm | - |
+
+The two comparisons were made on slightly different common footprints, so Metashape's share of the
+orthophoto is 49.0 % in the first and 49.4 % in the second. The times were not measured again.
 
 ## 997 photos with ground control (Tell Tuqan)
 
@@ -243,10 +285,54 @@ Notes:
 * The mesh times, 45 s for ppg and 2,579 s for Metashape, are not for the same amount of work: ppg first
   reduced its dense cloud from 41.6 to 5.2 M points, to stay within the memory of the computer, and built
   the mesh from those. Its time includes a first Poisson attempt that failed and was repeated.
-* ppg takes 1 h 18 min, Metashape 3 h 43 min. The optimization on the control points is now the longest step
-  of ppg, 27 minutes against 25 seconds for Metashape, and the alignment too is faster in Metashape. The
+* ppg takes 1 h 18 min, Metashape 3 h 43 min. With 2.3.5 the optimization on the control points is the longest
+  step of ppg, 27 minutes against 25 seconds for Metashape (since 2.4.0, with the engine *Own*, 261 s: below),
+  and the alignment too is faster in Metashape. The
   products are not equally fine: with the same settings Metashape made a dense cloud and a mesh with about
   twice the points and faces, and a DEM and an orthophoto with smaller pixels.
+
+### Since 2.4.0: the control points with the engine *Own*
+
+With 2.3.5 the check points were 30.6 cm off and the optimization took 27 minutes. The cause, measured on
+that run: the 20.7 million observations of the tie points, each weighed as an independent measurement of
+one pixel, outvote the 21 coordinates of the seven control points, and the block bends between them.
+COLMAP's path - ten passes with a rising weight of the markers, each stopped at its cap of iterations -
+hid this and took the time.
+
+Since 2.4.0 our own adjustment first adjusts the block by the stated weights; if its control points are
+then farther from it than correct ones would be (their misfit against the 95 % chi-square bound), it
+raises the sigma of the tie points by one factor until they are not. It is hedged: a control point the
+others place elsewhere is named (*suspect* or *doubtful*), nothing is loosened with fewer than five
+control points, the photos may not move more than three times the residual of the control points, and
+when the path ends outside its limits the block of the stated weights is kept (see
+[Camera optimisation](api.md#camera-optimisation)). On Tell Tuqan, from the same alignment with the same
+marker projections:
+
+| | ppg 2.3.5 | ppg since 2.4.0, engine *Own* | Metashape |
+|---|---:|---:|---:|
+| Optimization on the control points | 1,646 s | 261 s | 25 s |
+| Control points: RMSE (horizontal / vertical) | 4.5 cm (0.4 / 4.5) | 3.1 cm (1.4 / 2.8) | 2.7 cm (2.3 / 1.6) |
+| Check points: RMSE (horizontal / vertical) | 30.6 cm (11.6 / 28.4) | 17.9 cm (11.0 / 14.1) | 28.6 cm (13.4 / 25.2) |
+| Check points 3 / 8 / 16 / 18 | 5.0 / 52.8 / 24.9 / 18.1 cm | 5.4 / 15.1 / 27.0 / 17.1 cm | 5.5 / 28.7 / 43.8 / 22.2 cm |
+| Control points 1 / 2 (the largest errors of 2.3.5) | 9.2 / 6.8 cm | 3.7 / 4.7 cm | 4.8 / 4.2 cm |
+
+* On the check points ppg is now better than Metashape: 17.9 cm against 28.6 cm, above all in height
+  (14.1 against 25.2 cm); target 8 goes from 52.8 to 15.1 cm.
+* Metashape is still better on the control points, 2.7 cm against 3.1 cm, and still about ten times faster
+  in the optimization: 25 s against 261 s.
+* The sigma of the tie points was raised twice (×16.9, then ×25.8) and the misfit ended within the bound;
+  no control point was suspect or doubtful, and the photos moved 1.01 m of the 1.93 m allowed.
+* Only the optimization was run again: the dense cloud, the DEM and the orthophoto of the table above are
+  those of 2.3.5.
+* `engine="auto"`, the default, is still COLMAP's formulation. The new behaviour is asked for with
+  `chunk.optimize_cameras(engine="ppg")`, `ppg optimize project.ppg --engine ppg` or *Engine: Own* in the
+  dialog ([Optimising the cameras](gui/processing.md#optimising-the-cameras)). It does not run with the GNSS
+  positions of the photos or the rolling shutter in the adjustment, nor with fewer than three control
+  points. If a control point is named suspect and is known to be right, `keep_controls=True`
+  (`--keep-controls`, *Tieni tutti i punti di controllo*) keeps all of them.
+* With only five control points a real deformation at the edge of a block can look like a wrong control
+  point: it is then named doubtful and the block of the stated weights is kept, safe but without the gain,
+  which `keep_controls` lets the adjustment seek.
 
 ## With the GPU (version 1.2)
 
