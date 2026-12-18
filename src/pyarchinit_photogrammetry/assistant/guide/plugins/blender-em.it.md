@@ -463,7 +463,8 @@ ed EMtools possono riscriverlo senza perderle. Un'unità dello stesso tempo di q
 epoca. **Realistico** la mostra con la **muratura dei resti**: dalle fotografie del modello, sul tratto migliore dell'unità che completa, il
 plugin ricava un campione che si ripete senza giunture e lo mette sull'ipotesi in scala, con i filari in piano e alla quota di quelli
 veri. La prima volta servono una decina di secondi per unità su un modello di un milione di facce; si può annullare. Cambia solo come Blender mostra le ricostruzioni: la matrice, i volumi, la scheda
-US, l'IFC, il sito web e la vista 3D del programma restano quelli dell'ipotesi.
+US, l'IFC e la vista 3D del programma restano quelli dell'ipotesi; il sito web mostra l'aspetto di un'ipotesi solo
+quando è stato preparato per lui ([gli aspetti delle ipotesi](#web-site)).
 
 * **Materiale**, sulla scheda, con *Realistico* acceso: *Come 1.USM2* per ogni unità completata, poi intonaco, terra cruda, legno, foglie di
   palma, terreno, acqua. Un'unità senza fotografie adatte è in elenco ma non si può scegliere, e sotto c'è il motivo. Il plugin parte dalla prima muratura
@@ -573,6 +574,17 @@ limiti, entrambi nella cartella `proxies/` del chunk. Che cosa deve essere un as
 
 Un aspetto che non va bene resta fuori con una nota della costruzione, e il suo volume resta nel sito com'è. Nomi,
 `extras`, generatore e metadati delle texture sono tolti da ogni aspetto prima della pubblicazione.
+
+blender-em 0.4.0 li scrive: con *Realistico* acceso, *Aggiorna da Blender* e l'invio di un'ipotesi accettata al chunk
+fanno cuocere a Blender anche il suo aspetto - una texture JPEG di al massimo 1024 pixel del colore di base dei
+materiali di *Realistico* (la chiarezza e la linea di stacco comprese, non il rilievo delle pietre), la forma alleggerita
+ad al massimo 20.000 facce, l'immagine della pianta - in `proxies/looks/` del chunk. *Aspetto per il sito*, sulla scheda
+di un'ipotesi nel chunk, lo rifà, *Aspetti per il sito* per tutte (le ipotesi mandate con una versione precedente ne
+hanno uno solo così). È rifatto quando la forma è mandata di nuovo e tolto quando è mandata con *Ipotesi* o ritirata;
+non porta nomi, cartelle o coordinate del sito, e le sue posizioni sono relative a un punto scritto accanto. Un'ipotesi
+ritoccata dopo l'invio richiede prima *Aggiorna da Blender*; una cottura richiede qualche secondo di Blender per ipotesi,
+e se fallisce non ferma mai la geometria. Niente rilievo, niente trasparenza. I particolari sono nel
+[README del plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/blob/main/plugins/blender-em/README.it.md#gli-aspetti-delle-ipotesi).
 
 ## Tempo reale: come funziona { #realtime }
 

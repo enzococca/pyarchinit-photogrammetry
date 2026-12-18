@@ -462,7 +462,8 @@ PyArchInit and EMtools can write it again without losing them. A unit of the sam
 epoch. **Realistic** shows it with the **masonry of the remains**: from the photographs of the model, on the best stretch of the unit it completes, the
 plugin makes a sample that repeats without seams and lays it on the hypothesis at its scale, with the courses level and at the height of the
 real ones. The first time it takes about ten seconds for each unit on a model of a million faces, and can be cancelled. Only how Blender shows the reconstructions changes: the matrix, the volumes, the US
-form, the IFC, the web site and the 3D view of the program stay those of the hypothesis.
+form, the IFC and the 3D view of the program stay those of the hypothesis; the web site shows the look of a hypothesis only
+when it was prepared for it ([the looks of the hypotheses](#web-site)).
 
 * **Material**, on the card, while *Realistic* is on: *As 1.USM2* for each unit it completes, then plaster, mud brick, wood, palm
   leaves, ground, water. A unit without suitable photographs is listed but cannot be chosen, and the reason is below. The plugin starts from the first
@@ -570,6 +571,17 @@ in the chunk's `proxies/` folder. What a look must be, for whatever writes it:
 
 A look that does not fit is left out with a note of the build, and its volume stays on the site as it is. Names,
 `extras`, the generator and the metadata of the textures are removed from every look before it is published.
+
+blender-em 0.4.0 writes them: with *Realistic* on, *Update from Blender* and sending an accepted hypothesis to the chunk
+also have Blender bake its look - one JPEG texture of at most 1024 pixels of the base colour of the *Realistic*
+materials (the paleness and the line of detachment included, not the relief of the stones), the shape thinned to at
+most 20,000 faces, the plan picture - into `proxies/looks/` of the chunk. *Look for the web site*, on the card of a
+hypothesis in the chunk, makes it again, *Looks for the web site* for all of them (hypotheses sent with an earlier
+version get one only so). It is redone when the shape is sent again and dropped when it is sent with *Hypothesis* or
+withdrawn; it carries no names, folders or coordinates of the site, its positions relative to a point written beside
+it. A hypothesis retouched after it was sent needs *Update from Blender* first; a bake takes a few seconds of Blender
+for each hypothesis, and a bake that fails never stops the geometry. No bump, no transparency. The details are in the
+[README of the plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em#the-looks-of-the-hypotheses).
 
 ## Real time: how it works { #realtime }
 
