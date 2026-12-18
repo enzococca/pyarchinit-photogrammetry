@@ -2249,12 +2249,16 @@ def drop_missing_points(rec) -> int:
     from imported poses before version 0.5 referred to points seen by a single photo, which
     were not written); returns how many were unlinked."""
     n = 0
+    held = np.sort(np.fromiter(rec.point3D_ids(), np.int64))
     for iid in list(rec.images):
         image = rec.images[iid]
-        for idx in image.get_observation_point2D_idxs():
-            if not rec.exists_point3D(image.points2D[idx].point3D_id):
-                image.reset_point3D_for_point2D(idx)
-                n += 1
+        idxs = image.get_observation_point2D_idxs()  # the features with a point, and (same order) their points
+        if not idxs:
+            continue
+        ids = np.fromiter((p.point3D_id for p in image.get_observation_points2D()), np.int64, len(idxs))
+        for k in np.flatnonzero(~np.isin(ids, held, assume_unique=False)):
+            image.reset_point3D_for_point2D(idxs[k])
+            n += 1
     return n
 
 

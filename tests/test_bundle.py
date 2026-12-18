@@ -454,8 +454,24 @@ def test_the_plain_problem_of_a_reconstruction_is_the_tie_part_of_the_chunks(pro
     posed = {iid for iid, im in rec.images.items() if im.has_pose}
     assert len(plain.obs_image) == sum(sum(1 for el in p.track.elements if el.image_id in posed)
                                        for p in rec.points3D.values())
+    # each observation is an element of the track of its point, where the photo has it; the observations of a
+    # point follow each other, the points in the order of the ids
+    assert np.all(np.diff(plain.obs_point) >= 0)
+    first = np.searchsorted(plain.obs_point, np.arange(len(ids["points"]) + 1))
+    for n in np.linspace(0, len(ids["points"]) - 1, 300).astype(int):
+        mine = sorted((ids["images"][i], *xy) for i, xy in zip(plain.obs_image[first[n]:first[n + 1]],
+                                                                 plain.obs_xy[first[n]:first[n + 1]].tolist()))
+        track = sorted((el.image_id, *rec.images[el.image_id].points2D[el.point2D_idx].xy.tolist())
+                       for el in rec.points3D[ids["points"][n]].track.elements if el.image_id in posed)
+        assert mine == track and len(mine) >= 2
     assert len(plain.obs_image) == sum(rec.images[iid].num_points3D for iid in posed)
     assert len(plain.points) == rec.num_points3D() and len(plain.centres) == len(posed) == len(ch.aligned_cameras)
+    # a feature linked to a point the model does not hold (models of versions before 0.5) is no observation
+    image = rec.images[ids["images"][0]]
+    free = next(k for k in range(image.num_points2D()) if not image.points2D[k].has_point3D())
+    image.set_point3D_for_point2D(free, max(ids["points"]) + 7)
+    again, _ids = bundle.problem_from_reconstruction(rec)
+    assert np.array_equal(again.obs_point, plain.obs_point) and np.array_equal(again.obs_xy, plain.obs_xy)
 
 
 def test_a_fixed_sensor_holds_its_calibration_and_no_photo(processed):

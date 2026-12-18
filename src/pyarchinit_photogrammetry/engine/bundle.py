@@ -1288,20 +1288,32 @@ def problem_from_reconstruction(rec) -> tuple[Problem, dict]:
         centres.append(-m[:3, :3].T @ m[:3, 3])
     cameras = [(rec.cameras[c].model.name, list(rec.cameras[c].params), rec.cameras[c].width, rec.cameras[c].height)
                for c in cam_ids]
-    # tie points
+    # tie points: the observations are read photo by photo (the features of a photo that have a point: one call
+    # each; by the tracks, an element at a time, a block of twenty million observations took two minutes) and
+    # put in the order of their points
     point_ids = list(rec.points3D)
-    pindex = {pid: n for n, pid in enumerate(point_ids)}
+    sorted_ids = np.array(point_ids, np.int64)
+    by_id = np.argsort(sorted_ids, kind="stable")
+    sorted_ids = sorted_ids[by_id]
     oi, op, oxy = [], [], []
-    for pid in point_ids:
-        for el in rec.points3D[pid].track.elements:
-            if el.image_id in index:
-                oi.append(index[el.image_id])
-                op.append(pindex[pid])
-                oxy.append(rec.images[el.image_id].points2D[el.point2D_idx].xy)
+    for n, iid in enumerate(image_ids):
+        seen = rec.images[iid].get_observation_points2D()
+        if not seen:
+            continue
+        ids_seen = np.fromiter((p.point3D_id for p in seen), np.int64, len(seen))
+        at = np.minimum(np.searchsorted(sorted_ids, ids_seen), len(sorted_ids) - 1)
+        held = sorted_ids[at] == ids_seen if len(sorted_ids) else np.zeros(len(seen), bool)  # a point the model has
+        oxy.append(np.array([p.xy for p in seen], float).reshape(-1, 2)[held])
+        op.append(by_id[at[held]] if len(sorted_ids) else np.zeros(0, int))
+        oi.append(np.full(int(held.sum()), n, int))
+    oi = np.concatenate(oi) if oi else np.zeros(0, int)
+    op = np.concatenate(op).astype(int) if op else np.zeros(0, int)
+    oxy = np.concatenate(oxy) if oxy else np.zeros((0, 2))
+    order = np.argsort(op, kind="stable")  # the observations of a point together, its photos in their order
     points = np.array([rec.points3D[pid].xyz for pid in point_ids], float).reshape(-1, 3)
     image_camera = np.array([cam_index[rec.images[i].camera_id] for i in image_ids])
-    pb = Problem(np.array(rotations), np.array(centres), image_camera, cameras, points, np.array(oi, int),
-                 np.array(op, int), np.array(oxy, float).reshape(-1, 2))
+    pb = Problem(np.array(rotations), np.array(centres), image_camera, cameras, points, oi[order], op[order],
+                 oxy[order])
     pb.free_intrinsics = [[k for k in range(len(params)) if k not in _principal_point(model)]
                           for model, params, _width, _height in cameras]
     if len(image_ids) >= 2:  # the block needs a place and a size: the first photo and the farthest hold them
