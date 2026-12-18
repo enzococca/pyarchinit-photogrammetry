@@ -380,7 +380,7 @@ network with the units; never with the filter `aggressive`, nor with COLMAP's fu
 which does not read them), `meta["dense"]["pair_points"]` how many points they gave. These points
 come from pair maps only: the mesh made from the depth maps (TSDF) does not have that ground, and
 a confidence computed again (`depth_map_support`) counts the depth maps alone, so a filter on the
-confidence removes them. On the 57 photos of Tell Sultan, with the orthophoto limit of 75 degrees:
+confidence removes them. On the 57 photos of Tell Sultan, with the orthophoto limit of such a flight (75 degrees):
 DEM from 94 % to 100 % of the ground Metashape covers, orthophoto from 73 % to 94 % of the common
 tiles (Metashape 93 %), the differences from Metashape's DEM unchanged on the ground of before.
 
@@ -1402,7 +1402,7 @@ fixes models written by earlier versions (done before the depth maps and the cam
 | `chunk.crop_orthomosaic(region)` | the same for the orthomosaic |
 | `chunk.crop_model(region, zmin, zmax)` | the same for the model |
 | `chunk.crop_point_cloud(region=)` | the same for the dense cloud |
-| `chunk.build_orthomosaic(..., workers=None, max_angle=75.0)` | the orthomosaic tile by tile, the tiles in parallel |
+| `chunk.build_orthomosaic(..., workers=None, max_angle=None)` | the orthomosaic tile by tile, the tiles in parallel |
 
 **`chunk.compute_confidence(...)`** counts the depth maps that agree within `tol` of the distance
 (half an edge for a vertex); the count is also an extra bytes dimension of LAS exports.
@@ -1413,11 +1413,18 @@ box, WKT, GeoJSON or a shapely geometry (`engine.crop.as_polygon`).
 **`chunk.crop_dem(region)`** and the other crops never overwrite a product that is a file of another
 program (`chunk.own_product_path`).
 
-**`chunk.build_orthomosaic(..., workers=None, max_angle=75.0)`** builds the orthomosaic tile by tile
+**`chunk.build_orthomosaic(..., workers=None, max_angle=None)`** builds the orthomosaic tile by tile
 (the surface read one window at a time, every tile written at once, overviews at the end): any
 size, the tiles in parallel; every cell takes the best of the photos that frame it (the four best
 are tried in turn against occlusions), so the choice never depends on the tile around it; cells
 that every photo sees from further than `max_angle` degrees from the vertical stay transparent.
+Without `max_angle` the limit is the one of the survey (`engine.ortho.default_max_angle(chunk)`): 75
+degrees for a flight that looks down (`engine.dense.looks_down`: the positions of the photos span the
+site and the median of the camera axes is within 30 degrees of the vertical), whose few oblique photos
+see the ground beyond the nadir block at 70-75 degrees over the heights of their own depth maps; 70
+degrees for everything else (an orbit around a tower, photos from the ground, a trench), where a more
+grazing view only stretches the photo over the surface. The dialog shows the limit of the chunk; an
+angle that is given (API, `ppg ortho --max-angle`, the dialog) is always the one used.
 
 ## Seamless orthomosaic and colour correction
 

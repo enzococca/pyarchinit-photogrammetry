@@ -208,7 +208,7 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
   scheda grafica; accanto a ogni prodotto, come in Metashape, punti, facce o pixel tra parentesi.
 * **Ortofoto grandi**: costruite a tasselli, in parallelo, con le piramidi (overview); un'ortofoto
   di 45.000 x 46.000 pixel di un tell a 1,35 cm/px richiede 4-6 minuti su un Apple M4 Pro. Le celle
-  viste solo di traverso (oltre 75 gradi dalla verticale, regolabile) restano trasparenti invece di
+  viste solo di traverso (oltre 70 gradi dalla verticale, 75 per un volo che guarda in basso; regolabile) restano trasparenti invece di
   stirare le foto.
 * **Video e qualità delle immagini**: fotogrammi scelti da un video (nitidi, con la sovrapposizione
   che serve alla ricostruzione), con il GPS dei droni DJI dal loro `.SRT`; foto sfocate trovate e

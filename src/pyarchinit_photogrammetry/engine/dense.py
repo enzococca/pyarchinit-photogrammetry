@@ -87,8 +87,8 @@ common background is far, grazing and worth nothing."""
 
 
 PAIR_MAX_RAY = 75.0
-"""Degrees from the vertical: the most grazing ray of a pixel of a pair map - the limit of the orthophoto
-(:data:`.ortho.MAX_ANGLE`), which would not paint the ground beyond it. The far background of the oblique photos of
+"""Degrees from the vertical: the most grazing ray of a pixel of a pair map - the limit of the orthophoto of a
+flight that looks down (:data:`.ortho.MAX_ANGLE_FLIGHT`), which would not paint the ground beyond it. The far background of the oblique photos of
 an orbit, seen by two of them almost along the ground, stays out."""
 
 

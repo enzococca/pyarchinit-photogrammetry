@@ -220,23 +220,39 @@ def test_grazing_views_leave_the_cells_transparent(processed, tmp_path):
     assert normal > 0.7 and strict < normal - 0.02
 
 
-def test_the_default_limit_keeps_the_ground_the_oblique_photos_of_a_flight_see(processed):
-    """Oblique photos taken from the edge of a flight see the ground beyond the nadir block 70-75 degrees from the
-    vertical, with the heights of their own depth maps under it (Tell Sultan, 57 photos: a third of the ground of
-    the DEM, which Metashape paints); the orbit around a site, 77-80 degrees over an interpolated DEM, stays out.
-    One default, wherever it is asked."""
+def test_the_default_limit_is_wider_only_for_flights_that_look_down(processed, tmp_path, monkeypatch):
+    """Oblique photos taken from the edge of a flight that looks down see the ground beyond the nadir block 70-75
+    degrees from the vertical, with the heights of their own depth maps under it (Tell Sultan, 57 photos: a third
+    of the ground of the DEM, which Metashape paints): 75 degrees there. Everything else - an orbit, photos from
+    the ground, a trench - keeps 70. The angle somebody gives always wins. No GPU is needed for any of it."""
     import inspect
 
     from pyarchinit_photogrammetry import cli
     from pyarchinit_photogrammetry.core.chunk import Chunk
+    from pyarchinit_photogrammetry.engine import dense
 
-    assert ortho.MAX_ANGLE == 75.0
-    for function in (ortho.build_orthomosaic, ortho._context, Chunk.build_orthomosaic):
-        assert inspect.signature(function).parameters["max_angle"].default == ortho.MAX_ANGLE
-    assert inspect.signature(cli.ortho).parameters["max_angle"].default.default == ortho.MAX_ANGLE
-    _doc, ch, _ = processed
-    ctx = ortho._context(ch, 0.01, ch.aligned_cameras, ortho._GridSurface(ch, 0.01), None)
-    assert np.cos(np.radians(77.0)) < ctx.min_cos <= np.cos(np.radians(75.0)) + 1e-12
+    assert (ortho.MAX_ANGLE, ortho.MAX_ANGLE_FLIGHT) == (70.0, 75.0)
+    assert dense.PAIR_MAX_RAY == ortho.MAX_ANGLE_FLIGHT  # the pair maps keep what such an orthophoto paints
+    for function in (ortho.build_orthomosaic, Chunk.build_orthomosaic):  # None: chosen for the chunk
+        assert inspect.signature(function).parameters["max_angle"].default is None
+    assert inspect.signature(cli.ortho).parameters["max_angle"].default.default is None
+    assert inspect.signature(ortho._context).parameters["max_angle"].default == ortho.MAX_ANGLE
+    doc, ch = _copy(processed, tmp_path)
+    assert not dense.looks_down(ch) and ortho.default_max_angle(ch) == 70.0  # the trench
+    assert ortho.default_max_angle(None) == 70.0
+    ch.build_orthomosaic(resolution=0.02)
+    assert ch.meta["orthomosaic"]["max_angle"] == 70.0
+    monkeypatch.setattr(dense, "aerial_survey", lambda chunk, aligned=True: True)
+    monkeypatch.setattr(dense, "off_nadir", lambda chunk: {cam.key: 60.0 for cam in chunk.aligned_cameras})
+    assert ortho.default_max_angle(ch) == 70.0  # an orbit around a tower: positions that span the site, no more
+    monkeypatch.setattr(dense, "off_nadir", lambda chunk: {cam.key: 3.0 for cam in chunk.aligned_cameras})
+    assert dense.looks_down(ch) and ortho.default_max_angle(ch) == 75.0  # a flight in strips
+    ch.build_orthomosaic(resolution=0.02)
+    assert ch.meta["orthomosaic"]["max_angle"] == 75.0
+    ch.build_orthomosaic(resolution=0.02, max_angle=62.0)  # given: never replaced
+    assert ch.meta["orthomosaic"]["max_angle"] == 62.0
+    ortho.build_orthomosaic(ch, resolution=0.02, max_angle=70.0)
+    assert ch.meta["orthomosaic"]["max_angle"] == 70.0
 
 
 def test_a_float_source_takes_the_best_photo_that_has_a_value(processed, tmp_path):

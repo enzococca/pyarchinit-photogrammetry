@@ -394,7 +394,7 @@ estrapolato. `meta["dense"]["pairs"]` dice se il passo ha fatto quelle mappe (de
 quanti punti hanno dato. Questi punti vengono solo dalle mappe a coppie: la mesh fatta dalle mappe
 di profondità (TSDF) non ha quel terreno, e una confidenza ricalcolata (`depth_map_support`) conta
 le sole mappe di profondità, quindi un filtro sulla confidenza li toglie. Sulle 57 foto di Tell
-Sultan, con il limite dell'ortofoto a 75 gradi: DEM dal 94 % al 100 % del terreno coperto da
+Sultan, con il limite dell'ortofoto di un tale volo (75 gradi): DEM dal 94 % al 100 % del terreno coperto da
 Metashape, ortofoto dal 73 % al 94 % dei riquadri comuni (Metashape 93 %), le differenze dal DEM di
 Metashape invariate sul terreno di prima.
 
@@ -1450,7 +1450,7 @@ dell'ottimizzazione delle camere).
 | `chunk.crop_orthomosaic(region)` | lo stesso per l'ortofoto |
 | `chunk.crop_model(region, zmin, zmax)` | lo stesso per il modello |
 | `chunk.crop_point_cloud(region=)` | lo stesso per la nuvola densa |
-| `chunk.build_orthomosaic(..., workers=None, max_angle=75.0)` | l'ortofoto tassello per tassello, i tasselli in parallelo |
+| `chunk.build_orthomosaic(..., workers=None, max_angle=None)` | l'ortofoto tassello per tassello, i tasselli in parallelo |
 
 **`chunk.compute_confidence(...)`** conta le mappe di profondità che concordano entro `tol` della
 distanza (mezzo lato per un vertice); il conteggio è anche una dimensione extra bytes delle
@@ -1462,12 +1462,19 @@ esportazioni LAS.
 **`chunk.crop_dem(region)`** e gli altri ritagli non sovrascrivono mai un prodotto che è un file di
 un altro programma (`chunk.own_product_path`).
 
-**`chunk.build_orthomosaic(..., workers=None, max_angle=75.0)`** costruisce l'ortofoto tassello per
+**`chunk.build_orthomosaic(..., workers=None, max_angle=None)`** costruisce l'ortofoto tassello per
 tassello (la superficie letta una finestra alla volta, ogni tassello scritto in una volta, le overview
 alla fine): qualsiasi dimensione, i tasselli in parallelo; ogni cella prende la migliore delle foto
 che la inquadrano (le quattro migliori vengono provate una dopo l'altra contro le occlusioni), così la
 scelta non dipende mai dal tassello intorno; le celle che ogni foto vede da oltre `max_angle` gradi
-dalla verticale restano trasparenti.
+dalla verticale restano trasparenti. Senza `max_angle` il limite è quello del rilievo
+(`engine.ortho.default_max_angle(chunk)`): 75 gradi per un volo che guarda in basso
+(`engine.dense.looks_down`: le posizioni delle foto coprono il sito e la mediana degli assi delle
+camere è entro 30 gradi dalla verticale), le cui poche foto oblique vedono il terreno oltre il blocco
+nadirale a 70-75 gradi sopra le quote delle loro stesse mappe di profondità; 70 gradi per tutto il
+resto (un'orbita attorno a una torre, foto da terra, una trincea), dove una vista più radente
+stira soltanto la foto sulla superficie. La finestra mostra il limite del chunk; un angolo indicato
+(API, `ppg ortho --max-angle`, la finestra) è sempre quello usato.
 
 ## Ortofoto senza cuciture e correzione del colore
 

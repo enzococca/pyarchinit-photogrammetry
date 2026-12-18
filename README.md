@@ -224,7 +224,7 @@ is installed on first use (PyTorch in a separate environment, see the same page)
   graphics card; points, faces or pixels in brackets next to every product, as Metashape shows them.
 * **Large orthophotos**: built tile by tile, in parallel, with overviews; a 45,000 x 46,000 px
   orthophoto of a tell at 1.35 cm/px takes 4-6 minutes on an Apple M4 Pro. Cells seen only at
-  grazing angles (more than 75 degrees from the vertical, adjustable) stay transparent instead
+  grazing angles (more than 70 degrees from the vertical, 75 for a flight that looks down; adjustable) stay transparent instead
   of smearing the photos.
 * **Video and image quality**: frames chosen from a video (sharp, with the overlap the
   reconstruction needs), with the GPS of DJI drones from their `.SRT`; blurred photos found and

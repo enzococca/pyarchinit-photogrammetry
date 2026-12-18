@@ -997,7 +997,7 @@ class Chunk:
     def build_orthomosaic(self, resolution: float | None = None, surface: str = "dem", blending: str = "mosaic",
                           hide_classes=None, progress: ProgressCallback | None = None,
                           skip_unreadable: bool = False, workers: int | None = None,
-                          max_angle: float = 75.0, blend_sigma: float = 8.0,
+                          max_angle: float | None = None, blend_sigma: float = 8.0,
                           colour_correction: bool | None = None, ghosting: bool = False,
                           fill_holes: bool = False, texture: bool | None = None,
                           supersample: int | None = None, tone_sigma: float = 128.0) -> Path:
@@ -1005,7 +1005,8 @@ class Chunk:
         visible surface belongs to these classes of the dense cloud the orthomosaic is
         transparent. Photos that cannot be read stop the step unless ``skip_unreadable``.
         ``workers``: tiles made at once (default: the cores but two). ``max_angle``: cells seen
-        only from further than this from the vertical (degrees) stay transparent. ``blending``:
+        only from further than this from the vertical (degrees) stay transparent (None: 75 for a flight that
+        looks down, else 70, :func:`engine.ortho.default_max_angle`). ``blending``:
         ``mosaic`` (seamless), ``disabled`` or ``average``; ``tone_sigma``: in the mosaic, the tone of the
         photos levelled over that many cells (0 = off, see :data:`engine.ortho.TONE_SIGMA`);
         ``colour_correction``: gains of the
