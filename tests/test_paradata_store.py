@@ -156,7 +156,7 @@ def test_qgis_workspace_setting(monkeypatch, tmp_path):
     """PyArchInit copies the QGIS setting ``pyarchinit/paradata_workspace`` into the env var only inside QGIS:
     read it from the default profile's QGIS3.ini (env var first, then QGIS, then the default root)."""
     ini = tmp_path / "QGIS3.ini"
-    ini.write_text("[General]\nfoo=1\n\n[pyarchinit]\nparadata_workspace=" + str(tmp_path / "ws") + "\n",
+    ini.write_text("[General]\nfoo=1\n\n[pyarchinit]\nparadata_workspace=" + str(tmp_path / "ws").replace("\\", "\\\\") + "\n",
                    encoding="utf-8")
     monkeypatch.setattr(paradata_store, "qgis_settings_path", lambda: ini)
     monkeypatch.delenv("PYARCHINIT_WORKSPACE_DIR", raising=False)
