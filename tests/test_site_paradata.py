@@ -472,7 +472,8 @@ def test_paradata_json_and_records(tmp_path):
     assert att["refused"] == [{"type": "svg", "caption": "Schema D.3", "reason": "active content", "chunk": "1"}]
     assert {"label": "Schema D.3", "type": "active", "reason": "active content", "chunk": "1"} in att["left_out"]
     assert att["over_pages"] == []
-    assert report["held"] == {"sites": [], "until": [], "not_placed": []} and report["licence_problem"] == ""
+    assert report["held"] == {"sites": [], "until": [], "not_placed": [], "date_not_readable": []}
+    assert report["licence_problem"] == ""
 
 
 def test_same_data_same_names_and_built_again_without(tmp_path):
@@ -524,10 +525,11 @@ def test_embargo_keeps_units_drops_paradata(tmp_path):
 
     doc = _site_document(tmp_path / "progetto")
     plain = _built(doc, tmp_path / "plain", unit_records=_site_rows())[1]
-    cases = [({"embargoes": ("2099-01-01",)}, {"sites": [SITE], "until": ["2099-01-01"], "not_placed": []}),
-             ({"embargoes": ("presto",)}, {"sites": [SITE], "until": [], "not_placed": []}),
+    cases = [({"embargoes": ("2099-01-01",)},
+              {"sites": [SITE], "until": ["2099-01-01"], "not_placed": [], "date_not_readable": []}),
+             ({"embargoes": ("presto",)}, {"sites": [SITE], "until": [], "not_placed": [], "date_not_readable": [SITE]}),
              ({"licence": None, "held": True, "problem": NOT_PLACED},
-              {"sites": [SITE], "until": [], "not_placed": [SITE]})]
+              {"sites": [SITE], "until": [], "not_placed": [SITE], "date_not_readable": []})]
     for n, (site_kw, held) in enumerate(cases):
         site, manifest, records, graph, media, report = _built(
             doc, tmp_path / f"site{n}", unit_records=_site_rows(), paradata=_source(tmp_path, **site_kw),
@@ -565,11 +567,19 @@ def test_problems_reach_the_report(tmp_path):
 
 
 def test_paradata_need_the_records(tmp_path):
+    from pyarchinit_photogrammetry.io.site_paradata import SiteParadata
+
     doc = _site_document(tmp_path / "progetto")
-    site, manifest, records, graph, media, report = _built(doc, tmp_path / "site", paradata=_source(tmp_path))
+    source = _source(tmp_path)
+    source.problems.append("attachments not readable: no table media_table")
+    source.sites["Altro sito"] = SiteParadata(problem="paradata store unreadable: broken")
+    site, manifest, records, graph, media, report = _built(doc, tmp_path / "site", paradata=source)
     assert records is None and graph is None and media is None and "licence" not in manifest
     assert any("paradata" in note for note in manifest["build"]["notes"])
-    assert report["paradata"]["records"] == 0
+    assert report["paradata"]["records"] == 0 and report["attachments"]["image"] == 0
+    # nothing published, but what could not be read is still said
+    assert "attachments not readable: no table media_table" in report["problems"]
+    assert "Altro sito: paradata store unreadable: broken" in report["problems"]
 
 
 def _people(site) -> list[str]:
@@ -620,11 +630,12 @@ def test_no_leaks(tmp_path):
     import tempfile
     from pathlib import Path
 
-    from test_site import _coordinate_leaks
+    from test_site import ACCOUNTS, PEOPLE, _coordinate_leaks
 
     doc = _site_document(tmp_path / "progetto")
     rows = _site_rows()
     rows[6]["descrizione"] = str(Path.home() / "scavi" / "pianta.pdf")
+    rows[6].update(PEOPLE | ACCOUNTS)      # D.1, a paradata record: its people never published without the box
     site, manifest, *_ = _built(doc, tmp_path / "site", unit_records=rows, paradata=_source(tmp_path))
     private = [str(Path.home()), str(tmp_path), tempfile.gettempdir(), str(Path(tempfile.gettempdir()).resolve())]
     ours = [f for f in site.rglob("*") if f.is_file() and "app" not in f.relative_to(site).parts]

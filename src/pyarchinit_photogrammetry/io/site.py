@@ -719,7 +719,7 @@ RASTER_PREFIX = "raster:"  # the other rasters among the products of a record of
 LAYER_ORDER = ("ortho", "hillshade", "dem", "model", "cloud", "volumes", "sections", "units", "drawings")
 
 
-def _id_us(value) -> int | None:
+def _int_or_none(value) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -727,7 +727,7 @@ def _id_us(value) -> int | None:
 
 
 def _media_order(item: dict) -> tuple:
-    media = _id_us(item.get("id_media"))
+    media = _int_or_none(item.get("id_media"))
     return (media is None, media or 0, str(item.get("filepath") or ""))
 
 
@@ -735,14 +735,16 @@ class _Paradata:
     """The paradata and the attachments of a build (``export_site(paradata=...)``): :meth:`chunk` writes those of a
     chunk, :meth:`manifest` adds the licence and the authors to ``site.json``, :meth:`report` is :data:`REPORT`.
 
-    ``source``: the :class:`.site_paradata.ParadataSource`, None when the paradata are ignored (no records);
-    ``rows``: the rows of ``us_table`` the records come from."""
+    ``source``: the :class:`.site_paradata.ParadataSource`; ``rows``: the rows of ``us_table`` the records come
+    from, None when there are no records: nothing is published then, but the report still says what could not be
+    read."""
 
     def __init__(self, source, rows, people: bool, scrub):
         from . import site_paradata
 
         self.sp = site_paradata
         self.source, self.rows, self.people, self.scrub = source, rows or [], people, scrub
+        self.publish = rows is not None
         self.held = frozenset() if source is None else frozenset(
             s for s, site in source.sites.items() if site_paradata.embargo_in_force(site, source.today))
         self.kept = self.records = self.generic = 0
@@ -760,7 +762,7 @@ class _Paradata:
         from .site_records import _natural
 
         out = dict(records.records)
-        if self.source is None:
+        if not self.publish:
             return out, {}
         graph = self.sp.chunk_paradata(records, self.rows, people=self.people, scrub=self.scrub,
                                        held_sites=self.held, **options)
@@ -773,7 +775,7 @@ class _Paradata:
         files = Attachments(data, rel, self.scrub)
         media_of: dict[str, list[str]] = {}
         for key, id_us in owners:
-            items = sorted(self.source.media.get(_id_us(id_us)) or [], key=_media_order)
+            items = sorted(self.source.media.get(_int_or_none(id_us)) or [], key=_media_order)
             ks = list(dict.fromkeys(k for k in (files.add(item) for item in items) if k is not None))
             if ks:
                 media_of[key] = ks
@@ -782,9 +784,9 @@ class _Paradata:
             out.update(graph.records)
             for key, node in graph.nodes.items():
                 node["media"] = media_of.get(key, []) if node["record"] is not None else []
-            (data / "paradata.json").write_text(json.dumps({"nodes": graph.nodes, "edges": graph.edges,
-                                                            "rests_on": graph.rests_on}, ensure_ascii=False,
-                                                           separators=(",", ":")), encoding="utf-8")
+            text = json.dumps({"nodes": graph.nodes, "edges": graph.edges, "rests_on": graph.rests_on},
+                              ensure_ascii=False, separators=(",", ":"))
+            (data / "paradata.json").write_text(text, encoding="utf-8")
             extra["paradata"] = {"url": f"{rel}/paradata.json", "count": len(graph.nodes)}
             self.kept += len(graph.nodes)
             self.records += len(graph.records)
@@ -821,7 +823,7 @@ class _Paradata:
     def manifest(self, manifest: dict) -> None:
         """``licence`` (published even under an embargo) and, with the names of people, ``authors`` of the sites
         not held, in ``manifest``; nothing when there are none."""
-        if self.source is None:
+        if not self.publish:
             return
         licence, _problem = self.sp.licence_of(list(self.source.sites.values()))
         if licence is not None:
@@ -836,11 +838,12 @@ class _Paradata:
     def report(self) -> dict:
         """What :data:`REPORT` holds: the paradata kept (``kept`` nodes, ``records`` of paradata, ``generic``
         edges), what was left out (the links reported, the paradata connected to no published unit, those held
-        back), the attachments, the sites held, the licence problem and every problem of the sources."""
+        back), the attachments, the sites held (``until`` dates, ``not_placed`` stores, ``date_not_readable``
+        embargoes), the licence problem and every problem of the sources, also when nothing was published."""
         from .site_paradata import is_paradata
 
         left_out = list(self.left_out)
-        if self.source is not None:
+        if self.publish:
             paradata = [r for r in self.rows if is_paradata(r)]
             names = {str(s).strip() for s in self.held}
             held = sum(1 for r in paradata if str(r.get("sito") or "").strip() in names)
@@ -850,17 +853,21 @@ class _Paradata:
                 left_out.append({"what": "paradata", "reason": "not connected to a published unit", "count": loose})
             if held:
                 left_out.append({"what": "paradata", "reason": "held back by an embargo", "count": held})
-        sites = {} if self.source is None else self.source.sites
+        sites = self.source.sites
         held_sites = sorted(str(s) for s in self.held)
         until = sorted({sites[s].embargo for s in self.held if sites.get(s) is not None and sites[s].embargo})
         not_placed = sorted(str(s) for s in self.held if sites.get(s) is not None and sites[s].held)
-        problems = [] if self.source is None else list(self.source.problems)
+        # held by an embargo whose until date is missing or cannot be read: it counts as in force
+        unreadable = sorted(str(s) for s in self.held
+                            if sites.get(s) is not None and not sites[s].held and sites[s].embargo is None)
+        problems = list(self.source.problems)
         problems += [f"{s}: {site.problem}" for s, site in sorted(sites.items(), key=lambda kv: str(kv[0]))
                      if site is not None and site.problem]
         licence_problem = self.sp.licence_of(list(sites.values()))[1] if sites else ""
         return {"paradata": {"kept": self.kept, "records": self.records, "generic": self.generic},
                 "left_out": left_out, "attachments": self.attachments,
-                "held": {"sites": held_sites, "until": until, "not_placed": not_placed},
+                "held": {"sites": held_sites, "until": until, "not_placed": not_placed,
+                         "date_not_readable": unreadable},
                 "licence_problem": licence_problem, "problems": problems}
 
 
@@ -1050,7 +1057,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     if paradata is not None:
         if unit_records is None:
             notes.append("the paradata and the attachments come with the records of the units: none published")
-        paradata_build = _Paradata(paradata if unit_records is not None else None, unit_records, people, scrub)
+        paradata_build = _Paradata(paradata, unit_records, people, scrub)
     _prepare(folder)  # from here on the folder is written: everything that can be refused was, above
     entries = []
     several = len(plan) > 1
