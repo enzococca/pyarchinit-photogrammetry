@@ -416,3 +416,11 @@ def test_the_crates_sort_with_any_version():
     versions = ["1.0.0-alpha", "1.0.0-1", "1.0.0", "0.9.10", "0.9.2", "1.0.0+sdk-1.3.268.0"]
     ordered = sorted(versions, key=crates._version_key)
     assert ordered.index("0.9.2") < ordered.index("0.9.10") < ordered.index("1.0.0")
+
+
+def test_the_metashape_script_is_in_the_application():
+    """An export for Metashape copies the text of integrations/import_to_metashape.py: in the application it must be a
+    file, not only compiled into the archive."""
+    spec = (ROOT / "packaging" / "ppg_gui.spec").read_text()
+    assert '"integrations" / "import_to_metashape.py"' in spec
+    assert (ROOT / "src" / "pyarchinit_photogrammetry" / "integrations" / "import_to_metashape.py").is_file()
