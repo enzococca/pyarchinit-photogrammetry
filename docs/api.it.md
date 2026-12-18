@@ -24,7 +24,7 @@ spiegazioni più lunghe seguono la tabella.
 | `detect_markers(target_type="aruco_4x4_50", min_photos=None)` | marker `target <codice>` con le loro proiezioni; dizionari ArUco/AprilTag o i cerchi codificati `circular_12bit`, `circular_14bit`, `circular_16bit`, `circular_20bit` numerati come in Metashape (da 1); `min_photos` (2 per i target circolari, 1 altrimenti): un numero visto in meno foto non diventa un nuovo marker |
 | `match_photos(quality, keypoint_limit, tiepoint_limit, generic=None, reference=None, apply_masks="keypoints", guided_matching=False, exclude_stationary=False, reset=True, gpu=None, matcher="sift", engine=None)` | punti chiave e corrispondenze, con le scelte di *Allinea foto* di Metashape (*Coppie*, sotto); SIFT o punti appresi (*Punti appresi*, sotto); il motore classico o quello nativo (*Il matching nativo*, sotto) |
 | `align_cameras(mapper="auto", use_gps=None, adaptive_fitting=False, reset=True, tiepoint_limit=None, ba_global_ratio=None, ba_global_refinements=None, gps_height_by_flight=None, engine=None)` | le foto collocate, dal mapper globale, da quello incrementale o da quello gerarchico (*Mapper*, sotto) o dal mapper globale del motore nativo (*L'allineamento nativo*, sotto), tenute al GPS delle foto; la trasformazione viene azzerata e la georeferenziazione rifatta quando ci sono riferimenti (`gps_height_by_flight`: come in `update_transform`) |
-| `optimize_cameras(fit_principal_point=False, use_markers=True, marker_weight=4, gnss="auto", engine="auto", hold_undetermined=True)` | compensazione di pose, calibrazione e punti di legame, sui punti di controllo e sulle barre di scala quando ce ne sono, altrimenti tenuta dalle posizioni GNSS accurate delle foto (*Ottimizzazione delle camere*, sotto); `engine="auto"` (il predefinito, come per gli altri passi) è per ora la formulazione di COLMAP (`engine.sfm.OPTIMIZE_AUTO_ENGINE`), `"ppg"` la nostra; ogni gruppo di intrinseci di una camera viene rifinito solo dove il blocco lo determina (`hold_undetermined`); restituisce l'errore di riproiezione (px) |
+| `optimize_cameras(fit_principal_point=False, use_markers=True, marker_weight=4, gnss="auto", engine="auto", hold_undetermined=True, keep_controls=False)` | compensazione di pose, calibrazione e punti di legame, sui punti di controllo e sulle barre di scala quando ce ne sono, altrimenti tenuta dalle posizioni GNSS accurate delle foto (*Ottimizzazione delle camere*, sotto); `engine="auto"` (il predefinito, come per gli altri passi) è per ora la formulazione di COLMAP (`engine.sfm.OPTIMIZE_AUTO_ENGINE`), `"ppg"` la nostra; ogni gruppo di intrinseci di una camera viene rifinito solo dove il blocco lo determina (`hold_undetermined`); restituisce l'errore di riproiezione (px) |
 | `import_reference(csv, crs, columns="nxyz")` | riferimenti di marker e camere da un file di testo: `n` etichetta, `x y z`, `a` accuratezza, `-` salta |
 | `export_reference(csv)` | i riferimenti in un file di testo |
 | `add_marker(...)`, `add_marker_projection(...)` | marker a mano (come vengono collocati: *Barre di scala*) |
@@ -995,6 +995,40 @@ risolutore ha girato: `requested`, `used`, `fallback` (perché quello nativo non
 richiesto), i `seconds` della soluzione, `linear_solver`; il resoconto di elaborazione stampa una riga
 *Risolutore* quando ha girato quello nativo o quando scipy ne ha preso il posto, con il motivo
 (`ppg optimize --engine ppg --solver native`).
+
+Con tre o più punti di controllo (e senza posizioni GNSS né rolling shutter nella compensazione) la nostra
+compensazione li rispetta dove i dati lo consentono (`bundle.adjust_to_references`). I punti di legame pesano
+come misure indipendenti di un pixel ciascuna, e un blocco ne ha milioni contro una manciata di coordinate: su
+una strisciata lunga che si piega tra i punti di controllo li mettono in minoranza. Il blocco viene compensato
+prima con i pesi dichiarati; se i punti di controllo ne restano più lontani di quanto lo sarebbero punti
+corretti - lo scarto, cioè i loro residui rapportati all'accuratezza e a quanto i clic lasciano incerto,
+confrontato con il chi quadrato a 3n - 7 gradi di libertà -, il sigma dei punti di legame viene aumentato di un
+fattore finché non lo sono più. Con delle cautele: un punto di controllo in disaccordo sia con il blocco sia con
+gli altri è un *sospetto*, nominato ed escluso dalla compensazione. Un sospetto ha due letture: le sue coordinate
+o le sue misure nelle foto sono sbagliate (va corretto o disattivato, poi si ottimizza di nuovo), oppure è
+giusto e il blocco è davvero deformato dove solo lui lo vede (si ottimizza di nuovo con `keep_controls=True`,
+`--keep-controls`, *Tieni tutti i punti di controllo*: nessuno viene allora escluso); la georeferenziazione lo
+usa ancora. I punti di controllo si controllano a vicenda solo se sono ridondanti: con meno di cinque non si
+cerca alcun sospetto e i punti di legame non vengono mai allentati; dove i dati non dicono quale di più punti
+sia sbagliato (un angolo troppo alto equivale all'angolo opposto troppo basso), o dove escludendo un sospetto
+ne resterebbero meno di cinque, quei punti sono *dubbi*: nominati, restano tutti nella compensazione, niente
+viene allentato e il blocco non viene giudicato. Le foto non possono spostarsi più di tre volte quanto i punti
+di controllo erano lontani (coordinate peggiori dell'accuratezza dichiarata - il predefinito è 5 mm -
+piegherebbero altrimenti il blocco); il fattore non supera mai 100, e se il percorso finisce con i punti di controllo ancora non rispettati - a quel limite, al limite sullo
+spostamento, o dove allentare non avvicina più il blocco - il blocco resta quello dei pesi dichiarati, a meno
+che l'ultimo blocco allentato entro i limiti sia entro 1,25 volte la soglia (lontano da lì nessun peso spiega
+punti di controllo così: le coordinate sono peggiori del dichiarato). `keep_controls` non cambia nessuno di
+questi limiti, e la compensazione di COLMAP lo rifiuta. `report["references"]` dice che cosa è
+stato fatto: `factor`, `honoured` (None: non giudicati), `reason` (`shift`, `cap`, `stalled`, `unchecked` - meno
+di cinque - quando i punti di controllo non sono rispettati; `doubt`, `gnss`, `rolling_shutter`,
+`few_controls` quando non sono stati giudicati), `judged` (su quanti punti di controllo), `misfit_before`,
+`misfit_after`, `expected`, `bound`, `suspects`, `suspect_labels`, `doubtful`, `doubtful_labels`,
+`keep_controls`, `controls` (per punto `key`, `label`, `clicks`, `error_m`, `ratio`, `suspect`, `doubtful`),
+`shift_m`, `shift_allowed_m`, `focal_change`, `click_sigma`,
+`stages`. Con un fattore maggiore di 1 gli errori dei punti di controllo sono l'obiettivo della compensazione,
+non una misura della sua accuratezza: lo sono i punti di verifica. Il riepilogo dell'ottimizzazione e la riga
+*Punti di controllo nella compensazione* del rapporto di elaborazione dicono lo stesso. `bundle.adjust(...,
+function_tolerance=)` fissa la diminuzione relativa del costo che chiude una compensazione.
 
 ### La nostra compensazione
 

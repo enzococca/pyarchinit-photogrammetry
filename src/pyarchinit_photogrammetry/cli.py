@@ -1715,6 +1715,13 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
                       "how well it is known), the distortion and a principal point asked for (above "
                       "half a pixel at the corner of the photo); the report says so per sensor. "
                       "--free-undetermined refines every calibration whatever the block determines"),
+             keep_controls: bool = typer.Option(
+                 False, "--keep-controls",
+                 help="with --engine ppg: set no control point aside as a suspect. A control point that disagrees "
+                      "with the block and with the others is left out of the adjustment and named: it is wrong, or "
+                      "it is right and alone samples a deformation of the block - this option is the word that it "
+                      "is right. Nothing else changes: the tie points are still loosened only for five control "
+                      "points or more, and within the limits on the shift of the photos and on the factor"),
              chunk: Optional[str] = None):
     """Optimize the cameras (global bundle adjustment), on the control points and scale bars when there are any, else
     held by the accurate GNSS positions of the photos; an optimisation that takes the cameras away from those
@@ -1734,13 +1741,16 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
                                  param_hint="--gnss")
     if solver not in SOLVERS:
         raise typer.BadParameter(f"one of {', '.join(SOLVERS)}", param_hint="--solver")
+    if used == "colmap" and keep_controls:
+        raise typer.BadParameter("--keep-controls needs --engine ppg (COLMAP's adjustment sets no control point "
+                                 "aside)", param_hint="--keep-controls")
     if used == "colmap" and solver != "auto":
         raise typer.BadParameter(f"{solver} needs --engine ppg (COLMAP's adjustment has no solver to choose)",
                                  param_hint="--solver")
     doc, ch = _open(project, chunk)
     err = ch.optimize_cameras(fit_principal_point=principal_point, use_markers=markers, marker_weight=marker_weight,
                               progress=print_progress, engine=engine, gnss=gnss, rolling_shutter=rolling_shutter,
-                              solver=solver, hold_undetermined=hold_undetermined)
+                              solver=solver, hold_undetermined=hold_undetermined, keep_controls=keep_controls)
     if any(m.reference.location for m in ch.markers) or ch.scalebars:
         ch.update_transform()
     doc.save()
@@ -1766,6 +1776,26 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
         text += ", focal length of the alignment held" + (f" ({why})" if why else "")
     for note in (rep.get("intrinsics") or {}).get("notes") or ():  # the sensors the block does not determine
         text += f", {note}"
+    refs = rep.get("references") or {}
+    if refs.get("suspect_labels"):
+        text += (", suspect control points left out of the adjustment: " + ", ".join(map(str, refs["suspect_labels"]))
+                 + " (either their coordinates or their measurements in the photos are wrong: correct them or "
+                 "switch them off and optimise again; or they are right and the block is really deformed where "
+                 "they alone can tell: optimise again with --keep-controls)")
+    if refs.get("doubtful_labels"):
+        text += (", doubtful control points: " + ", ".join(map(str, refs["doubtful_labels"]))
+                 + " (the others place them elsewhere, but are too few to say for sure which is wrong, or whether "
+                 "the block is really deformed there: all stay in the adjustment, the tie points are not loosened "
+                 "and the control points are not said to be honoured; if wrong, correct them or switch them off "
+                 "and optimise again; if right, optimise again with --keep-controls; or add control points)")
+    if refs.get("honoured") is not None:
+        if (refs.get("factor") or 1.0) > 1.0:
+            text += f", tie points loosened {refs['factor']:.3g} times to honour the control points"
+        text += (f", control points {'honoured' if refs['honoured'] else 'NOT honoured'} "
+                 f"({refs['misfit_after']:.2f} times their uncertainty)")
+        if not refs["honoured"] and refs.get("reason") == "unchecked":
+            text += (" - fewer than 5 control points do not check each other, so the tie points are not loosened "
+                     "for them")
     ran = rep.get("solver") or {}
     if ran.get("fallback") or ran.get("used") == "native":  # scipy doing what was asked has nothing to say
         text += f", solver {ran['used']}" + (f" ({ran['fallback']})" if ran.get("fallback") else "")

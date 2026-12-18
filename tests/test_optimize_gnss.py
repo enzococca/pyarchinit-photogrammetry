@@ -665,7 +665,7 @@ def test_our_engine_holds_the_focal_length_under_auto(tmp_path, monkeypatch):
 
     seen = []
 
-    def adjust(pb, max_iterations=100, progress=None, solver="auto"):
+    def adjust(pb, max_iterations=100, progress=None, solver="auto", function_tolerance=None):
         seen.append(pb)
         return _unchanged(pb)
 

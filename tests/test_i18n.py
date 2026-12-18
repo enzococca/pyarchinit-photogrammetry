@@ -95,6 +95,45 @@ def test_language_choice(monkeypatch, tmp_path, qapp):
         i18n.set_current("it")
 
 
+def test_the_optimisation_says_how_the_control_points_were_honoured(english):
+    """The summary of the camera optimisation (``MainWindow._references_text``, from ``report["references"]``):
+    the factor of the tie points, the suspects set aside and honoured / not honoured, in both languages."""
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    say = MainWindow._references_text
+    assert say({}) == "" and say({"honoured": None, "reason": "gnss", "suspect_labels": []}) == ""
+    plain = {"honoured": True, "factor": 1.0, "misfit_after": 0.41, "bound": 1.06, "suspect_labels": []}
+    assert say(plain) == "; control points honoured (0.41 times their uncertainty)"
+    loosened = say({**plain, "factor": 41.5, "suspect_labels": ["target 2"]})
+    assert "suspect control points, left out of the adjustment: target 2. Either their coordinates" in loosened
+    assert "or they are right and the block is really deformed where they alone can tell" in loosened
+    assert "“Keep every control point”" in loosened
+    assert "tie points loosened 41.5 times to honour the control points" in loosened
+    assert "the check points do" in loosened and loosened.endswith("control points honoured (0.41 times their "
+                                                                    "uncertainty)")
+    failed = say({"honoured": False, "factor": 1.0, "misfit_after": 2.81, "bound": 0.96, "reason": "shift",
+                  "suspect_labels": []})
+    assert "WARNING: control points NOT honoured (2.81 times their uncertainty, 0.96 at most" in failed
+    assert "coordinates less precise than their stated accuracy?" in failed
+    assert "cannot be loosened further" in say({"honoured": False, "factor": 100.0, "misfit_after": 3.0,
+                                                "bound": 1.0, "reason": "cap", "suspect_labels": []})
+    # not judged: control points the others place elsewhere without being enough to say which is wrong
+    doubt = say({"honoured": None, "reason": "doubt", "judged": 5, "suspect_labels": [],
+                 "doubtful_labels": ["T1", "T3"], "factor": 1.0})
+    assert doubt.startswith("; doubtful control points: T1, T3 (the others place them elsewhere")
+    assert "all stay in the adjustment, the tie points are not loosened" in doubt and "honoured (" not in doubt
+    assert "are too few to say for sure which is wrong, or whether the block is really deformed there" in doubt
+    assert "switch them off" in doubt and "“Keep every control point”" in doubt
+    assert "fewer than 5 control points do not check each other" in say(
+        {"honoured": False, "factor": 1.0, "misfit_after": 3.0, "bound": 0.96, "reason": "unchecked",
+         "suspect_labels": []})
+    i18n.set_current("it")
+    try:
+        assert say(plain) == "; punti di controllo rispettati (0.41 volte la loro incertezza)"
+    finally:
+        i18n.set_current("en")
+
+
 def test_window_in_english(qapp, tmp_path, english):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import (QAbstractButton, QComboBox, QLabel, QMenu, QTabWidget, QTreeWidget,

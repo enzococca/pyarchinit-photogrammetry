@@ -218,6 +218,31 @@ TEXT: dict[str, tuple[str, str]] = {  # key: (Italian, English)
     "p_gnss_positions": ("Posizioni GNSS nella compensazione", "GNSS positions in the adjustment"),
     "p_focal_held": ("Focale dell'allineamento tenuta", "Focal length of the alignment held"),
     "p_intrinsics": ("Altre parti della calibrazione tenute", "Other parts of the calibration held"),
+    "p_references": ("Punti di controllo nella compensazione", "Control points in the adjustment"),
+    "references_honoured": ("rispettati ({misfit} volte la loro incertezza)",
+                            "honoured ({misfit} times their uncertainty)"),
+    "references_not_honoured": ("NON rispettati ({misfit} volte la loro incertezza, al massimo {bound} per punti "
+                                "corretti): controllare coordinate, accuratezza e misure nelle foto",
+                                "NOT honoured ({misfit} times their uncertainty, {bound} at most for correct "
+                                "points): check coordinates, accuracy and measurements in the photos"),
+    "references_factor": ("punti di legame allentati di {factor} volte: gli errori dei punti di controllo non "
+                          "misurano più l'accuratezza, i punti di verifica sì",
+                          "tie points loosened {factor} times: the errors of the control points no longer measure "
+                          "the accuracy, the check points do"),
+    "references_suspects": ("sospetti, esclusi dalla compensazione (sbagliati, oppure giusti dove il blocco è "
+                            "davvero deformato e solo loro lo vedono; la georeferenziazione li usa ancora): {labels}",
+                            "suspects, left out of the adjustment (wrong, or right where the block is really "
+                            "deformed and they alone can tell; the georeferencing still uses them): {labels}"),
+    "references_doubtful": ("non giudicati: gli altri punti collocano altrove questi, ma sono troppo pochi per "
+                            "dire quale sia sbagliato (o il blocco è davvero deformato lì); restano tutti nella "
+                            "compensazione e i punti di legame non sono allentati: {labels}",
+                            "not judged: the other points place these elsewhere, but are too few to say which is "
+                            "wrong (or the block is really deformed there); all stay in the adjustment and the "
+                            "tie points are not loosened: {labels}"),
+    "references_unchecked": ("meno di 5 punti di controllo non si controllano a vicenda: i punti di legame non "
+                             "sono allentati per loro",
+                             "fewer than 5 control points do not check each other: the tie points are not loosened "
+                             "for them"),
     "held_tangential": ("distorsione tangenziale", "tangential distortion"),
     "held_principal_point": ("punto principale", "principal point"),
     "held_radial": ("distorsione radiale", "radial distortion"),
@@ -1143,7 +1168,7 @@ PARAM_STEPS = [  # (key in chunk.meta, title, parameters in order)
                          "cpu_pairs", "reprojection_error"]),
     ("optimize", "step_optimize", ["engine", "solver", "reprojection_error", "reverted", "iterations", "converged",
                                    "control_points", "scale_bars", "steps", "gnss_positions", "focal_held",
-                                   "intrinsics"]),
+                                   "intrinsics", "references"]),
     ("dense", "step_dense", ["backend", "quality", "filter", "fusion", "skipped_photos"]),
     ("point_cloud_source", "step_point_cloud", []),
     ("model", "step_model", ["source", "surface", "classes", "face_count"]),
@@ -1167,6 +1192,28 @@ def _focal_held_value(w: Words, value) -> str:
     if isinstance(value, str) and value:
         return f"{w.yes_no(True)} ({value})"
     return w.yes_no(bool(value))
+
+
+def _references_value(w: Words, value) -> str | None:
+    """The *control points in the adjustment* row of the optimisation (``report["references"]``, kept by
+    :func:`..engine.sfm._optimize_own`): whether the block honours them, by how much the tie points were loosened
+    for it, the suspects set aside and the doubtful ones, and why they were not judged with those; None (no row)
+    when they were not judged for another reason."""
+    if not isinstance(value, dict):
+        return None
+    parts = []
+    if value.get("honoured") is not None:
+        parts.append(w("references_honoured" if value["honoured"] else "references_not_honoured").format(
+            misfit=f"{value.get('misfit_after') or 0:.2f}", bound=f"{value.get('bound') or 0:.2f}"))
+        if (value.get("factor") or 1.0) > 1.0:
+            parts.append(w("references_factor").format(factor=f"{value['factor']:.3g}"))
+        if not value["honoured"] and value.get("reason") == "unchecked":
+            parts.append(w("references_unchecked"))
+    if value.get("suspect_labels"):
+        parts.append(w("references_suspects").format(labels=", ".join(map(str, value["suspect_labels"]))))
+    if value.get("doubtful_labels"):
+        parts.append(w("references_doubtful").format(labels=", ".join(map(str, value["doubtful_labels"]))))
+    return "; ".join(parts) or None
 
 
 def _calibration_held_value(w: Words, value) -> str | None:
@@ -1266,6 +1313,8 @@ def parameter_rows(chunk, w: Words) -> list[tuple[str, str, str]]:
                 text, label = _focal_held_value(w, meta[k]), w("p_focal_held")
             elif key == "optimize" and k == "intrinsics":
                 text, label = _calibration_held_value(w, meta[k]), w("p_intrinsics")
+            elif key == "optimize" and k == "references":
+                text, label = _references_value(w, meta[k]), w("p_references")
             else:
                 text, label = _param_value(w, k, meta[k]), (w(f"p_{k}") if f"p_{k}" in TEXT else k)
             if text is None:

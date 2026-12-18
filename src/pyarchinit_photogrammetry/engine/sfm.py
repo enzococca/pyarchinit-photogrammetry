@@ -2249,12 +2249,16 @@ def drop_missing_points(rec) -> int:
     from imported poses before version 0.5 referred to points seen by a single photo, which
     were not written); returns how many were unlinked."""
     n = 0
+    held = np.sort(np.fromiter(rec.point3D_ids(), np.int64))
     for iid in list(rec.images):
         image = rec.images[iid]
-        for idx in image.get_observation_point2D_idxs():
-            if not rec.exists_point3D(image.points2D[idx].point3D_id):
-                image.reset_point3D_for_point2D(idx)
-                n += 1
+        idxs = image.get_observation_point2D_idxs()  # the features with a point, and (same order) their points
+        if not idxs:
+            continue
+        ids = np.fromiter((p.point3D_id for p in image.get_observation_points2D()), np.int64, len(idxs))
+        for k in np.flatnonzero(~np.isin(ids, held, assume_unique=False)):
+            image.reset_point3D_for_point2D(idxs[k])
+            n += 1
     return n
 
 
@@ -3529,7 +3533,7 @@ def _focal_held(reason: str | None, record: dict) -> str | None:
 
 def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gnss: str, rolling_shutter: bool,
                   progress: Progress, hold_focal: bool = False, *, solver: str = "auto",
-                  hold_undetermined: bool = True) -> float:
+                  hold_undetermined: bool = True, keep_controls: bool = False) -> float:
     """:func:`optimize_cameras` with our own adjustment (:mod:`.bundle`): control points weighted by
     their accuracy, scale bars as distances, GNSS positions of the photos (with a bias per flight),
     rolling shutter; ``hold_focal``: the focal length of the alignment kept (the positions hold the block).
@@ -3540,7 +3544,9 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
     :func:`bundle.adjust` (``report["solver"]`` says which ran). ``hold_undetermined``: each group of the
     intrinsics of a camera is refined only where the block determines it (:func:`_calibration_check`,
     ``report["intrinsics"]``), and an adjustment that moves a focal length or a first radial term it refined too
-    far (:func:`bundle.runaways`) runs again from the same start with that group of that camera held."""
+    far (:func:`bundle.runaways`) runs again from the same start with that group of that camera held. The
+    adjustment is :func:`bundle.adjust_to_references`: the block honours its control points
+    (``report["references"]``)."""
     from dataclasses import replace
 
     from ..markers import gcp
@@ -3609,7 +3615,8 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
             index = bundle.intrinsic_groups(pb.cameras[c][0])
             gone = {k for group in groups for k in index[group]}
             pb.free_intrinsics[c] = [k for k in pb.free_intrinsics[c] if k not in gone]
-        res = bundle.adjust(pb, max_iterations=200, progress=progress.sub(0.05, 0.85), solver=solver)
+        res, references = bundle.adjust_to_references(pb, max_iterations=200, progress=progress.sub(0.05, 0.85),
+                                                      solver=solver, keep_controls=keep_controls)
         moved = {c: bundle.runaways(model, params, res.camera_params[c], pb.free_intrinsics[c])
                  for c, (model, params, *_size) in enumerate(pb.cameras)} if check["checked"] else {}
         moved = {c: groups for c, groups in moved.items() if groups}
@@ -3640,7 +3647,8 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
               "control_points": len(pb.gcps), "scale_bars": len(pb.bars), "gnss_positions": len(pb.gnss),
               "gnss_bias": {str(f): [float(v) for v in lin @ b] for f, b in res.bias.items()},
               "gnss": {"mode": gnss, "photos": len(held), "states": _gnss_states(held)},
-              "focal_held": focal_held, "intrinsics": check}
+              "focal_held": focal_held, "intrinsics": check,
+              "references": _references_record(chunk, ids, references)}
     if res.rolling_shutter is not None:
         speed = np.linalg.norm(lin @ res.rolling_shutter[:, :3].T, axis=0)
         report["rolling_shutter_m"] = {"median": float(np.median(speed)), "max": float(speed.max())}
@@ -3650,6 +3658,29 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
     chunk.meta["sfm"]["optimize"] = report
     progress(1.0, f"Mean reprojection error {err:.3f} px")
     return err
+
+
+def _references_record(chunk: Chunk, ids: dict, record: dict) -> dict:
+    """The record of :func:`bundle.adjust_to_references` as the chunk keeps it: the control points by the key and
+    the label of their markers, the lengths in the units of the chunk's coordinates (``error_m``, ``shift_m``,
+    ``shift_allowed_m``) and the labels of the suspects and of the doubtful ones (``suspect_labels``,
+    ``doubtful_labels``)."""
+    scale = float(chunk.scale) if chunk.transform is not None else 1.0
+    out = {k: v for k, v in record.items()
+           if k not in ("controls", "shift", "shift_allowed", "suspects", "doubtful")}
+
+    def marker(index: int):
+        return chunk.marker_by_key(ids["markers"][index])
+
+    out["controls"] = [{"key": int(marker(c["marker"]).key), "label": marker(c["marker"]).label,
+                        "clicks": c["clicks"], "error_m": c["error"] * scale, "ratio": c["ratio"],
+                        "suspect": c["suspect"], "doubtful": c["doubtful"]} for c in record["controls"]]
+    for name, labels in (("suspects", "suspect_labels"), ("doubtful", "doubtful_labels")):
+        out[name] = [int(marker(m).key) for m in record[name]]
+        out[labels] = [marker(m).label for m in record[name]]
+    for name in ("shift", "shift_allowed"):
+        out[f"{name}_m"] = None if record[name] is None else record[name] * scale
+    return out
 
 
 def resolve_optimize_engine(engine: str) -> str:
@@ -3663,7 +3694,7 @@ def resolve_optimize_engine(engine: str) -> str:
 def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_markers: bool = True,
                      marker_weight: int = 4, progress: Progress | None = None, engine: str = "auto",
                      gnss: str = "auto", rolling_shutter: bool = False, *, solver: str = "auto",
-                     hold_undetermined: bool = True) -> float:
+                     hold_undetermined: bool = True, keep_controls: bool = False) -> float:
     """Global bundle adjustment of poses, calibration and tie points.
 
     With ``use_markers`` the control points and the control scale bars take part in it, as in
@@ -3710,8 +3741,26 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
     markers, the GNSS positions of the photos (``gnss`` "plain", or "bias" with a bias per
     flight, the focal length refined; "auto" is "plain" with the focal length of the alignment
     kept when the positions can hold the block and no fixed points do, else "off") and the
-    ``rolling_shutter`` of the camera (a velocity per photo). On a block nothing places (fewer than
-    three control points and fewer than three positions in the adjustment: no references, or scale
+    ``rolling_shutter`` of the camera (a velocity per photo). The control points are honoured where the data
+    allow it (:func:`.bundle.adjust_to_references`): if the tie points, weighed as independent measurements, leave
+    the block farther from them than correct control points would be, the sigma of the tie points is raised until
+    it is not - never by more than the limits there, never for a control point that disagrees with the others (a
+    suspect: set aside and named - it is wrong, or it alone samples a deformation the block really has;
+    ``keep_controls=True`` is the word that the control points are right, and none is then set aside or doubted -
+    the limits on the shift and on the factor and the floor of five control points still hold; with
+    ``engine="colmap"`` it is refused before any work), never for
+    fewer than five control points (they do not check each other), never with GNSS positions or the rolling
+    shutter in the adjustment. ``report["references"]`` says what was done: ``factor``, ``honoured`` (None where
+    the block was not judged: control points the others place elsewhere without being enough to say which is
+    wrong - ``doubtful``, ``doubtful_labels``: all stay in the adjustment, nothing is loosened), ``reason``, ``judged`` (on how many control points),
+    ``misfit_before``,
+    ``misfit_after``, ``expected``, ``bound``, ``suspects`` (marker keys) and ``suspect_labels``, ``controls``
+    (per control point ``key``, ``label``, ``clicks``, ``error_m``, ``ratio``, ``suspect``, ``doubtful``),
+    ``shift_m``,
+    ``shift_allowed_m``, ``focal_change``, ``click_sigma`` and ``stages``; after it the errors of the control
+    points are what the adjustment aimed at, not a measure of its accuracy: the check points are. ``converged``
+    is of the last adjustment, at the function tolerance its stage states. On a block nothing
+    places (fewer than three control points and fewer than three positions in the adjustment: no references, or scale
     bars alone; :attr:`bundle.Problem.absolute`) the focal length is held whatever was asked, and
     ``report["focal_held"]`` says why: photos of flat ground from one height cannot tell it from the
     depth, the two scale together at the same cost, and the native solver, a Newton method, walks
@@ -3792,6 +3841,8 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
         raise ValueError(f"solver {solver!r}: auto, native or scipy")
     if engine == "colmap" and solver != "auto":
         raise ValueError(f"solver={solver!r} is an option of engine='ppg': COLMAP's adjustment has no solver to choose")
+    if engine == "colmap" and keep_controls:
+        raise ValueError("keep_controls is an option of engine='ppg': COLMAP's adjustment sets no control point aside")
     before = {False: _gnss_offsets(chunk), True: _gnss_offsets(chunk, placed=True)}
     frame = _internal_frame(chunk)  # where the cameras are in the internal frame, under which georeference
     kept = None
@@ -3805,7 +3856,8 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
                         _held_positions(chunk, chunk.aligned_cameras)[0])
                     mode, hold_focal = ("plain", True) if held else ("off", False)
                 err = _optimize_own(chunk, fit_principal_point, use_markers, mode, rolling_shutter, progress,
-                                    hold_focal=hold_focal, solver=solver, hold_undetermined=hold_undetermined)
+                                    hold_focal=hold_focal, solver=solver, hold_undetermined=hold_undetermined,
+                                    keep_controls=keep_controls)
             else:
                 err = _optimize_colmap(chunk, fit_principal_point, use_markers, marker_weight, gnss, progress,
                                        hold_undetermined=hold_undetermined)

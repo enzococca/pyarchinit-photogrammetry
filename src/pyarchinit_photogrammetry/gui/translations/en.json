@@ -4304,7 +4304,13 @@
   "archivio dei paradati non leggibile": "paradata store not readable",
   "Sito «{0}»: paradati trattenuti da un embargo fino al {1}.": "Site '{0}': paradata held back by an embargo until {1}.",
   " o ": " or ",
-  "1 immagine pubblicata dalla copia ridotta di PyArchInit.": "1 image published from PyArchInit's reduced copy."
+  "1 immagine pubblicata dalla copia ridotta di PyArchInit.": "1 image published from PyArchInit's reduced copy.",
+  "per rispettarli le foto si sposterebbero molto più di quanto i punti siano lontani: coordinate meno precise dell'accuratezza dichiarata?": "to honour them the photos would move far more than the points are off: coordinates less precise than their stated accuracy?",
+  "i punti di legame non si possono allentare oltre": "the tie points cannot be loosened further",
+  "allentare i punti di legame non avvicina più il blocco": "loosening the tie points no longer brings the block nearer",
+  "meno di 5 punti di controllo non si controllano a vicenda, quindi i punti di legame non vengono allentati per loro": "fewer than 5 control points do not check each other, so the tie points are not loosened for them",
+  "Tieni tutti i punti di controllo: nessuno escluso come sospetto (motore proprio)": "Keep every control point: none set aside as a suspect (own engine)",
+  "Un punto di controllo in disaccordo con il blocco e con gli altri viene escluso dalla compensazione e segnalato: o è sbagliato, o è giusto e vede da solo una deformazione reale del blocco. Metti la spunta se sai che i punti sono giusti.": "A control point that disagrees with the block and with the others is left out of the adjustment and reported: either it is wrong, or it is right and alone sees a real deformation of the block. Tick this if you know the points are right."
  },
  "formats": {
   "circa {0}": "about {0}",
@@ -5650,7 +5656,12 @@
   "Quota GPS per volo: offset di quota (m) {0}": "GPS height by flight: height offsets (m) {0}",
   "La quota GPS del volo {0} è spostata rispetto agli altri di più di 3 volte la dispersione dentro un volo (un drone che riparte con la quota a ogni batteria): nel pannello Riferimenti spunta «Quota GPS per volo»": "The GPS height of flight {0} is off from the others by more than 3 times the scatter within a flight (a drone that starts its altitude again with every battery): tick “GPS height by flight” in the Reference pane",
   "quota GPS per volo: offset non determinati ({0}), resta il fit semplice": "GPS height by flight: offsets not determined ({0}), the plain fit is kept",
-  "Quota GPS per volo: offset non determinati ({0}); resta il fit semplice": "GPS height by flight: offsets not determined ({0}); the plain fit is kept"
+  "Quota GPS per volo: offset non determinati ({0}); resta il fit semplice": "GPS height by flight: offsets not determined ({0}); the plain fit is kept",
+  "; punti di legame allentati di {0} volte per rispettare i punti di controllo: i loro errori non misurano più l'accuratezza, i punti di verifica sì": "; tie points loosened {0} times to honour the control points: their errors no longer measure the accuracy, the check points do",
+  "; punti di controllo rispettati ({0} volte la loro incertezza)": "; control points honoured ({0} times their uncertainty)",
+  "; ATTENZIONE: punti di controllo NON rispettati ({0} volte la loro incertezza, al massimo {1} per punti corretti){2}: controllare coordinate, accuratezza e misure nelle foto": "; WARNING: control points NOT honoured ({0} times their uncertainty, {1} at most for correct points){2}: check coordinates, accuracy and measurements in the photos",
+  "; punti di controllo sospetti, esclusi dalla compensazione: {0}. O le coordinate o le misure nelle foto sono sbagliate (correggerli o disattivarli, poi ottimizzare di nuovo), oppure sono giusti e il blocco è davvero deformato dove solo loro lo vedono (ottimizzare di nuovo con «Tieni tutti i punti di controllo»). La georeferenziazione li usa ancora": "; suspect control points, left out of the adjustment: {0}. Either their coordinates or their measurements in the photos are wrong (correct them or switch them off, then optimise again), or they are right and the block is really deformed where they alone can tell (optimise again with “Keep every control point”). The georeferencing still uses them",
+  "; punti di controllo dubbi: {0} (gli altri li collocano altrove, ma sono troppo pochi per dire con certezza quale sia sbagliato, o se il blocco è davvero deformato lì): restano tutti nella compensazione, i punti di legame non vengono allentati e i punti di controllo non sono dati per rispettati. Se sono sbagliati: correggerli o disattivarli, poi ottimizzare di nuovo; se sono giusti: ottimizzare di nuovo con «Tieni tutti i punti di controllo»; oppure aggiungere punti di controllo": "; doubtful control points: {0} (the others place them elsewhere, but are too few to say for sure which is wrong, or whether the block is really deformed there): all stay in the adjustment, the tie points are not loosened and the control points are not said to be honoured. If they are wrong: correct them or switch them off, then optimise again; if they are right: optimise again with “Keep every control point”; or add control points"
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",
