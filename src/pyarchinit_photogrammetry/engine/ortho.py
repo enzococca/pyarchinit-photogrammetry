@@ -58,6 +58,12 @@ from .visibility import project_valid, raycaster_for_chunk, read_photo, readable
 log = logging.getLogger("pyarchinit_photogrammetry")
 
 BLENDINGS = ("mosaic", "disabled", "average")
+MAX_ANGLE = 75.0
+"""Degrees from the vertical: cells every photo sees from further stay transparent. Oblique photos taken from the
+edge of a flight see the ground beyond the nadir block 70-75 degrees from the vertical, over the heights of their
+own depth maps (Tell Sultan, 57 photos: a third of the ground of the DEM, which Metashape paints too, was left
+empty at 70); the orbit around a site sees the ground beyond its reconstruction 77-80 degrees from the vertical,
+over an interpolated DEM, and only smears there (the 425 photos of the same tell)."""
 BLEND_SIGMA = 8.0  # cells: width of the transition between two photos (Gaussian sigma) in "mosaic"
 TONE_SIGMA = 128.0
 """Cells: the width (Gaussian sigma) over which the tone of the photos is levelled in "mosaic" (:class:`_Tone`),
@@ -1421,7 +1427,7 @@ def _blend(ctx, pts, rr, cc, shape, colors, got, keys, seen, group, tcams, cams_
 
 
 def _context(chunk: Chunk, resolution: float, cams, surface, raycaster, blending: str = "mosaic",
-             max_angle: float = 70.0, max_cameras: int = 8, workers: int | None = None, hide_classes=None,
+             max_angle: float = MAX_ANGLE, max_cameras: int = 8, workers: int | None = None, hide_classes=None,
              patches=None, tile: int = 512, lock=None, blend_sigma: float = BLEND_SIGMA, correction=None,
              ghosting: bool = False, fill_holes: bool = False, source=None, float_output: bool = False,
              caches: int = 1, tone_sigma: float = 0.0):
@@ -1484,7 +1490,7 @@ def _on_grid(surface, origin, shape, resolution: float):
 def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: str = "dem", blending: str = "mosaic",
                       hide_classes=None, progress: Progress | None = None, tile: int = 512,
                       skip_unreadable: bool = False, workers: int | None = None, max_cameras: int = 8,
-                      max_angle: float = 70.0, patches=None, blend_sigma: float = BLEND_SIGMA,
+                      max_angle: float = MAX_ANGLE, patches=None, blend_sigma: float = BLEND_SIGMA,
                       colour_correction: bool | None = None, ghosting: bool = False,
                       fill_holes: bool = False, source=None, out_path: Path | None = None,
                       texture: bool | None = None, supersample: int | None = None,
@@ -1495,7 +1501,7 @@ def build_orthomosaic(chunk: Chunk, resolution: float | None = None, surface: st
     (:class:`~.visibility.UnreadablePhotos`) unless ``skip_unreadable``. Every tile takes its
     colours from the ``max_cameras`` photos that see it best (more where they leave cells
     uncovered); ``workers`` tiles are made at once (default: the cores but two). Cells that
-    every photo sees from further than ``max_angle`` degrees from the vertical stay
+    every photo sees from further than ``max_angle`` degrees (:data:`MAX_ANGLE`) from the vertical stay
     transparent: grazing views (an orbit of oblique photos around the survey, the edge of a
     DEM interpolated beyond the reconstruction) only smear the photo over the surface.
     ``patches`` (default: the patches of the chunk, see :mod:`.patches`) take their colours

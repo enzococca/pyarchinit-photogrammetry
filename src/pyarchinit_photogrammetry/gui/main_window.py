@@ -8633,7 +8633,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._warn_dem_limited()
 
     def build_ortho(self) -> None:
-        from ..engine.ortho import TONE_SIGMA
+        from ..engine.ortho import MAX_ANGLE, TONE_SIGMA
 
         ch = self.chunk
         if ch is not None and not ch.aligned_cameras and ch.product_path("model") is not None:
@@ -8663,7 +8663,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("fill_holes", "Riempi i piccoli buchi (fino a 100 pixel)", True,
                   tip="Celle che nessuna foto vede, riempite dai bordi; i buchi grandi restano trasparenti"),
             Field("resolution", "Risoluzione (m/pixel)", None, kind="optional_float"),
-            Field("max_angle", "Angolo massimo di vista dalla verticale (gradi)", 70.0, minimum=10.0, maximum=90.0,
+            Field("max_angle", "Angolo massimo di vista dalla verticale (gradi)", MAX_ANGLE, minimum=10.0, maximum=90.0,
                   decimals=0, tip="Dove tutte le foto guardano più di traverso la cella resta trasparente: viste "
                                   "radenti (foto oblique ai bordi del rilievo) stirano la foto sulla superficie")]
             + ([Field("hide", "Classi da rendere trasparenti", [], choices=choices, kind="checklist")]
@@ -8678,7 +8678,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         hide = sorted(v.get("hide") or []) or None
         self.run_task("Ortofoto", self._versioned("orthomosaic", v, lambda p: self.chunk.build_orthomosaic(
             v["resolution"], v["surface"], v["blending"], hide_classes=hide, progress=p, skip_unreadable=skip,
-            max_angle=v.get("max_angle", 70.0), colour_correction=bool(v.get("colour", True)),
+            max_angle=v.get("max_angle", MAX_ANGLE), colour_correction=bool(v.get("colour", True)),
             ghosting=bool(v.get("ghosting")), fill_holes=bool(v.get("fill_holes", True)),
             tone_sigma=TONE_SIGMA if v.get("tone", True) else 0.0)),
             lambda _r: self._show_raster("ortho"))

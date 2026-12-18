@@ -220,6 +220,25 @@ def test_grazing_views_leave_the_cells_transparent(processed, tmp_path):
     assert normal > 0.7 and strict < normal - 0.02
 
 
+def test_the_default_limit_keeps_the_ground_the_oblique_photos_of_a_flight_see(processed):
+    """Oblique photos taken from the edge of a flight see the ground beyond the nadir block 70-75 degrees from the
+    vertical, with the heights of their own depth maps under it (Tell Sultan, 57 photos: a third of the ground of
+    the DEM, which Metashape paints); the orbit around a site, 77-80 degrees over an interpolated DEM, stays out.
+    One default, wherever it is asked."""
+    import inspect
+
+    from pyarchinit_photogrammetry import cli
+    from pyarchinit_photogrammetry.core.chunk import Chunk
+
+    assert ortho.MAX_ANGLE == 75.0
+    for function in (ortho.build_orthomosaic, ortho._context, Chunk.build_orthomosaic):
+        assert inspect.signature(function).parameters["max_angle"].default == ortho.MAX_ANGLE
+    assert inspect.signature(cli.ortho).parameters["max_angle"].default.default == ortho.MAX_ANGLE
+    _doc, ch, _ = processed
+    ctx = ortho._context(ch, 0.01, ch.aligned_cameras, ortho._GridSurface(ch, 0.01), None)
+    assert np.cos(np.radians(77.0)) < ctx.min_cos <= np.cos(np.radians(75.0)) + 1e-12
+
+
 def test_a_float_source_takes_the_best_photo_that_has_a_value(processed, tmp_path):
     """A float source (a thermal frame, a registered band) has no value over parts of its photo: a
     cell takes the best photo that has one there, however many better photos have none - as the

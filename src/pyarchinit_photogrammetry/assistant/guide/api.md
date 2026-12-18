@@ -1379,7 +1379,7 @@ fixes models written by earlier versions (done before the depth maps and the cam
 | `chunk.crop_orthomosaic(region)` | the same for the orthomosaic |
 | `chunk.crop_model(region, zmin, zmax)` | the same for the model |
 | `chunk.crop_point_cloud(region=)` | the same for the dense cloud |
-| `chunk.build_orthomosaic(..., workers=None, max_angle=70.0)` | the orthomosaic tile by tile, the tiles in parallel |
+| `chunk.build_orthomosaic(..., workers=None, max_angle=75.0)` | the orthomosaic tile by tile, the tiles in parallel |
 
 **`chunk.compute_confidence(...)`** counts the depth maps that agree within `tol` of the distance
 (half an edge for a vertex); the count is also an extra bytes dimension of LAS exports.
@@ -1390,7 +1390,7 @@ box, WKT, GeoJSON or a shapely geometry (`engine.crop.as_polygon`).
 **`chunk.crop_dem(region)`** and the other crops never overwrite a product that is a file of another
 program (`chunk.own_product_path`).
 
-**`chunk.build_orthomosaic(..., workers=None, max_angle=70.0)`** builds the orthomosaic tile by tile
+**`chunk.build_orthomosaic(..., workers=None, max_angle=75.0)`** builds the orthomosaic tile by tile
 (the surface read one window at a time, every tile written at once, overviews at the end): any
 size, the tiles in parallel; every cell takes the best of the photos that frame it (the four best
 are tried in turn against occlusions), so the choice never depends on the tile around it; cells

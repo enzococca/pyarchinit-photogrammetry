@@ -1427,7 +1427,7 @@ dell'ottimizzazione delle camere).
 | `chunk.crop_orthomosaic(region)` | lo stesso per l'ortofoto |
 | `chunk.crop_model(region, zmin, zmax)` | lo stesso per il modello |
 | `chunk.crop_point_cloud(region=)` | lo stesso per la nuvola densa |
-| `chunk.build_orthomosaic(..., workers=None, max_angle=70.0)` | l'ortofoto tassello per tassello, i tasselli in parallelo |
+| `chunk.build_orthomosaic(..., workers=None, max_angle=75.0)` | l'ortofoto tassello per tassello, i tasselli in parallelo |
 
 **`chunk.compute_confidence(...)`** conta le mappe di profondità che concordano entro `tol` della
 distanza (mezzo lato per un vertice); il conteggio è anche una dimensione extra bytes delle
@@ -1439,7 +1439,7 @@ esportazioni LAS.
 **`chunk.crop_dem(region)`** e gli altri ritagli non sovrascrivono mai un prodotto che è un file di
 un altro programma (`chunk.own_product_path`).
 
-**`chunk.build_orthomosaic(..., workers=None, max_angle=70.0)`** costruisce l'ortofoto tassello per
+**`chunk.build_orthomosaic(..., workers=None, max_angle=75.0)`** costruisce l'ortofoto tassello per
 tassello (la superficie letta una finestra alla volta, ogni tassello scritto in una volta, le overview
 alla fine): qualsiasi dimensione, i tasselli in parallelo; ogni cella prende la migliore delle foto
 che la inquadrano (le quattro migliori vengono provate una dopo l'altra contro le occlusioni), così la

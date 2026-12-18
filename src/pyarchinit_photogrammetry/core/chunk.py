@@ -997,7 +997,7 @@ class Chunk:
     def build_orthomosaic(self, resolution: float | None = None, surface: str = "dem", blending: str = "mosaic",
                           hide_classes=None, progress: ProgressCallback | None = None,
                           skip_unreadable: bool = False, workers: int | None = None,
-                          max_angle: float = 70.0, blend_sigma: float = 8.0,
+                          max_angle: float = 75.0, blend_sigma: float = 8.0,
                           colour_correction: bool | None = None, ghosting: bool = False,
                           fill_holes: bool = False, texture: bool | None = None,
                           supersample: int | None = None, tone_sigma: float = 128.0) -> Path:

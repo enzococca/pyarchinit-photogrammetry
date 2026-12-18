@@ -2012,7 +2012,7 @@ def ortho(project: Path, resolution: Optional[float] = None, surface: str = "dem
           hide_classes: Optional[str] = typer.Option(None, help="transparent where the surface is of these "
                                                                 + CLASSES_HELP),
           skip_unreadable: bool = typer.Option(False, help=SKIP_HELP),
-          max_angle: float = typer.Option(70.0, help="cells seen only from further than this from the vertical "
+          max_angle: float = typer.Option(75.0, help="cells seen only from further than this from the vertical "
                                                      "(degrees) stay transparent"),
           texture: Optional[bool] = typer.Option(None, "--texture/--photos",
                                                  help="from the texture of the model, or from the photos (default: "
