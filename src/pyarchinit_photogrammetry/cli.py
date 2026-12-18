@@ -6445,8 +6445,9 @@ def web_build(project: Path,
                                                            "languages of the page, the first shown first "
                                                            "(default it, en)"),
               product: Optional[list[str]] = typer.Option(None, "--product", help="orthomosaic, dem, units, "
-                                                          "drawings, model, cloud, sections or proxies (the unit "
-                                                          "volumes), repeatable (default: "
+                                                          "drawings, model, cloud, sections, proxies (the unit "
+                                                          "volumes) or looks (the looks of the hypotheses, "
+                                                          "with proxies), repeatable (default: "
                                                           "all the chunk has but the cloud)"),
               quality: int = typer.Option(85, "--quality", help="quality of the WebP of the orthophoto"),
               ortho_resolution: Optional[float] = typer.Option(None, "--ortho-resolution", help="the orthophoto "

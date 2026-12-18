@@ -78,7 +78,7 @@ import numpy as np
 from ..assistant.privacy import is_account_field, is_people_field
 from ..core import crs as crs_mod
 from ..core.progress import as_progress
-from . import site_records, site_volumes
+from . import site_reconstructions, site_records, site_volumes
 
 log = logging.getLogger(__name__)
 
@@ -86,9 +86,9 @@ FORMAT = "ppg-site"
 FORMAT_VERSION = 1
 FRAMES = ("local", "crs")
 PRODUCTS = ("orthomosaic", "dem", "units", "drawings", "model", "cloud", "sections",  # the relief goes with the DEM
-            "proxies")
+            "proxies", "looks")
 DEFAULT_PRODUCTS = ("orthomosaic", "dem", "units", "drawings", "model", "sections",  # the cloud only when asked
-                    "proxies")
+                    "proxies", "looks")
 MODEL_TEXTURE = 4096  # the side of a texture page of the model on the site: a trench stays within a few hundred MB
 MODEL_FACES = 150_000  # faces of a tile of the model
 BUDGET_MB = 500.0  # the size of a whole site the build keeps to by thinning the model and the cloud
@@ -119,6 +119,7 @@ TITLES = {  # the layers of the viewer, in the languages of the page
     "cloud": {"it": "Nuvola di punti", "en": "Point cloud"},
     "sections": {"it": "Sezioni e prospetti", "en": "Sections and elevations"},
     "volumes": {"it": "Volumi delle US", "en": "Unit volumes"},
+    "looks": {"it": "Ricostruzione", "en": "Reconstruction"},
 }
 GROUPS = {  # the kinds of drawings of the plan: the name of their ``layer``, its title, its colour in the program
     "quote": ("Quote", {"it": "Quote", "en": "Spot heights"}, "#f59e0b"),
@@ -716,7 +717,7 @@ def _size(path: Path) -> int:
 
 
 RASTER_PREFIX = "raster:"  # the other rasters among the products of a record of the site (site_sources)
-LAYER_ORDER = ("ortho", "hillshade", "dem", "model", "cloud", "volumes", "sections", "units", "drawings")
+LAYER_ORDER = ("ortho", "hillshade", "dem", "model", "cloud", "volumes", "looks", "sections", "units", "drawings")
 
 
 def _int_or_none(value) -> int | None:
@@ -989,6 +990,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         cloud = _cloud(ch) if "cloud" in products else None
         sections = site_sections.entries(ch) if "sections" in products else []
         volumes = site_volumes.load(ch, notes) if "proxies" in products else []
+        if "looks" in products and "proxies" not in products and site_reconstructions.present(ch) \
+                and site_reconstructions.NEED_VOLUMES not in notes:
+            notes.append(site_reconstructions.NEED_VOLUMES)
         traces = []
         for entry in sections:
             from ..engine.elevation import bounds_of
@@ -1169,14 +1173,25 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 unit = site_records.volume_unit(entry, polygons, project_site)
                 return records.key(*unit) if unit is not None else None
 
+            # the looks decided before the volumes are written: only those that go give their volume ``look``
+            checked = site_reconstructions.check(ch, volumes["kept"], notes) if "looks" in products else []
             layer = site_volumes.write(ch, volumes, data, rel, shift, scrub,
                                        None if records is None else volume_record,
-                                       unit_groups[0] if unit_groups else None, notes)
-            volumes = None
+                                       unit_groups[0] if unit_groups else None, notes,
+                                       looks={id(x["entry"]) for x in checked} if checked else None)
             if layer is not None:
                 layers["volumes"] = layer
                 b = layer["box"]
                 boxes.append((b[0], b[1], b[3], b[4]))
+            if layer is not None and checked:
+                keys = {id(e): key for (e, _m), key in zip(volumes["kept"], volumes["keys"])}
+                looks = site_reconstructions.write(
+                    checked, keys, json.loads((data / "proxies.json").read_text(encoding="utf-8")), data, rel,
+                    shift, volumes["origin"], polygons, notes)
+                if looks is not None:
+                    layers["looks"] = looks
+            checked = None
+            volumes = None
         label = _lookup(labels, ch)
         entry = {"id": str(n + 1), "label": scrub(str(label if label else ch.label)), "layers": layers,
                  "boxes": boxes}
@@ -1554,7 +1569,8 @@ def chunk_products(chunk) -> list[str]:
     have = {"orthomosaic": _raster(chunk, "orthomosaic") is not None, "dem": _raster(chunk, "dem") is not None,
             "units": bool(d.get("units")), "drawings": any(d.get(k) for k in _DRAWN),
             "model": _model(chunk) is not None, "cloud": _cloud(chunk) is not None,
-            "sections": bool(_section_entries(chunk)), "proxies": bool(site_volumes.present(chunk))}
+            "sections": bool(_section_entries(chunk)), "proxies": bool(site_volumes.present(chunk)),
+            "looks": bool(site_reconstructions.present(chunk))}
     return [p for p in PRODUCTS if have[p]]
 
 
@@ -1612,6 +1628,8 @@ def product_state(chunk, product: str):
         bare = [{k: v for k, v in e.items() if k != "ppg_id"} for e in found]
         digest = hashlib.sha1(json.dumps(bare, sort_keys=True, default=str).encode("utf-8")).hexdigest()
         return [digest] + [_file_state(site_volumes.path(chunk, e)) for e in found]
+    if product == "looks":
+        return site_reconstructions.state(chunk)
     return _drawn_state(chunk, ("units",) if product == "units" else _DRAWN)
 
 
