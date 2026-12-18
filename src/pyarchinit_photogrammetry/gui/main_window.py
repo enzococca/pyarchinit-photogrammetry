@@ -7483,6 +7483,33 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                                                   "_label_id": f"marker:{m.key}"})
 
     @staticmethod
+    def _references_text(refs: dict) -> str:
+        """What the optimisation did to honour the control points (``report["references"]``), for its summary:
+        the factor of the tie points, the suspects set aside, and whether the control points are honoured."""
+        text = ""
+        if refs.get("suspect_labels"):
+            text += tr("; punti di controllo sospetti, esclusi dalla compensazione: {0} (in disaccordo con il blocco "
+                       "e con gli altri: correggerli o disattivarli, poi ottimizzare di nuovo - la "
+                       "georeferenziazione li usa ancora)", ", ".join(refs["suspect_labels"]))
+        if refs.get("honoured") is None:
+            return text
+        if (refs.get("factor") or 1.0) > 1.0:
+            text += tr("; punti di legame allentati di {0} volte per rispettare i punti di controllo: i loro errori "
+                       "non misurano più l'accuratezza, i punti di verifica sì", f"{refs['factor']:.3g}")
+        if refs["honoured"]:
+            text += tr("; punti di controllo rispettati ({0} volte la loro incertezza)",
+                       f"{refs['misfit_after']:.2f}")
+        else:
+            why = {"shift": tr("per rispettarli le foto si sposterebbero molto più di quanto i punti siano "
+                               "lontani: coordinate meno precise dell'accuratezza dichiarata?"),
+                   "cap": tr("i punti di legame non si possono allentare oltre"),
+                   "stalled": tr("allentare i punti di legame non avvicina più il blocco")}.get(refs.get("reason"), "")
+            text += tr("; ATTENZIONE: punti di controllo NON rispettati ({0} volte la loro incertezza, al massimo "
+                       "{1} per punti corretti){2}: controllare coordinate, accuratezza e misure nelle foto",
+                       f"{refs['misfit_after']:.2f}", f"{refs['bound']:.2f}", f" - {why}" if why else "")
+        return text
+
+    @staticmethod
     def _gnss_states_text(states: dict) -> str:
         """The RTK states of the photos as a dialog says them: ``fix``, or ``80 fix, 2 float`` when they differ."""
         items = sorted(states.items(), key=lambda s: -s[1])
@@ -7653,6 +7680,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             if offsets:
                 text += tr("; scarto delle camere dalle posizioni GNSS {0} -> {1}", _length(offsets["before"]),
                            _length(offsets["after"]))
+            text += self._references_text(rep.get("references") or {})
             self.log_pane.info(tr("Ottimizzazione camere: ") + text)
             self.statusBar().showMessage(text, 15000)
 

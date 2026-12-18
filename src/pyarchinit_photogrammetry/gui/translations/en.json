@@ -4251,7 +4251,10 @@
   "Dimensione del target (mm)": "Size of the target (mm)",
   "Lato del quadrato ArUco/AprilTag o diametro esterno dell'anello dei cerchi codificati": "Side of the ArUco/AprilTag square or outer diameter of the ring of the circular coded targets",
   "Un target per pagina, il più grande possibile": "One target per page, as large as possible",
-  "Per esempio 0-11 oppure 1,5,7; vuoto = i primi 12 (i cerchi codificati partono da 1, come in Metashape)": "For example 0-11 or 1,5,7; empty = the first 12 (circular coded targets start from 1, as in Metashape)"
+  "Per esempio 0-11 oppure 1,5,7; vuoto = i primi 12 (i cerchi codificati partono da 1, come in Metashape)": "For example 0-11 or 1,5,7; empty = the first 12 (circular coded targets start from 1, as in Metashape)",
+  "per rispettarli le foto si sposterebbero molto più di quanto i punti siano lontani: coordinate meno precise dell'accuratezza dichiarata?": "to honour them the photos would move far more than the points are off: coordinates less precise than their stated accuracy?",
+  "i punti di legame non si possono allentare oltre": "the tie points cannot be loosened further",
+  "allentare i punti di legame non avvicina più il blocco": "loosening the tie points no longer brings the block nearer"
  },
  "formats": {
   "circa {0}": "about {0}",
@@ -5597,7 +5600,11 @@
   "Quota GPS per volo: offset di quota (m) {0}": "GPS height by flight: height offsets (m) {0}",
   "La quota GPS del volo {0} è spostata rispetto agli altri di più di 3 volte la dispersione dentro un volo (un drone che riparte con la quota a ogni batteria): nel pannello Riferimenti spunta «Quota GPS per volo»": "The GPS height of flight {0} is off from the others by more than 3 times the scatter within a flight (a drone that starts its altitude again with every battery): tick “GPS height by flight” in the Reference pane",
   "quota GPS per volo: offset non determinati ({0}), resta il fit semplice": "GPS height by flight: offsets not determined ({0}), the plain fit is kept",
-  "Quota GPS per volo: offset non determinati ({0}); resta il fit semplice": "GPS height by flight: offsets not determined ({0}); the plain fit is kept"
+  "Quota GPS per volo: offset non determinati ({0}); resta il fit semplice": "GPS height by flight: offsets not determined ({0}); the plain fit is kept",
+  "; punti di legame allentati di {0} volte per rispettare i punti di controllo: i loro errori non misurano più l'accuratezza, i punti di verifica sì": "; tie points loosened {0} times to honour the control points: their errors no longer measure the accuracy, the check points do",
+  "; punti di controllo rispettati ({0} volte la loro incertezza)": "; control points honoured ({0} times their uncertainty)",
+  "; ATTENZIONE: punti di controllo NON rispettati ({0} volte la loro incertezza, al massimo {1} per punti corretti){2}: controllare coordinate, accuratezza e misure nelle foto": "; WARNING: control points NOT honoured ({0} times their uncertainty, {1} at most for correct points){2}: check coordinates, accuracy and measurements in the photos",
+  "; punti di controllo sospetti, esclusi dalla compensazione: {0} (in disaccordo con il blocco e con gli altri: correggerli o disattivarli, poi ottimizzare di nuovo - la georeferenziazione li usa ancora)": "; suspect control points, left out of the adjustment: {0} (they disagree with the block and with the others: correct them or switch them off, then optimise again - the georeferencing still uses them)"
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",

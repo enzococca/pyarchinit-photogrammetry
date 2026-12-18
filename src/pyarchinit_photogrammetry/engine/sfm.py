@@ -3647,7 +3647,8 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
               "control_points": len(pb.gcps), "scale_bars": len(pb.bars), "gnss_positions": len(pb.gnss),
               "gnss_bias": {str(f): [float(v) for v in lin @ b] for f, b in res.bias.items()},
               "gnss": {"mode": gnss, "photos": len(held), "states": _gnss_states(held)},
-              "focal_held": focal_held, "intrinsics": check, "references": references}
+              "focal_held": focal_held, "intrinsics": check,
+              "references": _references_record(chunk, ids, references)}
     if res.rolling_shutter is not None:
         speed = np.linalg.norm(lin @ res.rolling_shutter[:, :3].T, axis=0)
         report["rolling_shutter_m"] = {"median": float(np.median(speed)), "max": float(speed.max())}
@@ -3657,6 +3658,26 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
     chunk.meta["sfm"]["optimize"] = report
     progress(1.0, f"Mean reprojection error {err:.3f} px")
     return err
+
+
+def _references_record(chunk: Chunk, ids: dict, record: dict) -> dict:
+    """The record of :func:`bundle.adjust_to_references` as the chunk keeps it: the control points by the key and
+    the label of their markers, the lengths in the units of the chunk's coordinates (``error_m``, ``shift_m``,
+    ``shift_allowed_m``) and the labels of the suspects (``suspect_labels``)."""
+    scale = float(chunk.scale) if chunk.transform is not None else 1.0
+    out = {k: v for k, v in record.items() if k not in ("controls", "shift", "shift_allowed", "suspects")}
+
+    def marker(index: int):
+        return chunk.marker_by_key(ids["markers"][index])
+
+    out["controls"] = [{"key": int(marker(c["marker"]).key), "label": marker(c["marker"]).label,
+                        "clicks": c["clicks"], "error_m": c["error"] * scale, "ratio": c["ratio"],
+                        "suspect": c["suspect"]} for c in record["controls"]]
+    out["suspects"] = [int(marker(m).key) for m in record["suspects"]]
+    out["suspect_labels"] = [marker(m).label for m in record["suspects"]]
+    for name in ("shift", "shift_allowed"):
+        out[f"{name}_m"] = None if record[name] is None else record[name] * scale
+    return out
 
 
 def resolve_optimize_engine(engine: str) -> str:
@@ -3717,12 +3738,17 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
     markers, the GNSS positions of the photos (``gnss`` "plain", or "bias" with a bias per
     flight, the focal length refined; "auto" is "plain" with the focal length of the alignment
     kept when the positions can hold the block and no fixed points do, else "off") and the
-    ``rolling_shutter`` of the camera (a velocity per photo). The control points are honoured: where the tie
-    points, weighed as independent measurements, would leave the block farther from them than half their accuracy,
-    the sigma of the tie points is raised until it is within it (:func:`.bundle.adjust_to_references`;
-    ``report["references"]``: ``misfit_before`` and ``misfit_after``, the root mean square of the residuals of the
-    control points over their accuracy, the ``factor`` of the sigma, ``honoured`` and the ``stages``; None
-    throughout with GNSS positions in the adjustment or fewer than three control points). On a block nothing
+    ``rolling_shutter`` of the camera (a velocity per photo). The control points are honoured where the data
+    allow it (:func:`.bundle.adjust_to_references`): if the tie points, weighed as independent measurements, leave
+    the block farther from them than correct control points would be, the sigma of the tie points is raised until
+    it is not - never by more than the limits there, never for a control point that disagrees with the others (a
+    suspect: set aside and named), never with GNSS positions or the rolling shutter in the adjustment.
+    ``report["references"]`` says what was done: ``factor``, ``honoured``, ``reason``, ``misfit_before``,
+    ``misfit_after``, ``expected``, ``bound``, ``suspects`` (marker keys) and ``suspect_labels``, ``controls``
+    (per control point ``key``, ``label``, ``clicks``, ``error_m``, ``ratio``, ``suspect``), ``shift_m``,
+    ``shift_allowed_m``, ``focal_change``, ``click_sigma`` and ``stages``; after it the errors of the control
+    points are what the adjustment aimed at, not a measure of its accuracy: the check points are. ``converged``
+    is of the last adjustment, at the function tolerance its stage states. On a block nothing
     places (fewer than three control points and fewer than three positions in the adjustment: no references, or scale
     bars alone; :attr:`bundle.Problem.absolute`) the focal length is held whatever was asked, and
     ``report["focal_held"]`` says why: photos of flat ground from one height cannot tell it from the

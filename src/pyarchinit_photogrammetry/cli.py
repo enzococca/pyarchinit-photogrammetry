@@ -1766,6 +1766,15 @@ def optimize(project: Path, markers: bool = typer.Option(True, help="control poi
         text += ", focal length of the alignment held" + (f" ({why})" if why else "")
     for note in (rep.get("intrinsics") or {}).get("notes") or ():  # the sensors the block does not determine
         text += f", {note}"
+    refs = rep.get("references") or {}
+    if refs.get("suspect_labels"):
+        text += (", suspect control points left out of the adjustment (correct them or switch them off and optimise "
+                 "again): " + ", ".join(map(str, refs["suspect_labels"])))
+    if refs.get("honoured") is not None:
+        if (refs.get("factor") or 1.0) > 1.0:
+            text += f", tie points loosened {refs['factor']:.3g} times to honour the control points"
+        text += (f", control points {'honoured' if refs['honoured'] else 'NOT honoured'} "
+                 f"({refs['misfit_after']:.2f} times their uncertainty)")
     ran = rep.get("solver") or {}
     if ran.get("fallback") or ran.get("used") == "native":  # scipy doing what was asked has nothing to say
         text += f", solver {ran['used']}" + (f" ({ran['fallback']})" if ran.get("fallback") else "")

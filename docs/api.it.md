@@ -973,6 +973,27 @@ richiesto), i `seconds` della soluzione, `linear_solver`; il resoconto di elabor
 *Risolutore* quando ha girato quello nativo o quando scipy ne ha preso il posto, con il motivo
 (`ppg optimize --engine ppg --solver native`).
 
+Con tre o più punti di controllo (e senza posizioni GNSS né rolling shutter nella compensazione) la nostra
+compensazione li rispetta dove i dati lo consentono (`bundle.adjust_to_references`). I punti di legame pesano
+come misure indipendenti di un pixel ciascuna, e un blocco ne ha milioni contro una manciata di coordinate: su
+una strisciata lunga che si piega tra i punti di controllo li mettono in minoranza. Il blocco viene compensato
+prima con i pesi dichiarati; se i punti di controllo ne restano più lontani di quanto lo sarebbero punti
+corretti - lo scarto, cioè i loro residui rapportati all'accuratezza e a quanto i clic lasciano incerto,
+confrontato con il chi quadrato a 3n - 7 gradi di libertà -, il sigma dei punti di legame viene aumentato di un
+fattore finché non lo sono più. Con delle cautele: un punto di controllo in disaccordo sia con il blocco sia con
+gli altri è un *sospetto*, nominato ed escluso dalla compensazione (va corretto o disattivato, poi si ottimizza
+di nuovo: la georeferenziazione lo usa ancora); le foto non possono spostarsi più di tre volte quanto i punti
+di controllo erano lontani (coordinate peggiori dell'accuratezza dichiarata - il predefinito è 5 mm -
+piegherebbero altrimenti il blocco); il fattore non supera mai 100. `report["references"]` dice che cosa è
+stato fatto: `factor`, `honoured`, `reason` (`shift`, `cap`, `stalled` quando i punti di controllo non sono
+rispettati; `gnss`, `rolling_shutter`, `few_controls` quando non sono stati giudicati), `misfit_before`,
+`misfit_after`, `expected`, `bound`, `suspects`, `suspect_labels`, `controls` (per punto `key`, `label`,
+`clicks`, `error_m`, `ratio`, `suspect`), `shift_m`, `shift_allowed_m`, `focal_change`, `click_sigma`,
+`stages`. Con un fattore maggiore di 1 gli errori dei punti di controllo sono l'obiettivo della compensazione,
+non una misura della sua accuratezza: lo sono i punti di verifica. Il riepilogo dell'ottimizzazione e la riga
+*Punti di controllo nella compensazione* del rapporto di elaborazione dicono lo stesso. `bundle.adjust(...,
+function_tolerance=)` fissa la diminuzione relativa del costo che chiude una compensazione.
+
 ### La nostra compensazione
 
 `engine.bundle.problem_from_chunk(chunk, rec, use_markers, gnss, rolling_shutter)`,

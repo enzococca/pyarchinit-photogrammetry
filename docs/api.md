@@ -934,6 +934,26 @@ place and the size of such a block; `bundle.Problem.absolute` says whether the r
 the processing report prints a *Solver* row when the native one ran or when scipy stood in for it,
 with the reason (`ppg optimize --engine ppg --solver native`).
 
+With three control points or more (and neither GNSS positions nor the rolling shutter in the adjustment) our
+own adjustment honours them where the data allow it (`bundle.adjust_to_references`). Tie points are weighed
+as independent measurements of a pixel each, and a block has millions of them against a handful of
+coordinates: on a long strip that bends between its control points they outvote them. The block is adjusted
+by the stated weights first; if its control points are then farther from it than correct ones would be - the
+misfit, their residuals over their accuracy and over what their clicks leave uncertain, against the
+chi-square of 3n - 7 degrees of freedom -, the sigma of the tie points is raised by one factor until they are
+not. It is hedged: a control point that disagrees with the block and with the others alike is a *suspect*,
+named and left out of the adjustment (correct it or switch it off, then optimise again: the georeferencing
+still uses it); the photos may not move more than three times what the control points were off (coordinates
+worse than their stated accuracy - the default is 5 mm - would otherwise bend the block); the factor never
+passes 100. `report["references"]` says what was done: `factor`, `honoured`, `reason` (`shift`, `cap`,
+`stalled` when the control points are not honoured; `gnss`, `rolling_shutter`, `few_controls` when they were
+not judged), `misfit_before`, `misfit_after`, `expected`, `bound`, `suspects`, `suspect_labels`, `controls`
+(per point `key`, `label`, `clicks`, `error_m`, `ratio`, `suspect`), `shift_m`, `shift_allowed_m`,
+`focal_change`, `click_sigma`, `stages`. With a factor above 1 the errors of the control points are what the
+adjustment aimed at, not a measure of its accuracy: the check points are. The summary of the optimisation and
+the *Control points in the adjustment* row of the processing report say the same. `bundle.adjust(...,
+function_tolerance=)` sets the relative decrease of the cost that ends an adjustment.
+
 ### Our own bundle adjustment
 
 `engine.bundle.problem_from_chunk(chunk, rec, use_markers, gnss, rolling_shutter)`,

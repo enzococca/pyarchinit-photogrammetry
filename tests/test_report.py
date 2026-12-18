@@ -279,6 +279,34 @@ def test_local_chunks_in_metres_have_units():
     assert rc._metric(ch)
 
 
+def test_the_parameters_say_how_the_control_points_were_honoured():
+    """The optimisation's row for its control points (``meta["sfm"]["optimize"]["references"]``): honoured or not,
+    by how much the tie points were loosened for it, the suspects set aside - in the language of the report; no
+    row when they were not judged."""
+
+    def value(language, refs):
+        ch = ppg.Document().add_chunk()
+        ch.meta["sfm"] = {"optimize": {"engine": "ppg", "references": refs}}
+        w = rc.Words(language)
+        return [text for _title, label, text in rc.parameter_rows(ch, w) if label == w("p_references")]
+
+    plain = {"honoured": True, "factor": 1.0, "misfit_after": 0.41, "bound": 1.06, "suspect_labels": []}
+    assert value("en", plain) == ["honoured (0.41 times their uncertainty)"]
+    assert value("it", plain) == ["rispettati (0.41 volte la loro incertezza)"]
+    loosened = {**plain, "factor": 27.666, "misfit_after": 0.9, "suspect_labels": ["target 2", "T5"]}
+    assert value("en", loosened) == [
+        "honoured (0.90 times their uncertainty); tie points loosened 27.7 times: the errors of the control points "
+        "no longer measure the accuracy, the check points do; suspects, left out of the adjustment (the "
+        "georeferencing still uses them): target 2, T5"]
+    assert "punti di legame allentati di 27.7 volte" in value("it", loosened)[0]
+    failed = {"honoured": False, "factor": 1.0, "misfit_after": 2.81, "bound": 0.96, "reason": "shift",
+              "suspect_labels": []}
+    assert value("en", failed)[0].startswith("NOT honoured (2.81 times their uncertainty, 0.96 at most")
+    assert value("it", failed)[0].startswith("NON rispettati (2.81 volte la loro incertezza, al massimo 0.96")
+    assert value("en", {"honoured": None, "reason": "gnss", "suspect_labels": []}) == []
+    assert value("en", None) == []
+
+
 def test_the_parameters_name_the_engine_of_a_step_that_fell_back():
     """A step asked of an engine that does not do it ran on another one: the parameters say which, and why, in a row
     of their own - one for each method that fell back, the matching and the alignment under the alignment of the
