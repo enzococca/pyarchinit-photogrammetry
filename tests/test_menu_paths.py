@@ -41,7 +41,7 @@ SKIPPED_FOLDERS = ("superpowers", "releases")
 
 OTHER_PROGRAMS = (
     "File > Append", "File > Append di Metashape", "File > Import > Import Cameras", "Workflow > Add Photos", "Workflow > Align Chunks",
-    "Tools > Camera Calibration",  # Metashape
+    "Tools > Camera Calibration", "Tools > Run Script",  # Metashape
     "View > Cameras > Set Active Object as Camera", "Vista > Camere > Imposta oggetto attivo come camera",
     "Edit > Preferences > Extensions", "Modifica > Preferenze > Estensioni",  # Blender
     "File > Save As",  # LibreOffice Calc, Excel

@@ -30,6 +30,9 @@ Metashape (:func:`export_metashape`), a folder for *File > Import*:
 * ``reference_cameras.csv``, ``reference_markers.csv``, ``crs.txt``: the reference for *Import Reference*;
 * ``marker_projections.csv``: where every marker was measured in the photos (Bundler cannot carry it);
 * the products (dense cloud LAZ/LAS, model OBJ, DEM and orthomosaic GeoTIFF) in the chunk CRS;
+* ``import_to_metashape.py`` + ``import_to_metashape.json``: a script that does those steps in Metashape
+  Professional (``MetashapePro -r import_to_metashape.py``) and saves a ``.psx`` (run by
+  :func:`..integrations.metashape_pro.run_in_metashape` when Metashape Professional is installed);
 * ``README.txt`` with the steps in Metashape.
 
 Exporting again into the same folder (:data:`REMOVAL_RULE`, :class:`_Folder`): everything is written first, under a
@@ -1013,12 +1016,14 @@ def _write_metashape(chunk, folder: _Folder, products: bool, max_points: int | N
     residuals = {}
     used = sorted({c.sensor_key for c in chunk.cameras if c.enabled})
     taken = set()
+    calib_files: dict[int, str] = {}
     for key in used:
         s = chunk.sensors[key]
         name = f"calibration_{_safe(s.label)}.xml"
         if name in taken:
             name = f"calibration_{_safe(s.label)}_{key}.xml"
         taken.add(name)
+        calib_files[key] = name
         text, w = calibration_xml(s)
         warns += w
         write(name, text)
@@ -1059,10 +1064,69 @@ def _write_metashape(chunk, folder: _Folder, products: bool, max_points: int | N
     # -- products
     made = _write_products(chunk, folder, progress) if products else []
     files += made
+    setup = _metashape_setup(chunk, folder.root, b, labels, calib_files, made, warns)
+    write(SCRIPT_SETUP, json.dumps(setup, indent=1, ensure_ascii=False) + "\n")
+    write(SCRIPT, metashape_script_text())
     write("README.txt", _metashape_readme(chunk, b, made))
     return {"files": files, "cameras": b["cameras"], "points": b["points"],
             "observations": b["observations"], "markers": n_markers, "sensors": len(used), "offset": off,
             "calibration_residuals": residuals, "products": made}
+
+
+# the script for Metashape Professional written into the folder (integrations/import_to_metashape.py) and its setup
+SCRIPT = "import_to_metashape.py"
+SCRIPT_SETUP = "import_to_metashape.json"
+SCRIPT_RESULT = "import_to_metashape_result.json"
+
+
+def metashape_script_text() -> str:
+    """The text of ``import_to_metashape.py``, the script Metashape Professional runs on the folder."""
+    return (Path(__file__).resolve().parent.parent / "integrations" / SCRIPT).read_text(encoding="utf-8")
+
+
+def _script_crs(crs: str, warns: list[str]) -> dict:
+    """The coordinate system for the script: local, an EPSG code (Metashape's ``EPSG::<code>``) or WKT1."""
+    if crs_mod.is_local(crs):
+        return {"local": True, "epsg": None, "wkt1": None}
+    code = crs_mod.epsg_code(crs)
+    if code and crs_mod.vertical_part(crs):
+        warns.append(f"Metashape project: the heights of {crs} are given to Metashape in EPSG:{code} as they are "
+                     f"(its geoid is not set)")
+    wkt1 = None
+    if not code:
+        try:
+            wkt1 = crs_mod.to_pyproj(crs).to_wkt("WKT1_GDAL")
+        except Exception:
+            wkt1 = crs_mod.wkt(crs)
+    return {"local": False, "epsg": code, "wkt1": wkt1}
+
+
+def _metashape_setup(chunk, root: Path, b: dict, labels: dict[int, str], calib_files: dict[int, str],
+                     made: list[str], warns: list[str]) -> dict:
+    """``import_to_metashape.json``: what the script needs that the other files do not say - the photos (paths
+    relative to the folder, labels, in the order of list.txt), which calibration goes with which photos, the coordinate
+    system, the products."""
+    cams = [c for c in chunk.cameras if c.enabled]
+    sensors = []
+    for key, name in calib_files.items():
+        s = chunk.sensors[key]
+        sensors.append({"label": str(s.label), "file": name, "width": int(s.width), "height": int(s.height),
+                        "projection": "fisheye" if s.model in FISHEYE_MODELS else "frame",
+                        "cameras": [labels[c.key] for c in cams if c.sensor_key == key]})
+    kinds = {"dense_cloud.laz": "point_cloud", "dense_cloud.las": "point_cloud", "model.obj": "model",
+             "dem.tif": "dem", "orthomosaic.tif": "orthomosaic"}
+    return {
+        "format": "pyarchinit-photogrammetry metashape import", "version": 1,
+        "chunk": str(chunk.label), "project": _safe(chunk.label),
+        "files": {"cameras": "cameras.out", "list": "list.txt", "reference_cameras": "reference_cameras.csv",
+                  "reference_markers": "reference_markers.csv", "marker_projections": "marker_projections.csv"},
+        "photos": [{"name": b["names"][c.key], "label": labels[c.key], "path": _relative(c.path, root)}
+                   for c in cams],
+        "aligned": int(b["cameras"]), "sensors": sensors, "crs": _script_crs(chunk.crs, warns),
+        "offset": [float(v) for v in b["offset"]],
+        # Metashape and this program both put the centre of the first pixel at (0.5, 0.5)
+        "pixel_shift": 0.0,
+        "products": [{"kind": kinds[m], "file": m} for m in made if m in kinds]}
 
 
 def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
@@ -1070,6 +1134,14 @@ def _metashape_readme(chunk, b: dict, made: list[str]) -> str:
     local = crs_mod.is_local(chunk.crs)
     steps = [
         f"Agisoft Metashape folder from the chunk \"{chunk.label}\" (PyArchInit Photogrammetry)",
+        "",
+        "Metashape Professional does the steps below by itself with the script import_to_metashape.py (Metashape's "
+        "Python API): Tools > Run Script, or from a terminal",
+        "   MetashapePro -r import_to_metashape.py        (Windows: metashape.exe -r ..., Linux: metashape.sh -r ...)",
+        f"It saves the project as {_safe(chunk.label)}.psx in this folder (an existing project is never overwritten); "
+        "options: --save NAME, --optimize (Optimize Cameras), --free-calibration, --no-products. What it did is in "
+        "import_to_metashape_result.json and import_to_metashape.log. The Standard edition has no Python: follow the "
+        "steps.",
         "",
         "Steps in Metashape:",
         "1. Workflow > Add Photos: the photos listed in list.txt (file names, same order; Metashape matches them "

@@ -477,6 +477,7 @@ lens model and focal length, as ODM makes it - is its key (with a single camera 
 | `reference_cameras.csv`, `reference_markers.csv`, `crs.txt` | the reference for *Import Reference*: camera positions and angles, markers with their accuracy (`Enabled` 0 for check points), the coordinate system |
 | `marker_projections.csv` | where every marker was measured in the photos |
 | `dense_cloud.laz`, `model.obj`, `dem.tif`, `orthomosaic.tif` | the products the chunk has, in its CRS (`--no-products` leaves them out) |
+| `import_to_metashape.py`, `import_to_metashape.json` | a script that does the steps in Metashape Professional and saves a `.psx` (since 2.4.0, see below) |
 
 Exporting again into the same folder loses nothing of yours:
 
@@ -495,6 +496,53 @@ Exporting again into the same folder loses nothing of yours:
 
 In Metashape: add the photos of `list.txt`, import the cameras (Bundler), load the calibrations, import the
 reference, place the markers, *Update Transform* and *Optimize Cameras*, then import the products.
+
+**The project made by Metashape Professional** (since 2.4.0). The Professional edition runs Python scripts, and the
+folder holds one that does those steps with Metashape's public Python API: `import_to_metashape.py`. Run it from
+*Tools > Run Script* in Metashape, or from a terminal:
+
+```bash
+/Applications/MetashapePro.app/Contents/MacOS/MetashapePro -r import_to_metashape.py   # macOS
+"C:\Program Files\Agisoft\Metashape Pro\metashape.exe" -r import_to_metashape.py      # Windows
+metashape-pro/metashape.sh -r import_to_metashape.py                                   # Linux
+```
+
+It adds the photos (their paths, relative to the folder, are in `import_to_metashape.json`), imports the cameras and
+tie points, gives every sensor its calibration (fixed), sets the coordinate system, the camera reference, the markers
+(check points disabled) and their measurements in the photos (pinned), runs *Update Transform*, imports the products
+and saves `<chunk>.psx` beside the files. A project already there is never overwritten: the first free
+`<chunk>_2.psx`, `_3`... is used. Options after the script: `--save NAME`, `--optimize` (*Optimize Cameras*, off by
+default), `--free-calibration` (calibrations not fixed), `--no-products`. What it did - counts, warnings, the path of the
+project - is in `import_to_metashape_result.json` and `import_to_metashape.log`; a photo that cannot be found stops it
+with its name. A run that fails, or that the program stops, removes the project it had begun: there is never a half
+project, and the next run takes the name again. From *Tools > Run Script* an error is reported and Metashape stays
+open; only the program's own launch ends Metashape with an error code (`--exit-code`).
+
+When Metashape Professional is on this computer the program runs the script itself: in the dialog of *Export for
+Metashape...* tick **Create the project in Metashape Pro (.psx)** (unticked at the start; if wanted also **Open the
+project at the end** and **Optimize the cameras in Metashape**). The field **Metashape Pro** shows the program found;
+*Sfoglia* chooses another one (an install elsewhere), which is remembered. The options are greyed out, with the reason
+in their tooltip, while the field holds no Metashape Professional. From the command line: `ppg export-metashape PROJECT
+OUT --psx [--open] [--optimize] [--metashape PATH] [--timeout MINUTES]` (`--open` and `--optimize` need `--psx`). A
+run that goes on longer than the timeout (4 hours by default; `--timeout 0` no limit) is taken as stuck - Metashape
+waiting on a dialog - and stopped. The program looks for Metashape in the path given (`--metashape`, the field), then
+in the environment variable `PPG_METASHAPE` (the program or the `.app`) - a path given that holds no Metashape is an
+error, never replaced by another install - then where its installers put it (`/Applications/MetashapePro.app`,
+`C:\Program Files\Agisoft\Metashape Pro\metashape.exe`, `metashape-pro/metashape.sh` in `/opt`, `/usr/local` or the
+home folder). The Standard edition has no Python: with it the steps are done by hand, as above.
+
+Pixels: Metashape, like this program, puts the centre of the first pixel at (0.5, 0.5), so the measurements of
+`marker_projections.csv` go in as they are. On the demo trench (Metashape Professional 2.1.3) the camera centres of the
+saved project are within 1 mm of the chunk's and the photos project the markers within 0.04 px of where this program
+projects them.
+
+Limits: tested with Metashape Professional 2.1 on macOS; the calls of Metashape 1.8 (`importPoints`, `importDem`,
+`importOrthomosaic`) and the launch on Windows and Linux are written from Metashape's documentation and not tried on a
+real install. A compound coordinate system with heights above a geoid (`EPSG:32633+3855`) is given to Metashape as its
+horizontal system (`EPSG::32633`, with a warning): the heights go in as they are, and Metashape takes them as
+ellipsoidal, so GNSS references added later in Metashape would differ from them by the geoid undulation (tens of
+metres). Photos with the same file name (named `<n>_<name>` by the export) are labelled so in Metashape; matching them
+to `cameras.out` is not verified on a real install.
 
 What the formats cannot carry: Bundler has one focal length and two radial terms per camera, with the principal
 point at the centre (the rest is in the calibration XML); neither Bundler nor the CSV carry where the markers were

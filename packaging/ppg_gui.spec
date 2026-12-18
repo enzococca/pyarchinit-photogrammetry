@@ -47,6 +47,9 @@ except Exception:
 
 datas = ([(str(ROOT / "src" / "pyarchinit_photogrammetry" / "ai" / name), "pyarchinit_photogrammetry/ai")
           for name in ("sam_worker.py", "learned_worker.py", "learned_net.py")]
+         # the script an export for Metashape writes into its folder (io/exchange.py reads its text)
+         + [(str(ROOT / "src" / "pyarchinit_photogrammetry" / "integrations" / "import_to_metashape.py"),
+             "pyarchinit_photogrammetry/integrations")]
          + collect_data_files("pyarchinit_photogrammetry") + collect_data_files("qtawesome")
          + collect_data_files("pyvista") + collect_data_files("rasterio") + collect_data_files("pyproj")
          + collect_data_files("ezdxf") + collect_data_files("trimesh")

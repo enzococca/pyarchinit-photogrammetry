@@ -3071,17 +3071,61 @@ def export_metashape_cmd(project: Path, out: Path, chunk: Optional[str] = typer.
                          max_points: Optional[int] = typer.Option(None, help="at most so many tie points in "
                                                                              "cameras.out (default all)"),
                          accuracy: float = typer.Option(0.1, help="accuracy (m) of camera positions without a "
-                                                                   "reference of their own")):
+                                                                   "reference of their own"),
+                         psx: bool = typer.Option(False, "--psx", help="then make the Metashape project (.psx) with "
+                                                                       "Metashape Professional"),
+                         open_psx: bool = typer.Option(False, "--open", help="with --psx: open the project in "
+                                                                             "Metashape at the end"),
+                         optimize: bool = typer.Option(False, "--optimize", help="with --psx: also Optimize Cameras "
+                                                                                 "in Metashape"),
+                         metashape: Optional[Path] = typer.Option(None, "--metashape",
+                                                                  help="Metashape Professional (program or .app); "
+                                                                       "default: $PPG_METASHAPE, then the usual "
+                                                                       "places"),
+                         timeout: float = typer.Option(240.0, "--timeout",
+                                                       help="with --psx: minutes after which Metashape is taken as "
+                                                            "stuck and stopped (0 = no limit)")):
     """Folder for Agisoft Metashape: cameras.out + list.txt (Bundler), calibration XML per sensor, reference CSVs,
-    crs.txt and the products."""
+    crs.txt, the products and import_to_metashape.py (the steps for Metashape Professional); with --psx the project
+    is made too."""
     from .io.exchange import export_metashape
 
+    if (open_psx or optimize) and not psx:
+        raise typer.BadParameter("--open and --optimize work with --psx (the project made by Metashape Professional)")
+    exe = None
+    if psx:
+        from .integrations.metashape_pro import find_metashape_pro
+
+        try:
+            exe = find_metashape_pro(metashape)
+        except FileNotFoundError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(1)
     _doc, ch = _open(project, chunk)
     r = export_metashape(ch, out, products=products, max_points=max_points, accuracy=accuracy,
                          progress=print_progress)
     typer.echo(f"{r['folder']}: {r['cameras']} cameras, {r['points']} tie points, {r['markers']} markers, "
                f"{r['sensors']} calibrations; files {', '.join(r['files'])}")
     for w in r["warnings"]:
+        typer.echo(f"warning: {w}")
+    if not psx:
+        return
+    if exe is None:
+        typer.echo("Metashape Professional not found (--metashape PATH or PPG_METASHAPE): the folder is ready for "
+                   "the steps of README.txt", err=True)
+        raise typer.Exit(1)
+    from .integrations.metashape_pro import run_in_metashape
+
+    try:
+        m = run_in_metashape(out, exe, open_after=open_psx, optimize=optimize, progress=print_progress,
+                             timeout=timeout * 60.0 if timeout > 0 else None)
+    except (RuntimeError, OSError, TimeoutError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1)
+    c = m.get("counts", {})
+    typer.echo(f"Metashape {m.get('metashape')}: {m['psx']} ({c.get('aligned')} cameras aligned, "
+               f"{c.get('markers')} markers" + (f", {', '.join(m['products'])}" if m.get("products") else "") + ")")
+    for w in m.get("warnings", []):
         typer.echo(f"warning: {w}")
 
 
