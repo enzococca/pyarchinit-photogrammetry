@@ -102,7 +102,8 @@ MODEL_FACE_BYTES = 80.0  # bytes of a face of the model on the site (leaves and 
 TEXTURE_PIXEL_BYTES = 0.3  # bytes of a pixel of a texture page (JPEG 85), about
 LANGUAGES = ("it", "en")
 MANIFEST = "site.json"
-OWN = ("index.html", MANIFEST, "app", "data")  # what a site folder holds: rewritten when the site is built again
+REPORT = ".ppg-site-report.json"  # what the build did with the paradata and the attachments: never published
+OWN = ("index.html", MANIFEST, "app", "data", REPORT)  # what a site folder holds: rewritten when built again
 WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
 PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
@@ -718,6 +719,151 @@ RASTER_PREFIX = "raster:"  # the other rasters among the products of a record of
 LAYER_ORDER = ("ortho", "hillshade", "dem", "model", "cloud", "volumes", "sections", "units", "drawings")
 
 
+def _id_us(value) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _media_order(item: dict) -> tuple:
+    media = _id_us(item.get("id_media"))
+    return (media is None, media or 0, str(item.get("filepath") or ""))
+
+
+class _Paradata:
+    """The paradata and the attachments of a build (``export_site(paradata=...)``): :meth:`chunk` writes those of a
+    chunk, :meth:`manifest` adds the licence and the authors to ``site.json``, :meth:`report` is :data:`REPORT`.
+
+    ``source``: the :class:`.site_paradata.ParadataSource`, None when the paradata are ignored (no records);
+    ``rows``: the rows of ``us_table`` the records come from."""
+
+    def __init__(self, source, rows, people: bool, scrub):
+        from . import site_paradata
+
+        self.sp = site_paradata
+        self.source, self.rows, self.people, self.scrub = source, rows or [], people, scrub
+        self.held = frozenset() if source is None else frozenset(
+            s for s, site in source.sites.items() if site_paradata.embargo_in_force(site, source.today))
+        self.kept = self.records = self.generic = 0
+        self.kept_rows: set[int] = set()
+        self.left_out: list[dict] = []
+        self.attachments = {"image": 0, "pdf": 0, "file": 0, "bytes": 0, "uncleaned": [], "refused": [],
+                            "over_pages": [], "left_out": [], "from_copies": []}
+
+    def chunk(self, records, data: Path, rel: str, chunk_id: str, **options) -> tuple[dict, dict]:
+        """The records of ``records`` (:class:`.site_records.ChunkRecords`) with their attachments and those of
+        the paradata kept, as ``records.json`` holds them, and the keys the chunk entry gains (``paradata``,
+        ``media``). Writes ``paradata.json``, ``media/`` and ``media.json`` in ``data``. ``options``: of
+        :func:`.site_paradata.chunk_paradata` (``frame``, ``dz``, ``fixed``, ``usm_heights``)."""
+        from .site_media import Attachments
+        from .site_records import _natural
+
+        out = dict(records.records)
+        if self.source is None:
+            return out, {}
+        graph = self.sp.chunk_paradata(records, self.rows, people=self.people, scrub=self.scrub,
+                                       held_sites=self.held, **options)
+        # the attachments in a fixed order, the numbers of their files with it: the units by key, then the
+        # paradata nodes by key, each in the order of id_media; a file linked twice is written once
+        owners = [(key, (records.rows.get(key) or {}).get("id_us")) for key in sorted(out, key=_natural)]
+        if graph is not None:
+            owners += sorted(((k, i) for k, i in graph.media_of.items() if k not in out),
+                             key=lambda pair: _natural(pair[0]))
+        files = Attachments(data, rel, self.scrub)
+        media_of: dict[str, list[str]] = {}
+        for key, id_us in owners:
+            items = sorted(self.source.media.get(_id_us(id_us)) or [], key=_media_order)
+            ks = list(dict.fromkeys(k for k in (files.add(item) for item in items) if k is not None))
+            if ks:
+                media_of[key] = ks
+        extra: dict = {}
+        if graph is not None:
+            out.update(graph.records)
+            for key, node in graph.nodes.items():
+                node["media"] = media_of.get(key, []) if node["record"] is not None else []
+            (data / "paradata.json").write_text(json.dumps({"nodes": graph.nodes, "edges": graph.edges,
+                                                            "rests_on": graph.rests_on}, ensure_ascii=False,
+                                                           separators=(",", ":")), encoding="utf-8")
+            extra["paradata"] = {"url": f"{rel}/paradata.json", "count": len(graph.nodes)}
+            self.kept += len(graph.nodes)
+            self.records += len(graph.records)
+            self.generic += graph.generic
+            self.kept_rows |= graph.kept_rows
+            self.left_out += [{**r, "label": self.scrub(r["label"]), "chunk": chunk_id} for r in graph.report]
+        out = {key: ({**record, "media": media_of[key]} if key in media_of else record)
+               for key, record in out.items()}
+        written = files.write()
+        if written is not None:
+            extra["media"] = written
+        a = self.attachments
+        for item in files.items.values():
+            a[item["type"]] += 1
+            a["bytes"] += item["bytes"]
+        a["uncleaned"] += [{**u, "chunk": chunk_id} for u in files.uncleaned]
+        a["refused"] += [{**u, "chunk": chunk_id} for u in files.refused]
+        for entry in files.report:
+            if entry["reason"] == "over 25 MiB":
+                a["over_pages"].append({"label": entry["label"], "type": entry["type"], "bytes": entry["bytes"],
+                                        "chunk": chunk_id})
+            elif entry["reason"]:
+                a["left_out"].append({"label": entry["label"], "type": entry["type"], "reason": entry["reason"],
+                                      "chunk": chunk_id})
+            if entry["source"] in ("resize", "thumb"):  # an image published from a copy of PyArchInit's
+                a["from_copies"].append({"label": entry["label"], "source": entry["source"],
+                                                        "chunk": chunk_id})
+        return out, extra
+
+    @property
+    def has_attachments(self) -> bool:
+        return self.attachments["bytes"] > 0 or any(self.attachments[k] for k in ("image", "pdf", "file"))
+
+    def manifest(self, manifest: dict) -> None:
+        """``licence`` (published even under an embargo) and, with the names of people, ``authors`` of the sites
+        not held, in ``manifest``; nothing when there are none."""
+        if self.source is None:
+            return
+        licence, _problem = self.sp.licence_of(list(self.source.sites.values()))
+        if licence is not None:
+            manifest["licence"] = licence
+        if self.people:
+            authors = [self.scrub(a) for s, site in sorted(self.source.sites.items(), key=lambda kv: str(kv[0]))
+                       if site is not None and s not in self.held for a in site.authors]
+            authors = list(dict.fromkeys(a for a in authors if a and a.strip()))
+            if authors:
+                manifest["authors"] = authors
+
+    def report(self) -> dict:
+        """What :data:`REPORT` holds: the paradata kept (``kept`` nodes, ``records`` of paradata, ``generic``
+        edges), what was left out (the links reported, the paradata connected to no published unit, those held
+        back), the attachments, the sites held, the licence problem and every problem of the sources."""
+        from .site_paradata import is_paradata
+
+        left_out = list(self.left_out)
+        if self.source is not None:
+            paradata = [r for r in self.rows if is_paradata(r)]
+            names = {str(s).strip() for s in self.held}
+            held = sum(1 for r in paradata if str(r.get("sito") or "").strip() in names)
+            loose = sum(1 for r in paradata
+                        if str(r.get("sito") or "").strip() not in names and id(r) not in self.kept_rows)
+            if loose:
+                left_out.append({"what": "paradata", "reason": "not connected to a published unit", "count": loose})
+            if held:
+                left_out.append({"what": "paradata", "reason": "held back by an embargo", "count": held})
+        sites = {} if self.source is None else self.source.sites
+        held_sites = sorted(str(s) for s in self.held)
+        until = sorted({sites[s].embargo for s in self.held if sites.get(s) is not None and sites[s].embargo})
+        not_placed = sorted(str(s) for s in self.held if sites.get(s) is not None and sites[s].held)
+        problems = [] if self.source is None else list(self.source.problems)
+        problems += [f"{s}: {site.problem}" for s, site in sorted(sites.items(), key=lambda kv: str(kv[0]))
+                     if site is not None and site.problem]
+        licence_problem = self.sp.licence_of(list(sites.values()))[1] if sites else ""
+        return {"paradata": {"kept": self.kept, "records": self.records, "generic": self.generic},
+                "left_out": left_out, "attachments": self.attachments,
+                "held": {"sites": held_sites, "until": until, "not_placed": not_placed},
+                "licence_problem": licence_problem, "problems": problems}
+
+
 def export_site(document, folder: str | os.PathLike, chunks=None, products=None, frame: str = "local",
                 title: str | None = None, description: str | None = None, language=LANGUAGES, quality: int = 85,
                 model_texture: int | None = MODEL_TEXTURE, model_faces: int = MODEL_FACES,
@@ -725,7 +871,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 cloud_copc: bool = True, labels: dict | None = None, dates: dict | None = None,
                 timeline: bool | None = None, people: bool = False, unit_records: list[dict] | None = None,
                 usm_heights: str = "none", rasters=None, ortho_resolution: float | None = None,
-                progress=None) -> Path:
+                paradata=None, progress=None) -> Path:
     """Build the web site of ``document`` in ``folder`` (see the module docstring) and return the path of its
     manifest, ``site.json``.
 
@@ -764,6 +910,19 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     its features, the columns of :func:`.site_records.published_columns`. ``usm_heights``: among
     :data:`.site_records.USM_HEIGHTS`, what the heights of a masonry unit are in a local frame. None: no record,
     the site as without them.
+
+    ``paradata``: what PyArchInit gives beyond the records (:class:`.site_paradata.ParadataSource`,
+    ``PyArchInit.paradata_source``), used with ``unit_records`` only (else a note, and nothing of it published).
+    Each chunk gets the paradata connected to its units with a record (:func:`.site_paradata.chunk_paradata`):
+    ``data/[<n>/]paradata.json`` (``nodes``, ``edges``, ``rests_on``), their records after those of the units in
+    ``records.json`` (``records.count`` still counts the units), and the attachments of every unit with a record
+    and of every paradata node, cleaned (:class:`.site_media.Attachments`) in ``data/[<n>/]media/`` with
+    ``media.json``; a record or a node lists its attachments in ``media``. The paradata of a site under an embargo
+    in force, or whose store could not be placed or read, are left out; the attachments of its units are not.
+    ``site.json`` gains ``licence`` (:func:`.site_paradata.licence_of`) and, with ``people``, ``authors`` (of the
+    sites not held). What was kept, left out, held back or published with its metadata goes to the hidden
+    :data:`REPORT`, written last (never published; read by the consent to publish). None: none of this, the site
+    as without it.
 
     ``rasters``: other rasters of the chunks (:mod:`.site_rasters`: the relief products, the kept DEM versions,
     the rasters of the plugins in the register of the layers, :mod:`..core.layers`), by their name or the id of
@@ -880,6 +1039,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     heights_fixed = frame == "crs" or bool(lows)  # the true heights of the records are lowered by dz, or left out
     project_site = (document.meta or {}).get("sito")
     with_records = False
+    paradata_build = None  # the paradata and the attachments (``paradata``), None without them
 
     def clean(values):  # the one filter of every record of the site, the plugins' included
         return _attributes(values, roots, people)
@@ -887,6 +1047,10 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     def scrub(text):
         return _scrub(text, roots)
 
+    if paradata is not None:
+        if unit_records is None:
+            notes.append("the paradata and the attachments come with the records of the units: none published")
+        paradata_build = _Paradata(paradata if unit_records is not None else None, unit_records, people, scrub)
     _prepare(folder)  # from here on the folder is written: everything that can be refused was, above
     entries = []
     several = len(plan) > 1
@@ -1016,11 +1180,15 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         if plugin_list:
             entry["plugins"] = plugin_list
         if records is not None:
+            published, more = (records.records, {}) if paradata_build is None else paradata_build.chunk(
+                records, data, rel, entry["id"], frame=frame, dz=shift.dz, fixed=heights_fixed,
+                usm_heights=usm_heights)
             if records.records:
-                (data / "records.json").write_text(json.dumps(records.records, ensure_ascii=False,
+                (data / "records.json").write_text(json.dumps(published, ensure_ascii=False,
                                                               separators=(",", ":")), encoding="utf-8")
                 entry["records"] = {"url": f"{rel}/records.json", "count": len(records.records)}
                 with_records = True
+            entry.update(more)
             if records.report:
                 notes.append(f"{entry['label']}: records of {records.matched} of {len(records.report)} units")
             for r in records.report:  # the list goes to the log, not to the page (call 10)
@@ -1055,7 +1223,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     total = sum(w for _, _, w in wants)
     left = (budget - fixed) if budget else None
     if budget and fixed > budget:
-        notes.append(f"the orthophotos, DEMs, rasters, sections and drawings alone take {fixed / 1e6:.0f} MB, over the "
+        attached = paradata_build is not None and paradata_build.has_attachments
+        what = "sections, drawings and attachments" if attached else "sections and drawings"
+        notes.append(f"the orthophotos, DEMs, rasters, {what} alone take {fixed / 1e6:.0f} MB, over the "
                      f"budget of {budget / 1e6:.0f} MB: the model and the cloud are kept to their least")
     if left is not None and total > left:
         for kind, item, want in wants:
@@ -1147,7 +1317,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         extent = _union(boxes) or _union([(s["trace"]["coordinates"][0][0], s["trace"]["coordinates"][0][1]) * 2
                                           for s in entry.get("sections", []) if "trace" in s]) or (-1, -1, 1, 1)
         entry["extent"] = [round(v, DECIMALS) for v in extent]
-        entry_keys = ["id", "label", "date", "extent", "layers", "sections", "plugins", "records"]
+        entry_keys = ["id", "label", "date", "extent", "layers", "sections", "plugins", "records", "paradata",
+                      "media"]
         entries[n] = {k: entry[k] for k in entry_keys if k in entry}
 
     name = title or (document.meta or {}).get("sito") or (Path(document.path).stem if document.path else "Rilievo")
@@ -1163,6 +1334,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         "people": bool(people),
         "fields": FIELDS | site_records.COLUMN_TITLES if with_records else FIELDS,
     }
+    if paradata_build is not None:
+        paradata_build.manifest(manifest)
     if with_records:
         groups = list(site_records.RECORD_FIELDS) + ([site_records.PEOPLE_GROUP] if people else [])
         manifest["record_groups"] = {gid: title for gid, title, _columns in groups}
@@ -1188,6 +1361,11 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                          "notes": [scrub(x) for x in notes]}
     path = folder / MANIFEST
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    if paradata_build is not None:  # last, after site.json: neither the size of the site nor its budget counts it
+        report = paradata_build.report()
+        for problem in report["problems"]:
+            log.info("site paradata: %s", problem)
+        (folder / REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     progress(1.0, f"site: {len(entries)} chunk(s) in {folder.name}")
     return path
 

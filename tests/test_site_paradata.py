@@ -339,3 +339,313 @@ def test_a_link_drawn_backwards_is_not_walked():
     k = _by_label(g)
     assert "Extractor E.1" in k and "DOC D.1" not in k
     assert g.generic == 0
+
+
+# --- the paradata in the published site (export_site(paradata=...)) ---
+
+LICENCE = {"spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"}
+AUTHOR = "Autrice Prova 5143"          # the value of ``draa`` in tests/test_site.py PEOPLE: _people_in finds it
+SECRET_D9 = b"CONTENUTO-RISERVATO-D9-5521"
+
+
+def _site_document(folder):
+    """The project of tests/test_site_records.py (US 12, 14, 15) with the hypothesis USVs 101 drawn too."""
+    from shapely.geometry import box
+    from test_site_records import _units_document
+
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+
+    doc = _units_document(folder)
+    doc.chunks[0].meta["drawings"]["units"].append(
+        UnitPolygon(box(1009.0, 5000.0, 1011.0, 5002.0), us="101", area="1", tipo="USVs", sito=SITE).to_dict())
+    doc.save()
+    return doc
+
+
+def _site_rows() -> list[dict]:
+    return _graph_rows() + [{"sito": SITE, "area": "1", "us": "14", "unita_tipo": "US", "id_us": 950}]
+
+
+def _media(folder) -> dict[int, list[dict]]:
+    """The attachments of the rows of :func:`_graph_rows`, as ``PyArchInit.media_rows`` gives them: a photo of US 12
+    (also linked to D.1), one of USVs 101, a plan of D.1, notes of D.2 (a text file), a drawing of D.3 (SVG, active
+    content), a file of D.9 (linked to nothing published)."""
+    from PIL import Image
+
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def image(name, colour):
+        path = folder / name
+        Image.new("RGB", (64, 48), colour).save(path, "JPEG")
+        return path
+
+    def item(id_media, path, caption, mediatype="image"):
+        return {"id_media": id_media, "filepath": path.name, "filetype": path.suffix.lstrip("."),
+                "mediatype": mediatype, "descrizione": caption, "original": str(path), "resize": None,
+                "thumb": None, "remote": False}
+
+    notes = folder / "appunti_d2.txt"
+    notes.write_text("appunti del documento", encoding="utf-8")
+    svg = folder / "schema_d3.svg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>', encoding="utf-8")
+    d9 = folder / "riservato_d9.txt"
+    d9.write_bytes(SECRET_D9)
+    photo = item(31, image("us12.jpg", (200, 60, 60)), "Foto della US 12")
+    return {902: [photo],
+            901: [item(32, image("usvs101.jpg", (60, 200, 60)), "Ricostruzione della 101")],
+            907: [item(33, image("d1.jpg", (60, 60, 200)), "Pianta D.1"), photo],
+            908: [item(34, notes, "Appunti D.2", "documento")],
+            909: [item(35, svg, "Schema D.3", "documento")],
+            910: [item(36, d9, "Documento D.9 riservato", "documento")]}
+
+
+def _source(tmp_path, **site):
+    from datetime import date
+
+    from pyarchinit_photogrammetry.io.site_paradata import ParadataSource, SiteParadata
+    sp = SiteParadata(**({"licence": LICENCE, "authors": (AUTHOR,)} | site))
+    return ParadataSource(media=_media(tmp_path / "media"), sites={SITE: sp}, today=date(2026, 12, 18))
+
+
+def _built(doc, folder, **kw):
+    """``(site, manifest, records, paradata, media, report)`` of a site built with the units and drawings."""
+    import json
+
+    from pyarchinit_photogrammetry.io.site import REPORT
+
+    site = doc.export_site(folder, products=("units", "drawings"), **kw).parent
+
+    def read(name):
+        path = site / name
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    return (site, read("site.json"), read("data/records.json"), read("data/paradata.json"),
+            (read("data/media.json") or {}).get("media"), read(REPORT))
+
+
+def _key(records, title_start):
+    return next(k for k, r in records.items() if r["title"].startswith(title_start))
+
+
+def test_paradata_json_and_records(tmp_path):
+    doc = _site_document(tmp_path / "progetto")
+    site, manifest, records, graph, media, report = _built(doc, tmp_path / "site", unit_records=_site_rows(),
+                                                         paradata=_source(tmp_path))
+    keys = list(records)
+    units = [k for k in keys if k.startswith("u")]
+    assert keys == units + [f"p{n}" for n in range(1, 8)]              # the paradata after the units
+    entry = manifest["chunks"][0]
+    assert entry["records"] == {"url": "data/records.json", "count": len(units)} and len(units) == 3
+    assert entry["paradata"] == {"url": "data/paradata.json", "count": len(graph["nodes"])}
+    assert set(graph) == {"nodes", "edges", "rests_on"}
+    k = {n["label"]: key for key, n in graph["nodes"].items()}
+    assert sorted(graph["edges"]) == sorted([
+        [k["USVS 101"], k["property prop1"], "has_property"],
+        [k["property prop1"], k["Combinar C.1"], "has_data_provenance"],
+        [k["Combinar C.1"], k["Extractor E.1"], "combines"],
+        [k["Combinar C.1"], k["Extractor E.2"], "combines"],
+        [k["Extractor E.1"], k["DOC D.1"], "extracted_from"],
+        [k["Extractor E.2"], k["DOC D.2"], "extracted_from"],
+        [k["US 12"], k["DOC D.3"], "has_documentation"]])
+    assert graph["rests_on"][k["DOC D.1"]] == [k["USVS 101"]] and graph["rests_on"][k["DOC D.3"]] == []
+    assert records[k["DOC D.1"]]["title"] == "DOC D.1 - Pianta di scavo"
+    # one file per id_media in the order of the records: US 12's photo is 1 and D.1 links the same file
+    assert graph["nodes"][k["US 12"]]["media"] == ["1"] and graph["nodes"][k["USVS 101"]]["media"] == ["2"]
+    assert graph["nodes"][k["DOC D.1"]]["media"] == ["1", "3"] and graph["nodes"][k["DOC D.2"]]["media"] == ["4"]
+    assert graph["nodes"][k["DOC D.3"]]["media"] == []                 # the SVG is left out (active content)
+    assert records[k["DOC D.1"]]["media"] == ["1", "3"]
+    assert sorted(media) == ["1", "2", "3", "4"]
+    assert media["3"]["caption"] == "Pianta D.1" and media["3"]["type"] == "image"
+    assert media["4"] == {"type": "file", "file": "data/media/4.txt", "thumb": None, "caption": "Appunti D.2",
+                          "bytes": len("appunti del documento")}
+    for item in media.values():
+        assert (site / item["file"]).is_file()
+    assert entry["media"] == {"url": "data/media.json", "count": 4,
+                              "bytes": sum(i["bytes"] for i in media.values())}
+    assert manifest["licence"] == LICENCE and "authors" not in manifest
+    assert report["paradata"] == {"kept": len(graph["nodes"]), "records": 7, "generic": 0}
+    assert {"what": "link", "label": "USVS 101 >> D.7", "reason": "several rows", "chunk": "1"} in report["left_out"]
+    assert {"what": "paradata", "reason": "not connected to a published unit", "count": 5} in report["left_out"]
+    att = report["attachments"]
+    assert (att["image"], att["pdf"], att["file"], att["bytes"]) == (3, 0, 1, entry["media"]["bytes"])
+    assert att["uncleaned"] == [{"type": "txt", "caption": "Appunti D.2", "file": "data/media/4.txt", "chunk": "1"}]
+    assert att["refused"] == [{"type": "svg", "caption": "Schema D.3", "reason": "active content", "chunk": "1"}]
+    assert {"label": "Schema D.3", "type": "active", "reason": "active content", "chunk": "1"} in att["left_out"]
+    assert att["over_pages"] == []
+    assert report["held"] == {"sites": [], "until": [], "not_placed": []} and report["licence_problem"] == ""
+
+
+def test_same_data_same_names_and_built_again_without(tmp_path):
+    from pyarchinit_photogrammetry.io.site import REPORT
+
+    doc = _site_document(tmp_path / "progetto")
+    first = _built(doc, tmp_path / "a", unit_records=_site_rows(), paradata=_source(tmp_path))
+    second = _built(doc, tmp_path / "b", unit_records=_site_rows(), paradata=_source(tmp_path))
+    assert first[2:5] == second[2:5]
+    for name in sorted(p.relative_to(first[0]) for p in (first[0] / "data" / "media").rglob("*")):
+        assert (first[0] / name).read_bytes() == (second[0] / name).read_bytes()
+    site, manifest, records, graph, media, report = _built(doc, tmp_path / "a", unit_records=_site_rows())
+    assert graph is None and media is None and report is None and not (site / REPORT).exists()
+    assert not (site / "data" / "media").exists() and "licence" not in manifest
+    assert all(k.startswith("u") and "media" not in r for k, r in records.items())
+
+
+def test_unconnected_doc_absent_everywhere(tmp_path):
+    doc = _site_document(tmp_path / "progetto")
+    site = _built(doc, tmp_path / "site", unit_records=_site_rows(), paradata=_source(tmp_path))[0]
+    for f in site.rglob("*"):
+        if f.is_file():
+            data = f.read_bytes()
+            for word in (SECRET_D9, b"DOC D.9", "Documento D.9 riservato".encode(), b"riservato_d9"):
+                assert word not in data, f"{f.relative_to(site)} holds {word!r}"
+
+
+def test_unit_photo_in_its_record(tmp_path):
+    from PIL import Image
+
+    doc = _site_document(tmp_path / "progetto")
+    site, _m, records, _g, media, _r = _built(doc, tmp_path / "site", unit_records=_site_rows(),
+                                              paradata=_source(tmp_path))
+    us12, us14 = _key(records, "US 12"), _key(records, "US 14")
+    assert records[us12]["media"] == ["1"] and "media" not in records[us14]
+    photo = media["1"]
+    assert photo["caption"] == "Foto della US 12" and photo["file"] == "data/media/1.jpg"
+    assert photo["thumb"] == "data/media/1-t.jpg"
+    with Image.open(site / photo["file"]) as im:
+        assert im.size == (64, 48) and not im.getexif()
+
+
+def _unit_count(manifest):
+    return manifest["chunks"][0]["records"]["count"]
+
+
+def test_embargo_keeps_units_drops_paradata(tmp_path):
+    from pyarchinit_photogrammetry.pyarchinit.paradata_store import NOT_PLACED
+
+    doc = _site_document(tmp_path / "progetto")
+    plain = _built(doc, tmp_path / "plain", unit_records=_site_rows())[1]
+    cases = [({"embargoes": ("2099-01-01",)}, {"sites": [SITE], "until": ["2099-01-01"], "not_placed": []}),
+             ({"embargoes": ("presto",)}, {"sites": [SITE], "until": [], "not_placed": []}),
+             ({"licence": None, "held": True, "problem": NOT_PLACED},
+              {"sites": [SITE], "until": [], "not_placed": [SITE]})]
+    for n, (site_kw, held) in enumerate(cases):
+        site, manifest, records, graph, media, report = _built(
+            doc, tmp_path / f"site{n}", unit_records=_site_rows(), paradata=_source(tmp_path, **site_kw),
+            people=True)
+        assert graph is None and not (site / "data" / "paradata.json").exists()
+        assert all(k.startswith("u") for k in records)
+        assert _unit_count(manifest) == _unit_count(plain) == len(records) == 3
+        assert "paradata" not in manifest["chunks"][0]
+        # the units keep their attachments; no file of a paradata node (D.1's plan, D.2's notes)
+        assert sorted(i["caption"] for i in media.values()) == ["Foto della US 12", "Ricostruzione della 101"]
+        assert records[_key(records, "US 12")]["media"] == ["1"]
+        assert not any("txt" in p.name or p.name.startswith("3") for p in (site / "data" / "media").iterdir())
+        assert ("licence" in manifest) == (n < 2) and "authors" not in manifest
+        if n < 2:
+            assert manifest["licence"] == LICENCE
+        assert report["held"] == held and report["paradata"]["records"] == 0
+        assert {"what": "paradata", "reason": "held back by an embargo", "count": 12} in report["left_out"]
+        # the codes of the paradata stay in the relations of the unit records (ruling F18)
+        assert any(">>" in str(rel) for rel in records[_key(records, "USVS 101")]["relations"])
+    assert NOT_PLACED in " ".join(report["problems"])
+
+
+def test_problems_reach_the_report(tmp_path):
+    from pyarchinit_photogrammetry.io.site_paradata import SiteParadata
+
+    doc = _site_document(tmp_path / "progetto")
+    source = _source(tmp_path)
+    source.problems.append("attachments not readable: no table media_table")
+    source.sites["Altro sito"] = SiteParadata(problem="paradata store not found for a PostgreSQL database: "
+                                                      "looked in /cartella/di/prova")
+    report = _built(doc, tmp_path / "site", unit_records=_site_rows(), paradata=source)[5]
+    assert "attachments not readable: no table media_table" in report["problems"]
+    assert "Altro sito: paradata store not found for a PostgreSQL database: looked in /cartella/di/prova" in \
+        report["problems"]
+
+
+def test_paradata_need_the_records(tmp_path):
+    doc = _site_document(tmp_path / "progetto")
+    site, manifest, records, graph, media, report = _built(doc, tmp_path / "site", paradata=_source(tmp_path))
+    assert records is None and graph is None and media is None and "licence" not in manifest
+    assert any("paradata" in note for note in manifest["build"]["notes"])
+    assert report["paradata"]["records"] == 0
+
+
+def _people(site) -> list[str]:
+    """:func:`test_site._people_in` but for the titles of the columns of the records in ``site.json`` (``fields``:
+    the names of the columns of people, there since the records, never a value)."""
+    from test_site import _people_in
+    return [x for x in _people_in(site) if not x.startswith("site.json: the attribute")]
+
+
+def test_authors_only_with_people(tmp_path):
+
+    doc = _site_document(tmp_path / "progetto")
+    site, manifest, *_ = _built(doc, tmp_path / "a", unit_records=_site_rows(), paradata=_source(tmp_path))
+    assert "authors" not in manifest and _people(site) == []
+    site, manifest, *_ = _built(doc, tmp_path / "b", unit_records=_site_rows(), paradata=_source(tmp_path),
+                                people=True)
+    assert manifest["authors"] == [AUTHOR]
+
+
+def test_nothing_to_add_changes_nothing(tmp_path):
+    from datetime import date
+
+    from test_site_records import _unit_rows
+
+    from pyarchinit_photogrammetry.io.site import MANIFEST, REPORT
+    from pyarchinit_photogrammetry.io.site_paradata import ParadataSource
+
+    doc = _site_document(tmp_path / "progetto")
+    without = _built(doc, tmp_path / "a", unit_records=_unit_rows())[0]
+    source = ParadataSource(sites={SITE: None}, today=date(2026, 12, 18))
+    site = _built(doc, tmp_path / "b", unit_records=_unit_rows(), paradata=source)[0]
+    files = sorted(p.relative_to(without) for p in without.rglob("*") if p.is_file())
+    assert files == sorted(p.relative_to(site) for p in site.rglob("*") if p.is_file() and p.name != REPORT)
+    for name in files:
+        assert (without / name).read_bytes() == (site / name).read_bytes(), name
+    import json
+
+    report = json.loads((site / REPORT).read_text(encoding="utf-8"))
+    assert report["paradata"] == {"kept": 0, "records": 0, "generic": 0}
+    assert report["attachments"] == {"image": 0, "pdf": 0, "file": 0, "bytes": 0, "uncleaned": [], "refused": [],
+                                     "over_pages": [], "left_out": [], "from_copies": []}
+    assert report["left_out"] == [] and report["licence_problem"] == ""
+    assert (site / REPORT).stat().st_mtime_ns >= (site / MANIFEST).stat().st_mtime_ns
+
+
+def test_no_leaks(tmp_path):
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from test_site import _coordinate_leaks
+
+    doc = _site_document(tmp_path / "progetto")
+    rows = _site_rows()
+    rows[6]["descrizione"] = str(Path.home() / "scavi" / "pianta.pdf")
+    site, manifest, *_ = _built(doc, tmp_path / "site", unit_records=rows, paradata=_source(tmp_path))
+    private = [str(Path.home()), str(tmp_path), tempfile.gettempdir(), str(Path(tempfile.gettempdir()).resolve())]
+    ours = [f for f in site.rglob("*") if f.is_file() and "app" not in f.relative_to(site).parts]
+    assert any(f.name == "media.json" for f in ours)
+    for f in ours:
+        data = f.read_bytes()
+        for word in [p.encode() for p in private] + [b"EPSG", b"http://"]:
+            assert word not in data, f"{f.relative_to(site)} holds {word!r}"
+        if f.name != "site.json":
+            assert b"https://" not in data, f.relative_to(site)
+        if f.suffix in (".json", ".geojson"):
+            assert _coordinate_leaks(data.decode("utf-8"), origin=(1005.5, 5001.0), window=10.0) == [], f.name
+    text = (site / "site.json").read_text(encoding="utf-8")
+    assert text.count("https://") == 1 and manifest["licence"]["url"].startswith("https://")
+    assert _people(site) == []
+    assert json.loads((site / "data" / "media.json").read_text(encoding="utf-8"))
+
+
+def test_budget_note_names_the_attachments(tmp_path):
+    doc = _site_document(tmp_path / "progetto")
+    manifest = _built(doc, tmp_path / "a", unit_records=_site_rows(), paradata=_source(tmp_path), budget_mb=0.001)[1]
+    assert any("sections, drawings and attachments alone take" in n for n in manifest["build"]["notes"])
+    manifest = _built(doc, tmp_path / "b", unit_records=_site_rows(), budget_mb=0.001)[1]
+    assert any("sections and drawings alone take" in n for n in manifest["build"]["notes"])

@@ -265,7 +265,8 @@ class ChunkParadata:
     "label", "record", "media"}``), ``edges`` (``[from, to, type]``), ``rests_on`` (document key -> the keys of
     the hypotheses resting on it), ``records`` (paradata key -> record, as ``records.json`` holds them),
     ``media_of`` (key of a node with a record -> ``id_us``, whose attachments are read), ``generic`` (the ``generic_connection``
-    edges kept) and ``report``."""
+    edges kept), ``report`` and ``kept_rows`` (the ``id()`` of the paradata rows kept: what is left out is counted
+    from them)."""
     nodes: dict
     edges: list[list[str]]
     rests_on: dict[str, list[str]]
@@ -273,6 +274,7 @@ class ChunkParadata:
     media_of: dict[str, int] = field(default_factory=dict)
     generic: int = 0
     report: list[dict] = field(default_factory=list)
+    kept_rows: frozenset[int] = frozenset()
 
 
 def _follows(edge: str, source: dict, target: dict) -> bool:
@@ -394,7 +396,8 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
     walked = {i for i, r in kept.items() if i in published or is_paradata(r)}  # an x node is never walked
     report = [entry for writer, entry in link_report if writer in walked]
     return ChunkParadata(nodes=nodes, edges=kept_edges, rests_on=rests_on, records=paradata_records,
-                         media_of=media_of, generic=sum(1 for e in kept_edges if e[2] == GENERIC), report=report)
+                         media_of=media_of, generic=sum(1 for e in kept_edges if e[2] == GENERIC), report=report,
+                         kept_rows=frozenset(id(r) for r in paradata))
 
 
 # ---------------------------------------------------------------- site-level paradata: licence, embargo, authors
