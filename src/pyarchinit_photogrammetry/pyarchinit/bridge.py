@@ -458,13 +458,15 @@ class PyArchInit(TopographicMixin):
                     out.setdefault(int(row["id_media"]), row)
         return out
 
-    def media_rows(self, id_us) -> dict[int, list[dict]]:
+    def media_rows(self, id_us, problems: list | None = None) -> dict[int, list[dict]]:
         """The attachments of the units ``id_us`` as PyArchInit links them (``media_to_entity_table``,
         ``entity_type = "US"``): ``id_us`` -> ``{"id_media", "filepath", "filetype", "mediatype", "descrizione",
         "original", "resize", "thumb", "remote"}`` in the order of ``id_media``. ``original``, ``resize`` and
         ``thumb`` are the files on this computer (None where missing; a relative ``filepath`` is read in the media
         folder: ``media_root``, else the parent of ``THUMB_PATH``); ``remote`` marks a file on a remote store (never
-        downloaded). Units without attachments are not in the result. Read only."""
+        downloaded). Units without attachments are not in the result. An attachment whose files the system refuses
+        to look at (a name too long, no permission) is left out alone, its reason (never its path) appended to
+        ``problems`` as ``"attachment not readable: <reason>"``. Read only."""
         from .config import is_remote
 
         wanted = {int(i) for i in id_us if i is not None}
@@ -503,14 +505,19 @@ class PyArchInit(TopographicMixin):
         for id_media, m in media.items():
             filepath = str(m.get("filepath") or "")
             remote = is_remote(filepath)
-            original = located(filepath) if filepath and not remote else None
             t = thumbs.get(id_media, {})
-            raw[id_media] = {"id_media": id_media, "filepath": m.get("filepath"), "filetype": m.get("filetype"),
-                             "mediatype": m.get("mediatype"), "descrizione": m.get("descrizione"),
-                             "original": original if original is not None and original.exists() else None,
-                             "resize": existing(resize_dir, t.get("path_resize")),
-                             "thumb": existing(thumb_dir, t.get("media_thumb_filename")),
-                             "remote": remote}
+            try:
+                original = located(filepath) if filepath and not remote else None
+                raw[id_media] = {"id_media": id_media, "filepath": m.get("filepath"), "filetype": m.get("filetype"),
+                                 "mediatype": m.get("mediatype"), "descrizione": m.get("descrizione"),
+                                 "original": original if original is not None and original.exists() else None,
+                                 "resize": existing(resize_dir, t.get("path_resize")),
+                                 "thumb": existing(thumb_dir, t.get("media_thumb_filename")),
+                                 "remote": remote}
+            except (OSError, ValueError, RuntimeError) as e:  # this attachment only: the others are read
+                if problems is not None:
+                    reason = getattr(e, "strerror", None) or type(e).__name__
+                    problems.append(f"attachment not readable: {reason}")
         out = {}
         for id_entity in sorted(links):
             items = [raw[i] for i in sorted(links[id_entity]) if i in raw]
@@ -535,7 +542,7 @@ class PyArchInit(TopographicMixin):
         # rolled back - when it fails: a failed media query leaves no aborted transaction for the queries after it,
         # on PostgreSQL as on SQLite
         try:
-            media = self.media_rows([r.get("id_us") for r in rows])
+            media = self.media_rows([r.get("id_us") for r in rows], problems=problems)
         except NoSuchTableError as e:
             media, problems = {}, [f"attachments not readable: no table {e}"]
         except SQLAlchemyError as e:

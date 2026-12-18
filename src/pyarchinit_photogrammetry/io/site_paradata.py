@@ -441,7 +441,8 @@ class ParadataSource:
     "descrizione", "original", "resize", "thumb", "remote"}`` (paths on this computer or None); ``sites``: site ->
     its :class:`SiteParadata` (None without a store); ``today``: the date the embargoes are read against;
     ``problems``: what could not be read, for the report (``"attachments not readable: <reason>"`` on a database
-    without the media tables: the site is built without attachments).
+    without the media tables: the site is built without attachments; ``"attachment not readable: <reason>"`` for each
+    attachment whose files the system refused to look at: that one left out).
     """
 
     media: dict[int, list[dict]] = field(default_factory=dict)

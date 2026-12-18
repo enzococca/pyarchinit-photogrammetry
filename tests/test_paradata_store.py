@@ -355,3 +355,37 @@ def test_relative_media_paths(pa_db, tmp_path, monkeypatch, no_qgis):
     assert rel["original"] == in_media and cwd_only["original"] is None and rel["filepath"] == "foto/relativa.jpg"
     rel, cwd_only = PyArchInit(pa.db, media_root=tmp_path / "m").media_rows([id_us1])[id_us1]
     assert rel["original"] == in_root and cwd_only["original"] is None
+
+
+def test_one_broken_filepath_skips_only_its_attachment(pa_db, tmp_path, monkeypatch, no_qgis):
+    """A ``filepath`` the system refuses to look at (name too long, no permission) leaves out that attachment
+    alone, with its reason among the problems; the other attachments and the paradata are read."""
+    import errno
+    import sqlite3
+
+    from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+
+    good = _jpeg(tmp_path / "foto" / "buona.jpg")
+    broken = tmp_path / "foto" / ("x" * 300 + ".jpg")
+    with sqlite3.connect(pa_db) as con:
+        id_us1 = con.execute("SELECT id_us FROM us_table WHERE sito='Saggio' AND us='1'").fetchone()[0]
+        first = con.execute("SELECT coalesce(max(id_media), 0) + 1 FROM media_table").fetchone()[0]
+        for id_media, path in ((first, str(broken)), (first + 1, str(good))):
+            con.execute("INSERT INTO media_table (id_media, mediatype, filename, filetype, filepath) "
+                        "VALUES (?, 'image', 'x', 'jpg', ?)", (id_media, path))
+            con.execute("INSERT INTO media_to_entity_table (id_entity, entity_type, table_name, id_media) "
+                        "VALUES (?, 'US', 'us_table', ?)", (id_us1, id_media))
+    exists = Path.exists
+
+    def refusing(self, *args, **kwargs):
+        if self.name.startswith("xxxx"):
+            raise OSError(errno.ENAMETOOLONG, "File name too long", str(self))
+        return exists(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "exists", refusing)
+    _store(pa_db.parent / "paradata_saggio.graphml", [("LicenseNode", "CC-BY-4.0", {"spdx_id": "CC-BY-4.0"})])
+    source = PyArchInit.connect().paradata_source([{"id_us": id_us1, "sito": "Saggio"}], ["Saggio"], today=TODAY)
+    assert [m["id_media"] for m in source.media[id_us1]] == [first + 1]
+    assert source.media[id_us1][0]["original"] == good
+    assert source.problems == ["attachment not readable: File name too long"]
+    assert "xxxx" not in " ".join(source.problems)  # never the path
+    assert source.sites["Saggio"].licence["spdx"] == "CC-BY-4.0"
