@@ -314,3 +314,17 @@ def test_media_rows_and_source(pa_db, tmp_path, monkeypatch, no_qgis):
     got = [m for m in pm.us_media("Saggio", "1", "3") if m["id_media"] == b][0]
     assert got["thumb"].parent == tmp_path / "m" / "thumb" and got["resize"].parent == tmp_path / "m" / "resize"
     assert pa._preview_dirs() == (tmp_path / "media" / "thumb", tmp_path / "media" / "resize")
+
+
+def test_source_without_media_tables(pa_db, no_qgis):
+    """An old PyArchInit database without the media tables: no attachments, a problem for the report, no failure."""
+    import sqlite3
+
+    from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+
+    with sqlite3.connect(pa_db) as con:
+        id_us1 = con.execute("SELECT id_us FROM us_table WHERE sito='Saggio' AND us='1'").fetchone()[0]
+        con.execute("DROP TABLE media_to_entity_table")
+    source = PyArchInit.connect().paradata_source([{"id_us": id_us1, "sito": "Saggio"}], ["Saggio"], today=TODAY)
+    assert source.media == {} and source.sites["Saggio"] is None
+    assert source.problems == ["attachments not readable: no table media_to_entity_table"]

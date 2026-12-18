@@ -508,15 +508,27 @@ class PyArchInit(TopographicMixin):
     def paradata_source(self, rows: list[dict], sites, today: date | None = None):
         """What the published site needs from PyArchInit beyond the records: the attachments of every row's unit
         (:meth:`media_rows`) and the paradata store of each site (licence, embargo, authors): None where a site has
-        no store, a held :class:`~..io.site_paradata.SiteParadata` where the store cannot be placed or read."""
+        no store, a held :class:`~..io.site_paradata.SiteParadata` where the store cannot be placed or read.
+
+        A database without the media tables (an old PyArchInit) gives no attachments and the problem
+        ``"attachments not readable: <reason>"``, instead of failing the build."""
+        from sqlalchemy.exc import NoSuchTableError, SQLAlchemyError
+
         from ..io.site_paradata import ParadataSource
         from . import paradata_store
 
-        media = self.media_rows([r.get("id_us") for r in rows])
+        problems = []
+        try:
+            media = self.media_rows([r.get("id_us") for r in rows])
+        except NoSuchTableError as e:
+            media, problems = {}, [f"attachments not readable: no table {e}"]
+        except SQLAlchemyError as e:
+            reason = str(getattr(e, "orig", None) or type(e).__name__).splitlines()[0]
+            media, problems = {}, [f"attachments not readable: {reason}"]
         postgres = bool(getattr(self.db, "is_postgres", False))
         found = {s: paradata_store.read_site_paradata(paradata_store.store_path(self.db, s), postgres=postgres)
                  for s in dict.fromkeys(sites)}
-        return ParadataSource(media=media, sites=found, today=today or date.today())
+        return ParadataSource(media=media, sites=found, today=today or date.today(), problems=problems)
 
     def _with_previews(self, media: list[dict]) -> list[dict]:
         """``id_media``, ``filename``, ``filetype``, ``mediatype``, ``descrizione`` and the full

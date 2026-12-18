@@ -434,12 +434,15 @@ class ParadataSource:
 
     ``media``: ``id_us`` -> the raw attachments of the unit, ``{"id_media", "filepath", "filetype", "mediatype",
     "descrizione", "original", "resize", "thumb", "remote"}`` (paths on this computer or None); ``sites``: site ->
-    its :class:`SiteParadata` (None without a store); ``today``: the date the embargoes are read against.
+    its :class:`SiteParadata` (None without a store); ``today``: the date the embargoes are read against;
+    ``problems``: what could not be read, for the report (``"attachments not readable: <reason>"`` on a database
+    without the media tables: the site is built without attachments).
     """
 
     media: dict[int, list[dict]] = field(default_factory=dict)
     sites: dict[str, SiteParadata | None] = field(default_factory=dict)
     today: date = field(default_factory=date.today)
+    problems: list[str] = field(default_factory=list)
 
 
 def _iso_date(text) -> date | None:
