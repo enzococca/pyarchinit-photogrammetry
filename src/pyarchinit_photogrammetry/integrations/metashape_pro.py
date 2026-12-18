@@ -26,12 +26,17 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 ENV = "PPG_METASHAPE"
+DEFAULT_TIMEOUT = 4 * 3600.0  # seconds: a run longer than this is taken as stuck (a dialog waiting in Metashape)
 SCRIPT = "import_to_metashape.py"
 RESULT = "import_to_metashape_result.json"
 _STEP = re.compile(r"^\d\d:\d\d:\d\d (.+)$")
 
 
-def _executable(path) -> Path | None:
+class MetashapeNotFound(FileNotFoundError):
+    """A path given for Metashape Professional (a setting, ``--metashape``, ``PPG_METASHAPE``) holds no program."""
+
+
+def executable_at(path) -> Path | None:
     """The program of a Metashape Professional install named by ``path``: the executable itself, a macOS ``.app``
     bundle or the folder of the install."""
     p = Path(os.path.expanduser(str(path)))
@@ -65,15 +70,16 @@ def standard_locations(platform: str | None = None, home: str | None = None) -> 
 def find_metashape_pro(setting: str | os.PathLike | None = None, platform: str | None = None,
                        home: str | None = None) -> Path | None:
     """The executable of Metashape Professional: ``setting`` (a path chosen by the user), else ``$PPG_METASHAPE``,
-    else the first of :func:`standard_locations` that exists; None when there is none."""
-    for given in (setting, os.environ.get(ENV)):
+    else the first of :func:`standard_locations` that exists; None when there is none. A path given (``setting`` or
+    the variable) that holds no program raises :class:`MetashapeNotFound`: never another install in its place."""
+    for given, what in ((setting, "the path given"), (os.environ.get(ENV), ENV)):
         if given:
-            exe = _executable(given)
-            if exe is not None:
-                return exe
-            log.warning("Metashape Professional not found at %s", given)
+            exe = executable_at(given)
+            if exe is None:
+                raise MetashapeNotFound(f"Metashape Professional not found at {given} ({what})")
+            return exe
     for path in standard_locations(platform, home):
-        exe = _executable(path)
+        exe = executable_at(path)
         if exe is not None:
             return exe
     return None
@@ -104,7 +110,7 @@ def metashape_command(exe, folder, optimize: bool = False, save: str | None = No
                       free_calibration: bool = False, products: bool = True) -> list[str]:
     """The command that runs the script of ``folder`` in Metashape Professional ``exe``."""
     folder = Path(folder)
-    cmd = [str(exe), "-r", str(folder / SCRIPT), "--folder", str(folder)]
+    cmd = [str(exe), "-r", str(folder / SCRIPT), "--folder", str(folder), "--exit-code"]
     if save:
         cmd += ["--save", str(save)]
     if optimize:
@@ -134,13 +140,15 @@ def _tail(path: Path, lines: int = 15) -> str:
 
 def run_in_metashape(folder, exe=None, open_after: bool = False, optimize: bool = False, save: str | None = None,
                      free_calibration: bool = False, products: bool = True, progress=None,
-                     timeout: float | None = None) -> dict:
+                     timeout: float | None = DEFAULT_TIMEOUT) -> dict:
     """Run ``import_to_metashape.py`` of the export ``folder`` in Metashape Professional (``exe``, else
-    :func:`find_metashape_pro`) and wait for it; the cancellation of ``progress`` stops Metashape. Returns the
+    :func:`find_metashape_pro`) and wait for it, at most ``timeout`` seconds (None: no limit); the cancellation of
+    ``progress``, the timeout or any other error while waiting stops Metashape and removes the project it had begun.
+    Returns the
     result the script wrote (``ok``, ``psx``, ``counts``, ``steps``, ``warnings``, ``products``, ``metashape``)
     with ``returncode``; ``open_after``: then open the project in Metashape (not waited for). Raises RuntimeError
     when Metashape is not found or the script failed (its message and the end of Metashape's output)."""
-    from ..core.progress import Cancelled, as_progress
+    from ..core.progress import as_progress
 
     progress = as_progress(progress)
     folder = Path(folder).resolve()
@@ -176,8 +184,9 @@ def run_in_metashape(folder, exe=None, open_after: bool = False, optimize: bool 
                     else:
                         progress.check()
                     time.sleep(0.25)
-            except (Cancelled, TimeoutError):
+            except BaseException:
                 _stop(proc)
+                _remove_begun(folder)
                 raise
         code = proc.returncode
         output = _tail(out_path)
@@ -196,6 +205,34 @@ def run_in_metashape(folder, exe=None, open_after: bool = False, optimize: bool 
     if open_after and result.get("psx"):
         open_in_metashape(exe, result["psx"])
     return result
+
+
+def _remove_begun(folder: Path) -> None:
+    """After stopping Metashape: remove the project the script had begun (``"state": "running"`` in its result; the
+    name was free when it began), never another file."""
+    try:
+        data = json.loads((folder / RESULT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    psx = data.get("psx")
+    if data.get("state") != "running" or not psx or not str(psx).endswith(".psx"):
+        return
+    psx = Path(psx)
+    if psx.parent.resolve() != folder:
+        return
+    for path in (psx, psx.with_suffix(".files")):
+        try:
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            elif path.exists():
+                path.unlink()
+        except OSError as exc:
+            log.warning("project begun by Metashape not removed: %s", exc)
+    data.update(state="stopped", psx=None)
+    try:
+        (folder / RESULT).write_text(json.dumps(data, indent=1), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _stop(proc: subprocess.Popen) -> None:
@@ -220,4 +257,4 @@ def open_in_metashape(exe, psx) -> None:
                          **({"start_new_session": True} if os.name != "nt" else {}))
 
 
-__all__ = ["find_metashape_pro", "standard_locations", "metashape_command", "metashape_env", "run_in_metashape", "open_in_metashape"]
+__all__ = ["MetashapeNotFound", "DEFAULT_TIMEOUT", "executable_at", "find_metashape_pro", "standard_locations", "metashape_command", "metashape_env", "run_in_metashape", "open_in_metashape"]

@@ -125,6 +125,12 @@ class Chunk:
 
     def importCameras(self, path, format=None, image_list=None, load_image_list=False):
         _call("importCameras", path, format=format, image_list=image_list, load_image_list=load_image_list)
+        if os.environ.get("FAKE_METASHAPE_FAIL_IMPORT"):
+            raise RuntimeError("Can't import cameras")
+        if os.environ.get("FAKE_METASHAPE_PAUSE_IMPORT"):  # a long step, to stop Metashape in the middle
+            import time
+
+            time.sleep(float(os.environ["FAKE_METASHAPE_PAUSE_IMPORT"]))
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().splitlines()
         n = int(lines[1].split()[0])
@@ -183,4 +189,5 @@ class Document:
         _call("save", self.path)
         with open(self.path, "w") as fh:
             fh.write("fake project\n")
+        os.makedirs(self.path[:-4] + ".files", exist_ok=True)  # as Metashape: the data beside the project
         app.saved = self

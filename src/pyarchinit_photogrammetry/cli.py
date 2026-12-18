@@ -3081,17 +3081,26 @@ def export_metashape_cmd(project: Path, out: Path, chunk: Optional[str] = typer.
                          metashape: Optional[Path] = typer.Option(None, "--metashape",
                                                                   help="Metashape Professional (program or .app); "
                                                                        "default: $PPG_METASHAPE, then the usual "
-                                                                       "places")):
+                                                                       "places"),
+                         timeout: float = typer.Option(240.0, "--timeout",
+                                                       help="with --psx: minutes after which Metashape is taken as "
+                                                            "stuck and stopped (0 = no limit)")):
     """Folder for Agisoft Metashape: cameras.out + list.txt (Bundler), calibration XML per sensor, reference CSVs,
     crs.txt, the products and import_to_metashape.py (the steps for Metashape Professional); with --psx the project
     is made too."""
     from .io.exchange import export_metashape
 
+    if (open_psx or optimize) and not psx:
+        raise typer.BadParameter("--open and --optimize work with --psx (the project made by Metashape Professional)")
     exe = None
     if psx:
         from .integrations.metashape_pro import find_metashape_pro
 
-        exe = find_metashape_pro(metashape)
+        try:
+            exe = find_metashape_pro(metashape)
+        except FileNotFoundError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(1)
     _doc, ch = _open(project, chunk)
     r = export_metashape(ch, out, products=products, max_points=max_points, accuracy=accuracy,
                          progress=print_progress)
@@ -3108,8 +3117,9 @@ def export_metashape_cmd(project: Path, out: Path, chunk: Optional[str] = typer.
     from .integrations.metashape_pro import run_in_metashape
 
     try:
-        m = run_in_metashape(out, exe, open_after=open_psx, optimize=optimize, progress=print_progress)
-    except RuntimeError as exc:
+        m = run_in_metashape(out, exe, open_after=open_psx, optimize=optimize, progress=print_progress,
+                             timeout=timeout * 60.0 if timeout > 0 else None)
+    except (RuntimeError, OSError, TimeoutError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1)
     c = m.get("counts", {})

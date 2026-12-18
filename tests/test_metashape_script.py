@@ -195,7 +195,8 @@ def test_find_metashape_pro(tmp_path, monkeypatch):
     assert mp.find_metashape_pro(tmp_path / "MetashapePro.app") == exe  # a bundle, as chosen in a dialog
     monkeypatch.setenv("PPG_METASHAPE", str(exe))
     assert mp.find_metashape_pro() == exe
-    assert mp.find_metashape_pro(tmp_path / "nothing") == exe  # a setting that is gone: the next place
+    with pytest.raises(mp.MetashapeNotFound):  # a path given that is gone: an error, never another install
+        mp.find_metashape_pro(tmp_path / "nothing")
     monkeypatch.delenv("PPG_METASHAPE")
     monkeypatch.setattr(mp, "standard_locations", lambda platform=None, home=None: [str(tmp_path / "x"), str(exe)])
     assert mp.find_metashape_pro() == exe
@@ -375,3 +376,136 @@ def test_real_metashape_pro(tmp_path):
             assert np.linalg.norm(np.array(m["est"]) - ch.to_world(np.asarray(mk.position)[None])[0]) < 0.003
     assert d["cloud"] and d["model"] and d["dem"] and d["ortho"]
     assert all(fixed for _, fixed, _ in d["sensors"])
+
+
+# ---------------------------------------------------------------- review fixes
+def test_from_tools_run_script_an_error_never_closes_metashape(tmp_path, fake_metashape, monkeypatch):
+    """Without --exit-code (Tools > Run Script in an open Metashape) the script returns; only the program's launch
+    (-r, with --exit-code) ends Metashape with the code."""
+    ch, out, _ = _export(tmp_path)
+    Path(ch.cameras[1].path).unlink()
+    exits = []
+    monkeypatch.setattr(os, "_exit", lambda code: exits.append(code))
+    script = str(out / "import_to_metashape.py")
+    monkeypatch.setattr(sys, "argv", [script, "--folder", str(out)])
+    runpy.run_path(script, run_name="__main__")
+    assert exits == []
+    monkeypatch.setattr(sys, "argv", [script, "--folder", str(out), "--exit-code"])
+    runpy.run_path(script, run_name="__main__")
+    assert exits == [2]
+
+
+def test_the_program_asks_for_the_exit_code():
+    from pyarchinit_photogrammetry.integrations.metashape_pro import metashape_command
+
+    assert "--exit-code" in metashape_command("/x/MetashapePro", "/f")
+
+
+def test_a_failed_run_leaves_no_half_project(tmp_path, fake_metashape, monkeypatch):
+    _, out, _ = _export(tmp_path)
+    monkeypatch.setenv("FAKE_METASHAPE_FAIL_IMPORT", "1")
+    assert _run_script(out) == 2
+    result = json.loads((out / "import_to_metashape_result.json").read_text(encoding="utf-8"))
+    assert not result["ok"] and "Can't import cameras" in result["error"] and result["psx"] is None
+    assert not (out / "Saggio.psx").exists() and not (out / "Saggio.files").exists()
+    monkeypatch.delenv("FAKE_METASHAPE_FAIL_IMPORT")
+    assert _run_script(out) == 0
+    result = json.loads((out / "import_to_metashape_result.json").read_text(encoding="utf-8"))
+    assert Path(result["psx"]).name == "Saggio.psx" and result["warnings"] == []
+
+
+@needs_sh
+def test_a_cancelled_run_leaves_no_half_project(tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.core.progress import Cancelled, Progress
+    from pyarchinit_photogrammetry.integrations.metashape_pro import run_in_metashape
+
+    _, out, _ = _export(tmp_path)
+    (out / "rilievo.psx").write_text("the user's project")
+    monkeypatch.setenv("FAKE_METASHAPE_PAUSE_IMPORT", "60")
+    p = Progress()
+
+    def cancel_once_saved():
+        end = time.monotonic() + 20
+        while not (out / "Saggio.psx").exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        p.cancel()
+
+    threading.Thread(target=cancel_once_saved).start()
+    with pytest.raises(Cancelled):
+        run_in_metashape(out, _fake_exe(tmp_path), progress=p)
+    assert not (out / "Saggio.psx").exists() and not (out / "Saggio.files").exists()
+    assert (out / "rilievo.psx").read_text() == "the user's project"
+
+
+@needs_sh
+def test_a_timeout_stops_metashape_and_cleans_up(tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.integrations.metashape_pro import run_in_metashape
+
+    _, out, _ = _export(tmp_path)
+    monkeypatch.setenv("FAKE_METASHAPE_PAUSE_IMPORT", "60")
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        run_in_metashape(out, _fake_exe(tmp_path), timeout=3)
+    assert time.monotonic() - t0 < 20
+    assert not (out / "Saggio.psx").exists()
+
+
+@needs_sh
+def test_any_error_while_waiting_stops_metashape(tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.integrations import metashape_pro as mp
+
+    _, out, _ = _export(tmp_path)
+    monkeypatch.setenv("FAKE_METASHAPE_SLEEP", "60")
+    stopped = []
+    real_stop = mp._stop
+    monkeypatch.setattr(mp, "_stop", lambda proc: (stopped.append(proc.pid), real_stop(proc)))
+    calls = []
+
+    def progress(f, m):
+        calls.append(m)
+        if len(calls) > 1:
+            raise ValueError("the window went away")
+
+    monkeypatch.setattr(mp.time, "sleep", lambda s: None)
+    with pytest.raises(ValueError):
+        mp.run_in_metashape(out, _fake_exe(tmp_path), progress=progress)
+    assert len(stopped) == 1
+
+
+def test_a_wrong_path_given_is_an_error(tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.integrations import metashape_pro as mp
+
+    exe = _fake_app(tmp_path)
+    monkeypatch.setattr(mp, "standard_locations", lambda platform=None, home=None: [str(exe)])
+    monkeypatch.delenv("PPG_METASHAPE", raising=False)
+    with pytest.raises(FileNotFoundError, match="nothing"):
+        mp.find_metashape_pro(tmp_path / "nothing")
+    monkeypatch.setenv("PPG_METASHAPE", str(tmp_path / "gone"))
+    with pytest.raises(FileNotFoundError, match="PPG_METASHAPE"):
+        mp.find_metashape_pro()
+    assert mp.executable_at(tmp_path / "MetashapePro.app") == exe and mp.executable_at(tmp_path / "x") is None
+
+
+def test_command_open_or_optimize_need_psx(tmp_path):
+    from typer.testing import CliRunner
+
+    from pyarchinit_photogrammetry.cli import app
+
+    ch = _chunk(tmp_path)
+    ch.document.save()
+    for flag in ("--open", "--optimize"):
+        r = CliRunner().invoke(app, ["export-metashape", str(ch.document.path), str(tmp_path / "ms"), flag])
+        assert r.exit_code != 0 and "--psx" in r.output
+    assert not (tmp_path / "ms").exists()
+
+
+def test_command_wrong_metashape_path(tmp_path):
+    from typer.testing import CliRunner
+
+    from pyarchinit_photogrammetry.cli import app
+
+    ch = _chunk(tmp_path)
+    ch.document.save()
+    r = CliRunner().invoke(app, ["export-metashape", str(ch.document.path), str(tmp_path / "ms"), "--psx",
+                                 "--metashape", str(tmp_path / "nothing")])
+    assert r.exit_code != 0 and "nothing" in r.output and "Traceback" not in r.output

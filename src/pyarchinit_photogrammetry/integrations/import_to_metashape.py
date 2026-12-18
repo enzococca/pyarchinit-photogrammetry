@@ -3,6 +3,7 @@
 Run it with Metashape Professional (the Standard edition has no Python):
 
     MetashapePro -r import_to_metashape.py [--save NAME] [--optimize] [--free-calibration] [--folder DIR]
+                                           [--exit-code]
 
 (on Windows ``metashape.exe -r ...``, on Linux ``metashape.sh -r ...``), or from *Tools > Run Script* with the same
 arguments. It does the steps of README.txt with Metashape's public Python API only:
@@ -21,7 +22,10 @@ arguments. It does the steps of README.txt with Metashape's public Python API on
    first free ``NAME_<n>.psx`` is used).
 
 What was done goes to ``import_to_metashape_result.json`` (counts, warnings, the path of the project) and
-``import_to_metashape.log``. On an error the result says so and Metashape exits with a code other than 0.
+``import_to_metashape.log``. On an error the result says so, the project this run began is removed (never a half
+project), and - only with ``--exit-code``, which the program passes when it launches Metashape - Metashape exits with a
+code other than 0; from *Tools > Run Script* the script just returns and Metashape stays open. While it runs the result
+says ``"state": "running"`` with the path of the project begun, so that a program that stops Metashape can remove it.
 
 Pixels: Metashape puts the centre of the first pixel at (0.5, 0.5), as this program does (COLMAP): the
 coordinates of ``marker_projections.csv`` are used as they are.
@@ -29,6 +33,7 @@ coordinates of ``marker_projections.csv`` are used as they are.
 import csv
 import json
 import os
+import shutil
 import sys
 import time
 import traceback
@@ -43,7 +48,8 @@ class Run:
 
     def __init__(self, folder):
         self.folder = folder
-        self.data = {"ok": False, "steps": [], "warnings": [], "counts": {}, "products": [], "psx": None,
+        self.created = None  # the project this run began (its name was free): removed if the run fails
+        self.data = {"ok": False, "state": "starting", "steps": [], "warnings": [], "counts": {}, "products": [], "psx": None,
                      "metashape": None, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
         self.lines = []
 
@@ -78,6 +84,8 @@ def parse_args(argv):
     p.add_argument("--optimize", action="store_true", help="also Optimize Cameras after Update Transform")
     p.add_argument("--free-calibration", action="store_true", help="leave the calibrations free (not fixed)")
     p.add_argument("--no-products", action="store_true", help="leave out the dense cloud, model, DEM, orthomosaic")
+    p.add_argument("--exit-code", action="store_true",
+                   help="on an error end Metashape with code 2 (for a launch with -r; never from Tools > Run Script)")
     return p.parse_args(argv)
 
 
@@ -149,7 +157,10 @@ def build(Metashape, folder, setup, args, run):
     chunk = doc.addChunk()
     chunk.label = setup.get("chunk") or name
     doc.save(psx)  # products are stored beside the project: it needs its path first
+    run.created = psx
     run.data["psx"] = psx
+    run.data["state"] = "running"
+    run.write()  # a program that stops Metashape now knows which project to remove
     chunk = doc.chunk
     chunk.addPhotos(paths, load_reference=False, load_xmp_calibration=False, load_xmp_orientation=False,
                     load_xmp_accuracy=False, load_xmp_antenna=False)
@@ -201,8 +212,8 @@ def build(Metashape, folder, setup, args, run):
     if unused:
         try:
             chunk.remove(unused)
-        except Exception:
-            pass
+        except Exception as exc:
+            run.log("the sensor Metashape made from the photos stays (not removed: %s)" % exc)
     run.data["counts"]["sensors"] = len(setup["sensors"])
 
     # -- coordinate system and reference
@@ -279,7 +290,22 @@ def build(Metashape, folder, setup, args, run):
     run.data["counts"]["tie_points"] = tie_point_count(chunk)
     run.step("saved %s" % psx)
     run.data["ok"] = True
+    run.data["state"] = "done"
     return psx
+
+
+def remove_project(psx):
+    """Remove a project and its ``.files`` folder; the errors met (a file Metashape keeps open)."""
+    errors = []
+    try:
+        if os.path.exists(psx):
+            os.remove(psx)
+    except OSError as exc:
+        errors.append(str(exc))
+    files = psx[:-4] + ".files"
+    if os.path.isdir(files):
+        shutil.rmtree(files, onerror=lambda f, p, e: errors.append("%s: %s" % (p, e[1])))
+    return errors
 
 
 def tie_point_count(chunk):
@@ -325,8 +351,13 @@ def main(argv=None):
         build(Metashape, folder, setup, args, run)
     except Exception as exc:
         run.data["error"] = "%s: %s" % (type(exc).__name__, exc)
+        run.data["state"] = "failed"
         run.log("error: " + run.data["error"])
         run.log(traceback.format_exc())
+        if run.created:  # no half project: the next run takes the name again
+            for e in remove_project(run.created):
+                run.warn("the project begun could not be removed completely: " + e)
+            run.data["psx"] = None
         code = 2
     try:
         run.write()
@@ -338,6 +369,6 @@ def main(argv=None):
 
 if __name__ == "__main__":
     _code = main()
-    if _code:
+    if _code and "--exit-code" in sys.argv[1:]:  # launched with -r by a program: tell it through the exit code
         sys.stdout.flush()
         os._exit(_code)  # Metashape's interpreter does not pass a SystemExit code on
