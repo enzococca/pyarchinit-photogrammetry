@@ -23,7 +23,7 @@ from ..io import site_rasters
 from ..io import site_records
 from .dialogs import message
 from .flow_layout import FlowLayout
-from .i18n import number, tr
+from .i18n import current, number, tr
 from .icons import PALETTE, icon
 
 log = logging.getLogger("pyarchinit_photogrammetry.gui")
@@ -93,6 +93,7 @@ def issue_texts() -> dict[str, str]:
                             "solo per questo sito"),
         "true_coordinates": tr("Il sito contiene le coordinate VERE del rilievo: pubblicandolo chiunque saprà dove "
                                "si trova"),
+        "build_problem": tr("Problema della costruzione: {0}"),
     }
 
 
@@ -119,51 +120,78 @@ def attachment_reasons() -> dict[str, str]:
             "over 315 MB": tr("oltre 315 MB"), "file not readable": tr("file non leggibile")}
 
 
+def date_text(value: str) -> str:
+    """A date of the report (``YYYY-MM-DD``) as the window writes it: dd/mm/yyyy in Italian."""
+    try:
+        day = datetime.strptime(str(value), "%Y-%m-%d")
+    except ValueError:
+        return str(value)
+    return day.strftime("%d/%m/%Y") if current() == "it" else day.strftime("%Y-%m-%d")
+
+
+def _amount(n: int, one: str, many: str) -> str:
+    return one if n == 1 else many.format(number(n))
+
+
 def paradata_texts(plan) -> list[str]:
     """What the plan says of the paradata, the attachments and the sites held back (:attr:`..io.site_publish.Plan
-    .paradata` and the fields after it), one plain sentence each: for the plan of the pane and the consent."""
+    .paradata` and the fields after it), one plain sentence each: for the plan of the pane and the consent. Every
+    entry of the report has its line; one without caption is named by its number and chunk."""
     out = []
     att = getattr(plan, "attachments", None) or {}
     n = getattr(plan, "paradata", 0)
     if n or any(att.get(k) for k in site_publish.ATTACHMENT_TYPES):
-        line = tr("{0} schede di paradati e {1} allegati ({2} immagini, {3} PDF, {4} altri file) diventano pubblici.",
-                  number(n), number(sum(att.get(k, 0) for k in site_publish.ATTACHMENT_TYPES)),
-                  number(att.get("image", 0)), number(att.get("pdf", 0)), number(att.get("file", 0)))
+        total = sum(att.get(k, 0) for k in site_publish.ATTACHMENT_TYPES)
+        line = tr("{0} e {1} ({2}, {3}, {4}) diventano pubblici.",
+                  _amount(n, tr("1 scheda di paradati"), tr("{0} schede di paradati")),
+                  _amount(total, tr("1 allegato"), tr("{0} allegati")),
+                  _amount(att.get("image", 0), tr("1 immagine"), tr("{0} immagini")),
+                  _amount(att.get("pdf", 0), tr("1 PDF"), tr("{0} PDF")),
+                  _amount(att.get("file", 0), tr("1 altro file"), tr("{0} altri file")))
         if getattr(plan, "per_chunk", False):
             line += " " + tr("Contati in ogni chunk che li pubblica.")
         out.append(line)
     reasons = attachment_reasons()
     kinds = {"image": tr("immagine"), "pdf": "PDF", "file": tr("file"), "active": tr("contenuto attivo")}
-    caption = lambda x: x.get("caption") or tr("senza didascalia")  # noqa: E731
-    for u in getattr(plan, "uncleaned", []):
-        out.append(tr("{0} «{1}»: metadati non rimossi", u["type"], caption(u)))
-    for u in getattr(plan, "refused", []):
-        out.append(tr("{0} «{1}»: escluso ({2})", u["type"], caption(u), reasons.get(u["reason"], u["reason"])))
-    for u in getattr(plan, "excluded", []):
-        out.append(tr("{0} «{1}»: escluso ({2})", kinds.get(u["type"], u["type"]), caption(u),
-                      reasons.get(u["reason"], u["reason"])))
+    per_chunk = getattr(plan, "per_chunk", False)
+
+    def uncleaned(u: dict) -> str:
+        if not u.get("caption"):
+            return tr("{0} senza didascalia (allegato {1} del chunk {2}): metadati non rimossi", u["type"],
+                      u.get("n") or "?", u.get("chunk") or "?")
+        line = tr("{0} «{1}»: metadati non rimossi", u["type"], u["caption"])
+        return line + (" " + tr("(chunk {0})", u.get("chunk") or "?") if per_chunk else "")
+
+    def left_out(u: dict, kind: str) -> str:
+        reason = reasons.get(u["reason"], u["reason"])
+        if not u.get("caption"):
+            return tr("{0} senza didascalia (allegato {1} del chunk {2}): escluso ({3})", kind, u.get("n") or "?",
+                      u.get("chunk") or "?", reason)
+        line = tr("{0} «{1}»: escluso ({2})", kind, u["caption"], reason)
+        return line + (" " + tr("(chunk {0})", u.get("chunk") or "?") if per_chunk else "")
+
+    out += [uncleaned(u) for u in getattr(plan, "uncleaned", [])]
+    out += [left_out(u, u["type"]) for u in getattr(plan, "refused", [])]
+    out += [left_out(u, kinds.get(u["type"], u["type"])) for u in getattr(plan, "excluded", [])]
     left = {"not connected to a published unit": tr("non collegate a un'unità pubblicata"),
             "held back by an embargo": tr("trattenute da un embargo")}
     for item in getattr(plan, "paradata_left_out", []):
         out.append(tr("{0} schede di paradati escluse ({1}).", number(item["count"]),
                       left.get(item["reason"], item["reason"])))
-    held = getattr(plan, "held", [])
-    for h in held:
-        if h == "store not found":
-            out.append(tr("Paradati trattenuti: l'archivio dei paradati del sito non è stato trovato."))
-        elif h == "date not readable":
-            out.append(tr("Paradati trattenuti da un embargo la cui data di fine non si legge."))
-        else:
-            out.append(tr("Paradati trattenuti da un embargo fino al {0}.", h))
-    why = {"embargo": tr("embargo"), "store not found": tr("archivio non trovato"),
+    why = {"store not found": tr("archivio dei paradati non trovato"),
            "embargo date not readable": tr("data dell'embargo non leggibile")}
     for h in getattr(plan, "held_sites", []):
-        out.append(tr("Sito «{0}»: paradati trattenuti ({1}).", h["site"], why.get(h["reason"], h["reason"])))
-    if held:
+        if h["reason"] == "embargo" and h.get("until"):
+            out.append(tr("Sito «{0}»: paradati trattenuti da un embargo fino al {1}.", h["site"],
+                          tr(" o ").join(date_text(d) for d in h["until"])))
+        else:
+            out.append(tr("Sito «{0}»: paradati trattenuti ({1}).", h["site"],
+                          why.get(h["reason"], tr("embargo") if h["reason"] == "embargo" else h["reason"])))
+    if getattr(plan, "held", []):
         out.append(tr("I codici dei paradati restano nei rapporti delle schede US."))
     if getattr(plan, "from_copies", 0):
-        out.append(tr("{0} immagini pubblicate dalla copia ridotta di PyArchInit.", number(plan.from_copies)))
-    out += [tr("Problema della costruzione: {0}", x) for x in getattr(plan, "build_problems", [])]
+        out.append(_amount(plan.from_copies, tr("1 immagine pubblicata dalla copia ridotta di PyArchInit."),
+                           tr("{0} immagini pubblicate dalla copia ridotta di PyArchInit.")))
     licence = getattr(plan, "licence", None)
     if licence:
         out.append(tr("Licenza scritta sulla pagina: {0}.", licence["spdx"] +
@@ -173,6 +201,11 @@ def paradata_texts(plan) -> list[str]:
         out.append(tr("Nessuna licenza scritta sulla pagina: i siti hanno licenze diverse.")
                    if problem == "several licences" else tr("Nessuna licenza scritta sulla pagina: {0}.", problem))
     return out
+
+
+def build_problem_texts(plan) -> list[str]:
+    """The problems of the sources met by the build (warnings: local, never published), in the words of the pane."""
+    return [tr("Problema della costruzione: {0}", x) for x in getattr(plan, "build_problems", [])]
 
 
 def plan_text(plan) -> str:
@@ -1093,6 +1126,7 @@ class WebPane(QWidget):
         """A build started, or ended (the record of the site read again)."""
         if running:
             self.step_states["build"] = "running"
+            self.cf_plan_obj = None  # a site built again is checked again before it is published
             self.update_states()
         else:
             self.step_states["build"] = "todo"
@@ -1504,7 +1538,7 @@ class WebPublishing(QObject):
         if plan.people:
             text += "\n\n" + tr("Diventano pubblici i nomi delle persone delle schede e dei disegni (chi ha "
                                  "schedato, diretto, disegnato).")
-        lines = paradata_texts(plan)
+        lines = paradata_texts(plan) + build_problem_texts(plan)
         if lines:
             text += "\n\n" + "\n".join(lines)
         text += "\n\n" + tr("Pubblicare?")
@@ -1537,10 +1571,8 @@ class WebPublishing(QObject):
         def job(progress):
             fresh = site_publish.plan(folder, o["project"], bucket=o["bucket"], data=o["data"],
                                       data_url=o["data_url"])  # what is on the disk now
-            more = lambda a, b: any(a.get(k, 0) > b.get(k, 0) for k in site_publish.ATTACHMENT_TYPES)  # noqa: E731
             if fresh.frame != plan.frame or fresh.records > plan.records or (fresh.people and not plan.people) \
-                    or fresh.paradata > plan.paradata or more(fresh.attachments, plan.attachments) \
-                    or any(u not in plan.uncleaned for u in fresh.uncleaned):
+                    or fresh.paradata_digest != plan.paradata_digest:  # any change of what the consent named
                 raise site_publish.ConsentError(tr("Il sito è cambiato da quando è stato controllato: "
                                                   "controllalo di nuovo"))
             return site_publish.publish(fresh, public=public, coordinates=coordinates, wrangler=wrangler,
@@ -1746,4 +1778,4 @@ class WebPublishing(QObject):
 
 __all__ = ["WebPane", "WebPublishing", "UnpublishDialog", "ask_removal", "removal_items", "not_found_text",
            "state_names", "product_names", "default_folder", "folder_problem", "plan_text", "paradata_texts",
-           "attachment_reasons", "issue_texts", "data_modes"]
+           "attachment_reasons", "build_problem_texts", "date_text", "issue_texts", "data_modes"]

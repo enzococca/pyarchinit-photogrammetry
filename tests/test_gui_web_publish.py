@@ -641,26 +641,69 @@ def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_win
     (folder / REPORT).write_text(json.dumps(report))
     pane = _check(w, qapp)
     shown = pane.cf_plan.text()
-    assert "3 schede di paradati e 4 allegati (2 immagini, 1 PDF, 1 altri file) diventano pubblici." in shown
+    assert "3 schede di paradati e 4 allegati (2 immagini, 1 PDF, 1 altro file) diventano pubblici." in shown
     assert "docx «Relazione &lt;b&gt;»: metadati non rimossi" in shown  # escaped in the rich text
     assert "svg «Pianta»: escluso (contenuto attivo)" in shown
     assert "immagine «Foto»: escluso (file remoto, non scaricato)" in shown
-    assert "Paradati trattenuti da un embargo fino al 2099-01-01." in shown
+    assert "Sito «Sito B»: paradati trattenuti da un embargo fino al 01/01/2099." in shown  # Italian date
+    assert shown.count("Sito B") == 1 and shown.count("Sito E") == 1  # a held site stated once
     assert "I codici dei paradati restano nei rapporti delle schede US." in shown
-    assert "Sito B" in shown and "Sito «Sito E»: paradati trattenuti (data dell'embargo non leggibile)." in shown
-    assert "attachments not readable: y" in shown
-    assert "1 immagini pubblicate dalla copia ridotta di PyArchInit." in shown
+    assert "Sito «Sito E»: paradati trattenuti (data dell'embargo non leggibile)." in shown
+    assert "Problema della costruzione: attachments not readable: y" in shown  # a warning
+    assert "1 immagine pubblicata dalla copia ridotta di PyArchInit." in shown
     pane.b_publish.click()  # declined: nothing sent
     _settle(w, qapp)
     text = w.asked[0][1]
-    assert "metadati non rimossi" in text and "contenuto attivo" in text and "2099-01-01" in text
+    assert "metadati non rimossi" in text and "contenuto attivo" in text and "01/01/2099" in text
     assert "Relazione <b>" in text and not text.lstrip().startswith("<")  # plain text: the caption as it is
     assert text.index("metadati non rimossi") < text.index("Pubblicare?")
     assert sum("Pianta" in x for x in text.splitlines()) == 1
     assert "immagine «Foto»: escluso (file remoto, non scaricato)" in text
-    assert "attachments not readable: y" in text and "data dell'embargo non leggibile" in text
+    assert "Problema della costruzione: attachments not readable: y" in text and "data dell'embargo non leggibile" in text
     assert [c for c in fake.calls(home) if c[:1] == ["pages"]] == []
     assert web_pane.paradata_texts(pane.cf_plan_obj)
+
+
+def _paradata_site(w):
+    from pyarchinit_photogrammetry.io.site import REPORT
+
+    folder = w.doc.path.parent / "scavo_sito_web"
+    report = {"paradata": {"kept": 2, "records": 2, "generic": 0}, "left_out": [],
+              "attachments": {"image": 0, "pdf": 0, "file": 1, "bytes": 1,
+                              "uncleaned": [{"type": "docx", "caption": "A", "file": "data/media/1.docx",
+                                             "chunk": "0"}],
+                              "refused": [], "left_out": [], "from_copies": []},
+              "held": {"sites": [], "until": [], "not_placed": [], "date_not_readable": []}}
+    (folder / REPORT).write_text(json.dumps(report))
+    return folder / REPORT, report
+
+
+def test_a_site_whose_paradata_changed_after_the_check_is_not_sent(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    path, report = _paradata_site(w)
+    pane = _check(w, qapp)
+    report["attachments"]["uncleaned"][0]["caption"] = "B"  # another file, the same counts
+    path.write_text(json.dumps(report))
+    w.answers.append(_yes())
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert "docx «A»: metadati non rimossi" in w.asked[0][1]
+    assert not any(c[:2] == ["pages", "deploy"] for c in fake.calls(home))
+    errors = [s for s in w.said if s[0] == "error"]
+    assert errors and "Il sito è cambiato da quando è stato controllato" in errors[-1][1], errors
+
+
+def test_a_site_built_again_from_the_pane_is_checked_again(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    _paradata_site(w)
+    pane = _check(w, qapp)
+    assert pane.cf_plan_obj is not None and pane.b_publish.isEnabled()
+    pane.set_running(True)  # a build started from the pane
+    assert pane.cf_plan_obj is None
+    pane.set_running(False)
+    assert pane.cf_plan_obj is None and not pane.b_publish.isEnabled()
 
 
 def test_the_consent_without_paradata_says_nothing_of_them(make_window, home, monkeypatch, qapp):

@@ -793,29 +793,43 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     p = sp.plan(folder, "scavo")
     assert p.ok and p.records == 2 and p.paradata == 3
     assert p.attachments == {"image": 2, "pdf": 1, "file": 1}
-    assert p.uncleaned == [{"type": "docx", "caption": "Relazione"}]
-    assert p.refused == [{"type": "svg", "caption": "Pianta vettoriale", "reason": "active content"},
-                         {"type": "jpg", "caption": None, "reason": "image not readable"}]
-    assert p.excluded == [{"type": "image", "caption": "Foto perduta", "reason": "missing"}]
+    assert p.uncleaned == [{"type": "docx", "caption": "Relazione", "chunk": "0", "n": 3}]
+    assert p.refused == [{"type": "svg", "caption": "Pianta vettoriale", "reason": "active content", "chunk": "0",
+                          "n": None},
+                         {"type": "jpg", "caption": None, "reason": "image not readable", "chunk": "0", "n": 4}]
+    assert p.excluded == [{"type": "image", "caption": "Foto perduta", "reason": "missing", "chunk": "0",
+                           "n": None}]
     assert p.held == ["2099-01-01", "store not found"]
-    assert p.held_sites == [{"site": "Sito B", "reason": "embargo"}, {"site": "Sito C", "reason": "store not found"}]
+    assert p.held_sites == [{"site": "Sito B", "reason": "embargo", "until": ["2099-01-01"]},
+                            {"site": "Sito C", "reason": "store not found", "until": []}]
     assert p.paradata_left_out == [{"reason": "not connected to a published unit", "count": 2},
                                    {"reason": "held back by an embargo", "count": 4}]
     pub = p.public
-    assert "3 paradata records and 4 attachments (2 images, 1 PDFs, 1 other files)" in pub
+    assert "3 paradata records and 4 attachments (2 images, 1 PDF, 1 other file)" in pub
     assert "docx 'Relazione': metadata not removed" in pub
     assert "svg 'Pianta vettoriale': left out (active content)" in pub
+    assert "jpg without caption (attachment 4 of chunk 0): left out (image not readable)" in pub
     assert "image 'Foto perduta': left out (missing)" in pub
     assert sum("Pianta vettoriale" in x for x in pub) == 1  # refused and left out: listed once
-    assert "paradata held back by an embargo until 2099-01-01" in pub
+    assert "site 'Sito B': paradata held back by an embargo until 2099-01-01" in pub
+    assert "site 'Sito C': paradata held back (store not found)" in pub
+    assert sum("Sito B" in x for x in pub) == 1 and sum("Sito C" in x for x in pub) == 1  # a held site once
     assert "the codes of the paradata stay in the relations of the unit records" in pub
-    assert any("Sito C" in x and "store not found" in x for x in pub)
+    # the problems of the build are warnings (local), not what becomes public
     assert "paradata store not found for Sito D (looked in the folder of the database)" in p.build_problems
-    assert "attachments not readable: x" in pub
-    assert p.from_copies == 2 and "2 images published from PyArchInit's reduced copy" in pub
+    assert not any("attachments not readable" in x or "looked in" in x for x in pub)
+    assert "problem of the build: attachments not readable: x" in p.warnings
+    assert ("warning", "build_problem", ("attachments not readable: x",)) in p.codes
+    text = "\n".join(p.lines())
+    assert "warning: problem of the build: attachments not readable: x" in text
+    assert p.from_copies == 3 and "3 images published from PyArchInit's reduced copy" in pub  # per entry
     assert not any("counted" in x for x in pub)  # one chunk
     assert any("records of 2 stratigraphic units" in x for x in pub)  # the unit records alone
-    assert p.as_dict()["paradata"] == 3 and p.as_dict()["attachments"] == {"image": 2, "pdf": 1, "file": 1}
+    d = p.as_dict()
+    assert d["paradata"] == 3 and d["attachments"] == {"image": 2, "pdf": 1, "file": 1}
+    assert d["held_sites"] == p.held_sites and d["from_copies"] == 3 and d["build_problems"] == p.build_problems
+    assert d["licence"] is None and d["paradata_digest"] == p.paradata_digest and d["excluded"] == p.excluded
+    json.dumps(d)
     assert ".ppg-site-report.json" not in {e.path for e in p.pages_files}  # the report is never published
     # no report: zeros, today's lines only
     (folder / ".ppg-site-report.json").unlink()
@@ -823,6 +837,47 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     assert bare.paradata == 0 and bare.attachments == {} and not bare.uncleaned and not bare.refused
     assert not bare.held and not bare.excluded
     assert bare.public == [x for x in p.public if x in bare.public] and len(bare.public) == 3
+    assert not bare.warnings
+
+
+def test_two_uncleaned_files_without_caption_are_two_lines(tmp_path):
+    folder = _with_records(fake.make_site(tmp_path / "sito"), counts=(1,), people=False)
+    att = {"image": 0, "pdf": 0, "file": 2, "bytes": 2,
+           "uncleaned": [{"type": "docx", "caption": None, "file": "data/media/1.docx", "chunk": "0"},
+                         {"type": "docx", "caption": None, "file": "data/media/2.docx", "chunk": "0"},
+                         {"type": "docx", "caption": "Uguale", "file": "data/media/3.docx", "chunk": "0"},
+                         {"type": "docx", "caption": "Uguale", "file": "data/media/4.docx", "chunk": "0"}],
+           "refused": [], "left_out": [], "from_copies": []}
+    _write_report(folder, attachments=att)
+    pub = sp.plan(folder, "scavo").public
+    assert "docx without caption (attachment 1 of chunk 0): metadata not removed" in pub
+    assert "docx without caption (attachment 2 of chunk 0): metadata not removed" in pub
+    assert sum(x == "docx 'Uguale': metadata not removed" for x in pub) == 2  # never merged
+
+
+def test_the_digest_changes_with_what_the_consent_names(tmp_path):
+    folder = _with_records(fake.make_site(tmp_path / "sito"), counts=(1,), people=False)
+    base = _write_report(folder)
+    first = sp.plan(folder, "scavo")
+    assert first.paradata_digest == sp.plan(folder, "scavo").paradata_digest  # the same site: the same digest
+    # an attachment swapped for another, the same counts
+    swapped = json.loads(json.dumps(base["attachments"]))
+    swapped["uncleaned"] = [{"type": "docx", "caption": "Altra", "file": "data/media/3.docx", "chunk": "0"}]
+    _write_report(folder, attachments=swapped)
+    p = sp.plan(folder, "scavo")
+    assert p.attachments == first.attachments and p.paradata_digest != first.paradata_digest
+    # an embargo lifted with an equal total
+    _write_report(folder, held={"sites": ["Sito C"], "until": [], "not_placed": ["Sito C"],
+                                "date_not_readable": []})
+    p = sp.plan(folder, "scavo")
+    assert p.paradata == first.paradata and p.paradata_digest != first.paradata_digest
+    # the licence changed on the page
+    _write_report(folder)
+    assert sp.plan(folder, "scavo").paradata_digest == first.paradata_digest
+    data = json.loads((folder / "site.json").read_text())
+    data["licence"] = {"spdx": "CC0-1.0", "url": ""}
+    (folder / "site.json").write_text(json.dumps(data))
+    assert sp.plan(folder, "scavo").paradata_digest != first.paradata_digest
 
 
 def test_plan_report_malformed_or_partial(tmp_path):
@@ -860,6 +915,7 @@ def test_plan_counts_per_chunk_are_said_so(tmp_path):
     assert any(x.startswith("3 paradata records and 4 attachments") and "counted in every chunk" in x
                for x in p.public)
     assert not any("codes of the paradata" in x for x in p.public)
+    assert "docx 'Relazione': metadata not removed (chunk 0)" in p.public
     assert "the licence CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), written on the page" in p.public
     _write_report(folder, licence_problem="several licences")
     assert "no licence written on the page: several licences" in sp.plan(folder, "scavo").public

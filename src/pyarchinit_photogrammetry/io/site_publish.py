@@ -334,20 +334,23 @@ class Plan:
     records: int = 0  # unit records in the site (``records.count`` of the chunks of ``site.json``)
     people: bool = False  # the names of people of the records and drawings are in the site
     # what the hidden report of the build (``site.REPORT``) says of the paradata and the attachments; nothing of it
-    # without a report. The counts are summed over the chunks (a row published by two chunks counts twice).
+    # without a report. The counts are summed over the chunks (a row published by two chunks counts twice); the
+    # lists keep every entry of the report, with its chunk (``n``: the number of the attachment in its chunk).
     paradata: int = 0  # paradata records published (``REPORT["paradata"]["records"]``), not in ``records``
     attachments: dict = field(default_factory=dict)  # attachments published: {"image", "pdf", "file"}
-    uncleaned: list = field(default_factory=list)  # published with their metadata: {"type", "caption"}
-    refused: list = field(default_factory=list)  # left out, active content or image not readable: {"type", ...}
+    uncleaned: list = field(default_factory=list)  # published with their metadata: {"type", "caption", "chunk", "n"}
+    refused: list = field(default_factory=list)  # active content, image not readable: {"type", "caption", "reason",
+    #                                              "chunk", "n"}
     held: list = field(default_factory=list)  # paradata held back: until dates, "store not found", "date not readable"
-    excluded: list = field(default_factory=list)  # the other attachments left out: {"type", "caption", "reason"}
-    held_sites: list = field(default_factory=list)  # {"site", "reason"}: "embargo", "store not found", ...
-    build_problems: list = field(default_factory=list)  # the problems of the sources (REPORT["problems"]), as is
+    excluded: list = field(default_factory=list)  # the other attachments left out, as ``refused`` (type: the kind)
+    held_sites: list = field(default_factory=list)  # {"site", "reason", "until"}: "embargo", "store not found", ...
+    build_problems: list = field(default_factory=list)  # the problems of the sources (REPORT["problems"]): warnings
     from_copies: int = 0  # images published from PyArchInit's reduced copy (resize or thumbnail), not the original
     paradata_left_out: list = field(default_factory=list)  # {"reason", "count"}
     licence: dict | None = None  # ``site.json`` -> ``licence`` ({"spdx", "url"})
     licence_problem: str = ""
     per_chunk: bool = False  # more than one chunk carries paradata or attachments: the counts are per chunk
+    paradata_digest: str = ""  # of the report and the licence: a site built again after the check differs
     pages_files: list[Entry] = field(default_factory=list)
     r2_files: list[Entry] = field(default_factory=list)
     upload: list[str] = field(default_factory=list)  # R2 keys to send (new or changed)
@@ -414,30 +417,40 @@ class Plan:
         out = []
         a = self.attachments
         if self.paradata or any(a.get(k) for k in ATTACHMENT_TYPES):
-            out.append(f"{self.paradata} paradata records and {sum(a.get(k, 0) for k in ATTACHMENT_TYPES)} "
-                       f"attachments ({a.get('image', 0)} images, {a.get('pdf', 0)} PDFs, {a.get('file', 0)} other "
-                       "files)" + (" (counted in every chunk that publishes them)" if self.per_chunk else ""))
-        caption = lambda x: x.get("caption") or "without caption"  # noqa: E731
-        out += [f"{u['type']} '{caption(u)}': metadata not removed" for u in self.uncleaned]
-        out += [f"{u['type']} '{caption(u)}': left out ({u['reason']})" for u in self.refused + self.excluded]
+            n = lambda v, one, many: f"{v} {one if v == 1 else many}"  # noqa: E731
+            out.append(f"{n(self.paradata, 'paradata record', 'paradata records')} and "
+                       f"{n(sum(a.get(k, 0) for k in ATTACHMENT_TYPES), 'attachment', 'attachments')} "
+                       f"({n(a.get('image', 0), 'image', 'images')}, {n(a.get('pdf', 0), 'PDF', 'PDFs')}, "
+                       f"{n(a.get('file', 0), 'other file', 'other files')})"
+                       + (" (counted in every chunk that publishes them)" if self.per_chunk else ""))
+        out += [f"{self._named(u)}: metadata not removed{self._chunk(u)}" for u in self.uncleaned]
+        out += [f"{self._named(u)}: left out ({u['reason']}){self._chunk(u)}" for u in self.refused + self.excluded]
         for item in self.paradata_left_out:
             out.append(f"{item['count']} paradata records left out ({item['reason']})")
-        for h in self.held:
-            out.append({"store not found": "paradata held back: the store of their site could not be found",
-                        "date not readable": "paradata held back by an embargo whose end date cannot be read"}.get(
-                h, f"paradata held back by an embargo until {h}"))
-        out += [f"site '{h['site']}': paradata held back ({h['reason']})" for h in self.held_sites]
-        if self.from_copies:
-            out.append(f"{self.from_copies} images published from PyArchInit's reduced copy")
-        out += list(self.build_problems)
+        for h in self.held_sites:
+            if h["reason"] == "embargo" and h.get("until"):
+                out.append(f"site '{h['site']}': paradata held back by an embargo until {' or '.join(h['until'])}")
+            else:
+                out.append(f"site '{h['site']}': paradata held back ({h['reason']})")
         if self.held:
             out.append("the codes of the paradata stay in the relations of the unit records")
+        if self.from_copies:
+            out.append(f"{self.from_copies} images published from PyArchInit's reduced copy")
         if self.licence:
             url = f" ({self.licence['url']})" if self.licence.get("url") else ""
             out.append(f"the licence {self.licence['spdx']}{url}, written on the page")
         if self.licence_problem:
             out.append(f"no licence written on the page: {self.licence_problem}")
         return out
+
+    @staticmethod
+    def _named(u: dict) -> str:
+        if u.get("caption"):
+            return f"{u['type']} '{u['caption']}'"
+        return f"{u['type']} without caption (attachment {u.get('n') or '?'} of chunk {u.get('chunk', '?')})"
+
+    def _chunk(self, u: dict) -> str:
+        return f" (chunk {u.get('chunk', '?')})" if self.per_chunk and u.get("caption") else ""
 
     def lines(self) -> list[str]:
         """The plan in English, for the command line and the log."""
@@ -471,7 +484,11 @@ class Plan:
                 "limits": [vars(x) for x in self.limits], "problems": list(self.problems),
                 "warnings": list(self.warnings), "public": self.public, "paradata": self.paradata,
                 "attachments": dict(self.attachments), "uncleaned": list(self.uncleaned),
-                "refused": list(self.refused), "excluded": list(self.excluded), "held": list(self.held)}
+                "refused": list(self.refused), "excluded": list(self.excluded), "held": list(self.held),
+                "held_sites": list(self.held_sites), "paradata_left_out": list(self.paradata_left_out),
+                "from_copies": self.from_copies, "build_problems": list(self.build_problems),
+                "licence": self.licence, "licence_problem": self.licence_problem, "per_chunk": self.per_chunk,
+                "paradata_digest": self.paradata_digest}
 
 
 def limit_text(lim: Limit) -> str:
@@ -507,6 +524,7 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
     "cors_replaced": "the CORS rule of the bucket {0} is replaced with the one of this site: use a bucket for this "
                      "site alone",
     "true_coordinates": "the site holds the TRUE coordinates of the survey: publishing tells anyone where it is",
+    "build_problem": "problem of the build: {0}",
 }
 
 
@@ -537,46 +555,60 @@ def _texts(value) -> list[str]:
     return [x for x in value if isinstance(x, str) and x] if isinstance(value, list) else []
 
 
-def _once(items: list[dict]) -> list[dict]:
-    """``items`` without repeats (the same file reached from two chunks is listed once)."""
-    seen: dict[tuple, dict] = {}
-    for item in items:
-        seen.setdefault(tuple(item.items()), item)
-    return list(seen.values())
+def _number(name: str, pattern: str) -> int | None:
+    m = re.search(pattern, name)
+    return int(m.group(1)) if m else None
 
 
 def _read_paradata(p: Plan, manifest: dict) -> None:
     """What the hidden report says of the paradata, the attachments and the sites held; anything malformed counts
-    0 (or nothing)."""
+    0 (or nothing). Every entry of the report is kept, never two merged into one."""
     report = _site_report(p.folder)
     para = report.get("paradata")
     p.paradata = _count(para.get("records")) if isinstance(para, dict) else 0
     att = report.get("attachments")
+    text = lambda v: str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""  # noqa: E731
     if isinstance(att, dict):
         p.attachments = {k: _count(att.get(k)) for k in ATTACHMENT_TYPES}
-        text = lambda v: str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""  # noqa: E731
         caption = lambda v: text(v) or None  # noqa: E731
-        p.uncleaned = _once([{"type": text(u.get("type")), "caption": caption(u.get("caption"))}
-                             for u in _dicts(att.get("uncleaned"))])
-        p.refused = _once([{"type": text(u.get("type")), "caption": caption(u.get("caption")),
-                            "reason": text(u.get("reason"))} for u in _dicts(att.get("refused"))])
-        p.excluded = _once([{"type": text(u.get("type")), "caption": caption(u.get("label")),
-                             "reason": text(u.get("reason"))} for u in _dicts(att.get("left_out"))
-                            if text(u.get("reason")) and u.get("reason") not in REFUSED])
-        p.from_copies = len(_once([{"label": text(u.get("label")), "source": text(u.get("source"))}
-                                   for u in _dicts(att.get("from_copies"))]))
-    p.build_problems = list(dict.fromkeys(_texts(report.get("problems"))))
+        p.uncleaned = [{"type": text(u.get("type")), "caption": caption(u.get("caption")),
+                        "chunk": text(u.get("chunk")), "n": _number(text(u.get("file")), r"(\d+)\.[^./]*$")}
+                       for u in _dicts(att.get("uncleaned"))]
+        # the numbers of the refused, from their entries among those left out (same chunk, same order)
+        labels: dict[str, list] = {}
+        for u in _dicts(att.get("left_out")):
+            if u.get("reason") in REFUSED:
+                labels.setdefault(text(u.get("chunk")), []).append(_number(text(u.get("label")),
+                                                                           r"^Attachment (\d+)$"))
+        p.refused = []
+        for u in _dicts(att.get("refused")):
+            chunk = text(u.get("chunk"))
+            numbers = labels.get(chunk) or [None]
+            p.refused.append({"type": text(u.get("type")), "caption": caption(u.get("caption")),
+                              "reason": text(u.get("reason")), "chunk": chunk, "n": numbers.pop(0)})
+        p.excluded = []
+        for u in _dicts(att.get("left_out")):
+            if not text(u.get("reason")) or u.get("reason") in REFUSED:
+                continue
+            n = _number(text(u.get("label")), r"^Attachment (\d+)$")
+            p.excluded.append({"type": text(u.get("type")), "caption": None if n else caption(u.get("label")),
+                               "reason": text(u.get("reason")), "chunk": text(u.get("chunk")), "n": n})
+        p.from_copies = len(_dicts(att.get("from_copies")))
+    p.build_problems = _texts(report.get("problems"))
+    for problem in p.build_problems:
+        p.add("warning", "build_problem", problem)
     left: dict[str, int] = {}
     for item in _dicts(report.get("left_out")):
         if item.get("what") == "paradata" and _count(item.get("count")) and isinstance(item.get("reason"), str):
             left[item["reason"]] = left.get(item["reason"], 0) + _count(item.get("count"))
     p.paradata_left_out = [{"reason": r, "count": n} for r, n in left.items()]
     held = report.get("held") if isinstance(report.get("held"), dict) else {}
+    until = _texts(held.get("until"))
     not_placed, unreadable = _texts(held.get("not_placed")), _texts(held.get("date_not_readable"))
-    p.held = _texts(held.get("until")) + (["store not found"] if not_placed else []) + \
-        (["date not readable"] if unreadable else [])
-    p.held_sites = [{"site": s, "reason": "store not found" if s in not_placed else
-                     "embargo date not readable" if s in unreadable else "embargo"} for s in _texts(held.get("sites"))]
+    p.held = until + (["store not found"] if not_placed else []) + (["date not readable"] if unreadable else [])
+    p.held_sites = [{"site": s, "reason": "store not found", "until": []} if s in not_placed else
+                    {"site": s, "reason": "embargo date not readable", "until": []} if s in unreadable else
+                    {"site": s, "reason": "embargo", "until": until} for s in _texts(held.get("sites"))]
     licence = manifest.get("licence")
     if isinstance(licence, dict) and isinstance(licence.get("spdx"), str) and licence["spdx"]:
         url = licence.get("url")
@@ -585,6 +617,9 @@ def _read_paradata(p: Plan, manifest: dict) -> None:
     p.licence_problem = problem if isinstance(problem, str) else ""
     chunks = manifest.get("chunks") if isinstance(manifest.get("chunks"), list) else []
     p.per_chunk = sum(1 for c in chunks if isinstance(c, dict) and ("paradata" in c or "media" in c)) > 1
+    canonical = json.dumps({"report": report, "licence": manifest.get("licence")}, sort_keys=True,
+                           ensure_ascii=False, default=str)
+    p.paradata_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, data: str = "auto",
