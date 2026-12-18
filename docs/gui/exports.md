@@ -62,7 +62,7 @@ workbook too.
 | **Light model with a normal map** | few faces, a colour texture and a normal map baked from the full model: GLB and OBJ for the web, Sketchfab and game engines |
 | **Fly-through video** | an MP4 of a camera orbiting the model or the cloud: resolution up to 4K, duration, turns, height of the camera, zoom |
 | **Cameras** and **References** | CSV or COLMAP; markers with coordinates and errors |
-| **For Metashape** and **for WebODM** | a folder to go on in those programs: cameras, calibrations, control points and products, see [Back to Metashape and WebODM](../integrations.md#back-to-metashape-and-webodm) |
+| **For Metashape** and **for WebODM** | a folder to go on in those programs: cameras, calibrations, control points and products, see [Back to Metashape and WebODM](../integrations.md#back-to-metashape-and-webodm); with Metashape Professional on this computer also the `.psx` project made by it (since 2.4.0) |
 | **QField package** | see [QField in the trench](archaeology.md#qfield-in-the-trench) |
 | **Cropped** | DEM, orthophoto, model and cloud cut to a polygon or a box: see [Crop](processing.md#crop) |
 
