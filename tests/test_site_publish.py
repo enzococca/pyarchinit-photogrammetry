@@ -66,6 +66,18 @@ def test_a_file_above_25_mib_sends_the_data_to_r2(tmp_path):
     assert any("bucket scavo-dati" in x for x in p.public)
 
 
+def test_attachments_follow_the_data_to_r2(tmp_path):
+    """An attachment is never kept on Pages with the text the viewer reads whole, even a small JSON one: the page
+    links every attachment at the data store, so it must be there (data/media/ and data/<n>/media/)."""
+    entries = [sp.Entry("data/records.json", 10), sp.Entry("data/media/1.json", 10),
+               sp.Entry("data/2/media/3.geojson", 10), sp.Entry("data/2/paradata.json", 10)]
+    assert [e.path for e in sp.stays_on_pages(entries, 100)] == ["data/records.json", "data/2/paradata.json"]
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB, "media/1.json": 100})
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    assert "data/media/1.json" in {e.path for e in p.r2_files}
+    assert "data/media/1.json" not in {e.path for e in p.pages_files}
+
+
 def test_forcing_pages_with_a_large_file_is_refused(tmp_path):
     folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB})
     p = sp.plan(folder, "scavo", data="pages")

@@ -38,7 +38,7 @@ export const WORDS = {
     attachment: 'Allegato', attachments: 'Allegati', paradata: 'Paradati',
     restingOn: 'Ipotesi che si basano su questo documento', notInPyArchInit: 'non ancora in PyArchInit',
     licence: 'Licenza', kind_document: 'Documento', kind_extractor: 'Estrattore', kind_combiner: 'Combinatore',
-    kind_property: 'Proprietà',
+    kind_property: 'Proprietà', openWide: 'Apri in grande', close: 'Chiudi',
   },
   en: {
     layers: 'Layers', measure: 'Measure', distance: 'Distance', area: 'Area', stop: 'Done',
@@ -77,7 +77,7 @@ export const WORDS = {
     attachment: 'Attachment', attachments: 'Attachments', paradata: 'Paradata',
     restingOn: 'Hypotheses resting on this document', notInPyArchInit: 'not yet in PyArchInit',
     licence: 'Licence', kind_document: 'Document', kind_extractor: 'Extractor', kind_combiner: 'Combiner',
-    kind_property: 'Property',
+    kind_property: 'Property', openWide: 'Open wide', close: 'Close',
   },
 };
 

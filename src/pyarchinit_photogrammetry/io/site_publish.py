@@ -81,6 +81,8 @@ STATE = ".ppg-publish.json"  # what was sent where, inside the site folder (neve
 RECORDS = 2  # the state records what the program created (bucket_created, dev_url_enabled): since 1.10.2
 DATA_MODES = ("auto", "pages", "r2")
 TEXT_DATA = (".geojson", ".json", ".html")  # data read whole as text: kept on Pages when the data go to R2
+# the attachments of the records (io/site_media.py): linked by the page at the data store, never kept on Pages
+ATTACHMENT = re.compile(r"^data/(\d+/)?media/")
 # the address of the data a user gives (a custom domain of the bucket): https, a host, a port, a plain path; no user,
 # query, quotes or brackets. The viewer takes a data_base by the same rule (app/main.js ``dataUrl``)
 DATA_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~%/-]*)?$")
@@ -300,14 +302,15 @@ def stays_on_pages(data_files: list[Entry], room: int) -> list[Entry]:
     """Of the files of ``data/`` going to R2, those that stay on Pages: the text the viewer reads whole
     (:data:`TEXT_DATA`) within the 25 MiB a file of Pages, at most ``room`` of them (what the files of Pages leave of
     the limit of the free plan); never a file of a 3D tileset (a folder with a ``tileset.json`` holds its tiles,
-    which it names by relative addresses: the tileset goes with them)."""
+    which it names by relative addresses: the tileset goes with them); never an attachment (``data/[<n>/]media/``:
+    the page links every attachment at the data store, whatever its kind)."""
     tiled = {str(Path(e.path).parent) for e in data_files if Path(e.path).name == "tileset.json"}
 
     def in_tiles(path: str) -> bool:
         return any(str(parent) in tiled for parent in Path(path).parents)
 
     out = [e for e in data_files if Path(e.path).suffix.lower() in TEXT_DATA and e.size <= PAGES_FILE_BYTES
-           and not in_tiles(e.path)]
+           and not in_tiles(e.path) and not ATTACHMENT.match(e.path)]
     return out[:max(0, room)]
 
 

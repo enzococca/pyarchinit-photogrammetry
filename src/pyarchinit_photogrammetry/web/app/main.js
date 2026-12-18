@@ -919,10 +919,14 @@ function readOnce(cache, chunk, entry, pick, fallback) {
 
 // the paradata graph of ``chunk`` (its paradata.json: nodes, edges, rests_on), or null when it has none
 function loadParadata(chunk) {
+  // what cannot be read as a node (no object) or as an edge (no two keys) is left aside: the rest is drawn
+  const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
   return readOnce(state.paradata, chunk, chunk && chunk.paradata, (graph) => ({
-    nodes: graph && graph.nodes && typeof graph.nodes === 'object' ? graph.nodes : {},
-    edges: Array.isArray(graph && graph.edges) ? graph.edges : [],
-    rests_on: graph && graph.rests_on && typeof graph.rests_on === 'object' ? graph.rests_on : {},
+    nodes: Object.fromEntries(Object.entries(object(graph) && object(graph.nodes) ? graph.nodes : {})
+      .filter(([key, node]) => key && object(node))),
+    edges: (Array.isArray(graph && graph.edges) ? graph.edges : [])
+      .filter((e) => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string'),
+    rests_on: object(graph) && object(graph.rests_on) ? graph.rests_on : {},
   }), {nodes: {}, edges: [], rests_on: {}});
 }
 
@@ -943,10 +947,10 @@ async function loadRecordsOf(features) {
   await Promise.all(chunks.flatMap((c) => [loadRecords(c), loadParadata(c), loadMedia(c)]));
 }
 
-// The address of a published attachment: under the data store of the site like the other data, but a file of
-// text kept on the page's own host when the data went to a bucket (site_publish.stays_on_pages) stays relative.
+// The address of a published attachment: at the data store of the site like the other data (an attachment is never
+// kept on the page's own host, site_publish.stays_on_pages).
 function mediaUrl(path) {
-  return /\.(geo)?json$/i.test(path) ? path : dataUrl(path);
+  return dataUrl(path);
 }
 
 // the attachments of a record (or of a node of the paradata), with a picture opened whole under them

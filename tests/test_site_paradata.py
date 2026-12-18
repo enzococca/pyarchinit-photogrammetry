@@ -701,6 +701,11 @@ def test_card_in_the_page(tmp_path):
     records[us12]["media"] = ["1", "5"]
     graph["nodes"]["x1"] = {"kind": "unit", "label": "US 99", "record": None, "media": []}
     graph["edges"].append([k["Extractor E.1"], "x1", "extracted_from"])
+    graph["edges"] += ["not an edge", None, [None, k["DOC D.1"], "extracted_from"]]   # malformed: left aside
+    graph["nodes"]["x2"] = None
+    (data / "media" / "6.json").write_text("{}", encoding="utf-8")
+    media["6"] = {"type": "file", "file": "data/media/6.json", "thumb": None, "caption": "Dati", "bytes": 2}
+    records[k["DOC D.2"]]["media"] = ["4", "6"]
     _write_json(data / "media.json", {"media": media})
     _write_json(data / "records.json", records)
     _write_json(data / "paradata.json", graph)
@@ -757,6 +762,36 @@ def test_card_in_the_page(tmp_path):
             browser.js(node(k["Extractor E.2"]) + ".dispatchEvent(new MouseEvent('click', {bubbles: true}))")
             browser.wait("(document.querySelector('#info .record h3') || {}).textContent === 'Extractor E.2'", 10)
 
+            # the card opened wide: a dialog over the page, the focus kept in it and given back when it closes
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
+            browser.wait("document.querySelector('#info .paradata button.wide') !== null", 10)
+            assert browser.js("document.querySelector('#info .paradata button.wide').textContent") == "Apri in grande"
+            browser.js("document.querySelector('#info .paradata button.wide').click()")
+            browser.wait("document.querySelector('.overlay [role=dialog]') !== null", 10)
+            assert browser.js("document.querySelector('.overlay [role=dialog]').getAttribute('aria-modal')") == "true"
+            wide = set(browser.js("[...document.querySelectorAll('.overlay svg [data-key]')].map((g) => g.dataset.key)"))
+            assert chain <= wide, wide
+            assert browser.js("document.querySelector('.overlay').contains(document.activeElement)")
+            trap = ("(() => {{ const f = [...document.querySelectorAll('.overlay button, .overlay [tabindex=\"0\"]')];"
+                    " const at = f[{0}]; at.focus(); at.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Tab',"
+                    " shiftKey: {1}, bubbles: true}})); return document.activeElement === f[{2}]; }})()")
+            assert browser.js(trap.format("f.length - 1", "false", "0"))     # Tab on the last: the first
+            assert browser.js(trap.format("0", "true", "f.length - 1"))      # Shift+Tab on the first: the last
+            browser.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', "
+                       "bubbles: true}))")
+            assert browser.js("document.querySelector('.overlay')") is None
+            assert browser.js("document.activeElement === document.querySelector('#info .paradata button.wide')")
+            browser.js("document.querySelector('#info .paradata button.wide').click()")
+            browser.wait("document.querySelector('.overlay') !== null", 10)
+            browser.js("document.querySelector('.overlay button.close').click()")
+            assert browser.js("document.querySelector('.overlay')") is None
+            browser.js("document.querySelector('#info .paradata button.wide').click()")
+            browser.wait("document.querySelector('.overlay') !== null", 10)
+            browser.js(node(d1).replace("#info", ".overlay") + ".dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+            browser.wait(f"(document.querySelector('#info .record h3') || {{}}).textContent === "
+                         f"{records[d1]['title']!r}", 10)
+            assert browser.js("document.querySelector('.overlay')") is None
+
             # the record of a unit: its photo, its video as a link that opens apart
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {us12!r})")
             browser.wait("document.querySelector('#info .attachments') !== null", 10)
@@ -790,6 +825,13 @@ def test_card_in_the_page(tmp_path):
             assert not browser.errors, browser.errors
             outside = [u for u in browser.requests if not u.startswith((origin, "about:", "blob:", "data:"))]
             assert not outside, outside
+            # published with the data in a bucket: every attachment linked there, a JSON one too
+            browser.js("ppgSite.site.data_base = 'https://dati.example.org'")
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {k['DOC D.2']!r})")
+            browser.wait("document.querySelector('#info .attachments') !== null", 10)
+            hrefs = browser.js("[...document.querySelectorAll('#info .attachments a')].map((a) => a.href)")
+            assert hrefs == ["https://dati.example.org/data/media/4.txt",
+                             "https://dati.example.org/data/media/6.json"], hrefs
         finally:
             browser.close()
 
