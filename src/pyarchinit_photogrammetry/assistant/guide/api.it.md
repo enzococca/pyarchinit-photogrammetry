@@ -375,6 +375,29 @@ grande, più cresce il guadagno, perché la traversata di COLMAP rallenta col nu
 `meta["dense"]["fusion"]` dice `gpu` o `colmap`; una GPU che fallisce lascia il lavoro alla
 fusione di COLMAP.
 
+**Il terreno visto da due foto.** Le mappe di profondità di un rilievo aereo tengono solo i piani
+visti da due foto compagne, e un punto della nuvola richiede tre pixel concordi: il terreno
+inquadrato da due sole foto - le estremità delle strisciate, i bordi del blocco - andrebbe perso.
+Per un volo che guarda in basso (`engine.dense.looks_down`: le posizioni delle foto coprono il sito
+e la mediana degli angoli dei loro assi dalla verticale è entro 30 gradi, `PAIR_MAX_TILT`; non lo
+sono un'orbita attorno a una torre né le foto fatte da terra con una palina GNSS) e con una GPU per
+la fusione, i pixel di una foto la cui finestra è vista da una sola compagna vengono messi da
+parte in mappe proprie (`<data>/dense/stereo/pair_maps`) quando i due raggi si incontrano a 3,5
+gradi o più (`PAIR_MIN_PARALLAX`; sotto, la quota non è affidabile) e il raggio del pixel è entro
+75 gradi dalla verticale (`PAIR_MAX_RAY`, il limite dell'ortofoto: lo sfondo lontano delle foto
+oblique resta fuori); gli altri sono scartati. Sono fuse per conto loro - un punto dove le mappe di entrambe le foto concordano - e i
+loro punti sono aggiunti solo dove la nuvola delle mappe di profondità non ne ha, in celle in
+pianta di 16 passi tra i punti: dove tre foto hanno dato punti non cambia nulla, e nulla è
+estrapolato. `meta["dense"]["pairs"]` dice se il passo ha fatto quelle mappe (deciso una volta da
+`build_depth_maps(gpu=...)` e mandato ai nodi della rete con le unità; mai con il filtro
+`aggressive`, né con la fusione di COLMAP sulla CPU, che non le legge), `meta["dense"]["pair_points"]`
+quanti punti hanno dato. Questi punti vengono solo dalle mappe a coppie: la mesh fatta dalle mappe
+di profondità (TSDF) non ha quel terreno, e una confidenza ricalcolata (`depth_map_support`) conta
+le sole mappe di profondità, quindi un filtro sulla confidenza li toglie. Sulle 57 foto di Tell
+Sultan, con il limite dell'ortofoto a 75 gradi: DEM dal 94 % al 100 % del terreno coperto da
+Metashape, ortofoto dal 73 % al 94 % dei riquadri comuni (Metashape 93 %), le differenze dal DEM di
+Metashape invariate sul terreno di prima.
+
 Le mappe di profondità PatchMatch prendono la stessa scelta (`build_depth_maps(gpu=...)`): il
 kernel del nucleo nativo gira sulla GPU, un thread per pixel, con lo stesso costo (la correlazione
 incrociata normalizzata della finestra attraverso il piano del pixel in fino a sei foto, contando

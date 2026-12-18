@@ -361,6 +361,29 @@ pixels: 1.8 s against 4.5 s of COLMAP's fusion and the confidence; the larger th
 larger the gain, as COLMAP's traversal slows down with the number of maps). `meta["dense"]["fusion"]`
 says `gpu` or `colmap`; a GPU that fails leaves the work to COLMAP's fusion.
 
+**The ground two photos see.** The depth maps of a survey from the air keep only the planes two
+partner photos see, and a point of the cloud needs three pixels that agree: the ground that only two
+photos frame - the ends of the strips, the borders of the block - would be lost. For a flight that
+looks down (`engine.dense.looks_down`: the positions of the photos span the site and the median
+angle of their axes from the vertical is within 30 degrees, `PAIR_MAX_TILT`; an orbit around a
+tower and photos taken from the ground with a GNSS pole are not) and with a GPU for the fusion,
+the pixels of a photo whose window a single partner sees are set apart in maps of their own
+(`<data>/dense/stereo/pair_maps`) when the two rays meet at 3.5 degrees or more
+(`PAIR_MIN_PARALLAX`; below, the height is not reliable) and the ray of the pixel is within 75
+degrees of the vertical (`PAIR_MAX_RAY`, the limit of the orthophoto: the far background of oblique
+photos stays out); the others are dropped. They are fused
+by themselves - a point where the maps of both photos agree - and their points are added only
+where the cloud of the depth maps has none, in plan cells of 16 point spacings: where three photos
+gave points nothing changes, and nothing is extrapolated. `meta["dense"]["pairs"]` says whether the
+step made those maps (decided once from `build_depth_maps(gpu=...)` and sent to the nodes of the
+network with the units; never with the filter `aggressive`, nor with COLMAP's fusion on the CPU,
+which does not read them), `meta["dense"]["pair_points"]` how many points they gave. These points
+come from pair maps only: the mesh made from the depth maps (TSDF) does not have that ground, and
+a confidence computed again (`depth_map_support`) counts the depth maps alone, so a filter on the
+confidence removes them. On the 57 photos of Tell Sultan, with the orthophoto limit of 75 degrees:
+DEM from 94 % to 100 % of the ground Metashape covers, orthophoto from 73 % to 94 % of the common
+tiles (Metashape 93 %), the differences from Metashape's DEM unchanged on the ground of before.
+
 The PatchMatch depth maps take the same choice (`build_depth_maps(gpu=...)`): the kernel of the
 native core runs on the GPU, one thread per pixel, with the same cost (the normalised cross
 correlation of the window through the plane of the pixel in up to six photos, the best three

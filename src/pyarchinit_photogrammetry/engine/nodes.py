@@ -412,7 +412,8 @@ def depth_unit(payload: dict, mapping, gpu: str | None) -> dict:
     if chunk is None:
         raise RuntimeError(f"no chunk {payload['chunk_dir']} in the project")
     job = patchmatch_job(chunk, Path(map_path(payload["workspace"], mapping)), payload["filter_mode"],
-                         int(payload["iterations"]), bool(payload["init"]))
+                         int(payload["iterations"]), bool(payload["init"]),
+                         pairs=bool(payload.get("pairs", False)))  # the main program's choice, not this GPU's
     names = job.run([int(i) for i in payload["image_ids"]], gpu=gpu)
     return {"names": names}
 

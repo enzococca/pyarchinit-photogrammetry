@@ -23,7 +23,7 @@ import numpy as np
 from .. import _native
 from ..core.chunk import QUALITY_DOWNSCALE, Chunk
 from ..core.pointcloud import PointCloud
-from ..core.progress import Progress, as_progress
+from ..core.progress import Cancelled, Progress, as_progress
 from . import colmap_log
 from .visibility import UnreadablePhotos, unreadable_photos  # noqa: F401 - part of this module's API
 
@@ -77,6 +77,65 @@ def aerial_survey(chunk: Chunk | None, aligned: bool = True) -> bool:
         raise
     except Exception:  # pragma: no cover - references in a CRS that cannot be read
         return False
+
+
+PAIR_MAX_TILT = 30.0
+"""Degrees from the vertical: a photo that looks down. The ground two photos see is taken only in a survey from
+the air most of whose photos are such (:func:`looks_down`, :func:`pair_maps_wanted`): a flight in strips, with
+its oblique photos if it has some - not an orbit around a tower or photos taken on foot with a GNSS pole, whose
+common background is far, grazing and worth nothing."""
+
+
+PAIR_MAX_RAY = 75.0
+"""Degrees from the vertical: the most grazing ray of a pixel of a pair map - the limit of the orthophoto
+(:data:`.ortho.MAX_ANGLE`), which would not paint the ground beyond it. The far background of the oblique photos of
+an orbit, seen by two of them almost along the ground, stays out."""
+
+
+def down_in_cameras(chunk: Chunk) -> dict[int, np.ndarray]:
+    """For every aligned camera (by key) the vertical downwards of the chunk's coordinates as a unit vector in
+    the frame of the camera; nothing before the chunk has a transform to the world."""
+    if chunk is None or np.allclose(chunk.transform, np.eye(4)):
+        return {}
+    down = np.asarray(chunk.transform, float)[:3, :3].T @ np.array([0.0, 0.0, -1.0])  # in the alignment's frame
+    down /= np.linalg.norm(down)
+    return {cam.key: np.asarray(cam.transform, float)[:3, :3].T @ down for cam in chunk.aligned_cameras}
+
+
+def off_nadir(chunk: Chunk) -> dict[int, float]:
+    """For every aligned camera (by key) the angle in degrees between its optical axis and the vertical downwards
+    of the chunk's coordinates; nothing before the chunk has a transform to the world (the frame of an alignment
+    has no vertical)."""
+    if chunk is None or np.allclose(chunk.transform, np.eye(4)):
+        return {}
+    lin = np.asarray(chunk.transform, float)[:3, :3]
+    out = {}
+    for cam in chunk.aligned_cameras:
+        axis = lin @ np.asarray(cam.transform, float)[:3, 2]
+        norm = float(np.linalg.norm(axis))
+        if norm > 0:
+            out[cam.key] = float(np.degrees(np.arccos(np.clip(-axis[2] / norm, -1.0, 1.0))))
+    return out
+
+
+def looks_down(chunk: Chunk | None) -> bool:
+    """A survey from the air (:func:`aerial_survey`) most of whose photos look down: the median of their angles
+    from the vertical is within :data:`PAIR_MAX_TILT`. A flight in strips with a few oblique photos is; an orbit
+    around a standing structure and photos taken from the ground with positions are not."""
+    if not aerial_survey(chunk):
+        return False
+    tilts = list(off_nadir(chunk).values())
+    return bool(tilts) and float(np.median(tilts)) <= PAIR_MAX_TILT
+
+
+def pair_maps_wanted(chunk: Chunk | None, gpu: str | None, filter_mode: str = "moderate") -> bool:
+    """Whether the depth maps of ``chunk`` set apart the ground two photos see (:data:`PAIR_FOLDER`): a survey
+    from the air that looks down, a GPU for the fusion that reads those maps (``gpu``: the setting of the step;
+    COLMAP's fusion on the CPU does not read them) and not the strictest filter. Decided once by the program that
+    starts the step, never by a node of the network for itself."""
+    if (_native.api() or 0) < 4 or PATCHMATCH_MIN_VIEWS <= 1 or filter_mode == "aggressive":
+        return False
+    return gpu_fusion_device(gpu) is not None and looks_down(chunk)
 
 
 def choose_backend(backend: str, chunk: Chunk | None = None) -> str:
@@ -202,6 +261,10 @@ def build_depth_maps(chunk: Chunk, quality: str = "medium", filter_mode: str = "
     progress(1.0, "Depth maps ready")
 
 
+class NoPoints(RuntimeError):
+    """A fusion that has no map to read or no pixel that agrees with another."""
+
+
 MAX_FUSION_NEIGHBOURS = 64  # covisible depth maps a point is checked against on the GPU
 
 
@@ -264,15 +327,17 @@ def _gpu_fusion(chunk: Chunk, ws: Path, min_pixels: int, device: int, progress: 
     rec = _read_workspace_model(ws)
     entries = {e["name"]: e for e in depth_maps(chunk)}
     if folder != "depth_maps":  # the same photos, their maps of another folder (those that have one)
-        entries = {name: dict(e, path=ws / "stereo" / folder / Path(e["path"]).relative_to(ws / "stereo" / "depth_maps"))
+        maps = ws / "stereo" / "depth_maps"
+        entries = {name: dict(e, path=ws / "stereo" / folder / Path(e["path"]).relative_to(maps))
                    for name, e in entries.items()}
         entries = {name: e for name, e in entries.items() if e["path"].exists()}
     images = [img for _, img in sorted(rec.images.items()) if img.name in entries]
     if not images:
-        raise RuntimeError("no depth maps to fuse")
+        raise NoPoints("no depth maps to fuse")
     ids = [img.image_id for img in images]
     order = {iid: i for i, iid in enumerate(ids)}
-    progress(0.02, f"Fusing {len(ids)} depth maps on the GPU: the covisible maps of each")
+    what = "depth maps" if folder == "depth_maps" else "maps of the ground two photos see"
+    progress(0.02, f"Fusing {len(ids)} {what} on the GPU: the covisible maps of each")
     neighbours = _covisibility(rec, ids, MAX_FUSION_NEIGHBOURS)
     cams: dict[int, tuple] = {}  # iid -> (K, r, t, w, h) of its depth map
 
@@ -336,22 +401,39 @@ def _gpu_fusion(chunk: Chunk, ws: Path, min_pixels: int, device: int, progress: 
             support_parts.append(np.minimum(np.asarray(support), 255).astype(np.uint8))
             total += len(xyz)
         if n % 10 == 0 or n == len(ids) - 1:
-            progress(0.05 + 0.9 * (n + 1) / len(ids), f"Fusing depth maps on the GPU: {n + 1}/{len(ids)}, {total:,} points")
+            progress(0.05 + 0.9 * (n + 1) / len(ids), f"Fusing {what} on the GPU: {n + 1}/{len(ids)}, {total:,} points")
     if not xyz_parts:
-        raise RuntimeError("dense reconstruction produced no points")
+        raise NoPoints("dense reconstruction produced no points")
     return PointCloud(np.concatenate(xyz_parts), np.concatenate(rgb_parts), np.concatenate(normal_parts),
                       confidence=np.concatenate(support_parts))
 
 
 def _fuse_pairs(chunk: Chunk, ws: Path, device: int, progress: Progress) -> PointCloud | None:
     """The points of the ground two photos see (:data:`PAIR_FOLDER`): the pixels of the pair maps that agree in
-    both, fused on their own - never with the depth maps, whose points need three pixels. None without them."""
+    both, fused on their own - never with the depth maps, whose points need three pixels. None without them, or
+    when none agrees; a cancellation (:class:`..core.progress.Cancelled`) and the errors of the GPU go up."""
     folder = ws / "stereo" / PAIR_FOLDER
     if not folder.exists() or not any(folder.rglob("*.bin")):
         return None
     try:
         return _gpu_fusion(chunk, ws, 2, device, progress, folder=PAIR_FOLDER)
-    except RuntimeError:  # no pixel of a pair map agrees with one of another
+    except NoPoints:  # no pixel of a pair map agrees with one of another (a cancellation, an error: not caught)
+        return None
+
+
+def _pair_points(chunk: Chunk, ws: Path, pc: PointCloud, device: int, progress: Progress) -> PointCloud | None:
+    """The points of the pair maps to add to the cloud ``pc`` of the depth maps (:func:`_fuse_pairs`, inside the
+    region, :func:`_new_ground`). A cancellation goes up; any other failure costs only this addition - it is
+    logged and the cloud of the depth maps, which is good, is kept as it is."""
+    try:
+        pairs = _fuse_pairs(chunk, ws, device, progress)
+        if pairs is None:
+            return None
+        return _new_ground(chunk, pc, _inside_region(chunk, pairs))
+    except Cancelled:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("The ground two photos see was not added (%s): the cloud of the depth maps is kept", exc)
         return None
 
 
@@ -366,9 +448,15 @@ def _new_ground(chunk: Chunk, pc: PointCloud, pairs: PointCloud, cell: float | N
 
     if not len(pc) or not len(pairs):
         return pairs
+    finite = np.isfinite(pairs.xyz).all(axis=1)
+    if not finite.all():
+        pairs = pairs.subset(finite)
+        if not len(pairs):
+            return pairs
     have, new = chunk.to_world(pc.xyz)[:, :2], chunk.to_world(pairs.xyz)[:, :2]
+    have = have[np.isfinite(have).all(axis=1)]
     size = float(cell) if cell else PAIR_CELL * point_spacing(have)
-    if not size > 0:
+    if not len(have) or not size > 0:
         return pairs
     # cells of a grid through the origin of the coordinates: the same whatever the points of the pairs
     a, b = np.floor(have / size).astype(np.int64), np.floor(new / size).astype(np.int64)
@@ -400,6 +488,7 @@ def build_point_cloud(chunk: Chunk, point_colors: bool = True, progress: Progres
     if not info or not ws.exists():
         raise RuntimeError("build depth maps first")
     progress(0.0, "Fusing depth maps")
+    info.pop("pair_points", None)  # of an earlier fusion
     pc = None
     if info["backend"] == "openmvs":
         subprocess.run([_tool("DensifyPointCloud"), str(ws / "scene.mvs"), "-w", str(ws)], check=True,
@@ -409,13 +498,14 @@ def build_point_cloud(chunk: Chunk, point_colors: bool = True, progress: Progres
         try:
             pc = _gpu_fusion(chunk, ws, FILTER_MODES.get(info["filter"], FILTER_MODES["moderate"])[2], device,
                              progress.sub(0.0, 0.95))
-            pairs = _fuse_pairs(chunk, ws, device, progress.sub(0.95, 0.04))
-            if pairs is not None:
-                pairs = _new_ground(chunk, pc, pairs)
+            pc = _inside_region(chunk, pc)
+            pairs = _pair_points(chunk, ws, pc, device, progress.sub(0.95, 0.04)) if info.get("pairs") else None
+            if pairs is not None and len(pairs):
                 info["pair_points"] = len(pairs)
                 pc = _joined(pc, pairs)
-            pc = _inside_region(chunk, pc)
             info["fusion"] = "gpu"
+        except Cancelled:  # never taken for a failure of the GPU: the step stops, the chunk keeps its cloud
+            raise
         except Exception as exc:  # noqa: BLE001 - the GPU failed: COLMAP's fusion instead
             log.warning("GPU fusion failed (%s): COLMAP's fusion on the CPU", exc)
             progress(0.0, f"GPU fusion failed ({exc}): COLMAP's fusion on the CPU")
@@ -871,6 +961,8 @@ PATCHMATCH_COST = {"none": 0.8, "mild": 0.65, "moderate": 0.5, "aggressive": 0.3
 PATCHMATCH_PARTNERS = 6
 PATCHMATCH_MIN_VIEWS = 2
 PATCHMATCH_WINDOW = (4, 2)  # half window and step given to the kernels: +-4 pixels, one in two sampled
+# :func:`_window_views` tests the four corners of the window: they must be samples of the kernel
+assert PATCHMATCH_WINDOW[0] % PATCHMATCH_WINDOW[1] == 0
 PAIR_FOLDER = "pair_maps"
 """Under ``stereo/`` of the workspace: for the photos of a survey from the air, the depth of the pixels whose
 window a single partner sees - the ground two photos frame, at the ends of the strips and under a pair of oblique
@@ -885,43 +977,83 @@ photos 20 m apart that see it from 350 m (2-3 degrees) the heights came out half
 orthophoto ripples over them."""
 
 
+WINDOW_BLOCK = 1 << 18  # pixels :func:`_window_views` works on at a time: some 60 MB whatever the photo
+
+
 def _window_views(depth: np.ndarray, normals: np.ndarray, k, sources, half: int) -> tuple[np.ndarray, np.ndarray]:
     """For every pixel with a depth, the partners that see its whole window through its plane, as the PatchMatch
     kernels count them (the corners of the window ``half`` pixels around, carried into each partner by the
     homography of the plane ``normals``/``depth``, inside the frame where a bilinear sample exists), and the angle
     (degrees) between its ray and the ray of the last such partner to the point. ``k``: (fx, fy, cx, cy) of the
-    photo; ``sources``: (image, (fx, fy, cx, cy), rotation, translation) of the partners, as given to the kernel."""
+    photo; ``sources``: (image, (fx, fy, cx, cy), rotation, translation) of the partners, as given to the kernel.
+    Rows of the map at a time (:data:`WINDOW_BLOCK` pixels): the memory does not grow with the photo."""
     h, w = depth.shape
-    vv, uu = np.nonzero(depth > 0)
     count = np.zeros((h, w), np.uint8)
     angle = np.zeros((h, w), np.float32)
-    if not len(uu):
-        return count, angle
     fx, fy, cx, cy = (float(v) for v in k)
-    d = depth[vv, uu].astype(np.float64)
-    n = normals[vv, uu].astype(np.float64)
-    ray = np.column_stack([(uu - cx) / fx, (vv - cy) / fy, np.ones(len(uu))])
-    rho = d * (n * ray).sum(axis=1)  # the plane: n . X = rho
-    point = ray * d[:, None]
-    got = np.zeros(len(uu), np.uint8)
-    ang = np.zeros(len(uu), np.float32)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        for img, ks, rot, t in sources:
-            sh, sw = img.shape[:2]
-            rot, t = np.asarray(rot, np.float64), np.asarray(t, np.float64)
-            seen = rho < 0  # as the kernel: a plane facing the camera
-            for du, dv in ((-half, -half), (half, -half), (-half, half), (half, half)):
-                r = np.column_stack([(uu + du - cx) / fx, (vv + dv - cy) / fy, np.ones(len(uu))])
-                p = r @ rot.T + ((n * r).sum(axis=1) / rho)[:, None] * t
-                pu, pv = ks[0] * p[:, 0] / p[:, 2] + ks[2], ks[1] * p[:, 1] / p[:, 2] + ks[3]
-                seen &= (p[:, 2] > 1e-12) & (pu >= 0) & (pv >= 0) & (np.floor(pu) + 1 < sw) & (np.floor(pv) + 1 < sh)
-            got += seen
-            centre = -rot.T @ t  # the partner, in the frame of the photo
-            other = point - centre
-            cos = (point * other).sum(axis=1) / (np.linalg.norm(point, axis=1) * np.linalg.norm(other, axis=1))
-            ang[seen] = np.degrees(np.arccos(np.clip(cos[seen], -1.0, 1.0)))
-    count[vv, uu], angle[vv, uu] = got, ang
+    corners = ((-half, -half), (half, -half), (-half, half), (half, half))
+    parts = []
+    for img, ks, rot, t in sources:
+        rot, t = np.asarray(rot, np.float64), np.asarray(t, np.float64)
+        # a corner is the ray of the pixel plus a step: R (ray + step) = R ray + R step, the step done once
+        steps = [rot @ np.array([du / fx, dv / fy, 0.0]) for du, dv in corners]
+        parts.append((img.shape[1], img.shape[0], tuple(float(v) for v in ks), rot, t, steps, -rot.T @ t))
+    rows = max(1, WINDOW_BLOCK // max(w, 1))
+    for top in range(0, h, rows):
+        block = depth[top:top + rows]
+        vv, uu = np.nonzero(block > 0)
+        if not len(uu):
+            continue
+        d = block[vv, uu].astype(np.float64)
+        n = normals[top:top + rows][vv, uu].astype(np.float64)
+        ray = np.empty((len(uu), 3))
+        ray[:, 0], ray[:, 1], ray[:, 2] = (uu - cx) / fx, (vv + top - cy) / fy, 1.0
+        nr = (n * ray).sum(axis=1)
+        rho = d * nr  # the plane: n . X = rho
+        facing = rho < 0  # as the kernel: a plane facing the camera
+        with np.errstate(divide="ignore", invalid="ignore"):
+            # n . (ray + step) / rho of each corner, the same for every partner
+            scale = [(nr + n[:, 0] * (du / fx) + n[:, 1] * (dv / fy)) / rho for du, dv in corners]
+            got = np.zeros(len(uu), np.uint8)
+            last = np.full(len(uu), -1, np.int16)
+            for index, (sw, sh, ks, rot, t, steps, _centre) in enumerate(parts):
+                base = ray @ rot.T
+                seen = facing.copy()
+                for step, q in zip(steps, scale):
+                    pz = base[:, 2] + step[2] + q * t[2]
+                    pu = ks[0] * (base[:, 0] + step[0] + q * t[0]) / pz + ks[2]
+                    pv = ks[1] * (base[:, 1] + step[1] + q * t[1]) / pz + ks[3]
+                    seen &= (pz > 1e-12) & (pu >= 0) & (pv >= 0) & (np.floor(pu) + 1 < sw) & (np.floor(pv) + 1 < sh)
+                got += seen
+                last[seen] = index
+            ang = np.zeros(len(uu), np.float32)
+            point = ray * d[:, None]
+            length = np.linalg.norm(point, axis=1)
+            for index in np.unique(last[last >= 0]):
+                sel = last == index
+                other = point[sel] - parts[index][6]  # from the partner, in the frame of the photo
+                cos = (point[sel] * other).sum(axis=1) / (length[sel] * np.linalg.norm(other, axis=1))
+                ang[sel] = np.degrees(np.arccos(np.clip(cos, -1.0, 1.0)))
+        count[vv + top, uu], angle[vv + top, uu] = got, ang
     return count, angle
+
+
+def _split_pairs(depth: np.ndarray, seen: np.ndarray, angle: np.ndarray, k=None, down=None) -> np.ndarray | None:
+    """The pixels of ``depth`` a single partner sees (``seen``, ``angle``: :func:`_window_views`) taken out of it,
+    in place: the depth map keeps the planes :data:`PATCHMATCH_MIN_VIEWS` partners see. Returns the map of those
+    one partner sees from :data:`PAIR_MIN_PARALLAX` degrees or more whose ray is within :data:`PAIR_MAX_RAY` of
+    the vertical (``k``: fx, fy, cx, cy of the map; ``down``: the vertical in the frame of the photo; without
+    them no ray is refused); the others are dropped. None when they are 100 or fewer."""
+    single = (depth > 0) & (seen < PATCHMATCH_MIN_VIEWS)
+    pair = np.where(single & (seen > 0) & (angle >= PAIR_MIN_PARALLAX), depth, 0).astype(np.float32)
+    depth[single] = 0
+    if down is not None and k is not None:
+        vv, uu = np.nonzero(pair > 0)
+        ray = np.column_stack([(uu - float(k[2])) / float(k[0]), (vv - float(k[3])) / float(k[1]), np.ones(len(uu))])
+        cos = ray @ np.asarray(down, float) / np.linalg.norm(ray, axis=1)
+        grazing = cos < np.cos(np.radians(PAIR_MAX_RAY))
+        pair[vv[grazing], uu[grazing]] = 0
+    return pair if (pair > 0).sum() > 100 else None
 
 
 def patchmatch_available() -> bool:
@@ -940,8 +1072,11 @@ def _patchmatch_depth_maps(chunk: Chunk, ws: Path, filter_mode: str, progress: P
     if kernel is None:
         raise RuntimeError("the PatchMatch depth maps need the native core (pyarchinit-photogrammetry-core with "
                            "patchmatch_depth): use the CPU backend")
-    job = _PatchMatchJob(chunk, ws, filter_mode, iterations, init)
+    pairs = pair_maps_wanted(chunk, gpu, filter_mode)  # decided here once, for this program and for the nodes
+    chunk.meta.setdefault("dense", {})["pairs"] = pairs
+    job = _PatchMatchJob(chunk, ws, filter_mode, iterations, init, pairs=pairs)
     ids = list(job.rec.images)
+    from .. import __version__
     from . import nodes
 
     files_dir = chunk.data_dir.parent
@@ -950,7 +1085,10 @@ def _patchmatch_depth_maps(chunk: Chunk, ws: Path, filter_mode: str, progress: P
         # the photos in units for the nodes present and for this program (its own worker)
         project = files_dir.parent / files_dir.name[:-len(".files")] if files_dir.name.endswith(".files") else None
         units = [{"kind": "depth_maps", "project": str(project), "chunk_dir": chunk.data_dir.name, "workspace": str(ws),
-                  "filter_mode": filter_mode, "iterations": int(iterations), "init": bool(init),
+                  "filter_mode": filter_mode, "iterations": int(iterations), "init": bool(init), "pairs": pairs,
+                  # with pair maps every map must be made the same way: a node of another version refuses the
+                  # unit (nodes.process) and this program makes it
+                  **({"version": __version__} if pairs else {}),
                   "image_ids": [int(i) for i in ids[k:k + nodes.DEPTH_UNIT_PHOTOS]]}
                  for k in range(0, len(ids), nodes.DEPTH_UNIT_PHOTOS)]
         progress(0.0, f"PatchMatch depth maps: {len(units)} units of work shared with {len(others)} other computer(s)")
@@ -968,9 +1106,11 @@ def _patchmatch_depth_maps(chunk: Chunk, ws: Path, filter_mode: str, progress: P
     (ws / "stereo" / "fusion.cfg").write_text("\n".join(names) + "\n")
 
 
-def patchmatch_job(chunk: Chunk, ws: Path, filter_mode: str, iterations: int, init: bool) -> "_PatchMatchJob":
-    """The PatchMatch work of a chunk's workspace, for a node of the network (:mod:`.nodes`)."""
-    return _PatchMatchJob(chunk, ws, filter_mode, iterations, init)
+def patchmatch_job(chunk: Chunk, ws: Path, filter_mode: str, iterations: int, init: bool,
+                   pairs: bool = False) -> "_PatchMatchJob":
+    """The PatchMatch work of a chunk's workspace, for a node of the network (:mod:`.nodes`); ``pairs``: what the
+    main program decided (:func:`pair_maps_wanted`), never this computer's own GPU."""
+    return _PatchMatchJob(chunk, ws, filter_mode, iterations, init, pairs=pairs)
 
 
 class _PatchMatchJob:
@@ -978,7 +1118,7 @@ class _PatchMatchJob:
     of photos over the GPUs and the CPU together (:meth:`run`): one queue of photos, a worker
     per GPU and one for the CPU kernel (which uses every core), each as fast as it goes."""
 
-    def __init__(self, chunk: Chunk, ws: Path, filter_mode: str, iterations: int, init: bool):
+    def __init__(self, chunk: Chunk, ws: Path, filter_mode: str, iterations: int, init: bool, pairs: bool = False):
         self.chunk, self.ws, self.iterations, self.init = chunk, ws, int(iterations), bool(init)
         self.kernel = _native.kernel("patchmatch_depth")
         self.gpu_kernel = _native.kernel("gpu_patchmatch_depth")
@@ -989,12 +1129,15 @@ class _PatchMatchJob:
         # good as the others
         aerial = aerial_survey(chunk)
         self.views = {"min_views": PATCHMATCH_MIN_VIEWS if aerial else 1} if (_native.api() or 0) >= 4 else {}
-        # The ground only two photos frame is not lost for that: the kernel gives the planes one partner sees too,
-        # and :meth:`one` sets them apart from the depth map (:data:`PAIR_FOLDER`) - only where the fusion that
-        # knows the pair maps will run (COLMAP's, without a GPU, does not: the depth maps as before)
-        self.pairs = bool(aerial and self.views and PATCHMATCH_MIN_VIEWS > 1 and gpu_fusion_device(None) is not None)
+        # The ground only two photos frame is not lost for that where ``pairs`` says so (:func:`pair_maps_wanted`,
+        # decided by the program that starts the step): the kernel gives the planes one partner sees too, and
+        # :meth:`one` sets them apart from the depth map (:data:`PAIR_FOLDER`)
+        self.pairs = bool(pairs and aerial and self.views and PATCHMATCH_MIN_VIEWS > 1)
+        self.pair_views = {"min_views": 1, "half_window": PATCHMATCH_WINDOW[0], "step": PATCHMATCH_WINDOW[1]}
+        self.down: dict[str, np.ndarray] = {}  # by COLMAP image name, the vertical in the frame of the photo
         if self.pairs:
-            self.views = {"min_views": 1, "half_window": PATCHMATCH_WINDOW[0], "step": PATCHMATCH_WINDOW[1]}
+            names = (chunk.meta.get("sfm") or {}).get("names") or {}
+            self.down = {names[str(key)]: v for key, v in down_in_cameras(chunk).items() if str(key) in names}
         self.rec = _read_workspace_model(ws)
         self.neigh = _neighbors(self.rec, max_neighbors=PATCHMATCH_PARTNERS, wide=_panorama_images(chunk, self.rec))
         self.max_cost = PATCHMATCH_COST.get(filter_mode, PATCHMATCH_COST["moderate"])
@@ -1025,6 +1168,7 @@ class _PatchMatchJob:
         depth_fn = depth_fn or self.kernel
         rec = self.rec
         image = rec.images[iid]
+        pairs = self.pairs and image.name in self.down
         pose_i, K_i = _pose(image), _K(rec.cameras[image.camera_id])
         zr = _depth_range(rec, image, pose_i)
         gi = self.gray.get(iid) if zr is not None else None
@@ -1053,7 +1197,7 @@ class _PatchMatchJob:
                                          (kc[0, 0], kc[1, 1], kc[0, 2], kc[1, 2]), sources, (float(zr[0]), float(zr[1])),
                                          init_depth=start, init_normals=None if start is None else
                                          _normals_from_depth(start, K_i), iterations=self.iterations,
-                                         max_cost=self.max_cost, **self.views)
+                                         max_cost=self.max_cost, **(self.pair_views if pairs else self.views))
         if image.name in self.masked:  # no depth where the photo is masked
             from .masks import mask_for_undistorted
 
@@ -1063,14 +1207,10 @@ class _PatchMatchJob:
         if self.region is not None:  # no depth outside the reconstruction region
             depth[~depth_mask(self.chunk, depth, K_i, pose_i, self.region)] = 0
         pair = None
-        if self.pairs:  # the pixels a single partner sees: out of the depth map, into a map of their own
+        if pairs:  # the pixels a single partner sees: out of the depth map, into a map of their own
             seen, angle = _window_views(depth, normals, (kc[0, 0], kc[1, 1], kc[0, 2], kc[1, 2]), sources,
                                         PATCHMATCH_WINDOW[0])
-            single = (depth > 0) & (seen < PATCHMATCH_MIN_VIEWS)
-            pair = np.where(single & (seen > 0) & (angle >= PAIR_MIN_PARALLAX), depth, 0).astype(np.float32)
-            depth[single] = 0
-            if (pair > 0).sum() <= 100:
-                pair = None
+            pair = _split_pairs(depth, seen, angle, (kc[0, 0], kc[1, 1], kc[0, 2], kc[1, 2]), self.down[image.name])
         if (depth > 0).sum() <= 100 and pair is None:
             return None
         normals[depth <= 0] = 0
