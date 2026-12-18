@@ -79,6 +79,27 @@ def find_metashape_pro(setting: str | os.PathLike | None = None, platform: str |
     return None
 
 
+# what this program's environment sets for itself and Metashape must not inherit: Qt's platform (offscreen in tests and
+# headless runs: Metashape's Qt has only its own platform plugin and aborts), Python's paths (Metashape has its own
+# Python), the libraries and data of this program (a frozen application, PROJ and GDAL of rasterio)
+_NOT_INHERITED = ("QT_QPA_PLATFORM", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QML2_IMPORT_PATH",
+                  "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONEXECUTABLE", "PROJ_DATA", "PROJ_LIB",
+                  "GDAL_DATA", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH")
+
+
+def metashape_env(environ=None) -> dict[str, str]:
+    """The environment for Metashape: this one without what only this program needs (:data:`_NOT_INHERITED`); a
+    frozen application's ``LD_LIBRARY_PATH`` back to what it was before PyInstaller set it."""
+    env = dict(os.environ if environ is None else environ)
+    for k in _NOT_INHERITED:
+        env.pop(k, None)
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env.pop("LD_LIBRARY_PATH_ORIG")
+    elif getattr(sys, "frozen", False):
+        env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
 def metashape_command(exe, folder, optimize: bool = False, save: str | None = None,
                       free_calibration: bool = False, products: bool = True) -> list[str]:
     """The command that runs the script of ``folder`` in Metashape Professional ``exe``."""
@@ -142,7 +163,7 @@ def run_in_metashape(folder, exe=None, open_after: bool = False, optimize: bool 
     try:
         with open(out_path, "w", encoding="utf-8", errors="replace") as out:
             proc = subprocess.Popen(cmd, cwd=str(folder), stdout=out, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, close_fds=False)
+                                    stdin=subprocess.DEVNULL, close_fds=False, env=metashape_env())
             shown = None
             try:
                 while proc.poll() is None:
@@ -192,11 +213,11 @@ def open_in_metashape(exe, psx) -> None:
     exe = Path(exe)
     app = next((p for p in exe.parents if p.suffix == ".app"), None)
     if sys.platform == "darwin" and app is not None:
-        subprocess.Popen(["open", "-a", str(app), str(psx)], close_fds=False)
+        subprocess.Popen(["open", "-a", str(app), str(psx)], close_fds=False, env=metashape_env())
     else:
-        subprocess.Popen([str(exe), str(psx)], close_fds=False, stdin=subprocess.DEVNULL,
+        subprocess.Popen([str(exe), str(psx)], close_fds=False, stdin=subprocess.DEVNULL, env=metashape_env(),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          **({"start_new_session": True} if os.name != "nt" else {}))
 
 
-__all__ = ["find_metashape_pro", "standard_locations", "metashape_command", "run_in_metashape", "open_in_metashape"]
+__all__ = ["find_metashape_pro", "standard_locations", "metashape_command", "metashape_env", "run_in_metashape", "open_in_metashape"]

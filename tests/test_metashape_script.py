@@ -240,6 +240,23 @@ def test_run_in_metashape(tmp_path):
 
 
 @needs_sh
+def test_metashape_does_not_inherit_the_environment_of_this_program(tmp_path, monkeypatch):
+    """Qt's offscreen platform (tests, headless runs) aborts Metashape; Python and library paths are this program's."""
+    from pyarchinit_photogrammetry.integrations.metashape_pro import metashape_env, run_in_metashape
+
+    for k in ("QT_QPA_PLATFORM", "PYTHONPATH", "PROJ_DATA", "QT_PLUGIN_PATH"):
+        monkeypatch.setenv(k, "x")
+    monkeypatch.setenv("FAKE_METASHAPE_ENV", str(tmp_path / "env.json"))
+    _, out, _ = _export(tmp_path)
+    run_in_metashape(out, _fake_exe(tmp_path))
+    env = json.loads((tmp_path / "env.json").read_text())
+    assert not {"QT_QPA_PLATFORM", "PYTHONPATH", "PROJ_DATA", "QT_PLUGIN_PATH"} & set(env)
+    assert env["HOME"] == os.environ["HOME"]
+    assert metashape_env({"LD_LIBRARY_PATH": "/frozen", "LD_LIBRARY_PATH_ORIG": "/usr/lib"})["LD_LIBRARY_PATH"] == \
+        "/usr/lib"
+
+
+@needs_sh
 def test_run_in_metashape_reports_the_error_of_the_script(tmp_path):
     from pyarchinit_photogrammetry.integrations.metashape_pro import run_in_metashape
 
@@ -332,7 +349,7 @@ def test_real_metashape_pro(tmp_path):
     if exe is None:
         pytest.skip("PPG_TEST_METASHAPE not set (or Metashape Professional not found)")
     from pyarchinit_photogrammetry.demo import create_demo
-    from pyarchinit_photogrammetry.integrations.metashape_pro import run_in_metashape
+    from pyarchinit_photogrammetry.integrations.metashape_pro import metashape_env, run_in_metashape
     from pyarchinit_photogrammetry.io.exchange import _world_pose, export_metashape
     import pyarchinit_photogrammetry as ppg
 
@@ -347,7 +364,7 @@ def test_real_metashape_pro(tmp_path):
     script = tmp_path / "dump.py"
     script.write_text(DUMP)
     subprocess.run([str(exe), "-r", str(script), r["psx"], str(tmp_path / "dump.json")], check=True, timeout=600,
-                   close_fds=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                   close_fds=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=metashape_env())
     d = json.loads((tmp_path / "dump.json").read_text())
     diffs = [np.linalg.norm(np.array(d["cameras"][c.label]) - _world_pose(ch, c)[0]) for c in ch.aligned_cameras]
     assert max(diffs) < 0.01

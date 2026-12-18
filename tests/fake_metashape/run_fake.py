@@ -7,6 +7,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if os.environ.get("FAKE_METASHAPE_ENV"):  # what the program gave Metashape
+        import json
+
+        with open(os.environ["FAKE_METASHAPE_ENV"], "w") as fh:
+            json.dump(dict(os.environ), fh)
     if os.environ.get("FAKE_METASHAPE_SLEEP"):
         import time
 
