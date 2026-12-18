@@ -105,7 +105,9 @@ def test_the_optimisation_says_how_the_control_points_were_honoured(english):
     plain = {"honoured": True, "factor": 1.0, "misfit_after": 0.41, "bound": 1.06, "suspect_labels": []}
     assert say(plain) == "; control points honoured (0.41 times their uncertainty)"
     loosened = say({**plain, "factor": 41.5, "suspect_labels": ["target 2"]})
-    assert "suspect control points, left out of the adjustment: target 2 (" in loosened
+    assert "suspect control points, left out of the adjustment: target 2. Either their coordinates" in loosened
+    assert "or they are right and the block is really deformed where they alone can tell" in loosened
+    assert "“Keep every control point”" in loosened and "judged by" not in loosened
     assert "tie points loosened 41.5 times to honour the control points" in loosened
     assert "the check points do" in loosened and loosened.endswith("control points honoured (0.41 times their "
                                                                     "uncertainty)")
@@ -115,6 +117,18 @@ def test_the_optimisation_says_how_the_control_points_were_honoured(english):
     assert "coordinates less precise than their stated accuracy?" in failed
     assert "cannot be loosened further" in say({"honoured": False, "factor": 100.0, "misfit_after": 3.0,
                                                 "bound": 1.0, "reason": "cap", "suspect_labels": []})
+    # not judged: a suspect and too few left, or control points the data cannot tell apart
+    few = say({"honoured": None, "reason": "few_left", "judged": 4, "suspect_labels": ["T3"], "factor": 1.0})
+    assert "left out of the adjustment: T3." in few and "honoured (" not in few
+    assert few.endswith("without them the block is judged by 4 control points only: too few to be sure which is "
+                        "the wrong one, the control points are not said to be honoured")
+    doubt = say({"honoured": None, "reason": "doubt", "judged": 5, "suspect_labels": [],
+                 "doubtful_labels": ["T1", "T3"], "factor": 1.0})
+    assert doubt.startswith("; doubtful control points: T1, T3 (the others place them elsewhere")
+    assert "all stay in the adjustment, the tie points are not loosened" in doubt and "honoured (" not in doubt
+    assert "fewer than 5 control points do not check each other" in say(
+        {"honoured": False, "factor": 1.0, "misfit_after": 3.0, "bound": 0.96, "reason": "unchecked",
+         "suspect_labels": []})
     i18n.set_current("it")
     try:
         assert say(plain) == "; punti di controllo rispettati (0.41 volte la loro incertezza)"

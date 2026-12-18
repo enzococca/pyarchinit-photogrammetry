@@ -75,9 +75,29 @@ ROBUST_FUNCTION_TOLERANCE = 1e-6
 #   place the block -, and it is accepted up to the REFERENCE_CONFIDENCE quantile of that chi-square
 #   (reference_bounds); the factor aims at the expectation;
 # * a control point that disagrees with the block and with the other control points alike - left out, the others
-#   fit the block as one rigid body SUSPECT_GAIN times better, and it stands SUSPECT_RATIO times its accuracy off
-#   where they place it - is a suspect (suspect_controls): a mistyped coordinate, a click on the wrong target. It
-#   is named, takes no part in the misfit, and is left out of the adjustments made with loosened tie points;
+#   fit the block as one rigid body SUSPECT_GAIN times better, and it stands SUSPECT_RATIO times off where they
+#   place it, in units of its own uncertainty and of that of the place (the covariance of their fit, taken to
+#   the point: without it one of four correct control points was accused once in eight blocks) - is a suspect
+#   (suspect_controls): a mistyped coordinate, a click on the wrong target, or the one control point that samples
+#   a deformation the block really has there. The two cannot be told apart, so the suspect is named with both
+#   readings, takes no part in the misfit and is left out of the adjustment; ``keep_controls`` is the user's word
+#   that the control points are right (no suspect is sought). Suspects are sought on the block as given - an
+#   adjustment bends it towards a wrong coordinate and hides it - and again after the adjustment by the stated
+#   weights;
+# * control points check each other only with redundancy. Among four, what one of them is off in height is the
+#   one number by which the four are not in a plane, shared by all: no suspect is sought among fewer than
+#   SUSPECT_JUDGED. Where leaving out another control point explains the data about as well (the chi-squares of
+#   the two fits less than 3 SUSPECT_RATIO^2 apart: a corner too high is the opposite corner too low, the block
+#   tilted about the diagonal between them) none is set aside: they are doubtful, all of them stay, and the block
+#   is not judged; so is a control point SUSPECT_RATIO times off where the others place it, they fitting the
+#   block without it, where the gain is not as clear as a suspect's. A suspect found on the block as given is
+#   one only if the block adjusted without it still passes SUSPECT_RATIO times its uncertainty away from it:
+#   else it was a deformation the other control points cured, and it comes back. With a suspect set aside and
+#   fewer than SUSPECT_JUDGED left the block is not judged either (two control points wrong by the same amount
+#   get a correct third one accused, and the rest then "fit"). And the tie points are loosened only for
+#   SUSPECT_JUDGED control points or more, none doubtful: fewer could not have named a wrong one among them, and
+#   a wrong one must not buy a bend. In all three cases the block is the one of the stated weights, and the
+#   record says what it rests on (judged, doubtful, reason);
 # * the photos may not move, from where the stated weights leave them, more than BLOCK_SHIFT_MAX times what the
 #   control points were off there: control points a few centimetres off that ask the photos to move metres have
 #   coordinates worse than their stated accuracy (the default is 5 mm), and the tie points are right to resist;
@@ -102,6 +122,7 @@ MISFIT_STILL_FALLS = 0.98  # a stage that leaves the misfit above this share of 
 BLOCK_SHIFT_MAX = 3.0
 SUSPECT_RATIO = 3.0
 SUSPECT_GAIN = 3.0
+SUSPECT_JUDGED = 5  # control points that can check each other: to seek a suspect, to loosen the tie points
 REFERENCE_FUNCTION_TOLERANCE = 1e-6
 # why adjust_to_references adjusted once as stated, or ended without the control points honoured
 REFERENCES_GNSS = "gnss"
@@ -110,6 +131,9 @@ REFERENCES_FEW = "few_controls"
 REFERENCES_SHIFT = "shift"  # the photos would move far more than the control points are off
 REFERENCES_CAP = "cap"  # the factor or the number of adjustments at its limit
 REFERENCES_STALLED = "stalled"  # the misfit stopped falling
+REFERENCES_FEW_LEFT = "few_left"  # a suspect set aside and too few control points left to judge the block
+REFERENCES_DOUBT = "doubt"  # one of several control points is off, and the data do not say which
+REFERENCES_UNCHECKED = "unchecked"  # off its control points, too few to check each other: nothing is loosened
 NATIVE_MISSING = "the native core with the bundle adjustment (API 12) is not installed"
 INTRINSICS_MISSING = "the native core with the covariance of the intrinsics (API 18) is not installed"
 # the camera optimisation refines each group of the intrinsics of a camera only where the block determines it
@@ -734,7 +758,8 @@ def control_residuals(pb: Problem) -> list[dict]:
     asked: it is pulled by the coordinates it is compared with). Per control point, in the order of ``pb.gcps``:
     ``marker`` (its index), ``clicks``, ``position``, ``residual`` (position - coordinates), ``covariance`` (3 x 3:
     the accuracy of the coordinates plus what the clicks leave uncertain in the triangulation - their sigma the
-    larger of ``pb.marker_sigma`` and what their own reprojection residuals say, all control points together),
+    larger of ``pb.marker_sigma`` and what their own reprojection residuals say, all control points together and
+    by their median: one click on the wrong target does not make every control point look loosely measured),
     ``chi2`` (the residual whitened by it, squared) and ``ratio`` (sqrt(chi2 / 3): the residual in units of its
     uncertainty, per axis). A control point whose clicks do not fix a point (one photo, or rays that do not meet)
     is left out."""
@@ -744,7 +769,7 @@ def control_residuals(pb: Problem) -> list[dict]:
 
     cams = [pycolmap.Camera(model=m, width=int(w), height=int(h), params=list(map(float, p)))
             for m, p, w, h in pb.cameras]
-    rows, squares, freedom = [], 0.0, 0
+    rows, parts, freedom = [], [], 0
     for m, target, sigma in pb.gcps:
         sel = np.flatnonzero(pb.mobs_marker == m)
         if len(sel) < 2:
@@ -774,12 +799,15 @@ def control_residuals(pb: Problem) -> list[dict]:
         jac[:, :, 2] = -local[:, :2] / local[:, 2:3]
         jac = (focal / local[:, 2])[:, None, None] * np.einsum("nij,njk->nik", jac, pb.rotations[images[ok]])
         normal = np.einsum("nij,nik->jk", jac, jac)
-        squares += float(np.sum(errors ** 2))
+        parts.append(np.abs(errors).ravel())
         freedom += 2 * len(local) - 3
         rows.append({"marker": int(m), "clicks": int(len(local)), "position": position,
                      "residual": position - np.asarray(target, float), "normal": normal,
                      "sigma": np.broadcast_to(np.asarray(sigma, float), (3,)).copy()})
-    click = max(float(pb.marker_sigma), float(np.sqrt(squares / freedom)) if freedom > 0 else 0.0)
+    click = float(pb.marker_sigma)
+    if freedom > 0:  # the median of the absolute residuals as a sigma, and what the triangulations took of it
+        parts = np.concatenate(parts)
+        click = max(click, float(1.4826 * np.median(parts) * np.sqrt(len(parts) / freedom)))
     out = []
     for row in rows:
         normal = row.pop("normal")
@@ -809,49 +837,100 @@ def control_misfit(pb: Problem, exclude=()) -> float | None:
 
 def _rigid_misfit(rows: list[dict], fitted: list[int], judged: list[int]) -> float:
     """The whitened root mean square of what is left of ``judged`` after the block is laid, as one rigid body
-    with a scale, on the control points ``fitted`` (indices into ``rows``)."""
+    with a scale, on the control points ``fitted`` (indices into ``rows``): the least-squares fit by their
+    covariances (a weighted Umeyama and one step from it). A point of ``judged`` that is not among ``fitted`` is
+    whitened by its own covariance and by that of the fit taken to where it is: what is left of it is then, for
+    correct data, one in units of what is known. Raises a ValueError where ``fitted`` do not place a body."""
     from ..core import geometry
 
     src = np.array([rows[k]["position"] for k in fitted])
     dst = np.array([rows[k]["position"] - rows[k]["residual"] for k in fitted])
     weights = np.array([3.0 / np.trace(rows[k]["covariance"]) for k in fitted])
     m = geometry.umeyama(src, dst, with_scale=True, weights=weights)
+    centre = (src @ m[:3, :3].T + m[:3, 3]).mean(axis=0)
+
+    def laid(k):  # the point on the fitted body, what is left of it, and its derivative by the seven of the fit
+        at = m[:3, :3] @ rows[k]["position"] + m[:3, 3]
+        q = at - centre
+        jac = np.zeros((3, 7))
+        jac[:, :3] = np.eye(3)
+        jac[:, 3:6] = [[0.0, q[2], -q[1]], [-q[2], 0.0, q[0]], [q[1], -q[0], 0.0]]
+        jac[:, 6] = q
+        return at - (rows[k]["position"] - rows[k]["residual"]), jac
+
+    normal, rhs = np.zeros((7, 7)), np.zeros(7)
+    for k in fitted:
+        left, jac = laid(k)
+        whitened = np.linalg.solve(rows[k]["covariance"], jac)
+        normal += jac.T @ whitened
+        rhs -= whitened.T @ left
+    if np.linalg.cond(normal) > 1e12:
+        raise ValueError("the control points do not place a rigid body")
+    fit = np.linalg.inv(normal)
+    step = fit @ rhs
     total = 0.0
     for k in judged:
-        left = m[:3, :3] @ rows[k]["position"] + m[:3, 3] - (rows[k]["position"] - rows[k]["residual"])
-        total += float(left @ np.linalg.solve(rows[k]["covariance"], left))
+        left, jac = laid(k)
+        left = left + jac @ step
+        covariance = rows[k]["covariance"] if k in fitted else rows[k]["covariance"] + jac @ fit @ jac.T
+        total += float(left @ np.linalg.solve(covariance, left))
     return float(np.sqrt(total / (3 * len(judged))))
+
+
+def _seek_suspects(rows: list[dict]) -> tuple[list[int], list[int]]:
+    """:func:`suspect_controls` and, where the search ended on control points it could not tell apart, those
+    (marker indices, sorted; else empty)."""
+    left = list(range(len(rows)))
+    suspects = []
+    while len(left) >= SUSPECT_JUDGED:
+        try:
+            together = _rigid_misfit(rows, left, left)
+        except (ValueError, np.linalg.LinAlgError):
+            break
+        without, alone = {}, {}
+        for k in left:
+            others = [j for j in left if j != k]
+            try:
+                without[k] = _rigid_misfit(rows, others, others)
+                alone[k] = _rigid_misfit(rows, others, [k])
+            except (ValueError, np.linalg.LinAlgError):
+                continue
+        found = [k for k in without if together > SUSPECT_GAIN * without[k]
+                 and alone[k] > SUSPECT_RATIO * max(without[k], 1.0)]
+        if not found:
+            # no one to name; but a control point the others place elsewhere, and fit the block without, is
+            # reason enough not to judge the block by them all, and not to loosen anything for them
+            limit = reference_bounds(len(left) - 1)[1]
+            weak = [k for k in without if alone[k] > SUSPECT_RATIO and without[k] <= limit]
+            return suspects, sorted(rows[k]["marker"] for k in weak)
+        worst = max(found, key=alone.get)
+        # the chi-square of the others without it, against that without any other: about as low, and the data
+        # do not say which of the two is off
+        apart = 3.0 * SUSPECT_RATIO ** 2 / (3 * (len(left) - 1))
+        rivals = [k for k in without if k != worst and without[k] ** 2 - without[worst] ** 2 < apart]
+        if rivals:
+            return suspects, sorted(rows[k]["marker"] for k in [worst] + rivals)
+        suspects.append(rows[worst]["marker"])
+        left.remove(worst)
+    return suspects, []
 
 
 def suspect_controls(rows: list[dict]) -> list[int]:
     """The control points (their marker indices) that disagree with the block and with the other control points
     alike, among the ``rows`` of :func:`control_residuals`: left out, the others fit the block as one rigid body
-    :data:`SUSPECT_GAIN` times better than with it, and it stands more than :data:`SUSPECT_RATIO` times its
-    uncertainty (and theirs) off where they place it. One at a time, the worst first, while four are left: three
-    control points fit any rigid body too well to accuse a fourth of anything but a gross error, and none can be
-    judged among three. Two errors of about one size hide each other - neither, left out, lets the others fit -
-    and none is named: the limits of :func:`adjust_to_references` are what is left against those. A control point
-    that samples alone a bend of the block (the centre of a dome among four corners) cannot be told from a wrong
-    one and is named too."""
-    left = list(range(len(rows)))
-    suspects = []
-    while len(left) >= 4:
-        together = _rigid_misfit(rows, left, left)
-        worst, score = None, 0.0
-        for k in left:
-            others = [j for j in left if j != k]
-            try:
-                without = _rigid_misfit(rows, others, others)
-                alone = _rigid_misfit(rows, others, [k])
-            except (ValueError, np.linalg.LinAlgError):
-                continue
-            if together > SUSPECT_GAIN * without and alone > SUSPECT_RATIO * max(without, 1.0) and alone > score:
-                worst, score = k, alone
-        if worst is None:
-            break
-        suspects.append(rows[worst]["marker"])
-        left.remove(worst)
-    return suspects
+    :data:`SUSPECT_GAIN` times better than with it, and it stands more than :data:`SUSPECT_RATIO` times off where
+    they place it, in units of its uncertainty and of that of the place (the covariance of their fit: few
+    control points place another loosely, and what is no more than that looseness accuses nobody). One at a time,
+    the worst first, while :data:`SUSPECT_JUDGED` are left: fewer do not check each other (among four, an error
+    in height is the one number by which they are not in a plane, and it is everyone's). Where leaving out
+    another control point explains the data about as well, none of the two is named, and a control point that
+    stands off where the others place it without the gain being that clear is not named either
+    (:func:`_seek_suspects` returns those as doubtful). Two errors of about one size hide each other, or get a
+    correct control point named in their place: :func:`adjust_to_references` does not call a block judged by the
+    few left after a suspect. A control point that samples alone a deformation the block really has (the centre
+    of a dome among corners) cannot be told from a wrong one and is named too: the reader of the name is told
+    both."""
+    return _seek_suspects(rows)[0]
 
 
 def _tie_sigmas(pb: Problem, factor: float) -> Problem:
@@ -861,7 +940,7 @@ def _tie_sigmas(pb: Problem, factor: float) -> Problem:
 
 
 def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progress | None = None,
-                         solver: str = "auto") -> tuple[Result, dict]:
+                         solver: str = "auto", keep_controls: bool = False) -> tuple[Result, dict]:
     """:func:`adjust` of a block that has to honour its control points (the comment at
     :data:`REFERENCE_CONFIDENCE` says what is done and why it is hedged). The block is adjusted by the stated
     weights; if its control points - the suspects among them set aside (:func:`suspect_controls`) - are then
@@ -870,7 +949,13 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
     data give. The path ends without that where the photos would move more than :data:`BLOCK_SHIFT_MAX` times
     what the control points were off, the factor would pass :data:`TIE_SIGMA_MAX`, :data:`REFERENCE_STAGES`
     adjustments were made or the misfit stopped falling; the block returned is then the one with the lowest
-    misfit among those within the limits - the one of the stated weights if no other is.
+    misfit among those within the limits - the one of the stated weights if no other is. With a suspect set aside
+    and fewer than :data:`SUSPECT_JUDGED` control points left, the block is adjusted without it by the stated
+    weights and not judged: so few cannot tell which of them is the wrong one. Nor is it judged where the data
+    do not say which of several control points is off (``doubtful``: all stay in the adjustment), and the tie
+    points are never loosened for fewer than :data:`SUSPECT_JUDGED` control points. ``keep_controls``: no suspect
+    is sought - the word of who knows the control points to be right, where one of them was set aside because it
+    alone samples a deformation of the block.
 
     A block that honours its control points by the stated weights is the block :func:`adjust` gives. A block with
     GNSS positions of its photos, with its rolling shutter in the adjustment, or without three control points to
@@ -880,15 +965,18 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
     before that of the block as given; its ``cost`` and RMS are in units of the sigmas of its own adjustment -
     and the record: ``misfit_before`` (the block as given), ``misfit_after``, ``expected`` and ``bound`` (of
     correct data), ``factor`` (of the block returned), ``honoured`` (None when it was not judged), ``reason``
-    (None, or one of the ``REFERENCES_*`` words), ``suspects`` (marker indices), ``controls`` (per control point
+    (None, or one of the ``REFERENCES_*`` words), ``suspects`` (marker indices), ``doubtful`` (marker indices: one
+    of them is off, the data do not say which), ``judged`` (how many control points the misfit is of: those
+    triangulated, without the suspects), ``keep_controls`` (as asked), ``controls`` (per control point
     of the block returned: ``marker``, ``clicks``, ``error`` - the length of its residual, units of the problem -,
-    ``ratio``, ``suspect``), ``click_sigma`` (pixels), ``shift`` and ``shift_allowed`` (how far the photos moved
-    from the stated-weights adjustment, root mean square, and how far they may), ``focal_change`` (the largest
-    relative change of a focal length between the two) and ``stages`` (per adjustment: ``factor``, ``misfit``,
-    ``shift``, ``iterations``, ``seconds``, ``termination``, ``function_tolerance``, ``kept``)."""
+    ``ratio``, ``suspect``, ``doubtful``), ``click_sigma`` (pixels), ``shift`` and ``shift_allowed`` (how far the
+    photos moved from the stated-weights adjustment, root mean square, and how far they may), ``focal_change``
+    (the largest relative change of a focal length between the two) and ``stages`` (per adjustment: ``factor``,
+    ``misfit``, ``shift``, ``iterations``, ``seconds``, ``termination``, ``function_tolerance``, ``kept``)."""
     progress = as_progress(progress)
     record = {"misfit_before": None, "misfit_after": None, "expected": None, "bound": None, "factor": 1.0,
-              "honoured": None, "reason": None, "suspects": [], "controls": [], "click_sigma": None, "shift": None,
+              "honoured": None, "reason": None, "suspects": [], "doubtful": [], "judged": None,
+              "keep_controls": bool(keep_controls), "controls": [], "click_sigma": None, "shift": None,
               "shift_allowed": None, "focal_change": None, "stages": []}
     rows = control_residuals(pb) if pb.gcps else []
     before = _misfit(rows)
@@ -912,54 +1000,107 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
                        "function_tolerance": float(tolerance), "kept": True})
         return res
 
+    def set_aside(found):
+        for m in found:
+            log.warning("camera optimisation: control point %d disagrees with the block and with the other control "
+                        "points, and is left out of the adjustment. Either its coordinates or its measurements in "
+                        "the photos are wrong - correct them, or switch it off, and optimise again -, or it is "
+                        "right and the block is really deformed where it alone can tell: then optimise again "
+                        "keeping every control point (keep_controls)", m)
+        suspects.extend(found)
+        return replace(pb, gcps=[g for g in pb.gcps if g[0] not in suspects])
+
+    def doubt(markers):
+        log.warning("camera optimisation: control point %s: the others place it elsewhere, but the data do not say "
+                    "for sure that it is the wrong one, nor which if they are several (or the block is really "
+                    "deformed there): all of them stay in the adjustment, the control points are not said to be "
+                    "honoured and the tie points keep their sigma. Check their coordinates and their measurements "
+                    "in the photos; more control points would tell them apart", ", ".join(str(m) for m in markers))
+        return [int(m) for m in markers]
+
+    # suspects are sought on the block as given, which no adjustment has yet bent towards a wrong coordinate
+    suspects, doubtful, loose = [], [], pb
+    if not keep_controls:
+        found, doubtful = _seek_suspects(rows)
+        if doubtful:
+            doubtful = doubt(doubtful)
+        if found and _misfit(rows, found) is not None:
+            loose = set_aside(found)
     # by the stated weights; a block off its control points as given is taken there without the last digits, which
     # are asked for only if it then honours them (the adjustment adjust() makes)
-    tolerance = FUNCTION_TOLERANCE if before <= bound else REFERENCE_FUNCTION_TOLERANCE
-    stated = run(pb, 1.0, tolerance, 0.0, 0.3)
+    tolerance = FUNCTION_TOLERANCE if before <= bound and not suspects else REFERENCE_FUNCTION_TOLERANCE
+    stated = run(loose, 1.0, tolerance, 0.0, 0.3)
     first = stated
     rows = control_residuals(problem_at(pb, stated))
-    suspects = suspect_controls(rows)
-    if len(rows) - len(suspects) < 3 or _misfit(rows, suspects) is None:
-        suspects = []
-    misfit = _misfit(rows)
+    misfit = _misfit(rows, suspects)
     if misfit is None:  # the control points no longer triangulate: the result stands, unjudged
         record["reason"] = REFERENCES_FEW
         return stated, record
     stages[-1]["misfit"] = misfit
-    loose = pb
-    if suspects:  # set aside: the block is adjusted again without them, and judged by the others
-        for m in suspects:
-            log.warning("camera optimisation: control point %d disagrees with the block and with the other control "
-                        "points: it is left out of the adjustment; its coordinates and its measurements in the "
-                        "photos are to check",
-                        m)
+    back = [m for m in suspects for r in rows if r["marker"] == m and r["ratio"] <= SUSPECT_RATIO]
+    if back:  # the block adjusted on the others passes by them: it was deformed there, they were not wrong
+        log.info("camera optimisation: control point %s fits the block adjusted without it and is taken back in",
+                 ", ".join(str(m) for m in back))
+        suspects[:] = [m for m in suspects if m not in back]
         loose = replace(pb, gcps=[g for g in pb.gcps if g[0] not in suspects])
         stages[-1]["kept"] = False
-        stated = run(problem_at(loose, stated), 1.0, tolerance, 0.3, 0.1)
+        stated = run(problem_at(loose, stated), 1.0, tolerance, 0.3, 0.05)
         rows = control_residuals(problem_at(pb, stated))
         misfit = _misfit(rows, suspects)
         if misfit is None:
             record["reason"] = REFERENCES_FEW
             return stated, record
         stages[-1]["misfit"] = misfit
-    start = len(stages) - 1  # the stage of the stated weights the others are measured from
+    if not keep_controls and not doubtful:  # and again where the stated weights leave the block
+        found, doubtful = _seek_suspects([r for r in rows if r["marker"] not in suspects])
+        if doubtful:
+            doubtful = doubt(doubtful)
+        if found and _misfit(rows, suspects + found) is not None:
+            loose = set_aside(found)
+            stages[-1]["kept"] = False
+            stated = run(problem_at(loose, stated), 1.0, tolerance, 0.3, 0.1)
+            rows = control_residuals(problem_at(pb, stated))
+            misfit = _misfit(rows, suspects)
+            if misfit is None:
+                record["reason"] = REFERENCES_FEW
+                return stated, record
+            stages[-1]["misfit"] = misfit
     driving = [r for r in rows if r["marker"] not in suspects]
     expected, bound = reference_bounds(len(driving))
-    record.update(expected=expected, bound=bound, suspects=[int(m) for m in suspects])
-    log.info("camera optimisation: tie points at their sigma, control points at %.2f times their uncertainty "
-             "(correct ones: %.2f, %.2f at most; %d iterations, %s)", misfit, expected, bound, stated.iterations,
-             stated.termination)
+    record.update(expected=expected, bound=bound, suspects=[int(m) for m in suspects], doubtful=doubtful,
+                  judged=len(driving))
+    # doubtful control points, or a suspect and few left: they vouch for no block, loosened or not
+    undecided = bool(doubtful) or (bool(suspects) and len(driving) < SUSPECT_JUDGED)
+    unchecked = len(driving) < SUSPECT_JUDGED  # too few to have named a wrong one: nothing is loosened for them
+    if tolerance != FUNCTION_TOLERANCE and (misfit <= bound or undecided or unchecked):
+        tolerance = FUNCTION_TOLERANCE  # the stated weights are kept: to the last digit
+        stages[-1]["kept"] = False
+        stated = run(problem_at(loose, stated), 1.0, tolerance, 0.4, 0.2)
+        rows = control_residuals(problem_at(pb, stated))
+        misfit = _misfit(rows, suspects)
+        if misfit is None:
+            record["reason"] = REFERENCES_FEW
+            return stated, record
+        stages[-1]["misfit"] = misfit
+        driving = [r for r in rows if r["marker"] not in suspects]
+    start = len(stages) - 1  # the stage of the stated weights the others are measured from
+    log.info("camera optimisation: tie points at their sigma, %d control points at %.2f times their uncertainty "
+             "(correct ones: %.2f, %.2f at most; %d iterations, %s)", len(driving), misfit, expected, bound,
+             stated.iterations, stated.termination)
     best, best_rows, best_stage, reason = stated, rows, start, None
-    if misfit <= bound:
-        if tolerance != FUNCTION_TOLERANCE:  # honoured as stated: to the last digit
-            best = run(problem_at(loose, stated), 1.0, FUNCTION_TOLERANCE, 0.4, 0.6)
-            best_rows = control_residuals(problem_at(pb, best))
-            best_stage = len(stages) - 1
-            stages[-1]["misfit"] = misfit = _misfit(best_rows, suspects) or misfit
-    else:
+    if undecided:
+        reason = REFERENCES_DOUBT if doubtful else REFERENCES_FEW_LEFT
+        if not doubtful:
+            log.warning("camera optimisation: with control point %s set aside the block is judged by %d control "
+                        "points only, too few to be sure which of them is the wrong one (two wrong by the same "
+                        "amount get a correct one accused): the control points are not said to be honoured, and "
+                        "the tie points keep their sigma", ", ".join(str(m) for m in suspects), len(driving))
+    elif misfit > bound and unchecked:
+        reason = REFERENCES_UNCHECKED
+    elif misfit > bound:
         allowed = BLOCK_SHIFT_MAX * float(np.sqrt(np.mean([r["residual"] @ r["residual"] for r in driving])))
         record["shift_allowed"] = allowed
-        current, factor, lowest, done = stated, 1.0, misfit, 0.4
+        current, factor, lowest, done = stated, 1.0, misfit, 0.6 if tolerance == FUNCTION_TOLERANCE else 0.4
         while True:
             if factor >= TIE_SIGMA_MAX or len(stages) - 1 - start >= REFERENCE_STAGES:
                 reason = REFERENCES_CAP
@@ -987,7 +1128,7 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
         misfit = lowest
     for k, stage in enumerate(stages):
         stage["kept"] = k == best_stage
-    honoured = bool(misfit <= bound)
+    honoured = None if undecided else bool(misfit <= bound)
     kept = stages[best_stage]
     focal_change = max((float(abs(float(b[0]) / float(a[0]) - 1.0))
                         for a, b in zip(stated.camera_params, best.camera_params) if len(a) and float(a[0])),
@@ -997,8 +1138,9 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
                   click_sigma=best_rows[0]["click_sigma"] if best_rows else None,
                   controls=[{"marker": r["marker"], "clicks": r["clicks"],
                              "error": float(np.linalg.norm(r["residual"])), "ratio": r["ratio"],
-                             "suspect": r["marker"] in suspects} for r in best_rows])
-    if not honoured:
+                             "suspect": r["marker"] in suspects, "doubtful": r["marker"] in doubtful}
+                            for r in best_rows])
+    if honoured is False:
         log.warning("camera optimisation: the control points stay at %.2f times their uncertainty (correct ones: "
                     "%.2f at most) - %s: their coordinates, their accuracy and their measurements in the photos "
                     "are to check; the block is left as the tie points at %.3g times their sigma give it",
@@ -1006,7 +1148,11 @@ def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progr
                                     "control points are off, as with coordinates worse than their stated accuracy",
                                     REFERENCES_CAP: "the tie points cannot be loosened further",
                                     REFERENCES_STALLED: "loosening the tie points no longer brings the block "
-                                    "nearer"}.get(reason, "not honoured"), kept["factor"])
+                                    "nearer",
+                                    REFERENCES_UNCHECKED: f"{len(driving)} control points are too few to check "
+                                    f"each other (a wrong one among them could not be named), so the tie points "
+                                    f"are not loosened for them: {SUSPECT_JUDGED} or more are needed"
+                                    }.get(reason, "not honoured"), kept["factor"])
     best.iterations = sum(s["iterations"] for s in stages)
     best.seconds = sum(s["seconds"] for s in stages)
     best.reprojection_before, best.rms_before = first.reprojection_before, first.rms_before

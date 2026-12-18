@@ -570,7 +570,7 @@ class Chunk:
     def optimize_cameras(self, fit_principal_point: bool = False, use_markers: bool = True, marker_weight: int = 4,
                          progress: ProgressCallback | None = None, engine: str = "auto", gnss: str = "auto",
                          rolling_shutter: bool = False, solver: str = "auto",
-                         hold_undetermined: bool = True) -> float:
+                         hold_undetermined: bool = True, keep_controls: bool = False) -> float:
         """Global bundle adjustment; with 3 or more control points, or 2 or more control scale
         bars, they are part of it (the block bends to fit them), else ``gnss="auto"`` holds the
         block to the accurate GNSS positions of the photos (fix, float, PPK; ``"off"``: not used);
@@ -586,14 +586,17 @@ class Chunk:
         point asked for and the radial terms whose effect at the corner of the photo the block determines to worse
         than half a pixel stay those of the alignment;
         ``meta["sfm"]["optimize"]["intrinsics"]`` says which groups of which sensors and why; False refines every
-        calibration whatever the block determines). Returns the mean reprojection error in pixels; the
+        calibration whatever the block determines). ``keep_controls`` (``engine="ppg"``): no control point is set
+        aside as a suspect - the word that they are right, where one was left out because it alone samples a
+        deformation of the block (``meta["sfm"]["optimize"]["references"]``). Returns the mean reprojection error
+        in pixels; the
         control/check point, scale bar and GNSS report is in ``meta["sfm"]["optimize"]``."""
         from ..engine import sfm
 
         err = sfm.optimize_cameras(self, fit_principal_point=fit_principal_point, use_markers=use_markers,
                                    marker_weight=marker_weight, progress=as_progress(progress), engine=engine,
                                    gnss=gnss, rolling_shutter=rolling_shutter, solver=solver,
-                                   hold_undetermined=hold_undetermined)
+                                   hold_undetermined=hold_undetermined, keep_controls=keep_controls)
         if any(m.projections for m in self.markers) and sfm.resolve_optimize_engine(engine) != "ppg":
             # ours adjusts them with the block
             self.triangulate_markers()

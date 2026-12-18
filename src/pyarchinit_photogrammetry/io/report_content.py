@@ -229,8 +229,22 @@ TEXT: dict[str, tuple[str, str]] = {  # key: (Italian, English)
                           "misurano più l'accuratezza, i punti di verifica sì",
                           "tie points loosened {factor} times: the errors of the control points no longer measure "
                           "the accuracy, the check points do"),
-    "references_suspects": ("sospetti, esclusi dalla compensazione (la georeferenziazione li usa ancora): {labels}",
-                            "suspects, left out of the adjustment (the georeferencing still uses them): {labels}"),
+    "references_suspects": ("sospetti, esclusi dalla compensazione (sbagliati, oppure giusti dove il blocco è "
+                            "davvero deformato e solo loro lo vedono; la georeferenziazione li usa ancora): {labels}",
+                            "suspects, left out of the adjustment (wrong, or right where the block is really "
+                            "deformed and they alone can tell; the georeferencing still uses them): {labels}"),
+    "references_few_left": ("non giudicati: esclusi i sospetti restano {judged} punti di controllo, troppo pochi "
+                            "per essere certi di quale sia sbagliato",
+                            "not judged: without the suspects {judged} control points are left, too few to be sure "
+                            "which is the wrong one"),
+    "references_doubtful": ("non giudicati: i dati non dicono quale di questi punti sia sbagliato, restano tutti "
+                            "nella compensazione e i punti di legame non sono allentati: {labels}",
+                            "not judged: the data do not say which of these points is wrong, all stay in the "
+                            "adjustment and the tie points are not loosened: {labels}"),
+    "references_unchecked": ("meno di 5 punti di controllo non si controllano a vicenda: i punti di legame non "
+                             "sono allentati per loro",
+                             "fewer than 5 control points do not check each other: the tie points are not loosened "
+                             "for them"),
     "held_tangential": ("distorsione tangenziale", "tangential distortion"),
     "held_principal_point": ("punto principale", "principal point"),
     "held_radial": ("distorsione radiale", "radial distortion"),
@@ -1185,7 +1199,8 @@ def _focal_held_value(w: Words, value) -> str:
 def _references_value(w: Words, value) -> str | None:
     """The *control points in the adjustment* row of the optimisation (``report["references"]``, kept by
     :func:`..engine.sfm._optimize_own`): whether the block honours them, by how much the tie points were loosened
-    for it and the suspects set aside; None (no row) when they were not judged and none is a suspect."""
+    for it, the suspects set aside and the doubtful ones, and why they were not judged with those; None (no row)
+    when they were not judged for another reason."""
     if not isinstance(value, dict):
         return None
     parts = []
@@ -1194,8 +1209,14 @@ def _references_value(w: Words, value) -> str | None:
             misfit=f"{value.get('misfit_after') or 0:.2f}", bound=f"{value.get('bound') or 0:.2f}"))
         if (value.get("factor") or 1.0) > 1.0:
             parts.append(w("references_factor").format(factor=f"{value['factor']:.3g}"))
+        if not value["honoured"] and value.get("reason") == "unchecked":
+            parts.append(w("references_unchecked"))
     if value.get("suspect_labels"):
         parts.append(w("references_suspects").format(labels=", ".join(map(str, value["suspect_labels"]))))
+        if value.get("reason") == "few_left":
+            parts.append(w("references_few_left").format(judged=value.get("judged")))
+    if value.get("doubtful_labels"):
+        parts.append(w("references_doubtful").format(labels=", ".join(map(str, value["doubtful_labels"]))))
     return "; ".join(parts) or None
 
 
