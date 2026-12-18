@@ -429,14 +429,16 @@ def chunk_outlines(chunk, sections=None) -> list[tuple[dict, dict]]:
 
 class ChunkRecords:
     """The records of the units of one chunk, matched once (:func:`chunk_records`): ``records`` (key -> record, as
-    ``records.json`` holds them), ``key(sito, area, tipo, us)`` (the key of a unit, a lookup) and ``report`` (one
-    entry per unit: ``{"what", "label", "step", "reason", "ignored"}``)."""
+    ``records.json`` holds them), ``key(sito, area, tipo, us)`` (the key of a unit, a lookup), ``report`` (one
+    entry per unit: ``{"what", "label", "step", "reason", "ignored"}``) and ``rows`` (key -> its row of
+    ``us_table``, the very dict read: never written anywhere, the paradata start from it)."""
 
-    def __init__(self, project_site, records: dict, keys: dict, report: list[dict]):
+    def __init__(self, project_site, records: dict, keys: dict, report: list[dict], rows: dict | None = None):
         self.project_site = unit_text(project_site)
         self.records = records
         self._keys = keys
         self.report = report
+        self.rows: dict[str, dict] = rows or {}
 
     def key(self, sito, area, tipo, us) -> str | None:
         """The key of the record of a unit (a unit without a site takes the project's), None when it has none."""
@@ -555,7 +557,7 @@ def chunk_records(chunk, rows: list[dict], project_site, *, frame: str = "local"
             "title": title,
             "groups": _record(row, columns, frame=frame, dz=dz, fixed=fixed, usm_heights=usm_heights, scrub=scrub),
             "relations": _relations(row, rows, key_of, scrub) if RELATIONS_COLUMN in columns else []}
-    return ChunkRecords(project, records, keys, report)
+    return ChunkRecords(project, records, keys, report, {key_of[id(r)]: r for r in matched})
 
 
 def _document_chunks(document, chunks) -> list:

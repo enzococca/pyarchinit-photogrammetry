@@ -234,7 +234,9 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
 * **Esportazioni per il web**: Cloud Optimized GeoTIFF (JPEG, WebP, ZSTD), Cloud Optimized Point Cloud
   (COPC), glTF binario con la texture, Cesium 3D Tiles del modello posizionato sul globo, pacchetti di
   scena I3S (`.slpk`) del modello con la texture per ArcGIS Pro, ArcGIS Online e CesiumJS, modelli
-  leggeri con la normal map cotta dal modello completo, video di sorvolo.
+  leggeri con la normal map cotta dal modello completo, video di sorvolo. Un rilievo come sito web a sé (`ppg web
+  build`, *Pubblica sul web*), dalla 2.4.0 con i paradati, gli allegati delle schede, la licenza e gli aspetti delle
+  ricostruzioni ([web-publish.it.md](docs/gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)).
 * **Misure**: area in pianta e della superficie (DEM e modello), pendenza, esposizione e altezza dal
   suolo sotto il cursore, raster di pendenza ed esposizione, nuvola densa colorata per altezza dal suolo.
 * **Paradati**: provenienza W3C PROV (JSON-LD) di ogni prodotto esportato o pubblicato, dalle foto e

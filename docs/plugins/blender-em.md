@@ -528,18 +528,18 @@ Limits of the realistic look:
 * What the program updates in Blender clears its redo (Ctrl+Shift+Z), not its undo.
 * Closing the program closes the link, never Blender.
 
-**How well a model does.** On 17 December 2026 Qwen4-35B-A3B, on the PCSS service, was asked in Italian ten reconstructions on two synthetic
+**How well a model does.** On 17 and 18 December 2026 Qwen4-35B-A3B, on the PCSS service, was asked in Italian ten reconstructions on two synthetic
 trenches and one on a battered round tower, three times each, and what it built was measured (heights within 5 cm, plan within 10 %). With the tools as they
 are now:
 
 | | last round | all the rounds, while the tools were being mended |
 |---|---|---|
-| first trench | 14 of 15 | 12 to 15 of 15, in 16 rounds |
-| second trench, the control (not asked again after the last changes, on towers that lean) | 14 of 15 | 11 to 15 of 15, in 9 rounds |
-| battered tower | 3 of 3 | 1 to 3 of 3, in 10 rounds |
+| first trench | 15 of 15 | 12 to 15 of 15, in 17 rounds |
+| second trench, the control | 14 of 15 | 11 to 15 of 15, in 10 rounds |
+| battered tower | 3 of 3 | 1 to 3 of 3, in 11 rounds |
 
 A first round, before the plugin made the solids itself, had given 5 of 15. The tools were improved on the first trench, so it says little of other sites, and two messages were mended after a failure seen on the control: it is not
-wholly apart either. On the trenches about one request in ten failed over all the rounds; on the tower 7 of 30. Check the measures. What failed: a hypothesis built and then not
+wholly apart either. On the trenches about one request in ten failed over all the rounds; on the tower 7 of 33. Check the measures. What failed: a hypothesis built and then not
 proposed, the opening of a door measured wrong, a base in two steps with the step at the wrong height, a tower begun from the ground instead of from the top of its remains, an arch begun 30 cm below the piers it had measured. Neither real remains nor
 other models were tried.
 
@@ -553,6 +553,23 @@ the epochs. The viewer shows them in the legend of *Unit volumes*, coloured by e
 volumes in no group go under *No group*, with the program's colours. Only names, colours and unit numbers are sent:
 nothing of the Blender scene (paths, reference system, shift) reaches the site, and without a readable em.json the
 site is built without groups.
+
+**The looks of the hypotheses.** Since pyarchinit-photogrammetry 2.4.0 the site can show a hypothesis as it looks in
+Blender, in place of its translucent volume, with the switches *Remains*, *Reconstruction* and *Both*
+([reconstructions, paradata and attachments](../gui/web-publish.md#reconstructions-paradata-and-attachments)). The
+program reads the look from the entry of the hypothesis in the chunk's proxies (`entry["look"]`,
+[the format](../api.md#a-survey-as-a-web-site)): a glTF binary and a picture seen from above with its bounds, both
+in the chunk's `proxies/` folder. What a look must be, for whatever writes it:
+
+* **Y up**, as glTF has it (the program turns it to the Z up of the site);
+* its positions **relative to `origin`**, the world point written with it: float32 cannot hold true coordinates, and
+  a position more than 100 km from the origin refuses the look;
+* **no Draco, meshopt, Basis or WebP**: the page carries no decoder, and a look that requires one is left out;
+* its textures **JPEG or PNG embedded** in the GLB (no file named outside it), at most 1024 pixels a side, the plan
+  picture too; at most 20,000 faces, touching the box of its volume.
+
+A look that does not fit is left out with a note of the build, and its volume stays on the site as it is. Names,
+`extras`, the generator and the metadata of the textures are removed from every look before it is published.
 
 ## Real time: how it works { #realtime }
 
