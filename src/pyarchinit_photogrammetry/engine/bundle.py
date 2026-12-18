@@ -55,6 +55,36 @@ LOSSES = ("none", "huber", "cauchy")  # on the tie points; the scale in the unit
 # along which it would gain 1e-8 of the cost per iteration for ever)
 FUNCTION_TOLERANCE = 1e-9
 ROBUST_FUNCTION_TOLERANCE = 1e-6
+# the control points against the tie points (adjust_to_references). The tie points are weighed as independent
+# measurements of pixel_sigma each, and a block has millions of them: where they disagree with the control points -
+# a long strip that bends between them, a lens model that is not quite the lens - they outvote a handful of
+# coordinates by orders of magnitude, and the adjustment leaves the block decimetres off points said to be good to
+# centimetres (Tell Tuqan, 2026-12-18: 993 photos along a ring of 2 km, 20.7 M observations, 7 control points of
+# 2-3 cm; the adjustment by the stated weights, converged, ends 64 cm off them - their residuals 13.8 times their
+# accuracy - and the 4 check points 95 cm off). Their errors are not independent - the same lens model and the
+# same pose behind every observation of a photo -, so the sigma of the tie points is raised by one factor for all
+# of them until the block honours its control points: the root mean square of their residuals over their accuracy
+# (control_misfit: the markers triangulated from their measurements in the photos) is within REFERENCE_MISFIT -
+# half their accuracy: what the tie points still pull the block off them then adds about a tenth to their own
+# error (sqrt(1 + 0.5^2)). The measurements of the markers keep their sigma: a few per photo, each made on its
+# own. A block that honours its control points by the stated weights keeps them (the trench of the tests). The
+# factor starts at the misfit the stated weights leave, over REFERENCE_MISFIT - the misfit falls as the factor
+# rises -, is multiplied again by what is left of it, TIE_SIGMA_STEP at least, while the control points are not
+# honoured and the misfit still falls (a control point that disagrees with its own measurements in the photos is
+# not honoured by any weight), and never passes TIE_SIGMA_MAX. Tuqan, each adjustment converged at 1e-9, the
+# markers weighed with the tie points: factor 1 -> control 64.3 cm, check 94.6 cm; 3 -> 33.9, 51.2; 10 -> 12.1,
+# 22.2; 30 -> 5.0, 19.3; 100 -> 4.0, 19.3; 300 -> 3.9, 19.3 - the check points follow the control points down and
+# then stay: nothing is overfitted. With the markers at their own sigma: 22.6 -> control 3.8 cm (0.83 of their
+# accuracy), check 18.0 cm; 46 -> 1.2 cm (0.26), 17.6 cm. The adjustments of the path stop at
+# REFERENCE_FUNCTION_TOLERANCE (Ceres' default): the last digits of such a block are a crawl along its weakest
+# bend (Tuqan at 1e-9: 14 iterations to six digits of the cost, 44 more for the seventh; by the stated weights
+# 11 iterations at 1e-6 and 53 at 1e-9 leave the same 13.83), and they are asked for only where the stated weights
+# are kept
+REFERENCE_MISFIT = 0.5
+TIE_SIGMA_STEP = 1.5
+TIE_SIGMA_MAX = 1000.0
+MISFIT_STILL_FALLS = 0.9  # a stage that leaves the misfit above this share of the one before ends the path
+REFERENCE_FUNCTION_TOLERANCE = 1e-6
 NATIVE_MISSING = "the native core with the bundle adjustment (API 12) is not installed"
 INTRINSICS_MISSING = "the native core with the covariance of the intrinsics (API 18) is not installed"
 # the camera optimisation refines each group of the intrinsics of a camera only where the block determines it
@@ -506,7 +536,7 @@ _SCIPY_STATUS = {-1: "improper_input", 0: "max_iterations", 1: "gradient", 2: "f
 
 
 def _adjust_scipy(pb: Problem, max_iterations: int, progress: Progress, loss: str, loss_scale: float,
-                  held: int) -> Result:
+                  held: int, function_tolerance: float = FUNCTION_TOLERANCE) -> Result:
     """The trust-region least squares of scipy (the reference). scipy weighs every residual by a robust
     loss where the native solver weighs the tie points only: a loss is taken on a problem of tie points alone."""
     from scipy.optimize import least_squares
@@ -519,7 +549,7 @@ def _adjust_scipy(pb: Problem, max_iterations: int, progress: Progress, loss: st
     x0, r0, rep0 = _start(model, progress, "scipy", held)
     t0 = time.perf_counter()
     sol = least_squares(model.residuals, x0, jac_sparsity=model.sparsity(), method="trf", tr_solver="lsmr",
-                        x_scale="jac", max_nfev=max_iterations, xtol=1e-9, ftol=FUNCTION_TOLERANCE, gtol=1e-9,
+                        x_scale="jac", max_nfev=max_iterations, xtol=1e-9, ftol=function_tolerance, gtol=1e-9,
                         loss="linear" if loss == "none" else loss, f_scale=loss_scale)
     seconds = time.perf_counter() - t0
     rot, cen, params, pts, mks, rs, bias = model.unpack(sol.x)
@@ -533,13 +563,13 @@ def _adjust_scipy(pb: Problem, max_iterations: int, progress: Progress, loss: st
 
 
 def _adjust_native(pb: Problem, max_iterations: int, progress: Progress, loss: str, loss_scale: float,
-                   held: int) -> Result:
+                   held: int, function_tolerance: float = FUNCTION_TOLERANCE) -> Result:
     """The Levenberg-Marquardt of the core (``ppg_core.bundle_adjust``), reported once per iteration."""
     fn = _native_function("bundle_adjust")
     model = _Model(pb)
     x0, r0, rep0 = _start(model, progress, "native", held)
     options = {"max_iterations": int(max_iterations), "loss": loss, "loss_scale": float(loss_scale),
-               "linear_solver": "auto", "function_tolerance": FUNCTION_TOLERANCE}
+               "linear_solver": "auto", "function_tolerance": float(function_tolerance)}
     span = max(int(max_iterations), 1)
 
     def report(iteration: int, cost: float) -> None:  # raises on cancel, as every step's progress does
@@ -563,7 +593,7 @@ def _adjust_native(pb: Problem, max_iterations: int, progress: Progress, loss: s
                  termination not in ("max_iterations", "no_progress"), cost=float(out["cost"]),
                  gradient_max=float(out["gradient_max"]), solver="native", seconds=seconds,
                  linear_solver=str(out["linear_solver"]), termination=termination)
-    tolerance = FUNCTION_TOLERANCE if loss == "none" else max(FUNCTION_TOLERANCE, ROBUST_FUNCTION_TOLERANCE)
+    tolerance = function_tolerance if loss == "none" else max(function_tolerance, ROBUST_FUNCTION_TOLERANCE)
     progress(1.0, f"Reprojection error {res.reprojection_before:.3f} -> {res.reprojection_after:.3f} px (native, "
                   f"{res.linear_solver}, {res.iterations} iterations, {termination}, function tolerance {tolerance:g})")
     return res
@@ -620,7 +650,7 @@ def _from_native(out: dict) -> tuple:
 
 
 def adjust(pb: Problem, max_iterations: int = 100, progress: Progress | None = None, solver: str = "auto",
-           loss: str = "none", loss_scale: float = 1.0) -> Result:
+           loss: str = "none", loss_scale: float = 1.0, function_tolerance: float | None = None) -> Result:
     """Least squares of every residual of ``pb`` (see the module docstring) by ``solver``: ``"scipy"``
     the trust-region least squares of scipy (the reference), ``"native"`` the Levenberg-Marquardt of the
     core (API 12), ``"auto"`` the native one since it passed its gate (:data:`NATIVE_BY_DEFAULT`; it was
@@ -632,7 +662,9 @@ def adjust(pb: Problem, max_iterations: int = 100, progress: Progress | None = N
     loss on a problem of tie points alone (ValueError otherwise), and on the fallback from the native
     solver a block with references is adjusted with the squared loss, ``fallback`` saying so. Tie points
     with fewer than two observations in front of a camera cannot be adjusted: they are left out of the
-    adjustment and stay where they start (the RMS figures of the result are of the rest)."""
+    adjustment and stay where they start (the RMS figures of the result are of the rest).
+    ``function_tolerance``: the relative decrease of the cost that ends the adjustment (None:
+    :data:`FUNCTION_TOLERANCE`)."""
     if solver not in SOLVERS:
         raise ValueError(f"solver {solver!r}: auto, native or scipy")
     if loss not in LOSSES:
@@ -645,7 +677,10 @@ def adjust(pb: Problem, max_iterations: int = 100, progress: Progress | None = N
     held = int(len(keep) - keep.sum())
     solved = pb if held == 0 else _without_held(pb, keep)
     run = _adjust_native if chosen == "native" else _adjust_scipy
-    res = run(solved, max_iterations, progress, loss, loss_scale, held)
+    tolerance = FUNCTION_TOLERANCE if function_tolerance is None else float(function_tolerance)
+    if not tolerance > 0:
+        raise ValueError(f"function_tolerance must be positive, not {function_tolerance}")
+    res = run(solved, max_iterations, progress, loss, loss_scale, held, tolerance)
     res.fallback = fallback
     if held:
         points = np.array(pb.points, float)
@@ -655,6 +690,120 @@ def adjust(pb: Problem, max_iterations: int = 100, progress: Progress | None = N
 
 
 _adjust_for_the_walk = adjust  # the radial walk (_radial_walk) adjusts with this one, whatever replaces adjust
+
+
+def control_misfit(pb: Problem) -> float | None:
+    """How far the block of ``pb`` is from its control points, in units of their accuracy: every control point
+    with two measurements in the photos or more is triangulated from them on the cameras as they are (the marker
+    of the adjustment is not asked: it is pulled by the coordinates it is compared with), and the root mean square
+    of the differences from its coordinates over their sigmas is returned, the three axes together. None with
+    fewer than three such control points: they do not place a block."""
+    import pycolmap
+
+    from ..core import geometry
+
+    cams = [pycolmap.Camera(model=m, width=int(w), height=int(h), params=list(map(float, p)))
+            for m, p, w, h in pb.cameras]
+    ratios = []
+    for m, target, sigma in pb.gcps:
+        sel = np.flatnonzero(pb.mobs_marker == m)
+        if len(sel) < 2:
+            continue
+        views, rays = [], []
+        for k in sel:
+            i = int(pb.mobs_image[k])
+            world_from_cam = np.eye(4)
+            world_from_cam[:3, :3] = pb.rotations[i].T
+            world_from_cam[:3, 3] = pb.centres[i]
+            views.append(geometry.PinholeView(world_from_cam))
+            rays.append(np.asarray(cams[int(pb.image_camera[i])].cam_from_img(pb.mobs_xy[k][None]))[0, :2])
+        try:
+            position = geometry.triangulate(views, np.asarray(rays))
+        except ValueError:  # fewer than two measurements the lens model can invert
+            continue
+        ratios.append((position - np.asarray(target, float)) / np.broadcast_to(np.asarray(sigma, float), (3,)))
+    if len(ratios) < 3:
+        return None
+    return float(np.sqrt(np.mean(np.square(ratios))))
+
+
+def _tie_sigmas(pb: Problem, factor: float) -> Problem:
+    """``pb`` with the sigma of its tie points multiplied by ``factor``, and with it the prior of the rolling
+    shutter, which is in their pixels. The measurements of the markers keep theirs: a handful per photo, each
+    made on its own."""
+    if factor == 1.0:
+        return pb
+    return replace(pb, pixel_sigma=pb.pixel_sigma * factor, rs_sigma=np.asarray(pb.rs_sigma, float) * factor,
+                   rs_sigma_angular=np.asarray(pb.rs_sigma_angular, float) * factor)
+
+
+def adjust_to_references(pb: Problem, max_iterations: int = 100, progress: Progress | None = None,
+                         solver: str = "auto") -> tuple[Result, dict]:
+    """:func:`adjust` of a block that has to honour its control points (see :data:`REFERENCE_MISFIT`). The block
+    is adjusted by the stated weights first; where that leaves the control points farther than
+    :data:`REFERENCE_MISFIT` of their accuracy, the sigma of the tie points is raised by one factor - the misfit
+    left over :data:`REFERENCE_MISFIT`, then again by what is left of it, :data:`TIE_SIGMA_STEP` at least - each
+    adjustment from the end of the one before, until the control points are within it, the misfit stops falling
+    or the factor is at :data:`TIE_SIGMA_MAX`. A block that honours its control points by the stated weights is
+    the block :func:`adjust` gives. A block without three control points to triangulate, or with GNSS positions
+    of its photos beside them (two kinds of references, weighed against each other by their accuracies), is
+    adjusted once, as stated. Returns the result of the last
+    adjustment - its iterations and seconds those of all of them, its reprojection error before that of the block
+    as given - and the record: ``misfit_before``, ``misfit_after`` (None: no control points to judge),
+    ``factor`` (of the last adjustment), ``honoured`` (the misfit after is within :data:`REFERENCE_MISFIT`; None
+    without a misfit) and ``stages``, per adjustment its ``factor``, ``misfit``, ``iterations``, ``seconds``,
+    ``termination`` and ``function_tolerance``."""
+    progress = as_progress(progress)
+    before = None if pb.gnss else control_misfit(pb)
+    record = {"misfit_before": before, "misfit_after": None, "factor": 1.0, "honoured": None, "stages": []}
+    if before is None:
+        return adjust(pb, max_iterations=max_iterations, progress=progress, solver=solver), record
+    stages = record["stages"]
+    current, factor, done = pb, 1.0, 0.0
+    # a block off its control points is first taken to where the stated weights leave it, without the last digits
+    # of that: they are asked for only if the block then honours them (the adjustment adjust() makes)
+    tolerance = FUNCTION_TOLERANCE if before <= REFERENCE_MISFIT else REFERENCE_FUNCTION_TOLERANCE
+    while True:
+        share = 0.5 * (1.0 - done)  # half of what is left of the progress to each adjustment
+        res = adjust(_tie_sigmas(current, factor), max_iterations=max_iterations, progress=progress.sub(done, share),
+                     solver=solver, **({} if tolerance == FUNCTION_TOLERANCE else {"function_tolerance": tolerance}))
+        done += share
+        current = problem_at(pb, res)
+        misfit = control_misfit(current)
+        if misfit is None:  # the control points no longer triangulate: nothing to steer by, the result stands
+            misfit = float("inf")
+        stages.append({"factor": float(factor), "misfit": misfit if np.isfinite(misfit) else None,
+                       "iterations": int(res.iterations),
+                       "seconds": float(res.seconds), "termination": res.termination,
+                       "function_tolerance": float(tolerance), "reprojection_before": res.reprojection_before,
+                       "rms_before": res.rms_before})
+        log.info("camera optimisation: tie points at %.3g times their sigma, control points at %.2f times their "
+                 "accuracy (%d iterations, %s)", factor, misfit, res.iterations, res.termination)
+        if misfit <= REFERENCE_MISFIT:
+            if factor == 1.0 and tolerance != FUNCTION_TOLERANCE:  # honoured as stated: to the last digit
+                tolerance = FUNCTION_TOLERANCE
+                continue
+            break
+        falls = np.isfinite(misfit) and (len(stages) < 2 or misfit <= MISFIT_STILL_FALLS * stages[-2]["misfit"])
+        if factor >= TIE_SIGMA_MAX or not np.isfinite(misfit) or (factor > 1.0 and not falls):
+            break
+        # the misfit falls as the factor rises: by what is left of it
+        factor = min(factor * max(misfit / REFERENCE_MISFIT, TIE_SIGMA_STEP), TIE_SIGMA_MAX)
+        tolerance = REFERENCE_FUNCTION_TOLERANCE
+    record.update(misfit_after=misfit if np.isfinite(misfit) else None, factor=float(factor),
+                  honoured=bool(misfit <= REFERENCE_MISFIT))
+    if not record["honoured"]:
+        log.warning("camera optimisation: the control points stay at %.2f times their accuracy with the tie points "
+                    "at %.3g times their sigma: their coordinates, their accuracy or their measurements in the "
+                    "photos are to check", misfit, factor)
+    res.iterations = sum(s["iterations"] for s in stages)
+    res.seconds = sum(s["seconds"] for s in stages)
+    res.reprojection_before, res.rms_before = stages[0].pop("reprojection_before"), stages[0].pop("rms_before")
+    for stage in stages[1:]:
+        del stage["reprojection_before"], stage["rms_before"]
+    progress(1.0, f"Reprojection error {res.reprojection_before:.3f} -> {res.reprojection_after:.3f} px, control "
+                  f"points at {misfit:.2f} times their accuracy")
+    return res, record
 
 
 def evaluate(pb: Problem, loss: str = "none", loss_scale: float = 1.0) -> Evaluation:

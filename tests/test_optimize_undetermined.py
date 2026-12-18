@@ -1249,13 +1249,15 @@ def test_the_guard_runs_our_adjustment_again_with_what_ran_away_held(tmp_path, m
     real = bundle.adjust
 
     def sliding(change):
-        problems = []
+        problems, starts = [], []
 
         def adjust(pb, **kwargs):
-            problems.append(copy.deepcopy(pb.free_intrinsics))
+            if not problems or pb.free_intrinsics != problems[-1]:  # once per run: a run may adjust in stages
+                problems.append(copy.deepcopy(pb.free_intrinsics))
+                starts.append(np.asarray(pb.cameras[0][1], float))
             res = real(pb, **kwargs)
-            if len(problems) == 1:  # the first run slides along the valley
-                start = np.asarray(pb.cameras[0][1], float)
+            if len(problems) == 1:  # the first run slides along the valley, from where it started
+                start = starts[0]
                 res.camera_params[0] = change(np.array(res.camera_params[0], float), start)
             return res
 

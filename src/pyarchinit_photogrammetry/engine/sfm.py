@@ -3544,7 +3544,9 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
     :func:`bundle.adjust` (``report["solver"]`` says which ran). ``hold_undetermined``: each group of the
     intrinsics of a camera is refined only where the block determines it (:func:`_calibration_check`,
     ``report["intrinsics"]``), and an adjustment that moves a focal length or a first radial term it refined too
-    far (:func:`bundle.runaways`) runs again from the same start with that group of that camera held."""
+    far (:func:`bundle.runaways`) runs again from the same start with that group of that camera held. The
+    adjustment is :func:`bundle.adjust_to_references`: the block honours its control points
+    (``report["references"]``)."""
     from dataclasses import replace
 
     from ..markers import gcp
@@ -3613,7 +3615,8 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
             index = bundle.intrinsic_groups(pb.cameras[c][0])
             gone = {k for group in groups for k in index[group]}
             pb.free_intrinsics[c] = [k for k in pb.free_intrinsics[c] if k not in gone]
-        res = bundle.adjust(pb, max_iterations=200, progress=progress.sub(0.05, 0.85), solver=solver)
+        res, references = bundle.adjust_to_references(pb, max_iterations=200, progress=progress.sub(0.05, 0.85),
+                                                      solver=solver)
         moved = {c: bundle.runaways(model, params, res.camera_params[c], pb.free_intrinsics[c])
                  for c, (model, params, *_size) in enumerate(pb.cameras)} if check["checked"] else {}
         moved = {c: groups for c, groups in moved.items() if groups}
@@ -3644,7 +3647,7 @@ def _optimize_own(chunk: Chunk, fit_principal_point: bool, use_markers: bool, gn
               "control_points": len(pb.gcps), "scale_bars": len(pb.bars), "gnss_positions": len(pb.gnss),
               "gnss_bias": {str(f): [float(v) for v in lin @ b] for f, b in res.bias.items()},
               "gnss": {"mode": gnss, "photos": len(held), "states": _gnss_states(held)},
-              "focal_held": focal_held, "intrinsics": check}
+              "focal_held": focal_held, "intrinsics": check, "references": references}
     if res.rolling_shutter is not None:
         speed = np.linalg.norm(lin @ res.rolling_shutter[:, :3].T, axis=0)
         report["rolling_shutter_m"] = {"median": float(np.median(speed)), "max": float(speed.max())}
@@ -3714,8 +3717,13 @@ def optimize_cameras(chunk: Chunk, fit_principal_point: bool = False, use_marker
     markers, the GNSS positions of the photos (``gnss`` "plain", or "bias" with a bias per
     flight, the focal length refined; "auto" is "plain" with the focal length of the alignment
     kept when the positions can hold the block and no fixed points do, else "off") and the
-    ``rolling_shutter`` of the camera (a velocity per photo). On a block nothing places (fewer than
-    three control points and fewer than three positions in the adjustment: no references, or scale
+    ``rolling_shutter`` of the camera (a velocity per photo). The control points are honoured: where the tie
+    points, weighed as independent measurements, would leave the block farther from them than half their accuracy,
+    the sigma of the tie points is raised until it is within it (:func:`.bundle.adjust_to_references`;
+    ``report["references"]``: ``misfit_before`` and ``misfit_after``, the root mean square of the residuals of the
+    control points over their accuracy, the ``factor`` of the sigma, ``honoured`` and the ``stages``; None
+    throughout with GNSS positions in the adjustment or fewer than three control points). On a block nothing
+    places (fewer than three control points and fewer than three positions in the adjustment: no references, or scale
     bars alone; :attr:`bundle.Problem.absolute`) the focal length is held whatever was asked, and
     ``report["focal_held"]`` says why: photos of flat ground from one height cannot tell it from the
     depth, the two scale together at the same cost, and the native solver, a Newton method, walks

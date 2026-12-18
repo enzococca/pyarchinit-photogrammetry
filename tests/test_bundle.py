@@ -46,6 +46,108 @@ def test_a_block_comes_back_to_its_control_points(solver):
         assert res.linear_solver is None and res.termination in ("function", "gradient", "parameters")
 
 
+def _bent_control(rng, n_points=1500, bend=0.03, sigma=0.002):
+    """A block that determines its shape (cameras pitched along the strips), noisy observations, and control
+    points at its corners whose heights ask it to twist by ``bend`` metres: tie points by the thousand against
+    four coordinates."""
+    pb, truth = block(rng, n_points=n_points, tilt=0.25)
+    pb.obs_xy = pb.obs_xy + rng.normal(0, 0.3, pb.obs_xy.shape)
+    pb.mobs_xy = pb.mobs_xy + rng.normal(0, 0.3, pb.mobs_xy.shape)
+    pb.gcps = [(m, truth["markers"][m] + [0, 0, bend * (-1) ** m], np.full(3, sigma)) for m in (0, 1, 2, 3)]
+    return pb, truth
+
+
+def test_the_misfit_of_the_control_points_is_in_units_of_their_accuracy():
+    """``control_misfit``: the control points triangulated from their measurements in the photos against their
+    coordinates, over their sigmas; the marker of the problem is not asked; fewer than three control points with
+    two measurements give no misfit."""
+    pb, truth = block(np.random.default_rng(3))
+    pb.gcps = _gcps(truth, sigma=0.002)
+    assert bundle.control_misfit(pb) < 1e-6
+    pb.markers = pb.markers + 5.0  # where the adjustment has its markers does not matter
+    assert bundle.control_misfit(pb) < 1e-6
+    pb.gcps = [(m, truth["markers"][m] + [0.004, 0, 0.004], np.array([0.002, 0.002, 0.004])) for m in (0, 1, 2, 3)]
+    assert bundle.control_misfit(pb) == pytest.approx(np.sqrt((2.0 ** 2 + 0 + 1.0 ** 2) / 3), abs=1e-6)
+    assert bundle.control_misfit(bundle.replace(pb, gcps=pb.gcps[:2])) is None
+    seen_once = pb.mobs_marker != 0
+    seen_once[np.flatnonzero(pb.mobs_marker == 0)[0]] = True  # control point 0 measured in one photo
+    one = bundle.replace(pb, gcps=pb.gcps[:3], mobs_image=pb.mobs_image[seen_once],
+                         mobs_marker=pb.mobs_marker[seen_once], mobs_xy=pb.mobs_xy[seen_once])
+    assert bundle.control_misfit(one) is None
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_tie_points_do_not_outvote_the_control_points(solver):
+    """Control points the tie points disagree with: by the stated weights the adjustment leaves the block many
+    times their accuracy off them; ``adjust_to_references`` raises the sigma of the tie points - from the misfit
+    of the block as given, then as far as the misfit left asks - until the block honours them, and says so."""
+    pb, _truth = _bent_control(np.random.default_rng(5))
+    plain = bundle.adjust(pb, solver=solver, max_iterations=30)
+    assert bundle.control_misfit(bundle.problem_at(pb, plain)) > 5
+    res, record = bundle.adjust_to_references(pb, solver=solver)
+    assert record["misfit_before"] > 5 and record["honoured"] and record["misfit_after"] <= bundle.REFERENCE_MISFIT
+    assert bundle.control_misfit(bundle.problem_at(pb, res)) == pytest.approx(record["misfit_after"])
+    stages = record["stages"]
+    # by the stated weights first, without the last digits; then the factor is what the misfit left asks for
+    assert stages[0]["factor"] == 1.0 and stages[0]["misfit"] > 5
+    assert stages[1]["factor"] == pytest.approx(stages[0]["misfit"] / bundle.REFERENCE_MISFIT)
+    assert record["factor"] == stages[-1]["factor"]
+    assert all(b["factor"] >= bundle.TIE_SIGMA_STEP * a["factor"] and b["misfit"] < a["misfit"]
+               for a, b in zip(stages[1:], stages[2:]))
+    assert all(s["misfit"] > bundle.REFERENCE_MISFIT for s in stages[:-1])  # it stops at the first that honours
+    assert {s["function_tolerance"] for s in stages} == {bundle.REFERENCE_FUNCTION_TOLERANCE}
+    assert res.solver == solver and res.success
+    assert res.iterations == sum(s["iterations"] for s in stages) and res.seconds > 0
+    assert res.reprojection_before < 0.5 and res.reprojection_after < 1.0  # in pixels, whatever the sigma
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_a_block_that_honours_its_control_points_keeps_the_stated_weights(solver):
+    """Control points the block agrees with: one adjustment by the stated weights, the one ``adjust`` makes."""
+    rng = np.random.default_rng(6)
+    pb, truth = _bent_control(rng, bend=0.0, sigma=0.01)
+    res, record = bundle.adjust_to_references(pb, solver=solver)
+    assert record["misfit_before"] < bundle.REFERENCE_MISFIT and record["honoured"] and record["factor"] == 1.0
+    assert [(s["factor"], s["function_tolerance"]) for s in record["stages"]] == [(1.0, bundle.FUNCTION_TOLERANCE)]
+    plain = bundle.adjust(pb, solver=solver)
+    assert np.array_equal(res.centres, plain.centres) and np.array_equal(res.markers, plain.markers)
+    # a block given off its control points that the stated weights bring back to them: adjusted as stated, the
+    # last digits asked for once it is seen to honour them
+    perturb(pb, rng, centre=0.05, angle=0.002, point=0.05)
+    assert bundle.control_misfit(pb) > 1  # off them as given
+    res, record = bundle.adjust_to_references(pb, solver=solver)
+    assert record["misfit_before"] > 1 and record["honoured"] and record["factor"] == 1.0
+    assert [(s["factor"], s["function_tolerance"]) for s in record["stages"]] == [
+        (1.0, bundle.REFERENCE_FUNCTION_TOLERANCE), (1.0, bundle.FUNCTION_TOLERANCE)]
+    assert np.abs(res.centres - plain.centres).max() < 0.002  # the same block, as far as either solver repeats it
+
+
+def test_references_of_two_kinds_are_adjusted_as_stated(monkeypatch):
+    """GNSS positions of the photos beside the control points: the accuracies weigh them against each other, the
+    adjustment is made once; so is one without three control points to judge."""
+    pb, truth = _bent_control(np.random.default_rng(7))
+    calls = []
+    real = bundle.adjust
+    monkeypatch.setattr(bundle, "adjust", lambda problem, **kw: calls.append((problem, kw)) or real(problem, **kw))
+    with_gnss = bundle.replace(pb, gnss=[(i, c.copy(), np.full(3, 0.05), 0) for i, c in enumerate(truth["centres"])])
+    _res, record = bundle.adjust_to_references(with_gnss, solver="scipy", max_iterations=5)
+    assert record == {"misfit_before": None, "misfit_after": None, "factor": 1.0, "honoured": None, "stages": []}
+    _res, record = bundle.adjust_to_references(bundle.replace(pb, gcps=pb.gcps[:2]), solver="scipy", max_iterations=5)
+    assert record["misfit_before"] is None and record["stages"] == []
+    assert [c[0].pixel_sigma for c in calls] == [1.0, 1.0] and all("function_tolerance" not in kw for _pb, kw in calls)
+    # an adjustment by the stated weights is called as before: what stands in for adjust() in a test still does
+    calls.clear()
+    agreed, _truth = _bent_control(np.random.default_rng(7), bend=0.0, sigma=0.01)
+    bundle.adjust_to_references(agreed, solver="scipy", max_iterations=5)
+    assert len(calls) == 1 and "function_tolerance" not in calls[0][1]
+
+
+def test_the_function_tolerance_of_an_adjustment_is_checked():
+    pb, _truth = block(np.random.default_rng(8))
+    with pytest.raises(ValueError, match="function_tolerance"):
+        bundle.adjust(pb, solver="scipy", function_tolerance=0.0)
+
+
 @pytest.mark.parametrize("solver", SOLVERS)
 def test_scale_bars_give_the_size_of_a_free_block(solver):
     rng = np.random.default_rng(2)
@@ -374,6 +476,8 @@ def test_own_adjustment_of_the_trench(processed, tmp_path, monkeypatch, solver):
     assert rep["solver"]["fallback"] is None and rep["solver"]["seconds"] > 0
     assert rep["solver"]["linear_solver"] == ("dense" if solver == "native" else None)
     assert rep["focal_held"] is None and seen[-1].absolute and seen[-1].free_intrinsics == [[0, 1, 4, 5, 6, 7]]
+    refs = rep["references"]  # the control points are honoured, and by the stated weights: the block agrees with them
+    assert refs["honoured"] and refs["misfit_after"] <= bundle.REFERENCE_MISFIT and refs["factor"] == 1.0
     assert tuple(sensor.params[:2]) != focal  # refined
     # the photos of the trench have a global shutter: asked for, the velocities stay close to nothing
     ch.optimize_cameras(engine="ppg", rolling_shutter=True, solver=solver)
