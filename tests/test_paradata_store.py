@@ -81,13 +81,17 @@ def test_embargo_rules(tmp_path):
     assert not embargo_in_force(None, TODAY)  # no store: nothing to hold
 
 
-def test_unreadable_file_is_absent(tmp_path):
+def test_unreadable_file_is_held(tmp_path):
+    # a store that is there but cannot be read may hold an embargo nobody can see: the site is held, reported
     p = tmp_path / "bad.graphml"
     p.write_text("<graphml", encoding="utf-8")
     sp = read_site_paradata(p)
-    assert sp.problem and sp.licence is None and sp.embargoes == () and sp.authors == () and not sp.held
-    assert not embargo_in_force(sp, TODAY)
-    assert read_site_paradata(tmp_path / "none.graphml") is None
+    assert sp.problem and sp.licence is None and sp.embargoes == () and sp.authors == () and sp.held
+    assert embargo_in_force(sp, TODAY)
+    folder = tmp_path / "dir.graphml"
+    folder.mkdir()
+    assert read_site_paradata(folder).held
+    assert read_site_paradata(tmp_path / "none.graphml") is None  # only a store not found is absent
 
 
 def test_store_not_placed_is_held():

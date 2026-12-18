@@ -74,8 +74,9 @@ def _text(value) -> str:
 def read_site_paradata(path: Path | None) -> SiteParadata | None:
     """The licence, embargoes and authors in a site's store.
 
-    ``path`` None (the store could not be placed) -> a held site; no file -> None; a file that cannot be read ->
-    ``problem`` set and nothing else (absent, reported). The reason of an embargo is never read out.
+    ``path`` None (the store could not be placed) -> a held site; no file -> None (absent); a file that is there
+    but cannot be read -> a held site with ``problem`` set (it may hold an embargo nobody can see). The reason of an
+    embargo is never read out.
     """
     if path is None:
         return SiteParadata(held=True, problem=NOT_PLACED)
@@ -85,7 +86,7 @@ def read_site_paradata(path: Path | None) -> SiteParadata | None:
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError, UnicodeDecodeError, ValueError) as exc:
-        return SiteParadata(problem=f"paradata store unreadable: {exc}")
+        return SiteParadata(held=True, problem=f"paradata store unreadable: {exc}")
     keys = {k.get("attr.name"): k.get("id") for k in root.iter(f"{NS}key") if k.get("attr.name")}
     desc_key, attrs_key, url_key = keys.get("description"), keys.get("pyarchinit.paradata_attrs"), keys.get("url")
 

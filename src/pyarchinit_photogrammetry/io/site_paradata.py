@@ -403,8 +403,8 @@ class SiteParadata:
 
     ``licence`` is ``{"spdx", "url"}`` (the url as written), ``embargoes`` the until date of each embargo as
     written (``""`` when none was), ``authors`` the names of the authors. ``problem`` says why the store could not
-    be read (then it counts as absent) or that it holds several licences; ``held`` marks a store that could not be
-    placed: the site is then held back as if under embargo.
+    be placed or read, or that it holds several licences; ``held`` marks a store that could not be placed or read:
+    the site is then held back as if under embargo.
     """
 
     licence: dict | None = None
@@ -433,7 +433,7 @@ def _iso_date(text: str):
 
 def embargo_in_force(sp: SiteParadata | None, today) -> bool:
     """True when the site is held (its store could not be placed) or when any of its embargoes has an until date
-    that is missing, unreadable or after ``today``. No store (None) or an unreadable one holds nothing."""
+    that is missing, unreadable or after ``today``. No store (None) holds nothing."""
     if sp is None:
         return False
     if sp.held:
