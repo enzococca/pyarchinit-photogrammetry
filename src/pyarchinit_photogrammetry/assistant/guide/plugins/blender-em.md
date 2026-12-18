@@ -10,7 +10,8 @@ written: the em.json of the site, exported by PyArchInit, written by EMStudio an
 plugin itself from the US forms of the PyArchInit database connected. The plugin reads it, gives every proxy the name of its unit in the matrix - the name EMtools pairs a proxy
 with - and writes the files where an EM project keeps them.
 
-This page describes version 0.3.0 of the plugin, which needs pyarchinit-photogrammetry 2.1.0 or later.
+This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 2.1.0 or later, and 2.4.0 or later for the
+[reconstructions on request](#reconstructions).
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em).
 
@@ -62,6 +63,8 @@ Its README and source code are in the
 7. Model in Blender what the program cannot build from the DEMs - a reconstruction, a unit that is no
    longer there - and send it back with *Invia al programma* (the *PPG* panel in Blender): it comes into
    the chunk as the proxy of its unit, with its volume, area and elevations.
+8. Or ask the assistant to build the reconstruction: it proposes it as a virtual unit, and you accept it or not
+   ([Reconstructions on request](#reconstructions)).
 
 ## What it does
 
@@ -76,9 +79,10 @@ Its README and source code are in the
 | Sync with EMtools | the selection shared with EMtools 1.6 | reading the form of a unit picked in 3D; finding in 3D the unit of the matrix |
 | Proxy in Blender | EMtools makes the proxy of a unit without one, a box bound to its node, where the unit is drawn | starting the model of a unit that has no proxy in the program |
 | Import from Blender | the objects sent from Blender, into the chunk as the proxies of their units, with volume, area and elevations | the measures of what was modelled in Blender, in the program's tables, sections and in PyArchInit |
+| Reconstructions on request | what you ask the assistant, built in Blender on the remains and proposed as a virtual unit; accepted, a unit of the matrix and a proxy of the chunk | a first hypothesis to look at and retouch; its volume; the phases of a building |
 
-What stays elsewhere: the matrix is edited in EMStudio, in EMtools or in PyArchInit's forms; the
-reconstructions are modelled in Blender; the proxies of the units dug are built by the program
+What stays elsewhere: the matrix is edited in EMStudio, in EMtools or in PyArchInit's forms (the virtual units accepted go into a file
+of their own); the reconstructions are modelled in Blender, by you or by the assistant; the proxies of the units dug are built by the program
 (*Tools > Archaeology > 3D proxies of the units...*), as solids between two surfaces with their volume.
 
 ## What you need first { #before }
@@ -98,6 +102,8 @@ reconstructions are modelled in Blender; the proxies of the units dug are built 
 * **A PyArchInit database connected** in the program - optional: it gives each proxy the `node_uuid`
   of its US form, the id PyArchInit gives the unit in the em.json, so the pairing does not depend on
   names.
+* **For the reconstructions on request**, the [assistant](../gui/assistant.md) set up with a model, and *rust-blender-mcp*, which the
+  pane installs ([Install](#recon-install)).
 * **For the cameras**, the aligned cameras of the chunk with their photos where the project says they
   are.
 
@@ -344,6 +350,199 @@ The button is active while the sync is connected, unless EMtools says it refuses
 tick **Accept commands from EMStudio** in the sync panel of EMtools (it is off by default). A unit that already has a proxy in
 Blender is said, and left alone.
 
+## Reconstructions on request { #reconstructions }
+
+The assistant of the program can build in Blender, on request, the part of a structure that is lost: it reads the matrix and
+measures the remains, builds the hypothesis beside them and proposes it as a **virtual unit** of the Extended Matrix. You decide:
+only what you accept enters the matrix and the chunk. It needs pyarchinit-photogrammetry 2.4.0 or later, Blender 4.2 or later, an
+em.json linked to the chunk, and *rust-blender-mcp*, a free program that links the assistant to Blender. The rest of the plugin
+works without it.
+
+### Install { #recon-install }
+
+In the pane, under *Reconstructions*, **Install rust-blender-mcp...** says what it is about to do and asks before doing it:
+
+* it downloads version 0.5.7 of [rust-blender-mcp](https://github.com/EL4CTEO/rust-blender-mcp) (6-7 MB, Apache-2.0 licence)
+  from its GitHub release, checks its SHA-256 and keeps it in the data folder of the plugin, `bin/rust-blender-mcp-0.5.7`;
+* it installs and enables the extension **Blender MCP (Rust)** in your Blender, which from then on starts with Blender. The
+  installer of rust-blender-mcp also keeps a copy of itself in its own folder of your account.
+
+Blender must be closed. *Check the installation* shows what rust-blender-mcp finds. To remove it: in Blender, *Edit > Preferences >
+Extensions*, remove *Blender MCP (Rust)*; then delete the folder of the plugin above. **Windows on ARM**: rust-blender-mcp has no
+build for it; the reconstructions made on another computer can be reviewed and accepted there too, but not built.
+
+### How to ask { #recon-ask }
+
+1. *Open in Blender*: the assistant builds only in the Blender opened from the program. One left open by an earlier session is not
+   recognised: save and close it first.
+2. Select a unit in Blender, if you like, and ask in the *Assistant* pane. Say the height, the shape and the epoch when you know them:
+    * "Raise the wall USM 12 up to 2.40 m above its base, with the plan it has. It is of the Roman age."
+    * "Close the opening between USM 4 and USM 5 with a round arch 30 cm thick, springing from their tops."
+    * "Complete the circular structure of which USM 8 is left: same centre, thickness and height."
+    * "Reconstruct the ancient walking surface in the area of US 20: the ground of the survey 30 cm lower."
+    * "Reconstruct the tower in two phases: 4 m high in the first, raised to 6 m in the second."
+    * "Raise the round tower USM 9 up to 7 m above its base, with the same batter as the remains."
+    * "Raise the walls of the room USM 14 to 3 m, the outer faces leaning 5 degrees inwards and the inner ones upright."
+    * "Put some palms and a canal around it, to set the scene."
+3. Each hypothesis appears in the pane as a card: type, epoch, what it completes or rests on, size, volume, what it is based on and
+   what is guessed. Correct the type, the epoch, the area, or say that it is a later addition.
+4. **Accept**: it becomes a unit of the matrix (USVs, USVn or VSF, with the first free number) and its geometry a proxy of the chunk.
+   With a PyArchInit database connected you can have its US form written too: a form that is already there is never changed.
+   **Retouch in Blender** selects its objects for you to work on; **Update from Blender** brings the new shape into the chunk.
+   **Discard** takes its objects out of Blender, and one Ctrl+Z there brings them back. **Withdraw** takes an accepted one out of the
+   matrix and of the chunk.
+
+Asking again about a hypothesis not accepted yet ("make it higher") replaces it, and keeps what you had chosen.
+
+Walls, towers, stretches of a circle and arches are made by the plugin from the measures the model gives, on the plan of the remains: they
+are closed solids, with their volume. The rooms inside the walls stay open and, when the remains are in several stretches, all of them rise.
+
+**Regular plans.** The outline a survey gives of a wall is uneven, and raised as it is it would draw flutes up the whole height. Walls are
+regular: the plan taken from a unit becomes, ring by ring, straight sides with sharp corners, a circle or an ellipse, or a smooth curve when none of
+them fits and the ring has no straight sides, each room with its own shape; sides nearly parallel or square are made so. This is done without asking only when no
+point of the plan moves by more than 10 cm. The answer and the card say the greatest and the mean distance from the remains. A recess or a
+projection less than 10 cm deep is smoothed with the rest: ask for "the plan as it is in the remains" to keep every unevenness.
+
+When a regular shape would move the plan farther than that, the plan stays as it is, and the answer and the card say by how much and where, as "up to 31 cm on the north
+side of the outer face, 3.2 m from its west end: perhaps a recess or a projection, or a fallen stone; so the bumps of the remains go up the whole height". Look there. If it was built, leave the plan as it is; if it is a fallen corner or a hollow, press **Make the plan regular (moves it by up to 31 cm to the N)** on the
+card of the proposal. Only you can: the model cannot, whatever the request says, and the answer tells you of the button. The solid is made again in its place, as a retouch would,
+the card says that it was your choice, the ledger keeps it, and one Ctrl+Z in Blender takes it back. Then the shape keeps within 10 cm of at least three quarters of each outline (less for a small room), and nowhere farther than 50 cm, or
+than half the thickness of the wall, and the card says that a recess or a projection may have been closed. A plan drawn with few corners is left alone.
+
+**Rooms filled.** A model sometimes copies the corners of a plan and loses its rooms. When a proposal closes rooms of the unit it completes, the model is told once,
+and if it repeats it the card says "Fills 2 rooms of the plan of 1.USM2". Floors, roofs and vaults, by their name or their shape, are not
+counted; a block built in thin courses is. You may accept it all the same.
+
+**Battered walls.** What rises starts from the plan of the *top* of the remains, the highest level where they are still whole, and not from
+their foot, which a leaning wall has wider. The assistant reads there how many degrees the outer faces and the inner ones lean, from the
+outlines at nine heights over the upper two thirds - the rubble at the foot is left out -, with the spread between one stretch and another;
+on less than 30 cm of height, or when the stretches differ by more than 5 degrees, it says that the batter cannot be measured: give it
+yourself. When the faces lean differently - one face of a straight wall and not the other - it says from how many degrees to how many, for one batter does not describe them. It gives no number either for a batter that changes as much as it is,
+or that takes the faces aside by less than two cells of the survey. **Where the outline of the unit is drawn matters**: the program cuts the proxy out of
+the elevation model on it. Drawn at the foot of the wall, it leaves the faces as the survey has them; drawn on the edge of the top, the sides are those of
+the cut, upright whatever the wall does, and the answer says that neither batter nor lean can be read there: give them yourself. Posts and stretches of
+wall that end below the top, or thinner than 10 cm when the faces lean, are not in the plan, and the answer says how many. Where a ring - round or oval, also when no circle fits it - is gone over more than a quarter of its round, what is left does not tell a lean from a
+batter: no lean is told, the faces near the ends of the gap - which slope down there - are left out, and where one side of the faces leans differently the answer says so ("from 4 to 12 degrees")
+and gives no number for the other. With a narrower gap the lean and the batter may still be told, without those same faces. You may give any batter, for the outer faces and for the inner ones: every face is plane and has that lean. The inner faces are those around
+a room, or those of a curved wall that look to its centre: of a straight wall on its own all the faces are outer ones, its two ends included, and lean alike. The ends of a stretch of circle stay upright. When the faces would meet below the top you asked for, the solid is not made and the
+height where it stops is told. The outline of a survey, all of sides a few centimetres long, is made simpler for this, by 10 cm at most (less in a
+thin wall), and the answer says by how much.
+
+**Leaning towers.** When a whole tower leans, as where the ground has given way, its lean and its batter are told apart ("leans by about 7 degrees to the east; batter 5 degrees"; in a survey from above, which does not see what overhangs, within a degree or two for round, oval and one-room plans). With straight walls - an L, a U, several rooms - what is seen may be lean or batter:
+then it gives no batter, and says from how many degrees to how many ("leans by between 4 and 8 degrees to the east; the survey does not tell the lean from the batter"); a range whose top is more
+than twice its bottom says nothing, and no lean is told. What is raised on it stands upright, as the answer and the card say, also when you give its measures instead of the name of the
+unit. Only you make it follow the lean, with the button **Follow the axis of the remains (7.5° to NE)** on the card of the proposal, there when the survey gives the lean as a number;
+directions are bearings from north, clockwise. The model cannot, whatever the request says, and its answer tells you of the button. As with the plan made regular, the solid is made
+again in its place, the card says that it was your choice, and one Ctrl+Z in Blender takes it back.
+
+The model does not tilt it later either. On a solid raised on remains that lean, a rotation that is not about z, a mesh in place of its own, a modifier that bends it, an extrusion aslant are refused - also on what it hangs from, and on a copy of it -, and the answer tells you of the button; one that you made lean is no longer turned, mirrored or scaled differently on the three axes. It may be turned about z, moved, given a door: but the buttons make the solid again as it was when it was raised, and would take the change away. So after a change by the model the card no longer offers them, and the answer says so: to have them back the solid has to be removed and made again, then changed again. Once moved, the card no longer says how far the plan is from the remains either. For the same reason there are no buttons on solids made with an earlier version of the plugin. Nor does an instance of a collection show it a second time, since turned it would show it tilted: the model makes no instance of a collection that holds a solid raised on remains that lean, and puts no such solid into a collection that an instance already shows (the instances the model makes are known by a mark of theirs; those you make by hand in Blender are not), and duplicates it instead.
+
+A retouch you made by hand would be lost with the buttons too. So the proposal remembers, of each solid, the number of triangles and the size it had when it was raised: when they are no longer those in Blender, the buttons stay off and say why; with the retouch undone they work again. The same happens when the assistant removes a solid and makes it again under the same name, with another shape: the buttons say it was changed after it was made, and a new proposal by the assistant sets them right. A retouch that changes neither - the solid only moved, or turned - is not noticed, and the button puts it back where it was.
+
+An accepted reconstruction says how its solids are made now: when after the acceptance a solid no longer bears what said it raised upright, or leaning by your choice, or with its plan made regular - because it was made again, or changed by the model -, the card stops saying so when Blender is read again, and **Update from Blender** takes it out of the document of the hypothesis in the matrix as well. A retouch by hand that leaves the solid as it is for Blender does not change what the card says.
+
+An ancient ground is laid on the survey at the distance you say. **One lower than the survey is
+covered by it**, and by the proxy of the layer above: hide both in Blender (the eye in the list of the objects) to see it. The hypotheses
+are plain shapes, at first of one colour: they show what is supposed, not how it looked. See *Hypothesis or realistic* below.
+
+### Hypotheses and illustrative context { #recon-kinds }
+
+What is proposed as a unit is a **hypothesis**: it goes into the collection `PPG Ricostruzioni` of Blender, one
+collection per epoch, and is seen through in the 3D view of the program. Plants, water, fields, people go into
+`PPG Contesto ambientale`: they are **illustrative** - they help to read the scene, and are never proposed, nor written into the matrix,
+the chunk or PyArchInit. In the pane they can be hidden or emptied.
+
+The virtual units are written in a file of their own, `<site>.recon.em.json`, beside the em.json of the site, which is not touched:
+PyArchInit and EMtools can write it again without losing them. A unit of the same time as the one it completes has the relation
+`has_same_time` in the matrix; the US form says it in words and not as *Si lega a* or *Uguale a*, which state a physical bond.
+
+### Hypothesis or realistic { #recon-look }
+
+*Look*, in the pane, is for the whole scene. **Hypothesis**, the one it starts with, gives each reconstruction the colour of its
+epoch. **Realistic** shows it with the **masonry of the remains**: from the photographs of the model, on the best stretch of the unit it completes, the
+plugin makes a sample that repeats without seams and lays it on the hypothesis at its scale, with the courses level and at the height of the
+real ones. The first time it takes about ten seconds for each unit on a model of a million faces, and can be cancelled. Only how Blender shows the reconstructions changes: the matrix, the volumes, the US
+form, the IFC, the web site and the 3D view of the program stay those of the hypothesis.
+
+* **Material**, on the card, while *Realistic* is on: *As 1.USM2* for each unit it completes, then plaster, mud brick, wood, palm
+  leaves, ground, water. A unit without suitable photographs is listed but cannot be chosen, and the reason is below. The plugin starts from the first
+  masonry that can be used, else from plaster (from ground for a surface); the assistant may propose another, but your choice counts more and stays
+  when you accept, retouch or withdraw the hypothesis.
+* *Little detail* means that the photographs show little from nearby; *small sample*, under about 3 m, that it may be seen to repeat.
+* **The reconstructed masonry is a little paler than that of the remains**, of the same hue, and **a thin dark line of detachment**,
+  two or three centimetres, runs where it meets them: it is meant so, as in a restoration, for what is added to be told from what was
+  found. The paleness is measured on the remains as the model shows them, sun and shade, and is a step lighter; the line is drawn by the
+  material and does not change the shape (a hypothesis that stands before the remains without touching them has it along its lower rim).
+* **The proxies of the units that the photographic model shows hide by themselves**, for they would cover it with their colour; not when the model
+  is missing or hidden, and never the accepted hypotheses. The proxies of what was dug away are seen instead, such as the fill of a pit or of a post-hole,
+  a foundation trench, a floor that was removed, even of 3 cm: the model has only its cut, or what was under it. A hidden one you show again with its eye
+  stays visible. Back in *Hypothesis* each is as you had left it.
+* **Daylight**: when the scene has no lights of yours and has the world Blender starts with, the *Rendered* views have a soft sun from the south-west, 45
+  degrees high, and a sky (*PPG Sole*, *PPG Cielo*), the same for the remains and for the hypotheses. The lamp Blender puts in every new scene,
+  when it is as it was, is off meanwhile. *Hypothesis* takes the sun and the sky away, with what you changed in them, and puts your world and the lamp
+  back: for a sky that stays make a new world. With lights or a world of yours the plugin touches nothing.
+* Plants, water and ground of the context have their material in the box *Environment*, in both looks; with *Hypothesis* it is muted. What you
+  choose, *None* included, the assistant does not change, not even when it makes the object again; an object removed from Blender loses its own.
+* **Save a picture...** saves the 3D view of Blender as a PNG, 1600 or 3200 pixels along its longer side. In its corner is written *Hypothetical
+  reconstruction*, with the units, how many other shapes not proposed are seen, the look and the date; the same words are in the data of the file. There are no coordinates, folders, names
+  of people, nor your request. It replaces no file without asking. A *Rendered* view with Cycles is rendered on purpose, from where you look and with what you
+  see: meanwhile, for little more than a minute at most, Blender does not answer. The settings and the last render of your file stay as they were.
+
+Limits of the realistic look:
+
+* The outline stays that of the shape that was built: straight edges, no stones standing out.
+* On a round or oval wall that narrows towards the top the masonry is laid in bands of about a metre, each with its stones as wide as they should be
+  at its middle: in a tower of 4 m radius, 10 m high, with a batter of 10 %, a stone is at most about 2 % wider or narrower than it is (laid all together it would
+  be up to 14 %); these are computed, not measured on a picture.
+* Over 60,000 faces, or on a shape made of thousands of loose pieces, the masonry is projected from three sides: the courses do not go round the wall.
+* While you move or change an object the masonry moves with it; the courses go back to their height when it stands still.
+* A Ctrl+Z in Blender may take the scene back to the look before: the pane still says *Realistic*. Press *Hypothesis*, then *Realistic*, to put it on again.
+
+### Privacy { #recon-privacy }
+
+* **To the model** go your request and what it reads to answer: the names, types, epochs, descriptions (the first 200 characters) and
+  relations of the units, the names and measures of the objects in Blender, with coordinates in the shifted frame of the project. With
+  a model on this computer nothing leaves it.
+* **Not** the shift, hence not where the site is, nor the paths of your files, the photos, the textures or any picture of the scene: the
+  assistant looks at it in words. The privacy rules of the assistant apply as for any other question.
+* The model cannot run Python in Blender, nor read or write files. It writes only in the two collections above: the proxies, the
+  survey, the cameras and everything else in the file are read-only for it.
+* Blender and rust-blender-mcp start without the environment variables the program was given in confidence: those with KEY, TOKEN,
+  SECRET or PASSWORD in their name (the keys of the models, of a database, of the web). A .blend file runs the scripts of whoever made it.
+* **What stays in the project.** Your request, word for word, is kept only in `recon.json`, in the folder of the EM project. In
+  `<site>.recon.em.json`, which travels with the em.json, the request and the method are written after the same rules: without people and
+  places the program knows, folders, addresses and positions; a model kept in a folder is only its name. The request is written neither
+  in the description of the unit nor in the US form.
+* What is taken out of those texts is what is plainly a position - two map or geographic coordinates together, a number of 6-7
+  digits beside E or N - so that the excavation text stays whole. An unusual way of writing one may get through: read the file before
+  you publish it.
+
+### Limits { #recon-limits }
+
+* A reconstruction is worth what it is based on: check the measures on the card, and the shape in Blender, before accepting. *Approximate*
+  measures are those of the box around an object.
+* The models differ a lot, and the same request may come out differently twice: short requests, with numbers, come out best.
+* For one request: at most 40 rounds of tools, 100 steps in a build (about 45 when they are walls, towers and arches), and
+  about two million faces added by it.
+* An object with a sheared scale (a turned child of a stretched parent) cannot be exported as it is: apply the scale first.
+* What the program updates in Blender clears its redo (Ctrl+Shift+Z), not its undo.
+* Closing the program closes the link, never Blender.
+
+**How well a model does.** On 17 December 2026 Qwen4-35B-A3B, on the PCSS service, was asked in Italian ten reconstructions on two synthetic
+trenches and one on a battered round tower, three times each, and what it built was measured (heights within 5 cm, plan within 10 %). With the tools as they
+are now:
+
+| | last round | all the rounds, while the tools were being mended |
+|---|---|---|
+| first trench | 14 of 15 | 12 to 15 of 15, in 16 rounds |
+| second trench, the control (not asked again after the last changes, on towers that lean) | 14 of 15 | 11 to 15 of 15, in 9 rounds |
+| battered tower | 3 of 3 | 1 to 3 of 3, in 10 rounds |
+
+A first round, before the plugin made the solids itself, had given 5 of 15. The tools were improved on the first trench, so it says little of other sites, and two messages were mended after a failure seen on the control: it is not
+wholly apart either. On the trenches about one request in ten failed over all the rounds; on the tower 7 of 30. Check the measures. What failed: a hypothesis built and then not
+proposed, the opening of a door measured wrong, a base in two steps with the step at the wrong height, a tower begun from the ground instead of from the top of its remains, an arch begun 30 cm below the piers it had measured. Neither real remains nor
+other models were tried.
+
 ## On the web site of a survey { #web-site }
 
 With version 0.2.0 (it needs pyarchinit-photogrammetry 2.1.0) the plugin gives the
@@ -456,6 +655,8 @@ Blender's panel, *Scegli il manifest...* (choose the manifest).
   by the script in Blender.
 * `<site>.ppg.em.json` (with *Build em.json from PyArchInit...*): the em.json built from the PyArchInit
   forms, beside the project unless another place is chosen.
+* `<site>.recon.em.json` beside the em.json: the virtual units accepted, with their relations and how they were made.
+* `recon.json` in the folder of the project: the reconstructions proposed, accepted and discarded, with your requests.
 * `ppg_inbox/<object>.glb` and `.json`: what Blender sent, until the program takes it (then removed).
 * In the chunk, `proxies/<unit>.ply` for each proxy taken from Blender, in double precision, and its
   entry among the proxies (base *blender*, the name of the object in Blender).
