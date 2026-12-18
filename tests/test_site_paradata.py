@@ -82,7 +82,7 @@ def _row(us, tipo, links=(), area="1", **extra):
 
 
 def _graph_rows() -> list[dict]:
-    """USVs 101 -> prop1 -> C.1 -> E.1/E.2 -> D.1/D.2; US 12 -> D.3; D.9 alone; D.7 twice; D.4 -> D.5 alone."""
+    """USVS 101 -> prop1 -> C.1 -> E.1/E.2 -> D.1/D.2; US 12 -> D.3; D.9 alone; D.7 twice; D.4 -> D.5 alone."""
     rows = [
         _row("101", "USVs", [(">>", "prop1"), ("Si appoggia a", "12"), (">>", "D.7")], d_stratigrafica="Muro"),
         _row("12", "US", [(">>", "D.3")], d_stratigrafica="Strato"),
@@ -136,21 +136,21 @@ def test_chain_typed_and_kept():
     records, g = _paradata(_graph_rows())
     k = _by_label(g)
     assert sorted(g.edges) == sorted([
-        [k["USVs 101"], k["property prop1"], "has_property"],
+        [k["USVS 101"], k["property prop1"], "has_property"],
         [k["property prop1"], k["Combinar C.1"], "has_data_provenance"],
         [k["Combinar C.1"], k["Extractor E.1"], "combines"],
         [k["Combinar C.1"], k["Extractor E.2"], "combines"],
         [k["Extractor E.1"], k["DOC D.1"], "extracted_from"],
         [k["Extractor E.2"], k["DOC D.2"], "extracted_from"],
         [k["US 12"], k["DOC D.3"], "has_documentation"]])
-    assert k["USVs 101"] == "u2" and k["US 12"] == "u1"
+    assert k["USVS 101"] == "u2" and k["US 12"] == "u1"
     assert g.rests_on[k["DOC D.1"]] == g.rests_on[k["DOC D.2"]] == ["u2"]
     assert g.rests_on[k["DOC D.3"]] == []
     assert set(g.rests_on) == {k["DOC D.1"], k["DOC D.2"], k["DOC D.3"]}
     for gone in ("DOC D.9", "DOC D.7", "DOC D.4", "DOC D.5"):
         assert gone not in k
     assert {n["label"] for n in g.nodes.values()} == {
-        "USVs 101", "US 12", "property prop1", "Combinar C.1", "Extractor E.1", "Extractor E.2", "DOC D.1",
+        "USVS 101", "US 12", "property prop1", "Combinar C.1", "Extractor E.1", "Extractor E.2", "DOC D.1",
         "DOC D.2", "DOC D.3"}
     units = {key for key, n in g.nodes.items() if n["kind"] in ("unit", "hypothesis")}
     assert units == set(records.records) == {"u1", "u2"}
@@ -163,13 +163,13 @@ def test_chain_typed_and_kept():
     assert g.records[k["DOC D.1"]]["title"] == "DOC D.1 - Pianta di scavo"
     assert g.records[k["DOC D.2"]]["title"] == "DOC D.2" and g.records[k["DOC D.2"]]["relations"] == []
     assert all(n["record"] == key and n["media"] == [] for key, n in g.nodes.items())
-    assert g.nodes[k["USVs 101"]]["kind"] == "hypothesis" and g.nodes[k["US 12"]]["kind"] == "unit"
+    assert g.nodes[k["USVS 101"]]["kind"] == "hypothesis" and g.nodes[k["US 12"]]["kind"] == "unit"
     assert g.nodes[k["Combinar C.1"]]["kind"] == "combiner"
     assert g.media_of[k["DOC D.1"]] == 907 and g.media_of["u2"] == 901 and g.media_of["u1"] == 902
     reasons = [(r["what"], r["label"], r["reason"]) for r in g.report]
-    assert ("link", "USVs 101 >> D.7", "several rows") in reasons
+    assert ("link", "USVS 101 >> D.7", "several rows") in reasons
     assert not any("12" in r["label"] and "Si appoggia" in r["label"] for r in g.report)
-    assert all(r["label"] != "USVs 101 >> 12" for r in g.report)
+    assert all(r["label"] != "USVS 101 >> 12" for r in g.report)
     assert g.generic == 0
     assert records.rows == {"u1": _row_of(records, "12"), "u2": _row_of(records, "101")}
 
@@ -244,7 +244,7 @@ def test_a_unit_is_never_a_way_through():
 
     _records, g = _paradata(rows, units=(("12", "US"), ("14", "US"), ("101", "USVs")))
     k = _by_label(g)
-    assert k["US 14"] == "u2" and k["USVs 101"] == "u3"
+    assert k["US 14"] == "u2" and k["USVS 101"] == "u3"
     assert [k["Extractor E.3"], "u2", "extracted_from"] in g.edges
     assert [k["US 14"], k["DOC D.8"], "has_documentation"] in g.edges
     assert g.rests_on[k["DOC D.8"]] == []                              # a unit is not a hypothesis
@@ -301,3 +301,41 @@ def test_edges_deduplicated_and_reported():
     rows[10]["rapporti"] = repr([[">>", "D.9", "1", SITE]])
     found, report = edges(rows)
     assert not any(s == id(rows[10]) for s, _t, _e in found)
+
+
+def test_unpublished_nodes_carry_no_attachments_no_rests_no_report():
+    rows = _graph_rows()
+    rows[3]["rapporti"] = repr([[">>", "E.1", "1", SITE], [">>", "E.2", "1", SITE], [">>", "E.3", "1", SITE]])
+    rows += [_row("E.3", "Extractor", [(">>", "102")], id_us=990),
+             _row("102", "USVs", [(">>", "D.1"), (">>", "D.99")], id_us=991)]
+    _records, g = _paradata(rows)
+    k = _by_label(g)
+    x = k["USVS 102"]
+    assert x == "x1" and g.nodes[x]["record"] is None and g.nodes[x]["kind"] == "hypothesis"
+    assert [k["Extractor E.3"], x, "extracted_from"] in g.edges
+    assert x not in g.media_of and set(g.media_of) == {key for key, n in g.nodes.items() if n["record"]}
+    assert g.rests_on[k["DOC D.1"]] == ["u2"]                          # the unpublished hypothesis is not listed
+    assert not any(r["label"].startswith("USVS 102") for r in g.report)  # never walked: its links not reported
+
+
+def test_unreadable_relations_reported():
+    rows = _graph_rows()
+    rows[1]["rapporti"] = "[['>>', 'D.3', '1'"
+    _records, g = _paradata(rows)
+    assert {"what": "link", "label": "US 12", "reason": "relations not readable"} in g.report
+    assert "DOC D.3" not in _by_label(g)
+
+
+def test_a_link_drawn_backwards_is_not_walked():
+    """D.1 >> E.1 (the document toward its extractor): PyArchInit leaves it generic and so does the site; the walk
+    never goes against it, so D.1 is not kept through E.1."""
+    from pyarchinit_photogrammetry.io.site_paradata import edges
+    rows = _graph_rows()
+    rows[4]["rapporti"] = repr([])
+    rows[6]["rapporti"] = repr([[">>", "E.1", "1", SITE]])
+    found, _report = edges(rows)
+    assert (id(rows[6]), id(rows[4]), "generic_connection") in found
+    _records, g = _paradata(rows)
+    k = _by_label(g)
+    assert "Extractor E.1" in k and "DOC D.1" not in k
+    assert g.generic == 0

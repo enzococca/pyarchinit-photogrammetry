@@ -11,10 +11,12 @@ the direction the row wrote it. An edge allowed only the other way round stays :
 """
 from __future__ import annotations
 
+import ast
+from collections import deque
 from dataclasses import dataclass, field
 
 from ..archaeo.proxies import is_virtual
-from .site_records import NO_ROW, SEVERAL
+from .site_records import NO_ROW, SEVERAL, _type
 
 #: The paradata codes of ``unita_tipo``, spelt as PyArchInit writes them.
 PARADATA_TYPES = ("DOC", "Extractor", "Combinar", "property")
@@ -129,6 +131,7 @@ def edge_type(source_tipo, target_tipo) -> str:
 PARADATA_KINDS = ("document", "extractor", "combiner", "property")
 
 OTHER_AREA = "other area"
+UNREADABLE = "relations not readable"
 LINK = "link"
 
 
@@ -189,7 +192,22 @@ def resolve(rows: list[dict], row: dict, code, area, site) -> tuple[dict | None,
 
 
 def _label(row: dict) -> str:
-    return f"{canonical_type(row.get('unita_tipo')) or 'US'} {_text(row.get('us'))}"
+    """``"<tipo> <us>"``: a paradata row with its type as :func:`canonical_type` spells it, a unit as the title of
+    its record does (:func:`.site_records._type`, ``"USVS 101"``), so that a card shows one spelling."""
+    tipo = canonical_type(row.get("unita_tipo")) if is_paradata(row) else _type(row.get("unita_tipo"))
+    return f"{tipo} {_text(row.get('us'))}"
+
+
+def _readable(text) -> bool:
+    """Whether a ``rapporti`` text that reads as PyArchInit's list (it starts with ``[``) is one: a broken list
+    gives no link and is reported, not skipped in silence."""
+    text = _text(text)
+    if not text.startswith("["):
+        return True
+    try:
+        return isinstance(ast.literal_eval(text), (list, tuple))
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return False
 
 
 def _links(rows: list[dict]) -> tuple[list[tuple[int, int, str]], list[tuple[int, dict]]]:
@@ -206,8 +224,11 @@ def _links(rows: list[dict]) -> tuple[list[tuple[int, int, str]], list[tuple[int
         if id(row) in twins:
             continue
         try:
-            relations = parse_relationships(row.get("rapporti"))
+            relations = parse_relationships(row.get("rapporti")) if _readable(row.get("rapporti")) else None
         except Exception:  # noqa: BLE001 - a broken text gives no link, never a failed site
+            relations = None
+        if relations is None:
+            report.append((id(row), {"what": LINK, "label": _label(row), "reason": UNREADABLE}))
             continue
         for kind, code, area, site in relations:
             kind = _text(kind)
@@ -241,7 +262,7 @@ class ChunkParadata:
     """The paradata of the published units of a chunk (:func:`chunk_paradata`): ``nodes`` (key -> ``{"kind",
     "label", "record", "media"}``), ``edges`` (``[from, to, type]``), ``rests_on`` (document key -> the keys of
     the hypotheses resting on it), ``records`` (paradata key -> record, as ``records.json`` holds them),
-    ``media_of`` (node key -> ``id_us``, whose attachments are read), ``generic`` (the ``generic_connection``
+    ``media_of`` (key of a node with a record -> ``id_us``, whose attachments are read), ``generic`` (the ``generic_connection``
     edges kept) and ``report``."""
     nodes: dict
     edges: list[list[str]]
@@ -267,14 +288,16 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
 
     The walk starts from those units and goes forward along the links (:func:`edges`) it :func:`_follows`; a unit
     or a hypothesis reached is an end, never left (a document never comes in through a unit, design 6.2): an
-    unpublished one becomes a node ``x1``, ``x2``... with no record. The paradata rows of a site in ``held_sites``
+    unpublished one becomes a node ``x1``, ``x2``... with no record, no attachments, no links of its own in the
+    report and no place in ``rests_on``. A link drawn backwards (``D.1 >> E.1``) stays generic, as PyArchInit
+    leaves it, and is not walked against its direction. The paradata rows of a site in ``held_sites``
     (an embargo) are never reached. An edge is kept when both its ends are and one is a paradata row. The paradata
     rows kept get the keys ``p1``, ``p2``... in the order (site, area, kind - documents, extractors, combiners,
     properties -, code) and records built as the units' (``frame``, ``dz``, ``fixed``, ``usm_heights``,
     ``people``, ``scrub``: :func:`.site_records.chunk_records`) with no relations. ``rests_on``: for every
-    document kept, the hypotheses that reach it forward along :data:`REST_EDGES` only, through no other unit or
-    hypothesis."""
-    from .site_records import _natural, _record, _type, field_value, published_columns
+    document kept, the published hypotheses that reach it forward along :data:`REST_EDGES` only, through no other
+    unit or hypothesis."""
+    from .site_records import _natural, _record, field_value, published_columns
 
     scrub = scrub or (lambda text: text)
     held = {_text(s) for s in held_sites}
@@ -289,9 +312,9 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
 
     published = {id(r): key for key, r in records.rows.items()}
     kept: dict[int, dict] = {id(r): r for r in records.rows.values()}
-    todo = list(kept)
+    todo = deque(kept)
     while todo:
-        here = kept[todo.pop(0)]
+        here = kept[todo.popleft()]
         for t, e in out_of.get(id(here), []):
             target = by_id[t]
             if t in kept or blocked(target) or not _follows(e, here, target):
@@ -323,6 +346,8 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
         has_record = id(r) in published or is_paradata(r)
         nodes[key] = {"kind": node_kind(r.get("unita_tipo")), "label": scrub(_label(r)),
                       "record": key if has_record else None, "media": []}
+        if not has_record:
+            continue  # an unpublished unit: no card holds its attachments, they are never published
         try:
             media_of[key] = int(r.get("id_us"))
         except (TypeError, ValueError):
@@ -339,8 +364,8 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
     rests_on: dict[str, list[str]] = {key_of[id(r)]: [] for r in paradata
                                       if node_kind(r.get("unita_tipo")) == "document"}
     for start, node in nodes.items():
-        if node["kind"] != "hypothesis":
-            continue
+        if node["kind"] != "hypothesis" or node["record"] is None:
+            continue  # an unpublished hypothesis rests on nothing the site shows
         seen, todo_keys = {start}, [start]
         while todo_keys:
             here_key = todo_keys.pop()
@@ -364,6 +389,7 @@ def chunk_paradata(records, rows: list[dict], *, frame, dz, fixed, usm_heights, 
             "title": scrub(title),
             "groups": _record(r, columns, frame=frame, dz=dz, fixed=fixed, usm_heights=usm_heights, scrub=scrub),
             "relations": []}
-    report = [entry for writer, entry in link_report if writer in kept]
+    walked = {i for i, r in kept.items() if i in published or is_paradata(r)}  # an x node is never walked
+    report = [entry for writer, entry in link_report if writer in walked]
     return ChunkParadata(nodes=nodes, edges=kept_edges, rests_on=rests_on, records=paradata_records,
                          media_of=media_of, generic=sum(1 for e in kept_edges if e[2] == GENERIC), report=report)
