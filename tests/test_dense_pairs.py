@@ -353,6 +353,7 @@ def _fusions(monkeypatch, ch, second):
 
 def test_a_cancellation_while_the_pair_maps_are_fused_stops_the_step(processed, tmp_path, monkeypatch):
     ch = _copy(processed, tmp_path)
+    ch.meta["dense"]["fusion"] = "before"  # what fused it first, whatever the machine has
     before, meta = len(ch.point_cloud), repr(sorted((k, v) for k, v in ch.meta.items() if k != "dense"))
 
     def cancelled():
@@ -365,7 +366,7 @@ def test_a_cancellation_while_the_pair_maps_are_fused_stops_the_step(processed, 
         ch.build_point_cloud()
     assert before > 500 and len(ch.point_cloud) == before  # the chunk keeps its cloud, not the 500 points of now
     assert repr(sorted((k, v) for k, v in ch.meta.items() if k != "dense")) == meta  # nor is it said rebuilt
-    assert ch.meta["dense"].get("fusion") != "colmap"  # and COLMAP's fusion was not started in its place
+    assert ch.meta["dense"].get("fusion") == "before"  # and no fusion, COLMAP's or another, was started in its place
 
 
 def test_a_failure_of_the_pair_maps_keeps_the_cloud_of_the_gpu(processed, tmp_path, monkeypatch, caplog):
