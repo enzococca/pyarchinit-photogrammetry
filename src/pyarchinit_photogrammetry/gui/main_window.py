@@ -9043,29 +9043,39 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         on this computer also the project (.psx) made by it (:func:`..integrations.metashape_pro.run_in_metashape`)."""
         if not self._need_chunk(aligned=True):
             return
-        from ..integrations.metashape_pro import find_metashape_pro
+        from ..integrations import metashape_pro
         from ..io.exchange import export_metashape
 
         folder = QFileDialog.getExistingDirectory(self, tr("Cartella in cui creare la cartella per Metashape"),
                                                   self._last_dir())
         if not folder:
             return
-        exe = find_metashape_pro(str(self.settings.value("metashape/pro_path", "") or "") or None)
-        why = "" if exe else tr("Metashape Professional non trovato su questo computer (la versione Standard non "
-                                "esegue script): la cartella si apre a mano seguendo README.txt. Per indicarlo: "
-                                "variabile d'ambiente PPG_METASHAPE.")
+        saved = str(self.settings.value("metashape/pro_path", "") or "")
+        try:
+            exe = metashape_pro.find_metashape_pro(saved or None)
+            why = "" if exe else tr("Metashape Professional non trovato su questo computer (la versione Standard non "
+                                    "esegue script): indicalo nel campo Metashape Pro, oppure apri la cartella a mano "
+                                    "seguendo README.txt.")
+        except FileNotFoundError as exc:
+            exe, why = None, tr("Metashape Pro non si trova più in {0}: indicalo di nuovo nel campo Metashape Pro.",
+                                saved or str(exc))
         made = tr("Metashape Professional esegue import_to_metashape.py della cartella e salva il progetto .psx "
                   "accanto ai file ({0})", str(exe)) if exe else why
+        found = (lambda path: bool(path) and metashape_pro.executable_at(path) is not None)
         v = ParamDialog.ask(self, "Esporta per Metashape", [
             Field("products", "Anche nuvola densa, modello, DEM e ortofoto", True),
             Field("max_points", "Punti di legame al massimo (0 = tutti)", 0, minimum=0, maximum=100_000_000,
                   decimals=0),
-            Field("psx", "Crea il progetto in Metashape Pro (.psx)", exe is not None, enabled=exe is not None,
-                  tip=made),
-            Field("open_psx", "Apri il progetto alla fine", False, enabled=exe is not None, tip=why),
+            Field("metashape_path", "Metashape Pro", str(exe or saved or ""), kind="file_open",
+                  tip=tr("Il programma Metashape Professional (MetashapePro.app, metashape.exe o metashape.sh); "
+                         "trovato da solo nelle cartelle di installazione")),
+            Field("psx", "Crea il progetto in Metashape Pro (.psx)", False, enabled=exe is not None, tip=made,
+                  enabled_if=("metashape_path", found)),
+            Field("open_psx", "Apri il progetto alla fine", False, enabled=exe is not None, tip=why,
+                  enabled_if=("metashape_path", found)),
             Field("optimize", "Ottimizza le camere in Metashape", False, enabled=exe is not None,
                   tip=why or tr("Dopo l'aggiornamento della trasformazione, Optimize Cameras con le calibrazioni "
-                                "fisse"))],
+                                "fisse"), enabled_if=("metashape_path", found))],
             intro=tr("Camere allineate e punti di legame nel formato Bundler (File > Import > Import Cameras), una "
                      "calibrazione XML per sensore, i riferimenti in CSV e i prodotti nel sistema del chunk. Le "
                      "istruzioni sono nel file README.txt della cartella."))
@@ -9074,7 +9084,19 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         target = Path(folder) / ("".join(c if c.isalnum() or c in "-_" else "_" for c in ch.label) + "_metashape")
         top = int(v["max_points"] or 0)
+        chosen = str(v.get("metashape_path") or "").strip()
+        exe = metashape_pro.executable_at(chosen) if chosen else None
         psx = bool(v.get("psx")) and exe is not None
+        if psx and chosen != saved:  # remembered when it is not where Metashape installs itself
+            try:
+                auto = metashape_pro.find_metashape_pro(None)
+            except FileNotFoundError:
+                auto = None
+            if auto is None or Path(auto) != exe:
+                self.settings.setValue("metashape/pro_path", chosen)
+            elif saved:
+                self.settings.remove("metashape/pro_path")
+        hours = float(self.settings.value("metashape/timeout_hours", 4.0) or 0)
 
         def job(p):
             out = export_metashape(ch, target, products=bool(v["products"]), max_points=top or None,
@@ -9084,8 +9106,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
                 try:
                     out["metashape"] = run_in_metashape(target, exe, open_after=bool(v.get("open_psx")),
-                                                        optimize=bool(v.get("optimize")), progress=p.sub(0.5, 0.5))
-                except RuntimeError as exc:  # the folder is written all the same: its README gives the steps
+                                                        optimize=bool(v.get("optimize")), progress=p.sub(0.5, 0.5),
+                                                        timeout=hours * 3600.0 if hours > 0 else None)
+                except (RuntimeError, OSError, TimeoutError) as exc:  # the folder is written all the same: its README gives the steps
                     out["metashape_error"] = str(exc)
             return out
 

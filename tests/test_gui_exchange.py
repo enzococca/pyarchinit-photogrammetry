@@ -119,9 +119,19 @@ def test_metashape_pro_option_greyed_out_without_it(qapp, tmp_path, monkeypatch)
         w.export_for_metashape()
         fields = {f.name: f for f in asked[0]}
         assert fields["psx"].enabled is False and fields["psx"].default is False
-        assert "PPG_METASHAPE" in fields["psx"].tip and fields["open_psx"].enabled is False
+        assert "Metashape Pro" in fields["psx"].tip and fields["open_psx"].enabled is False
+        assert fields["metashape_path"].kind == "file_open" and fields["metashape_path"].default == ""
         d = asked[1]
         assert not d.widgets["psx"][1].isEnabled() and d.widgets["products"][1].isEnabled()
+        # a program chosen in the dialog (Sfoglia) enables the options at once
+        exe = tmp_path / "MetashapePro.app" / "Contents" / "MacOS" / "MetashapePro"
+        exe.parent.mkdir(parents=True)
+        exe.write_text("")
+        d.widgets["metashape_path"][1].edit.setText(str(tmp_path / "MetashapePro.app"))
+        assert d.widgets["psx"][1].isEnabled() and d.widgets["optimize"][1].isEnabled()
+        assert not d.widgets["psx"][1].isChecked()
+        d.widgets["metashape_path"][1].edit.setText(str(tmp_path / "nothing"))
+        assert not d.widgets["psx"][1].isEnabled()
         d.deleteLater()
     finally:
         w.setWindowModified(False)
@@ -147,16 +157,42 @@ def test_metashape_pro_project_from_the_menu(qapp, tmp_path, monkeypatch):
 
     def ask(cls, parent, title, fields, intro=""):
         asked.append({f.name: f for f in fields})
-        return {"products": False, "max_points": 0, "psx": True, "open_psx": False, "optimize": True}
+        return {"products": False, "max_points": 0, "psx": True, "open_psx": False, "optimize": True,
+                "metashape_path": str(exe)}
 
     monkeypatch.setattr(mw.ParamDialog, "ask", classmethod(ask))
     try:
         w.export_for_metashape()
         _wait(w, qapp)
-        assert asked[0]["psx"].enabled and asked[0]["psx"].default is True
+        assert asked[0]["psx"].enabled and asked[0]["psx"].default is False  # a plain export stays plain
+        assert asked[0]["metashape_path"].default == str(exe)
         assert (out / "Saggio_metashape" / "Saggio.psx").exists()
         assert "Saggio.psx" in shown[0] and "8" in shown[0]
     finally:
+        w.setWindowModified(False)
+        w.close()
+        _settle(qapp)
+
+
+def test_metashape_pro_wrong_saved_path_says_so(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+
+    from pyarchinit_photogrammetry.integrations import metashape_pro
+
+    monkeypatch.delenv("PPG_METASHAPE", raising=False)
+    monkeypatch.setattr(metashape_pro, "standard_locations", lambda platform=None, home=None: [])
+    w, mw, out = _window(qapp, tmp_path, monkeypatch)
+    w.settings.setValue("metashape/pro_path", str(tmp_path / "moved" / "MetashapePro.app"))
+    asked = []
+    monkeypatch.setattr(mw.ParamDialog, "ask", classmethod(lambda cls, p, t, fields, intro="": asked.append(
+        {f.name: f for f in fields})))
+    try:
+        w.export_for_metashape()
+        f = asked[0]
+        assert not f["psx"].enabled and "moved" in f["psx"].tip
+        assert f["metashape_path"].default.endswith("MetashapePro.app")
+    finally:
+        w.settings.remove("metashape/pro_path")
         w.setWindowModified(False)
         w.close()
         _settle(qapp)

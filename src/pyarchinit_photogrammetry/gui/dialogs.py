@@ -29,6 +29,8 @@ class Field:
     filter: str = ""
     tip: str = ""
     enabled: bool = True  # False: shown greyed out (the tip says why)
+    # (name of another field, test of its value): enabled while the test holds, checked again as that field changes
+    enabled_if: tuple | None = None
 
 
 class _ColorButton(QPushButton):
@@ -114,10 +116,34 @@ class ParamDialog(QDialog):
             w.setEnabled(f.enabled)
             form.addRow(f.label, w)
             self.widgets[f.name] = (f, w)
+        for f, w in list(self.widgets.values()):
+            if f.enabled_if:
+                self._follow(w, *f.enabled_if)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+
+    def _follow(self, w: QWidget, source: str, test) -> None:
+        """``w`` enabled while ``test(value of source)`` holds, now and as the source changes."""
+        src = self.widgets[source][1]
+
+        def update(*_):
+            try:
+                ok = bool(test(self.values()[source]))
+            except Exception:
+                ok = False
+            w.setEnabled(ok)
+
+        if isinstance(src, _PathEdit):
+            src.edit.textChanged.connect(update)
+        elif isinstance(src, QCheckBox):
+            src.toggled.connect(update)
+        elif isinstance(src, QComboBox):
+            src.currentIndexChanged.connect(update)
+        elif isinstance(src, QLineEdit):
+            src.textChanged.connect(update)
+        update()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
