@@ -28,6 +28,7 @@ class Field:
     # "combo_text" (a text with the choices as suggestions), "heading" (a bold title row: no value)
     filter: str = ""
     tip: str = ""
+    enabled: bool = True  # False: shown greyed out (the tip says why)
 
 
 class _ColorButton(QPushButton):
@@ -110,6 +111,7 @@ class ParamDialog(QDialog):
             w = self._widget(f)
             if f.tip:
                 w.setToolTip(f.tip)
+            w.setEnabled(f.enabled)
             form.addRow(f.label, w)
             self.widgets[f.name] = (f, w)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

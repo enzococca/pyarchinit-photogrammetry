@@ -9039,19 +9039,33 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Pacchetto QField", job, done, refresh=False)
 
     def export_for_metashape(self) -> None:
-        """File > Esporta > Esporta per Metashape (:func:`..io.exchange.export_metashape`)."""
+        """File > Esporta > Esporta per Metashape (:func:`..io.exchange.export_metashape`); with Metashape Professional
+        on this computer also the project (.psx) made by it (:func:`..integrations.metashape_pro.run_in_metashape`)."""
         if not self._need_chunk(aligned=True):
             return
+        from ..integrations.metashape_pro import find_metashape_pro
         from ..io.exchange import export_metashape
 
         folder = QFileDialog.getExistingDirectory(self, tr("Cartella in cui creare la cartella per Metashape"),
                                                   self._last_dir())
         if not folder:
             return
+        exe = find_metashape_pro(str(self.settings.value("metashape/pro_path", "") or "") or None)
+        why = "" if exe else tr("Metashape Professional non trovato su questo computer (la versione Standard non "
+                                "esegue script): la cartella si apre a mano seguendo README.txt. Per indicarlo: "
+                                "variabile d'ambiente PPG_METASHAPE.")
+        made = tr("Metashape Professional esegue import_to_metashape.py della cartella e salva il progetto .psx "
+                  "accanto ai file ({0})", str(exe)) if exe else why
         v = ParamDialog.ask(self, "Esporta per Metashape", [
             Field("products", "Anche nuvola densa, modello, DEM e ortofoto", True),
             Field("max_points", "Punti di legame al massimo (0 = tutti)", 0, minimum=0, maximum=100_000_000,
-                  decimals=0)],
+                  decimals=0),
+            Field("psx", "Crea il progetto in Metashape Pro (.psx)", exe is not None, enabled=exe is not None,
+                  tip=made),
+            Field("open_psx", "Apri il progetto alla fine", False, enabled=exe is not None, tip=why),
+            Field("optimize", "Ottimizza le camere in Metashape", False, enabled=exe is not None,
+                  tip=why or tr("Dopo l'aggiornamento della trasformazione, Optimize Cameras con le calibrazioni "
+                                "fisse"))],
             intro=tr("Camere allineate e punti di legame nel formato Bundler (File > Import > Import Cameras), una "
                      "calibrazione XML per sensore, i riferimenti in CSV e i prodotti nel sistema del chunk. Le "
                      "istruzioni sono nel file README.txt della cartella."))
@@ -9060,13 +9074,33 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         target = Path(folder) / ("".join(c if c.isalnum() or c in "-_" else "_" for c in ch.label) + "_metashape")
         top = int(v["max_points"] or 0)
+        psx = bool(v.get("psx")) and exe is not None
 
         def job(p):
-            return export_metashape(ch, target, products=bool(v["products"]), max_points=top or None, progress=p)
+            out = export_metashape(ch, target, products=bool(v["products"]), max_points=top or None,
+                                   progress=p.sub(0.0, 0.5) if psx else p)
+            if psx:
+                from ..integrations.metashape_pro import run_in_metashape
+
+                try:
+                    out["metashape"] = run_in_metashape(target, exe, open_after=bool(v.get("open_psx")),
+                                                        optimize=bool(v.get("optimize")), progress=p.sub(0.5, 0.5))
+                except RuntimeError as exc:  # the folder is written all the same: its README gives the steps
+                    out["metashape_error"] = str(exc)
+            return out
 
         def done(out):
             text = tr("Cartella per Metashape in {0}: {1} camere, {2} punti di legame, {3} marker. Le istruzioni "
                       "sono in README.txt.", out["folder"], out["cameras"], out["points"], out["markers"])
+            m = out.get("metashape")
+            if m:
+                c = m.get("counts", {})
+                text += "\n\n" + tr("Progetto di Metashape {0} salvato in {1}: {2} camere allineate, {3} marker.",
+                                     m.get("metashape") or "", m["psx"], c.get("aligned", 0), c.get("markers", 0))
+                self.log_pane.info(tr("Metashape Professional: {0}", "; ".join(m.get("steps", []))))
+                out["warnings"] = list(out["warnings"]) + list(m.get("warnings", []))
+            elif out.get("metashape_error"):
+                text += "\n\n" + tr("Il progetto di Metashape non è stato creato: {0}", out["metashape_error"])
             if out["warnings"]:
                 text += "\n\n" + "\n".join(out["warnings"])
             self._info("Metashape", text)

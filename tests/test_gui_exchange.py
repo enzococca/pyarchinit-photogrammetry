@@ -75,3 +75,88 @@ def test_export_for_metashape_and_webodm_from_the_menu(qapp, tmp_path, monkeypat
         w.setWindowModified(False)
         w.close()
         _settle(qapp)
+
+
+def _window(qapp, tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "settings"))
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_exchange import _chunk
+
+    from pyarchinit_photogrammetry.gui import main_window as mw
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    ch = _chunk(tmp_path)
+    ch.document.save()
+    w = MainWindow(ch.document, autoconnect=False, check_updates=False)
+    w.runner.show_dialog = False
+    w.show()
+    _settle(qapp)
+    out = tmp_path / "out"
+    out.mkdir()
+    monkeypatch.setattr(mw.QFileDialog, "getExistingDirectory", lambda *a, **k: str(out))
+    return w, mw, out
+
+
+def test_metashape_pro_option_greyed_out_without_it(qapp, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.gui.dialogs import ParamDialog
+    from pyarchinit_photogrammetry.integrations import metashape_pro
+
+    monkeypatch.setattr(metashape_pro, "find_metashape_pro", lambda setting=None, **k: None)
+    w, mw, out = _window(qapp, tmp_path, monkeypatch)
+    asked = []
+
+    def ask(cls, parent, title, fields, intro=""):
+        asked.append(fields)
+        d = ParamDialog(title, fields, None, intro)
+        asked.append(d)
+        return None
+
+    monkeypatch.setattr(mw.ParamDialog, "ask", classmethod(ask))
+    try:
+        w.export_for_metashape()
+        fields = {f.name: f for f in asked[0]}
+        assert fields["psx"].enabled is False and fields["psx"].default is False
+        assert "PPG_METASHAPE" in fields["psx"].tip and fields["open_psx"].enabled is False
+        d = asked[1]
+        assert not d.widgets["psx"][1].isEnabled() and d.widgets["products"][1].isEnabled()
+        d.deleteLater()
+    finally:
+        w.setWindowModified(False)
+        w.close()
+        _settle(qapp)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake Metashape is a shell script")
+def test_metashape_pro_project_from_the_menu(qapp, tmp_path, monkeypatch):
+    import stat
+
+    from pyarchinit_photogrammetry.integrations import metashape_pro
+
+    fake = Path(__file__).parent / "fake_metashape" / "run_fake.py"
+    exe = tmp_path / "bin" / "MetashapePro"
+    exe.parent.mkdir()
+    exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setattr(metashape_pro, "find_metashape_pro", lambda setting=None, **k: exe)
+    w, mw, out = _window(qapp, tmp_path, monkeypatch)
+    shown, asked = [], []
+    monkeypatch.setattr(w, "_info", lambda title, text: shown.append(text))
+
+    def ask(cls, parent, title, fields, intro=""):
+        asked.append({f.name: f for f in fields})
+        return {"products": False, "max_points": 0, "psx": True, "open_psx": False, "optimize": True}
+
+    monkeypatch.setattr(mw.ParamDialog, "ask", classmethod(ask))
+    try:
+        w.export_for_metashape()
+        _wait(w, qapp)
+        assert asked[0]["psx"].enabled and asked[0]["psx"].default is True
+        assert (out / "Saggio_metashape" / "Saggio.psx").exists()
+        assert "Saggio.psx" in shown[0] and "8" in shown[0]
+    finally:
+        w.setWindowModified(False)
+        w.close()
+        _settle(qapp)
