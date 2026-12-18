@@ -851,3 +851,86 @@ def test_card_in_the_page(tmp_path):
             assert not browser.errors, browser.errors
         finally:
             browser.close()
+
+
+def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
+    """``ppg web build --pyarchinit``: the paradata and the attachments with the records (``--paradata``, on by
+    default; ``--no-paradata`` leaves them out), what was published, left out or held said in the output."""
+    import json
+    import sqlite3
+
+    from PIL import Image
+    from shapely.geometry import box
+    from typer.testing import CliRunner
+
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+    from pyarchinit_photogrammetry.cli import app
+    from pyarchinit_photogrammetry.pyarchinit import paradata_store
+
+    files = tmp_path / "allegati"
+    files.mkdir()
+    plan = files / "pianta.jpg"
+    Image.new("RGB", (64, 48), (60, 60, 200)).save(plan, "JPEG")
+    page = files / "pagina.html"
+    page.write_text("<html><body>pagina</body></html>", encoding="utf-8")
+    with sqlite3.connect(pa_db) as con:
+        id_us1 = con.execute("SELECT id_us FROM us_table WHERE sito='Saggio' AND area='1' AND us='1'").fetchone()[0]
+        id_doc = con.execute("SELECT max(id_us) + 1 FROM us_table").fetchone()[0]
+        con.execute("UPDATE us_table SET rapporti = ? WHERE id_us = ?", (repr([[">>", "D.1", "1", "Saggio"]]), id_us1))
+        con.execute("INSERT INTO us_table (id_us, sito, area, us, unita_tipo, d_stratigrafica) "
+                    "VALUES (?, 'Saggio', '1', 'D.1', 'DOC', 'Pianta di scavo')", (id_doc,))
+        con.execute("INSERT INTO us_table (id_us, sito, area, us, unita_tipo) VALUES (?, 'Saggio', '1', 'D.7', 'DOC')",
+                    (id_doc + 1,))
+        con.execute("INSERT INTO us_table (id_us, sito, area, us, unita_tipo) VALUES (?, 'Saggio', '1', 'D.7', 'DOC')",
+                    (id_doc + 2,))
+        con.execute("UPDATE us_table SET rapporti = ? WHERE id_us = ?", (repr([[">>", "D.7", "1", "Saggio"]]), id_doc))
+        first = con.execute("SELECT coalesce(max(id_media), 0) + 1 FROM media_table").fetchone()[0]
+        for id_media, path, kind, text, owner in ((first, plan, "image", "Pianta D.1", id_doc),
+                                                  (first + 1, page, "documento", "Pagina della US 1", id_us1)):
+            con.execute("INSERT INTO media_table (id_media, mediatype, filename, filetype, filepath, descrizione) "
+                        "VALUES (?, ?, ?, ?, ?, ?)", (id_media, kind, path.stem, path.suffix[1:], str(path), text))
+            con.execute("INSERT INTO media_to_entity_table (id_entity, entity_type, table_name, id_media) "
+                        "VALUES (?, 'US', 'us_table', ?)", (owner, id_media))
+
+    doc = ppg.Document()
+    doc.meta["sito"] = "Saggio"
+    ch = doc.add_chunk("Saggio 1")
+    ch.crs = "EPSG:32633"
+    ch.meta["drawings"] = {"units": [UnitPolygon(box(1000.0 + 3 * i, 5000.0, 1002.0 + 3 * i, 5002.0), us=str(i + 1),
+                                                 area="1", sito="Saggio").to_dict() for i in range(3)]}
+    project = tmp_path / "progetto.ppg"
+    doc.save(project)
+    run = CliRunner()
+    base = ["web", "build", str(project)]
+    units = ["--product", "units", "--product", "drawings", "--pyarchinit", "--url", str(pa_db)]
+
+    r = run.invoke(app, base + [str(tmp_path / "site"), *units])
+    assert r.exit_code == 0, r.output
+    site = tmp_path / "site"
+    media = json.loads((site / "data" / "media.json").read_text(encoding="utf-8"))["media"]
+    size = sum(m["bytes"] for m in media.values())
+    assert f"paradata: 1 records, 1 attachments ({size / 1e6:.1f} MB)" in r.output
+    assert "  DOC D.1 >> D.7 (chunk 1): several rows" in r.output
+    assert "  html 'Pagina della US 1': left out (active content)" in r.output
+    graph = json.loads((site / "data" / "paradata.json").read_text(encoding="utf-8"))
+    assert "DOC D.1" in {n["label"] for n in graph["nodes"].values()}
+    assert str(pa_db.parent) not in r.output and str(files) not in r.output
+
+    r = run.invoke(app, base + [str(tmp_path / "plain"), *units, "--no-paradata"])
+    assert r.exit_code == 0, r.output
+    assert "paradata:" not in r.output and "records: 3 of 3 units" in r.output
+    assert not (tmp_path / "plain" / "data" / "paradata.json").exists()
+    assert not (tmp_path / "plain" / "data" / "media.json").exists()
+
+    r = run.invoke(app, base + [str(tmp_path / "nopa"), "--product", "units", "--paradata"])
+    assert r.exit_code == 0, r.output
+    assert "--paradata is read only with --pyarchinit" in r.output
+    assert not (tmp_path / "nopa" / "data" / "paradata.json").exists()
+
+    # a store that cannot be placed holds the paradata of the site back, and says it
+    monkeypatch.setattr(paradata_store, "store_path", lambda db, sito: None)
+    r = run.invoke(app, base + [str(tmp_path / "held"), *units])
+    assert r.exit_code == 0, r.output
+    assert "paradata held: the paradata store of Saggio is not found" in r.output
+    assert not (tmp_path / "held" / "data" / "paradata.json").exists()

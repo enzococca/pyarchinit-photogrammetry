@@ -320,17 +320,32 @@ class FakePyArchInit:
     """What the pane reads of the bridge: ``us_rows`` of the sites asked (US 1 of the trench, and US 2 recorded as a
     USM - found ignoring the type; US 3 has none), or the error of a database that cannot be read."""
 
-    def __init__(self, error: Exception | None = None):
+    def __init__(self, error: Exception | None = None, source=None):
         self.error = error
         self.asked: list = []
+        self.source = source  # what paradata_source gives (a ParadataSource, or an exception raised)
+        self.sourced: list = []
 
     def us_rows(self, sites):
         self.asked.append(list(sites))
         if self.error is not None:
             raise self.error
-        return [{"sito": SITE, "area": "1", "us": n, "unita_tipo": kind, "d_stratigrafica": f"Strato {n}",
+        rows = [{"sito": SITE, "area": "1", "us": n, "unita_tipo": kind, "d_stratigrafica": f"Strato {n}",
                  "descrizione": f"Descrizione {n}", "schedatore": "Mario Schedatore"}
                 for n, kind in (("1", "US"), ("2", "USM")) if SITE in sites]
+        if self.source is not None and rows:  # a document of US 1: its paradata
+            for r in rows:
+                r["id_us"] = 700 + int(r["us"])
+            rows[0]["rapporti"] = repr([[">>", "D.1", "1", SITE]])
+            rows.append({"sito": SITE, "area": "1", "us": "D.1", "unita_tipo": "DOC",
+                         "d_stratigrafica": "Pianta di scavo", "id_us": 710})
+        return rows
+
+    def paradata_source(self, rows, sites):
+        self.sourced.append((len(rows), list(sites)))
+        if isinstance(self.source, Exception):
+            raise self.source
+        return self.source
 
 
 def _units(w, qapp):
@@ -480,6 +495,138 @@ def test_a_site_built_before_the_records_keeps_its_choices(win, qapp, tmp_path):
     pane.set_document(w.doc)
     assert pane.step_states["build"] == "done"
     assert "Le scelte del passo 1 sono cambiate" not in pane.states["build"].text()
+
+
+# --- the paradata and the attachments of PyArchInit (with the records) ---
+
+PARADATA_LICENCE = {"spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"}
+
+
+def _paradata_source(folder, svg=False, **site_fields):
+    """What ``PyArchInit.paradata_source`` gives for the rows of :class:`FakePyArchInit`: a plan of D.1 (JPEG), and
+    with ``svg`` a drawing of US 1 (active content, left out); ``site_fields`` of the site's paradata."""
+    from datetime import date
+
+    from PIL import Image
+
+    from pyarchinit_photogrammetry.io.site_paradata import ParadataSource, SiteParadata
+
+    folder.mkdir(parents=True, exist_ok=True)
+    plan = folder / "pianta_d1.jpg"
+    Image.new("RGB", (64, 48), (60, 60, 200)).save(plan, "JPEG")
+
+    def item(id_media, path, caption, mediatype="image"):
+        return {"id_media": id_media, "filepath": path.name, "filetype": path.suffix.lstrip("."),
+                "mediatype": mediatype, "descrizione": caption, "original": str(path), "resize": None,
+                "thumb": None, "remote": False}
+
+    media = {710: [item(1, plan, "Pianta D.1")]}
+    if svg:
+        drawing = folder / "schema.svg"
+        drawing.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>', encoding="utf-8")
+        media[701] = [item(2, drawing, "Schema US 1", "documento")]
+    sp = SiteParadata(**({"licence": PARADATA_LICENCE} | site_fields))
+    return ParadataSource(media=media, sites={SITE: sp}, today=date(2026, 12, 18))
+
+
+def test_paradata_box_follows_records(win, qapp, tmp_path):
+    pane = _units(win, qapp)
+    box = pane.paradata
+    assert box.text() in ("Paradati e allegati", "Paradata and attachments")
+    assert not box.isChecked() and not box.isEnabled()  # off by default, with the records only
+    assert pane.options()["paradata"] is False
+    from pyarchinit_photogrammetry.gui.web_pane import OPTION_DEFAULTS
+
+    assert OPTION_DEFAULTS["paradata"] is False
+    tip = box.toolTip()
+    assert "Schede US" in tip  # off: why it cannot be ticked
+    pane.set_pa(FakePyArchInit(source=_paradata_source(tmp_path / "media")))
+    assert not box.isEnabled()  # the bridge alone is not enough
+    pane.records.setChecked(True)
+    assert box.isEnabled() and box.isChecked()  # on with the records
+    tip = box.toolTip()
+    assert all(w in tip for w in ("allegati", "licenza", "embargo", "metadati"))
+    assert "paradati e allegati" in pane.states["contents"].text()
+    box.setChecked(False)  # the user may untick it
+    assert pane.records.isChecked() and pane.options()["paradata"] is False
+    assert "paradati e allegati" not in pane.states["contents"].text()
+    pane.records.setChecked(False)
+    assert not box.isEnabled() and not box.isChecked() and pane.options()["paradata"] is False
+    pane.records.setChecked(True)
+    assert box.isChecked() and pane.options()["paradata"] is True
+    pane.set_pa(None)  # the bridge went: kept, not usable
+    assert box.isChecked() and not box.isEnabled()
+
+
+def test_build_with_paradata_writes_them(win, qapp, tmp_path):
+    w = win
+    pane = _units(w, qapp)
+    fake = FakePyArchInit(source=_paradata_source(tmp_path / "media"))
+    pane.set_pa(fake)
+    pane.records.setChecked(True)
+    assert pane.paradata.isChecked()
+    _build(w, qapp, pane, tmp_path / "sito", products=("dem", "units"))
+    assert fake.sourced == [(3, [SITE])]  # read once, in the thread of the window, with the rows of the records
+    site_dir = tmp_path / "sito"
+    graph = json.loads((site_dir / "data" / "paradata.json").read_text(encoding="utf-8"))
+    assert sorted(n["label"] for n in graph["nodes"].values()) == ["DOC D.1", "US 1", "USM 2"]
+    media = json.loads((site_dir / "data" / "media.json").read_text(encoding="utf-8"))["media"]
+    assert [m["caption"] for m in media.values()] == ["Pianta D.1"]
+    manifest = json.loads((site_dir / "site.json").read_text(encoding="utf-8"))
+    assert manifest["licence"] == PARADATA_LICENCE
+    assert w.doc.meta["web_site"]["options"]["paradata"] is True
+    from pyarchinit_photogrammetry.gui.web_pane import size_text
+
+    attached = sum(m["bytes"] for m in media.values())
+    assert f"di cui allegati {size_text(attached)}" in pane.states["build"].text()
+    pane.paradata.setChecked(False)
+    assert "Le scelte del passo 1 sono cambiate" in pane.states["build"].text()
+    pane.set_document(w.doc)  # opened again on the project: the choice restored
+    assert pane.paradata.isChecked() and pane.paradata.isEnabled()
+    assert "Le scelte del passo 1 sono cambiate" not in pane.states["build"].text()
+
+    # without the box: the records alone, the site as before
+    pane.paradata.setChecked(False)
+    _build(w, qapp, pane, tmp_path / "solo", products=("dem", "units"))
+    assert not (tmp_path / "solo" / "data" / "paradata.json").exists()
+    assert not (tmp_path / "solo" / "data" / "media.json").exists()
+    assert len(fake.sourced) == 1 and w.doc.meta["web_site"]["options"]["paradata"] is False
+    assert "di cui allegati" not in pane.states["build"].text()
+
+
+def test_build_with_paradata_held_and_refused_says_so(win, qapp, tmp_path):
+    w = win
+    pane = _units(w, qapp)
+    pane.set_pa(FakePyArchInit(source=_paradata_source(tmp_path / "media", svg=True, embargoes=("2099-01-01",))))
+    pane.records.setChecked(True)
+    _build(w, qapp, pane, tmp_path / "sito", products=("dem", "units"))
+    assert not (tmp_path / "sito" / "data" / "paradata.json").exists()  # held by the embargo
+    text = pane.states["build"].text()
+    assert "Paradati trattenuti da un embargo fino al 01/01/2099" in text
+    assert "1 allegati esclusi (immagini non leggibili o contenuto attivo)" in text
+    pane.set_pa(FakePyArchInit(source=_paradata_source(tmp_path / "media", held=True, problem="no folder")))
+    _build(w, qapp, pane, tmp_path / "altro", products=("dem", "units"))
+    text = pane.states["build"].text()
+    assert f"Paradati trattenuti: archivio dei paradati del sito non trovato ({SITE})" in text
+    assert "embargo fino al" not in text
+
+
+def test_build_with_paradata_not_readable_builds_without(win, qapp, tmp_path, caplog):
+    import logging
+
+    w = win
+    pane = _units(w, qapp)
+    pane.set_pa(FakePyArchInit(source=RuntimeError("no such table: media_table")))
+    pane.records.setChecked(True)
+    with caplog.at_level(logging.WARNING, logger="pyarchinit_photogrammetry.gui"):
+        _build(w, qapp, pane, tmp_path / "sito", products=("dem", "units"))
+    assert any(r.getMessage() == "Sito senza paradati: PyArchInit non leggibile (no such table: media_table)"
+               for r in caplog.records)
+    assert (tmp_path / "sito" / "data" / "records.json").exists()
+    assert not (tmp_path / "sito" / "data" / "paradata.json").exists()
+    o = w.doc.meta["web_site"]["options"]
+    assert o["records"] is True and o["paradata"] is False  # recorded as not there
+    assert "Le scelte del passo 1 sono cambiate" in pane.states["build"].text()
 
 
 def test_other_rasters_listed_off_built_and_kept(win, qapp, tmp_path):

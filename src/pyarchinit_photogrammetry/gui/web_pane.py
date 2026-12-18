@@ -32,8 +32,9 @@ STEPS = ("contents", "build", "preview", "publish")
 STATE_ICONS = {"todo": "step_todo", "done": "step_done", "stale": "warning", "running": "step_running",
                "failed": "error", "unavailable": "step_todo"}
 TEXTURES = (0, 1024, 2048, 4096, 8192)  # the largest side of a texture page of the model (0: vertex colours)
-# the choices added in 2.1.0 as a site recorded before them was built: without records, names or masonry heights
-OPTION_DEFAULTS = {"records": False, "people": False, "usm_heights": "none", "rasters": []}
+# the choices added in 2.1.0 as a site recorded before them was built: without records, names or masonry heights;
+# the paradata and the attachments (with the records) later
+OPTION_DEFAULTS = {"records": False, "people": False, "usm_heights": "none", "rasters": [], "paradata": False}
 
 
 def same_choice(key: str, built, now) -> bool:
@@ -206,6 +207,42 @@ def paradata_texts(plan) -> list[str]:
 def build_problem_texts(plan) -> list[str]:
     """The problems of the sources met by the build (warnings: local, never published), in the words of the pane."""
     return [tr("Problema della costruzione: {0}", x) for x in getattr(plan, "build_problems", [])]
+
+
+def built_report(folder) -> dict:
+    """The hidden report of the build of the site in ``folder`` (:data:`..io.site.REPORT`, never published); ``{}``
+    without one or when it cannot be read."""
+    import json
+
+    try:
+        data = json.loads((Path(folder) / site.REPORT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def built_paradata_texts(report: dict) -> tuple[int, list[str]]:
+    """The bytes of the attachments and what was held back or left out, from the hidden report of a build
+    (:data:`..io.site.REPORT`), in the words of the pane: for the line of the build after its size."""
+    att = report.get("attachments") if isinstance(report.get("attachments"), dict) else {}
+    size = att.get("bytes") if isinstance(att.get("bytes"), int) and not isinstance(att.get("bytes"), bool) else 0
+    held = report.get("held") if isinstance(report.get("held"), dict) else {}
+
+    def texts(key):
+        value = held.get(key)
+        return [str(x) for x in value if isinstance(x, str) and x] if isinstance(value, list) else []
+
+    out = []
+    until = texts("until")
+    if until:
+        out.append(tr("Paradati trattenuti da un embargo fino al {0}", tr(" o ").join(date_text(d) for d in until)))
+    out += [tr("Paradati trattenuti: archivio dei paradati del sito non trovato ({0})", s)
+            for s in texts("not_placed")]
+    out += [tr("Paradati trattenuti: data dell'embargo non leggibile ({0})", s) for s in texts("date_not_readable")]
+    refused = att.get("refused") if isinstance(att.get("refused"), list) else []
+    if refused:
+        out.append(tr("{0} allegati esclusi (immagini non leggibili o contenuto attivo)", number(len(refused))))
+    return max(size, 0), out
 
 
 def plan_text(plan) -> str:
@@ -517,6 +554,7 @@ class WebPane(QWidget):
         self.rasters_label.setVisible(False)
         self.rasters_box.setVisible(False)
         self.pa = None  # the PyArchInit bridge of the window (set_pa)
+        self._report_cache: tuple = (None, {})  # the hidden report of the site built last, by file and time
         self.records = QCheckBox(tr("Schede US da PyArchInit"))
         self.records_tip = tr("Le schede US del database di PyArchInit collegato, accanto alle unità, ai "
                               "contorni e ai volumi che hanno lo stesso sito, area e numero. Sono quelle del "
@@ -524,13 +562,28 @@ class WebPane(QWidget):
                               "nuovo.")
         self.records.setToolTip(self.records_tip)
         self.records.setEnabled(False)  # until the window says the bridge is connected (set_pa)
-        self.records.toggled.connect(lambda _on: self._records_changed())
+        self.records.toggled.connect(self._records_toggled)
         form.addWidget(self.records)
         self.records_note = QLabel("")
         self.records_note.setWordWrap(True)
         self.records_note.setContentsMargins(20, 0, 0, 0)
         self.records_note.setVisible(False)
         form.addWidget(self.records_note)
+        self.paradata = QCheckBox(tr("Paradati e allegati"))
+        self.paradata_tip = tr("Con le schede US: i paradati collegati alle unità pubblicate (documenti, proprietà, "
+                               "estrattori, combinatori), tutti gli allegati delle schede e dei paradati (immagini, "
+                               "PDF, altri file) e la licenza del sito. Un embargo in vigore trattiene i paradati e "
+                               "i loro allegati. Dalle immagini e dai PDF vengono tolti i metadati; gli altri file "
+                               "restano come sono e la pubblicazione li elenca.")
+        self.paradata.setToolTip(self.paradata_tip)
+        self.paradata.setEnabled(False)  # with the records only (_paradata_follows)
+        self.paradata.toggled.connect(lambda _on: self.update_states())
+        indent = QWidget()
+        prow = QHBoxLayout(indent)
+        prow.setContentsMargins(20, 0, 0, 0)
+        prow.addWidget(self.paradata)
+        prow.addStretch(1)
+        form.addWidget(indent)
         self.w_usm = QWidget()
         urow = QHBoxLayout(self.w_usm)
         urow.setContentsMargins(20, 0, 0, 0)
@@ -902,8 +955,26 @@ class WebPane(QWidget):
         self.records.setEnabled(pa is not None)
         self.records.setToolTip(self.records_tip if pa is not None else
                                 tr("Collega PyArchInit (menu PyArchInit) per pubblicare le schede US."))
+        self._paradata_follows()
         self.count_records()
         self.update_states()
+
+    def _records_toggled(self, on: bool) -> None:
+        """The box of the records ticked or unticked by the user: the paradata come and go with it (ticked again,
+        the paradata are ticked too; the user may untick them)."""
+        self.paradata.blockSignals(True)
+        self.paradata.setChecked(on)
+        self.paradata.blockSignals(False)
+        self._paradata_follows()
+        self._records_changed()
+
+    def _paradata_follows(self) -> None:
+        """The box of the paradata usable only with the records ticked and PyArchInit connected; else it says why."""
+        on = self.records.isChecked() and self.pa is not None
+        self.paradata.setEnabled(on)
+        self.paradata.setToolTip(self.paradata_tip if on else
+                                 tr("Vengono con le schede US: spunta prima «Schede US da PyArchInit».") + "\n\n" +
+                                 self.paradata_tip)
 
     def _records_changed(self) -> None:
         self.count_records()
@@ -978,7 +1049,8 @@ class WebPane(QWidget):
                 "cloud_points": int(self.cloud_points.value()), "timeline": bool(self.timeline.isChecked()),
                 "records": bool(self.records.isChecked()),
                 "people": bool(self.people.isChecked()),
-                "usm_heights": str(self.usm_heights.currentData() or "none")}
+                "usm_heights": str(self.usm_heights.currentData() or "none"),
+                "paradata": bool(self.records.isChecked() and self.paradata.isChecked())}
 
     def folder_path(self) -> Path | None:
         text = self.folder.text().strip()
@@ -1039,14 +1111,16 @@ class WebPane(QWidget):
         self.budget.setValue(int(options.get("budget_mb", site.BUDGET_MB) or 0))
         self.cloud_points.setValue(int(options.get("cloud_points") or site.CLOUD_POINTS))
         self.timeline.setChecked(bool(options.get("timeline")))
-        for w in (self.records, self.people, self.usm_heights):
+        for w in (self.records, self.people, self.usm_heights, self.paradata):
             w.blockSignals(True)
         self.records.setChecked(bool(options.get("records", OPTION_DEFAULTS["records"])))
         self.people.setChecked(bool(options.get("people", OPTION_DEFAULTS["people"])))
         k = self.usm_heights.findData(options.get("usm_heights", OPTION_DEFAULTS["usm_heights"]))
         self.usm_heights.setCurrentIndex(max(k, 0))
-        for w in (self.records, self.people, self.usm_heights):
+        self.paradata.setChecked(bool(options.get("paradata", OPTION_DEFAULTS["paradata"])))
+        for w in (self.records, self.people, self.usm_heights, self.paradata):
             w.blockSignals(False)
+        self._paradata_follows()
         self.count_records()
         if record is not None:
             self.folder.setText(str(site.site_folder(document, record)))
@@ -1173,6 +1247,7 @@ class WebPane(QWidget):
         else:
             frame = tr("coordinate vere") if o["frame"] == "crs" else tr("sistema locale")
             extras = [frame] + ([tr("schede US di PyArchInit")] if o["records"] and self.pa is not None else []) + \
+                ([tr("paradati e allegati")] if o["paradata"] and self.pa is not None else []) + \
                 ([tr("nomi delle persone")] if o["people"] else []) + \
                 ([tr("{0} altri raster", len(o["rasters"]))] if o["rasters"] else [])
             text = tr("{0} chunk, {1}; {2}.", len(o["chunks"]), ", ".join(names[p] for p in o["products"]),
@@ -1193,8 +1268,14 @@ class WebPane(QWidget):
             text = tr("Da fare: scegli i contenuti e costruisci il sito.")
         else:
             frame = tr("coordinate vere") if record.get("frame") == "crs" else tr("sistema locale")
-            text = tr("Costruito il {0}: {1}, {2}, in {3}", when_text(record.get("when")),
-                      size_text(int(record.get("size") or 0)), frame, site.site_folder(self.document, record))
+            attached, held = built_paradata_texts(self._built_report(site.site_folder(self.document, record)))
+            size = size_text(int(record.get("size") or 0))
+            if attached:
+                size += " (" + tr("di cui allegati {0}", size_text(attached)) + ")"
+            text = tr("Costruito il {0}: {1}, {2}, in {3}", when_text(record.get("when")), size, frame,
+                      site.site_folder(self.document, record))
+            if held:
+                text += ". " + ". ".join(held) + "."
             if build == "stale":
                 text = tr("Da rifare: cambiati dopo il sito {0}.", ", ".join(self.stale)) + " " + text
             built_with = record.get("options") or {}
@@ -1218,6 +1299,18 @@ class WebPane(QWidget):
             tr("Un server su questo computer mostra il sito nel browser, come lo vedrà chi lo apre."))
 
         self._update_publish(built, build)
+
+    def _built_report(self, folder: Path) -> dict:
+        """The hidden report of the site in ``folder`` (:data:`..io.site.REPORT`), read again only when the file
+        changed; ``{}`` without one."""
+        path = Path(folder) / site.REPORT
+        try:
+            stamp = (str(path), path.stat().st_mtime_ns)
+        except OSError:
+            return {}
+        if self._report_cache[0] != stamp:
+            self._report_cache = (stamp, built_report(folder))
+        return self._report_cache[1]
 
     def _update_publish(self, built: bool, build: str) -> None:
         """Step 4: not built / wrangler missing / not logged in / ready / publishing / published / failed."""
@@ -1364,6 +1457,12 @@ class WebPublishing(QObject):
                     rows = pane.pa.us_rows(site_records.unit_sites(doc, o["chunks"]))
                 except Exception as exc:  # noqa: BLE001 - the site is built without the records, said in the log
                     log.warning(tr("Sito senza le schede US: PyArchInit non leggibile ({0})", exc))
+        source = None  # the paradata and the attachments, read here too: with the records only
+        if o.get("paradata") and rows is not None:
+            try:
+                source = pane.pa.paradata_source(rows, site_records.unit_sites(doc, o["chunks"]))
+            except Exception as exc:  # noqa: BLE001 - the site is built without the paradata, said in the log
+                log.warning(tr("Sito senza paradati: PyArchInit non leggibile ({0})", exc))
 
         def job(progress):
             path = site.export_site(doc, folder, chunks=o["chunks"], products=o["products"], frame=o["frame"],
@@ -1375,7 +1474,7 @@ class WebPublishing(QObject):
                                     cloud_points=o.get("cloud_points") or site.CLOUD_POINTS,
                                     timeline=bool(o.get("timeline")), unit_records=rows,
                                     people=bool(o.get("people")), usm_heights=o.get("usm_heights") or "none",
-                                    rasters=o.get("rasters") or None)
+                                    rasters=o.get("rasters") or None, paradata=source)
             return path, site.site_size(path.parent)
 
         def done(result):
@@ -1383,10 +1482,14 @@ class WebPublishing(QObject):
             path, size = result
             # the records asked but not read (no bridge, a database not readable): recorded as not there, so the pane
             # says the choices changed once PyArchInit is back
-            site.record_site(doc, path, dict(o, records=rows is not None), sources)
+            site.record_site(doc, path, dict(o, records=rows is not None, paradata=source is not None), sources)
             pane.failure = ""
-            log.info(tr("Sito web: {0}, {1}", path.parent, size_text(size)))
+            attached, held = built_paradata_texts(built_report(path.parent))
+            log.info(tr("Sito web: {0}, {1}", path.parent, size_text(size)) +
+                     (" (" + tr("di cui allegati {0}", size_text(attached)) + ")" if attached else ""))
             for note in site.build_notes(path):  # what the build reduced or left out
+                log.warning(note)
+            for note in held:
                 log.warning(note)
             if o["frame"] == "crs":
                 log.warning(tr("Il sito contiene le coordinate vere del rilievo"))
