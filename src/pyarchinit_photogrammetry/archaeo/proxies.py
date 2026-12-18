@@ -437,6 +437,9 @@ def proxies_for_units(dem_path, units, base=None, thickness=None, top_dem=None, 
             p.mesh = trimesh.util.concatenate([q.mesh for q in parts])
             p.volume_m3 = sum(q.volume_m3 for q in parts)
             p.area_m2 = sum(q.area_m2 for q in parts)
+            # each pair is (min, max) of its surface: the unit's spans every part, not the first only
+            p.z_top = (min(q.z_top[0] for q in parts), max(q.z_top[1] for q in parts))
+            p.z_bottom = (min(q.z_bottom[0] for q in parts), max(q.z_bottom[1] for q in parts))
         proxy = parts[0]
         proxy.attributes = {k: v for k, v in (u.attributes or {}).items() if not str(k).startswith("_")}
         proxy.sito = getattr(u, "sito", None)

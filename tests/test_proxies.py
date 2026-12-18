@@ -5,9 +5,10 @@ import os
 
 import numpy as np
 import pytest
-from shapely.geometry import box
+from shapely.geometry import MultiPolygon, box
 
 from pyarchinit_photogrammetry.archaeo import proxies, terrain
+from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
 from pyarchinit_photogrammetry.engine.dem import write_geotiff
 from pyarchinit_photogrammetry.pyarchinit.bridge import format_relationships, parse_relationships
 
@@ -229,3 +230,16 @@ def test_us_form_upgrades_an_old_reduced_schema(tmp_path):
     assert rec["d_stratigrafica"] == "Strato" and rec["colore"] == "bruno"
     assert parse_relationships(rec["rapporti"]) == [["Copre", "2", "1", "Scavo"]]
     assert pa.upgrade_us_table() == {"added": [], "backup": None}
+
+
+def test_a_unit_of_several_polygons_keeps_the_heights_of_all_its_parts(tmp_path):
+    z = np.full((40, 40), 10.0, np.float32)
+    z[:, 20:] = 15.0  # west half at 10 m, east half at 15 m; 1 m cells, origin (0, 40)
+    dem = write_geotiff(tmp_path / "dem.tif", z, (0.0, 40.0), 1.0, "EPSG:3004", nodata=-32767.0)
+    unit = UnitPolygon(MultiPolygon([box(2, 2, 8, 8), box(25, 25, 35, 35)]), us="1", tipo="USM")
+    p = proxies.proxies_for_units(dem, [unit], thickness=1.0)[0]
+    assert p.z_top == pytest.approx((10.0, 15.0)) and p.z_bottom == pytest.approx((9.0, 14.0))
+    (_x0, _y0, lo), (_x1, _y1, hi) = p.mesh.bounds
+    assert p.z_top[1] == pytest.approx(hi) and p.z_bottom[0] == pytest.approx(lo)
+    assert p.volume_m3 == pytest.approx(36 + 100) and p.area_m2 == pytest.approx(36 + 100)
+
