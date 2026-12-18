@@ -112,6 +112,66 @@ def limit_texts(lim) -> str:
     return text() if text else f"{lim.key} {v} / {n}"
 
 
+def attachment_reasons() -> dict[str, str]:
+    """Why an attachment was left out (:mod:`..io.site_media`) in the words of the pane."""
+    return {"active content": tr("contenuto attivo"), "image not readable": tr("immagine non leggibile"),
+            "missing": tr("file non trovato"), "remote": tr("file remoto, non scaricato"),
+            "over 315 MB": tr("oltre 315 MB"), "file not readable": tr("file non leggibile")}
+
+
+def paradata_texts(plan) -> list[str]:
+    """What the plan says of the paradata, the attachments and the sites held back (:attr:`..io.site_publish.Plan
+    .paradata` and the fields after it), one plain sentence each: for the plan of the pane and the consent."""
+    out = []
+    att = getattr(plan, "attachments", None) or {}
+    n = getattr(plan, "paradata", 0)
+    if n or any(att.get(k) for k in site_publish.ATTACHMENT_TYPES):
+        line = tr("{0} schede di paradati e {1} allegati ({2} immagini, {3} PDF, {4} altri file) diventano pubblici.",
+                  number(n), number(sum(att.get(k, 0) for k in site_publish.ATTACHMENT_TYPES)),
+                  number(att.get("image", 0)), number(att.get("pdf", 0)), number(att.get("file", 0)))
+        if getattr(plan, "per_chunk", False):
+            line += " " + tr("Contati in ogni chunk che li pubblica.")
+        out.append(line)
+    reasons = attachment_reasons()
+    kinds = {"image": tr("immagine"), "pdf": "PDF", "file": tr("file"), "active": tr("contenuto attivo")}
+    caption = lambda x: x.get("caption") or tr("senza didascalia")  # noqa: E731
+    for u in getattr(plan, "uncleaned", []):
+        out.append(tr("{0} «{1}»: metadati non rimossi", u["type"], caption(u)))
+    for u in getattr(plan, "refused", []):
+        out.append(tr("{0} «{1}»: escluso ({2})", u["type"], caption(u), reasons.get(u["reason"], u["reason"])))
+    for u in getattr(plan, "excluded", []):
+        out.append(tr("{0} «{1}»: escluso ({2})", kinds.get(u["type"], u["type"]), caption(u),
+                      reasons.get(u["reason"], u["reason"])))
+    left = {"not connected to a published unit": tr("non collegate a un'unità pubblicata"),
+            "held back by an embargo": tr("trattenute da un embargo")}
+    for item in getattr(plan, "paradata_left_out", []):
+        out.append(tr("{0} schede di paradati escluse ({1}).", number(item["count"]),
+                      left.get(item["reason"], item["reason"])))
+    held = getattr(plan, "held", [])
+    for h in held:
+        if h == "store not found":
+            out.append(tr("Paradati trattenuti: l'archivio dei paradati del sito non è stato trovato."))
+        elif h == "date not readable":
+            out.append(tr("Paradati trattenuti da un embargo la cui data di fine non si legge."))
+        else:
+            out.append(tr("Paradati trattenuti da un embargo fino al {0}.", h))
+    why = {"embargo": tr("embargo"), "store not found": tr("archivio non trovato"),
+           "date not readable": tr("data dell'embargo non leggibile")}
+    for h in getattr(plan, "held_sites", []):
+        out.append(tr("Sito «{0}»: paradati trattenuti ({1}).", h["site"], why.get(h["reason"], h["reason"])))
+    if held:
+        out.append(tr("I codici dei paradati restano nei rapporti delle schede US."))
+    licence = getattr(plan, "licence", None)
+    if licence:
+        out.append(tr("Licenza scritta sulla pagina: {0}.", licence["spdx"] +
+                      (f" ({licence['url']})" if licence.get("url") else "")))
+    problem = getattr(plan, "licence_problem", "")
+    if problem:
+        out.append(tr("Nessuna licenza scritta sulla pagina: i siti hanno licenze diverse.")
+                   if problem == "several licences" else tr("Nessuna licenza scritta sulla pagina: {0}.", problem))
+    return out
+
+
 def plan_text(plan) -> str:
     """The plan of a publication (:func:`..io.site_publish.plan`) as the pane shows it before the consent (rich
     text): where the files go, the limits, what becomes public, the warnings and the problems."""
@@ -143,6 +203,7 @@ def plan_text(plan) -> str:
     if getattr(plan, "people", False):
         public += " " + tr("Anche i nomi delle persone (chi ha schedato, diretto, disegnato).")
     rows.append(public)
+    rows += [esc(line) for line in paradata_texts(plan)]
     texts = issue_texts()
     for kind, code, values in plan.codes:
         line = esc(texts[code].format(*values)) if code in texts else esc(code)
@@ -1440,6 +1501,9 @@ class WebPublishing(QObject):
         if plan.people:
             text += "\n\n" + tr("Diventano pubblici i nomi delle persone delle schede e dei disegni (chi ha "
                                  "schedato, diretto, disegnato).")
+        lines = paradata_texts(plan)
+        if lines:
+            text += "\n\n" + "\n".join(lines)
         text += "\n\n" + tr("Pubblicare?")
         if message(self.window, "question", tr("Pubblica sul web"), text, buttons=yes | no, default=no) != yes:
             return False, False
@@ -1470,7 +1534,10 @@ class WebPublishing(QObject):
         def job(progress):
             fresh = site_publish.plan(folder, o["project"], bucket=o["bucket"], data=o["data"],
                                       data_url=o["data_url"])  # what is on the disk now
-            if fresh.frame != plan.frame or fresh.records > plan.records or (fresh.people and not plan.people):
+            more = lambda a, b: any(a.get(k, 0) > b.get(k, 0) for k in site_publish.ATTACHMENT_TYPES)  # noqa: E731
+            if fresh.frame != plan.frame or fresh.records > plan.records or (fresh.people and not plan.people) \
+                    or fresh.paradata > plan.paradata or more(fresh.attachments, plan.attachments) \
+                    or any(u not in plan.uncleaned for u in fresh.uncleaned):
                 raise site_publish.ConsentError(tr("Il sito è cambiato da quando è stato controllato: "
                                                   "controllalo di nuovo"))
             return site_publish.publish(fresh, public=public, coordinates=coordinates, wrangler=wrangler,
@@ -1675,5 +1742,5 @@ class WebPublishing(QObject):
 
 
 __all__ = ["WebPane", "WebPublishing", "UnpublishDialog", "ask_removal", "removal_items", "not_found_text",
-           "state_names", "product_names", "default_folder", "folder_problem", "plan_text", "issue_texts",
-           "data_modes"]
+           "state_names", "product_names", "default_folder", "folder_problem", "plan_text", "paradata_texts",
+           "attachment_reasons", "issue_texts", "data_modes"]

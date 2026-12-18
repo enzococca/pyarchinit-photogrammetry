@@ -333,6 +333,19 @@ class Plan:
     title: str = ""
     records: int = 0  # unit records in the site (``records.count`` of the chunks of ``site.json``)
     people: bool = False  # the names of people of the records and drawings are in the site
+    # what the hidden report of the build (``site.REPORT``) says of the paradata and the attachments; nothing of it
+    # without a report. The counts are summed over the chunks (a row published by two chunks counts twice).
+    paradata: int = 0  # paradata records published (``REPORT["paradata"]["records"]``), not in ``records``
+    attachments: dict = field(default_factory=dict)  # attachments published: {"image", "pdf", "file"}
+    uncleaned: list = field(default_factory=list)  # published with their metadata: {"type", "caption"}
+    refused: list = field(default_factory=list)  # left out, active content or image not readable: {"type", ...}
+    held: list = field(default_factory=list)  # paradata held back: until dates, "store not found", "date not readable"
+    excluded: list = field(default_factory=list)  # the other attachments left out: {"type", "caption", "reason"}
+    held_sites: list = field(default_factory=list)  # {"site", "reason"}: "embargo", "store not found", ...
+    paradata_left_out: list = field(default_factory=list)  # {"reason", "count"}
+    licence: dict | None = None  # ``site.json`` -> ``licence`` ({"spdx", "url"})
+    licence_problem: str = ""
+    per_chunk: bool = False  # more than one chunk carries paradata or attachments: the counts are per chunk
     pages_files: list[Entry] = field(default_factory=list)
     r2_files: list[Entry] = field(default_factory=list)
     upload: list[str] = field(default_factory=list)  # R2 keys to send (new or changed)
@@ -373,7 +386,9 @@ class Plan:
 
     @property
     def public(self) -> list[str]:
-        """What becomes readable by anyone, in plain English."""
+        """What becomes readable by anyone, in plain English; then, from the hidden report of the build, the paradata
+        and attachments published, the files published with their metadata, those left out and the paradata held
+        back, each with its reason."""
         out = [f"every file of the page and the manifest ({len(self.pages_files)} files) at the pages.dev address "
                f"Cloudflare gives the project ({self.project}.pages.dev when the name is free, else with a suffix)"]
         if self.data == "r2":
@@ -391,6 +406,32 @@ class Plan:
                        "text are not looked for")
         if self.people:
             out.append("the names of people of the records and drawings (who recorded, directed, drew)")
+        return out + self._paradata_public()
+
+    def _paradata_public(self) -> list[str]:
+        out = []
+        a = self.attachments
+        if self.paradata or any(a.get(k) for k in ATTACHMENT_TYPES):
+            out.append(f"{self.paradata} paradata records and {sum(a.get(k, 0) for k in ATTACHMENT_TYPES)} "
+                       f"attachments ({a.get('image', 0)} images, {a.get('pdf', 0)} PDFs, {a.get('file', 0)} other "
+                       "files)" + (" (counted in every chunk that publishes them)" if self.per_chunk else ""))
+        caption = lambda x: x.get("caption") or "without caption"  # noqa: E731
+        out += [f"{u['type']} '{caption(u)}': metadata not removed" for u in self.uncleaned]
+        out += [f"{u['type']} '{caption(u)}': left out ({u['reason']})" for u in self.refused + self.excluded]
+        for item in self.paradata_left_out:
+            out.append(f"{item['count']} paradata records left out ({item['reason']})")
+        for h in self.held:
+            out.append({"store not found": "paradata held back: the store of their site could not be found",
+                        "date not readable": "paradata held back by an embargo whose end date cannot be read"}.get(
+                h, f"paradata held back by an embargo until {h}"))
+        out += [f"site '{h['site']}': paradata held back ({h['reason']})" for h in self.held_sites]
+        if self.held:
+            out.append("the codes of the paradata stay in the relations of the unit records")
+        if self.licence:
+            url = f" ({self.licence['url']})" if self.licence.get("url") else ""
+            out.append(f"the licence {self.licence['spdx']}{url}, written on the page")
+        if self.licence_problem:
+            out.append(f"no licence written on the page: {self.licence_problem}")
         return out
 
     def lines(self) -> list[str]:
@@ -423,7 +464,9 @@ class Plan:
                 "r2_files": len(self.r2_files), "r2_bytes": self.r2_bytes, "upload": len(self.upload),
                 "upload_bytes": self.upload_bytes, "remove": len(self.remove),
                 "limits": [vars(x) for x in self.limits], "problems": list(self.problems),
-                "warnings": list(self.warnings), "public": self.public}
+                "warnings": list(self.warnings), "public": self.public, "paradata": self.paradata,
+                "attachments": dict(self.attachments), "uncleaned": list(self.uncleaned),
+                "refused": list(self.refused), "excluded": list(self.excluded), "held": list(self.held)}
 
 
 def limit_text(lim: Limit) -> str:
@@ -462,6 +505,80 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
 }
 
 
+ATTACHMENT_TYPES = ("image", "pdf", "file")
+REFUSED = ("active content", "image not readable")  # the attachments left out that the report lists as refused
+
+
+def _site_report(folder: Path) -> dict:
+    """The hidden report of the build (``site.REPORT``), ``{}`` when there is none or it cannot be read."""
+    from .site import REPORT
+
+    try:
+        data = json.loads((folder / REPORT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _count(value) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _dicts(value) -> list[dict]:
+    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+
+def _texts(value) -> list[str]:
+    return [x for x in value if isinstance(x, str) and x] if isinstance(value, list) else []
+
+
+def _once(items: list[dict]) -> list[dict]:
+    """``items`` without repeats (the same file reached from two chunks is listed once)."""
+    seen: dict[tuple, dict] = {}
+    for item in items:
+        seen.setdefault(tuple(item.items()), item)
+    return list(seen.values())
+
+
+def _read_paradata(p: Plan, manifest: dict) -> None:
+    """What the hidden report says of the paradata, the attachments and the sites held; anything malformed counts
+    0 (or nothing)."""
+    report = _site_report(p.folder)
+    para = report.get("paradata")
+    p.paradata = _count(para.get("records")) if isinstance(para, dict) else 0
+    att = report.get("attachments")
+    if isinstance(att, dict):
+        p.attachments = {k: _count(att.get(k)) for k in ATTACHMENT_TYPES}
+        text = lambda v: str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""  # noqa: E731
+        caption = lambda v: text(v) or None  # noqa: E731
+        p.uncleaned = _once([{"type": text(u.get("type")), "caption": caption(u.get("caption"))}
+                             for u in _dicts(att.get("uncleaned"))])
+        p.refused = _once([{"type": text(u.get("type")), "caption": caption(u.get("caption")),
+                            "reason": text(u.get("reason"))} for u in _dicts(att.get("refused"))])
+        p.excluded = _once([{"type": text(u.get("type")), "caption": caption(u.get("label")),
+                             "reason": text(u.get("reason"))} for u in _dicts(att.get("left_out"))
+                            if text(u.get("reason")) and u.get("reason") not in REFUSED])
+    left: dict[str, int] = {}
+    for item in _dicts(report.get("left_out")):
+        if item.get("what") == "paradata" and _count(item.get("count")) and isinstance(item.get("reason"), str):
+            left[item["reason"]] = left.get(item["reason"], 0) + _count(item.get("count"))
+    p.paradata_left_out = [{"reason": r, "count": n} for r, n in left.items()]
+    held = report.get("held") if isinstance(report.get("held"), dict) else {}
+    not_placed, unreadable = _texts(held.get("not_placed")), _texts(held.get("date_not_readable"))
+    p.held = _texts(held.get("until")) + (["store not found"] if not_placed else []) + \
+        (["date not readable"] if unreadable else [])
+    p.held_sites = [{"site": s, "reason": "store not found" if s in not_placed else
+                     "date not readable" if s in unreadable else "embargo"} for s in _texts(held.get("sites"))]
+    licence = manifest.get("licence")
+    if isinstance(licence, dict) and isinstance(licence.get("spdx"), str) and licence["spdx"]:
+        url = licence.get("url")
+        p.licence = {"spdx": licence["spdx"], "url": url if isinstance(url, str) else ""}
+    problem = report.get("licence_problem")
+    p.licence_problem = problem if isinstance(problem, str) else ""
+    chunks = manifest.get("chunks") if isinstance(manifest.get("chunks"), list) else []
+    p.per_chunk = sum(1 for c in chunks if isinstance(c, dict) and ("paradata" in c or "media" in c)) > 1
+
+
 def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, data: str = "auto",
          data_url: str | None = None) -> Plan:
     """What publishing ``folder`` on the Pages project ``project`` would do (see the module docstring); no network,
@@ -478,6 +595,8 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
     p = Plan(folder=folder, project=project, bucket=bucket, data="pages", data_url=data_url,
              frame=site_frame(folder), title=str(manifest.get("title") or ""),
              records=_records(manifest), people=manifest.get("people") is True)
+    if manifest:
+        _read_paradata(p, manifest)
     if data not in DATA_MODES:
         p.add("problem", "data_mode", ", ".join(DATA_MODES))
         data = "auto"

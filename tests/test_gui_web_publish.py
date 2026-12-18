@@ -616,3 +616,52 @@ def test_the_removal_dialog_says_a_bucket_not_found_before(qapp, tmp_path, monke
     assert "si cancellano" not in text and "spento" not in text  # nothing of the bucket is left to remove
     assert d.c_bucket.isHidden() and not d.delete_bucket() and bucket_reason(removal) == ""
     d.deleteLater()
+
+
+def test_the_consent_names_the_paradata_the_attachments_and_the_embargo(make_window, home, monkeypatch, qapp):
+    from pyarchinit_photogrammetry.gui import web_pane
+    from pyarchinit_photogrammetry.io.site import REPORT
+
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    folder = w.doc.path.parent / "scavo_sito_web"
+    report = {"paradata": {"kept": 4, "records": 3, "generic": 0},
+              "left_out": [{"what": "paradata", "reason": "not connected to a published unit", "count": 1}],
+              "attachments": {"image": 2, "pdf": 1, "file": 1, "bytes": 10,
+                              "uncleaned": [{"type": "docx", "caption": "Relazione <b>", "file": "x", "chunk": "0"}],
+                              "refused": [{"type": "svg", "caption": "Pianta", "reason": "active content",
+                                           "chunk": "0"}],
+                              "left_out": [{"label": "Pianta", "type": "active", "reason": "active content",
+                                            "chunk": "0"},
+                                           {"label": "Foto", "type": "image", "reason": "remote", "chunk": "0"}]},
+              "held": {"sites": ["Sito B"], "until": ["2099-01-01"], "not_placed": [], "date_not_readable": []}}
+    (folder / REPORT).write_text(json.dumps(report))
+    pane = _check(w, qapp)
+    shown = pane.cf_plan.text()
+    assert "3 schede di paradati e 4 allegati (2 immagini, 1 PDF, 1 altri file) diventano pubblici." in shown
+    assert "docx «Relazione &lt;b&gt;»: metadati non rimossi" in shown  # escaped in the rich text
+    assert "svg «Pianta»: escluso (contenuto attivo)" in shown
+    assert "immagine «Foto»: escluso (file remoto, non scaricato)" in shown
+    assert "Paradati trattenuti da un embargo fino al 2099-01-01." in shown
+    assert "I codici dei paradati restano nei rapporti delle schede US." in shown
+    assert "Sito B" in shown
+    pane.b_publish.click()  # declined: nothing sent
+    _settle(w, qapp)
+    text = w.asked[0][1]
+    assert "metadati non rimossi" in text and "contenuto attivo" in text and "2099-01-01" in text
+    assert "Relazione <b>" in text and not text.lstrip().startswith("<")  # plain text: the caption as it is
+    assert text.index("metadati non rimossi") < text.index("Pubblicare?")
+    assert sum("Pianta" in x for x in text.splitlines()) == 1
+    assert "immagine «Foto»: escluso (file remoto, non scaricato)" in text
+    assert [c for c in fake.calls(home) if c[:1] == ["pages"]] == []
+    assert web_pane.paradata_texts(pane.cf_plan_obj)
+
+
+def test_the_consent_without_paradata_says_nothing_of_them(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    pane = _check(w, qapp)
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert "paradati" not in w.asked[0][1] and "allegati" not in w.asked[0][1] and "paradati" not in \
+        pane.cf_plan.text()
