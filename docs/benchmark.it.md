@@ -13,7 +13,9 @@ qualità dei risultati.
 * **Versioni**: pyarchinit-photogrammetry 2.3.5, provato a dicembre 2026. La versione 1.1, di ottobre
   2026, usava solo la CPU: resta nelle tabelle come colonna precedente, per mostrare i progressi. Le prove
   di Metashape sono quelle di ottobre 2026, con la versione 2.1.3. ODM 3.6.2 è stato provato a ottobre e
-  di nuovo a dicembre.
+  di nuovo a dicembre. Due cambiamenti fatti dopo la 2.3.5 (*dalla 2.4.0*) sono stati misurati a dicembre
+  2026 e hanno sezioni proprie: il terreno coperto su Tell Sultan e i punti di controllo su Tell Tuqan. Le
+  tabelle dei tempi restano quelle della 2.3.5.
 * **Dati**: Tell Sultan (Siria), drone DJI con fotocamera FC8482 (4032 × 2268 pixel):
   le 57 foto del [tutorial](tutorials/tell.md) (circa 110 m dal suolo, 3,6 cm per pixel) e l'intero
   rilievo di 425 foto (voli verticali a circa 40, 65 e 110 m, e foto oblique).
@@ -94,7 +96,8 @@ Note:
 * ppg ha costruito la mesh dall'intera nuvola densa, 3,7 M punti. Il primo tentativo della superficie di
   Poisson è fallito e il programma lo ha ripetuto: i 48 s li comprendono entrambi. Lo stesso è successo
   sulle 425 foto e su Tell Tuqan.
-* Metashape copre più terreno: il 93 % contro il 73 % nell'ortofoto, il 100 % contro il 94 % nel DEM.
+* Con la 2.3.5 Metashape copre più terreno: il 93 % contro il 73 % nell'ortofoto, il 100 % contro il 94 % nel
+  DEM. Dalla 2.4.0 ppg ne copre altrettanto (*Dalla 2.4.0: il terreno di due foto*, qui sotto).
 * La seconda prova di ODM ha dato un DEM peggiore della prima con le stesse impostazioni: 21,4 cm (NMAD) e
   1,16 m (95° percentile) contro 14,2 cm e 75 cm. Il suo risultato cambia da una prova all'altra, quindi
   una prova sola non basta per giudicarlo.
@@ -106,7 +109,8 @@ Note:
   più foto; oltre, il terreno lo vedono due foto. La nuvola densa di ppg tiene i punti visti da almeno tre
   foto. Nella versione 1.1 la superficie oltre la linea stava circa 20 cm più in alto; non è stato
   misurato di nuovo. Le ombreggiature mostrano anche una zona ruvida a ovest del tell nel DEM di ppg, e
-  una a nord del tell in quello di Metashape.
+  una a nord del tell in quello di Metashape. Dalla 2.4.0 il terreno oltre la linea entra nella nuvola di
+  un rilievo aereo (qui sotto).
 * Un blocco volato a una sola quota e collocato con il solo GPS del drone non fissa la scala delle sue
   quote. Questo è stato misurato con la versione 1.1: rispetto al DEM di Metashape dell'intero rilievo
   (425 foto, tre quote di volo), le quote dei rilievi a 57 foto di *entrambi* i programmi erano stirate di
@@ -114,6 +118,31 @@ Note:
   Metashape e 34 cm per ppg). Il confronto qui sopra, fra i prodotti delle stesse 57 foto, non la vede.
 * L'ortofoto di ppg è la più nitida: per ogni punto prende la foto che lo vede alla risoluzione più
   alta.
+
+### Dalla 2.4.0: il terreno di due foto
+
+Due cambiamenti per un rilievo aereo, uno la maggior parte delle cui foto guarda in basso (la mediana degli
+assi delle camere entro 30 gradi dalla verticale). Il terreno che vedono solo due foto entra nella nuvola
+densa: nella fusione su GPU, mappe di coppia aggiungono i loro punti dove la nuvola di tre foto lascia il
+terreno vuoto, e in nessun altro punto. L'ortofoto dipinge il terreno che le foto vedono fino a 75 gradi
+dalla verticale, invece di 70. Un'orbita intorno a una struttura, le foto da terra e il close range tengono
+le mappe di profondità e i 70 gradi della 2.3.5. Sulle 57 foto, confrontate con Metashape come sopra:
+
+| | ppg 2.3.5 | ppg dalla 2.4.0 | Metashape |
+|---|---:|---:|---:|
+| Terreno coperto dal DEM ⁵ | 94 % | 100 % | 100 % |
+| Terreno coperto dall'ortofoto ⁷ | 73 % | 94,0 % | 92,8 % |
+| DEM rispetto a quello di Metashape: NMAD / 95° percentile | 12,8 / 48 cm | 12,4 / 51 cm | - |
+| Nitidezza dell'ortofoto ⁶ | 60,1 | 60,3 | 51,7 |
+
+* Il DEM copre tanto terreno quanto quello di Metashape, l'ortofoto un po' di più. Il terreno nuovo lo
+  vedono due foto soltanto: le sue quote sono meno sicure, e il 95° percentile delle differenze cresce di
+  3 cm; la NMAD non cambia.
+* Sette foto oblique dal bordo sud del volo vedono i campi a nord del tell a 70-75 gradi dalla verticale:
+  quel terreno aveva quote nel DEM ma restava trasparente nell'ortofoto al limite di 70 gradi, dove
+  Metashape lo dipinge.
+* I tempi non sono stati misurati di nuovo su un computer scarico: le tabelle qui sopra sono quelle della
+  2.3.5.
 
 ## 425 foto (l'intero rilievo)
 
@@ -162,7 +191,7 @@ Note:
 * La nuvola densa di ppg tiene i punti visti da almeno tre foto: ai margini dei voli è rada e lì il DEM
   è interpolato (più liscio di quello di Metashape), mentre è molto più densa dove si sovrappongono
   decine di foto (i voli bassi sopra il centro). Il suo DEM copre un po' meno terreno di quello di
-  Metashape, e di quello della versione 1.1.
+  Metashape, e di quello della versione 1.1. Dalla 2.4.0 ne copre il 99 % (qui sotto).
 * Collocato ogni rilievo sull'altro, i due DEM concordano entro 9,3 cm (NMAD). Resta una differenza
   ampia: un anello intorno al centro del tell fino a circa 10 cm più basso di Metashape, i bordi più
   alti. Con la versione 1.1 l'anello era 15-25 cm più basso, e la causa trovata era una differenza di
@@ -173,6 +202,19 @@ Note:
   Metashape entro 2 cm per foto. Collocati con il solo GPS del drone, nessuno dei due rilievi si può dire
   giusto. Il benchmark su Tell Tuqan, qui sotto, con i punti di controllo a terra, misura l'accuratezza
   assoluta dei due programmi.
+
+### Dalla 2.4.0
+
+Gli stessi due cambiamenti sulle 425 foto (75 gradi nell'ortofoto), confrontate con Metashape come sopra:
+
+| | ppg 2.3.5 | ppg dalla 2.4.0 | Metashape |
+|---|---:|---:|---:|
+| Terreno coperto dal DEM ⁵ | 95 % | 99 % | 100 % |
+| Terreno coperto dall'ortofoto ⁷ | 52 % | 76 % | 49 % |
+| DEM rispetto a quello di Metashape: NMAD / 95° percentile | 9,3 / 38 cm | 9,6 / 38 cm | - |
+
+I due confronti sono stati fatti su impronte comuni leggermente diverse, per questo la quota dell'ortofoto
+di Metashape è il 49,0 % nel primo e il 49,4 % nel secondo. I tempi non sono stati misurati di nuovo.
 
 ## 997 foto con punti di controllo a terra (Tell Tuqan)
 
@@ -248,11 +290,55 @@ Note:
   lavoro: ppg ha prima ridotto la sua nuvola densa da 41,6 a 5,2 M punti, per restare nella memoria del
   computer, e ha costruito la mesh da quelli. Il suo tempo comprende un primo tentativo di Poisson fallito
   e ripetuto.
-* ppg richiede 1 h 18 min, Metashape 3 h 43 min. L'ottimizzazione sui punti di controllo è ora il passo più
-  lungo di ppg, 27 minuti contro i 25 secondi di Metashape, e anche l'allineamento è più veloce in
-  Metashape. I prodotti non sono ugualmente fini: con le stesse impostazioni Metashape ha fatto una nuvola
+* ppg richiede 1 h 18 min, Metashape 3 h 43 min. Con la 2.3.5 l'ottimizzazione sui punti di controllo è il
+  passo più lungo di ppg, 27 minuti contro i 25 secondi di Metashape (dalla 2.4.0, con il motore *Proprio*,
+  261 s: qui sotto), e anche l'allineamento è più veloce in Metashape. I prodotti non sono ugualmente fini: con le stesse impostazioni Metashape ha fatto una nuvola
   densa e una mesh con circa il doppio dei punti e delle facce, e un DEM e un'ortofoto con pixel più
   piccoli.
+
+### Dalla 2.4.0: i punti di controllo con il motore *Proprio*
+
+Con la 2.3.5 i punti di verifica erano a 30,6 cm e l'ottimizzazione richiedeva 27 minuti. La causa,
+misurata su quella prova: i 20,7 milioni di osservazioni dei punti di legame, ognuna pesata come una misura
+indipendente di un pixel, mettono in minoranza le 21 coordinate dei sette punti di controllo, e il blocco si
+piega fra di essi. Il percorso di COLMAP - dieci passate con un peso crescente dei marker, ognuna fermata al
+suo limite di iterazioni - lo nascondeva e consumava il tempo.
+
+Dalla 2.4.0 la nostra compensazione regola prima il blocco con i pesi dichiarati; se i suoi punti di
+controllo restano più lontani di quanto lo sarebbero punti giusti (il loro scarto contro il limite al 95 %
+del chi quadro), alza la sigma dei punti di legame di un fattore unico finché non lo sono più. Ha delle
+cautele: un punto di controllo che gli altri collocano altrove viene nominato (*sospetto* o *dubbio*),
+niente viene allentato con meno di cinque punti di controllo, le foto non possono spostarsi più di tre
+volte il residuo dei punti di controllo, e quando il percorso finisce fuori dai suoi limiti si tiene il
+blocco dei pesi dichiarati (vedi [Ottimizzazione delle camere](api.md#ottimizzazione-delle-camere)). Su
+Tell Tuqan, dallo stesso allineamento con le stesse proiezioni dei marker:
+
+| | ppg 2.3.5 | ppg dalla 2.4.0, motore *Proprio* | Metashape |
+|---|---:|---:|---:|
+| Ottimizzazione sui punti di controllo | 1.646 s | 261 s | 25 s |
+| Punti di controllo: RMSE (orizzontale / verticale) | 4,5 cm (0,4 / 4,5) | 3,1 cm (1,4 / 2,8) | 2,7 cm (2,3 / 1,6) |
+| Punti di verifica: RMSE (orizzontale / verticale) | 30,6 cm (11,6 / 28,4) | 17,9 cm (11,0 / 14,1) | 28,6 cm (13,4 / 25,2) |
+| Punti di verifica 3 / 8 / 16 / 18 | 5,0 / 52,8 / 24,9 / 18,1 cm | 5,4 / 15,1 / 27,0 / 17,1 cm | 5,5 / 28,7 / 43,8 / 22,2 cm |
+| Punti di controllo 1 / 2 (gli errori più grandi della 2.3.5) | 9,2 / 6,8 cm | 3,7 / 4,7 cm | 4,8 / 4,2 cm |
+
+* Sui punti di verifica ppg è ora migliore di Metashape: 17,9 cm contro 28,6 cm, soprattutto in quota
+  (14,1 contro 25,2 cm); il target 8 passa da 52,8 a 15,1 cm.
+* Metashape resta migliore sui punti di controllo, 2,7 cm contro 3,1 cm, e resta circa dieci volte più
+  veloce nell'ottimizzazione: 25 s contro 261 s.
+* La sigma dei punti di legame è stata alzata due volte (×16,9, poi ×25,8) e lo scarto è finito entro il
+  limite; nessun punto di controllo sospetto o dubbio, e le foto si sono spostate di 1,01 m sugli 1,93 m
+  consentiti.
+* È stata ripetuta solo l'ottimizzazione: la nuvola densa, il DEM e l'ortofoto della tabella qui sopra sono
+  quelli della 2.3.5.
+* `engine="auto"`, il predefinito, è ancora la formulazione di COLMAP. Il nuovo comportamento si chiede con
+  `chunk.optimize_cameras(engine="ppg")`, `ppg optimize progetto.ppg --engine ppg` o *Motore: Proprio* nella
+  finestra ([Ottimizzare le camere](gui/processing.md#ottimizzare-le-camere)). Non si applica con le
+  posizioni GNSS delle foto o il rolling shutter nella compensazione, né con meno di tre punti di controllo.
+  Se un punto di controllo viene nominato sospetto e si sa che è giusto, `keep_controls=True`
+  (`--keep-controls`, *Tieni tutti i punti di controllo*) li tiene tutti.
+* Con soli cinque punti di controllo una deformazione reale al bordo di un blocco può sembrare un punto di
+  controllo sbagliato: viene allora nominato dubbio e si tiene il blocco dei pesi dichiarati, sicuro ma
+  senza il guadagno, che `keep_controls` lascia cercare alla compensazione.
 
 ## Con la GPU (versione 1.2)
 
