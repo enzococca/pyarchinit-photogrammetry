@@ -428,6 +428,20 @@ class SiteParadata:
         return max(dates).isoformat()
 
 
+@dataclass
+class ParadataSource:
+    """What PyArchInit gives a published site beyond its records (``PyArchInit.paradata_source``).
+
+    ``media``: ``id_us`` -> the raw attachments of the unit, ``{"id_media", "filepath", "filetype", "mediatype",
+    "descrizione", "original", "resize", "thumb", "remote"}`` (paths on this computer or None); ``sites``: site ->
+    its :class:`SiteParadata` (None without a store); ``today``: the date the embargoes are read against.
+    """
+
+    media: dict[int, list[dict]] = field(default_factory=dict)
+    sites: dict[str, SiteParadata | None] = field(default_factory=dict)
+    today: date = field(default_factory=date.today)
+
+
 def _iso_date(text) -> date | None:
     """A ``YYYY-MM-DD`` date, strictly (the same answer on every Python: 3.11 would also read ``20010101``)."""
     text = str(text).strip()

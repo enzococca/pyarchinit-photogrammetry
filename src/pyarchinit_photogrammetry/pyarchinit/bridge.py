@@ -427,10 +427,9 @@ class PyArchInit(TopographicMixin):
         rows = self.db.query("site_table", sito=sito)
         return self._with_previews(self.media_for("SITO", int(rows[0]["id_sito"]))) if rows else []
 
-    def _with_previews(self, media: list[dict]) -> list[dict]:
-        """``id_media``, ``filename``, ``filetype``, ``mediatype``, ``descrizione`` and the full
-        paths of the original (``path``), the thumbnail (``thumb``) and the resized copy
-        (``resize``) - None where the file is not on this computer (or on a remote store)."""
+    def _preview_dirs(self) -> tuple[Path | None, Path | None]:
+        """The folders of the thumbnails and of the resized copies: under ``media_root`` when set, otherwise
+        ``THUMB_PATH`` and ``THUMB_RESIZE`` of ``config.cfg``; None for a folder not set or on a remote store."""
         from .config import is_remote
 
         cfg = self.db.config
@@ -439,6 +438,91 @@ class PyArchInit(TopographicMixin):
         else:
             thumb_dir = Path(cfg.thumb_dir) if cfg and cfg.thumb_dir and not is_remote(cfg.thumb_dir) else None
             resize_dir = Path(cfg.resize_dir) if cfg and cfg.resize_dir and not is_remote(cfg.resize_dir) else None
+        return thumb_dir, resize_dir
+
+    def _rows_by_id_media(self, table: str, ids) -> dict[int, dict]:
+        """The first row of ``table`` for each ``id_media`` in ``ids`` (geometry columns left out, as :meth:`query`),
+        read in one query per batch of ids."""
+        from sqlalchemy import select
+
+        t = self.db.table(table)
+        geom = self.db.geometry_columns(table)
+        ids = sorted(ids)
+        out: dict[int, dict] = {}
+        with self.db.engine.connect() as conn:
+            for i in range(0, len(ids), 500):
+                stmt = (select(*[c for c in t.c if c.name not in geom])
+                        .where(t.c.id_media.in_(ids[i:i + 500])).order_by(*t.primary_key.columns))
+                for r in conn.execute(stmt):
+                    row = dict(r._mapping)
+                    out.setdefault(int(row["id_media"]), row)
+        return out
+
+    def media_rows(self, id_us) -> dict[int, list[dict]]:
+        """The attachments of the units ``id_us`` as PyArchInit links them (``media_to_entity_table``,
+        ``entity_type = "US"``): ``id_us`` -> ``{"id_media", "filepath", "filetype", "mediatype", "descrizione",
+        "original", "resize", "thumb", "remote"}`` in the order of ``id_media``. ``original``, ``resize`` and
+        ``thumb`` are the files on this computer (None where missing); ``remote`` marks a file on a remote store
+        (never downloaded). Units without attachments are not in the result. Read only."""
+        from .config import is_remote
+
+        wanted = {int(i) for i in id_us if i is not None}
+        if not wanted:
+            return {}
+        links: dict[int, set[int]] = {}
+        for link in self.db.query("media_to_entity_table", entity_type="US"):
+            if link.get("id_entity") is None or link.get("id_media") is None:
+                continue
+            if int(link["id_entity"]) in wanted:
+                links.setdefault(int(link["id_entity"]), set()).add(int(link["id_media"]))
+        ids = set().union(*links.values()) if links else set()
+        media = self._rows_by_id_media("media_table", ids)
+        thumbs = self._rows_by_id_media("media_thumb_table", ids)
+        thumb_dir, resize_dir = self._preview_dirs()
+
+        def existing(folder, name):
+            if folder is None or not name:
+                return None
+            p = folder / str(name)
+            return p if p.exists() else None
+
+        raw: dict[int, dict] = {}
+        for id_media, m in media.items():
+            filepath = str(m.get("filepath") or "")
+            remote = is_remote(filepath)
+            original = Path(filepath) if filepath and not remote else None
+            t = thumbs.get(id_media, {})
+            raw[id_media] = {"id_media": id_media, "filepath": m.get("filepath"), "filetype": m.get("filetype"),
+                             "mediatype": m.get("mediatype"), "descrizione": m.get("descrizione"),
+                             "original": original if original is not None and original.exists() else None,
+                             "resize": existing(resize_dir, t.get("path_resize")),
+                             "thumb": existing(thumb_dir, t.get("media_thumb_filename")),
+                             "remote": remote}
+        out = {}
+        for id_entity in sorted(links):
+            items = [raw[i] for i in sorted(links[id_entity]) if i in raw]
+            if items:
+                out[id_entity] = items
+        return out
+
+    def paradata_source(self, rows: list[dict], sites, today: date | None = None):
+        """What the published site needs from PyArchInit beyond the records: the attachments of every row's unit
+        (:meth:`media_rows`) and the paradata store of each site (licence, embargo, authors): None where a site has
+        no store, a held :class:`~..io.site_paradata.SiteParadata` where the store cannot be placed or read."""
+        from ..io.site_paradata import ParadataSource
+        from . import paradata_store
+
+        media = self.media_rows([r.get("id_us") for r in rows])
+        postgres = bool(getattr(self.db, "is_postgres", False))
+        found = {s: paradata_store.read_site_paradata(paradata_store.store_path(self.db, s), postgres=postgres)
+                 for s in dict.fromkeys(sites)}
+        return ParadataSource(media=media, sites=found, today=today or date.today())
+
+    def _with_previews(self, media: list[dict]) -> list[dict]:
+        """``id_media``, ``filename``, ``filetype``, ``mediatype``, ``descrizione`` and the full
+        paths of the original (``path``), the thumbnail (``thumb``) and the resized copy
+        (``resize``) - None where the file is not on this computer (or on a remote store)."""
+        thumb_dir, resize_dir = self._preview_dirs()
 
         def existing(folder, name):
             if folder is None or not name:

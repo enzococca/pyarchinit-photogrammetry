@@ -226,3 +226,91 @@ def test_unsearchable_folder_is_held(tmp_path):
         assert sp.held and sp.problem and embargo_in_force(sp, TODAY)
     finally:
         locked.chmod(0o755)
+
+
+# ---------------------------------------------------------------- the attachments of the units (bridge)
+def _jpeg(path: Path, value: int = 90) -> Path:
+    import numpy as np
+    from PIL import Image
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.full((40, 60, 3), value, np.uint8)).save(path)
+    return path
+
+
+def test_media_rows_and_source(pa_db, tmp_path, monkeypatch, no_qgis):
+    import sqlite3
+
+    from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+    from pyarchinit_photogrammetry.pyarchinit.media import register_media
+
+    local = _jpeg(tmp_path / "foto" / "pianta.jpg")
+    resize = _jpeg(tmp_path / "media" / "resize" / "persa_r.jpg", 150)
+    with sqlite3.connect(pa_db) as con:
+        id_us1 = con.execute("SELECT id_us FROM us_table WHERE sito='Saggio' AND area='1' AND us='1'").fetchone()[0]
+        id_us2 = con.execute("SELECT id_us FROM us_table WHERE sito='Saggio' AND area='1' AND us='2'").fetchone()[0]
+        id_doc = con.execute("SELECT max(id_us) + 1 FROM us_table").fetchone()[0]
+        con.execute("INSERT INTO us_table (id_us, sito, area, us, unita_tipo) VALUES (?, 'Saggio', '1', 'D.1', 'DOC')",
+                    (id_doc,))
+        first = con.execute("SELECT coalesce(max(id_media), 0) + 1 FROM media_table").fetchone()[0]
+        media = [(first + 2, str(local), "Pianta del saggio"), (first, "s3://archivio/scavo/remota.jpg", "Remota"),
+                 (first + 1, str(tmp_path / "foto" / "persa.jpg"), "Persa")]
+        for id_media, path, text in media:
+            con.execute("INSERT INTO media_table (id_media, mediatype, filename, filetype, filepath, descrizione) "
+                        "VALUES (?, 'image', ?, 'jpg', ?, ?)", (id_media, Path(path).stem, path, text))
+            for id_entity in (id_doc, id_us1):
+                con.execute("INSERT INTO media_to_entity_table (id_entity, entity_type, table_name, id_media) "
+                            "VALUES (?, 'US', 'us_table', ?)", (id_entity, id_media))
+        con.execute("INSERT INTO media_thumb_table (id_media, mediatype, media_thumb_filename, filetype, path_resize) "
+                    "VALUES (?, 'image', 'persa_t.jpg', 'jpg', 'persa_r.jpg')", (first + 1,))
+        # the same id under another kind of record, a unit not asked for: neither of them counts
+        con.execute("INSERT INTO media_to_entity_table (id_entity, entity_type, table_name, id_media) "
+                    "VALUES (?, 'SITO', 'site_table', ?)", (id_doc, first + 2))
+        con.execute("INSERT INTO media_to_entity_table (id_entity, entity_type, table_name, id_media) "
+                    "VALUES (?, 'US', 'us_table', ?)", (id_us2, first))
+
+    pa = PyArchInit.connect()
+    rows = pa.media_rows([id_us1, id_doc])
+    assert sorted(rows) == sorted([id_us1, id_doc])
+    for id_us in (id_us1, id_doc):
+        remote, missing, here = rows[id_us]
+        assert [m["id_media"] for m in rows[id_us]] == [first, first + 1, first + 2]
+        assert remote == {"id_media": first, "filepath": "s3://archivio/scavo/remota.jpg", "filetype": "jpg",
+                          "mediatype": "image", "descrizione": "Remota", "original": None, "resize": None,
+                          "thumb": None, "remote": True}
+        assert missing["original"] is None and not missing["remote"] and missing["thumb"] is None
+        assert missing["resize"] == resize
+        assert here["original"] == local and not here["remote"] and here["descrizione"] == "Pianta del saggio"
+    assert pa.media_rows([]) == {} and pa.media_rows([id_us2 + 1000]) == {}
+
+    _store(pa_db.parent / "paradata_saggio.graphml",
+           [("LicenseNode", "CC-BY-4.0", {"spdx_id": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"})])
+    us_rows = [{"id_us": id_us1, "sito": "Saggio"}, {"id_us": id_doc, "sito": "Saggio"}]
+    source = pa.paradata_source(us_rows, ["Saggio", "Altro"], today=TODAY)
+    assert source.media == rows and source.today == TODAY
+    assert source.sites["Saggio"].licence["spdx"] == "CC-BY-4.0" and source.sites["Altro"] is None
+    assert pa.paradata_source(us_rows, ["Saggio"]).today == date.today()
+
+    # a store that cannot be placed holds the site; PostgreSQL names the folder of a store not found
+    placed = paradata_store.store_path
+    monkeypatch.setattr(paradata_store, "store_path", lambda db, sito: None)
+    assert pa.paradata_source(us_rows, ["Saggio"]).sites["Saggio"].held
+    monkeypatch.setattr(paradata_store, "store_path", placed)
+    monkeypatch.setenv("PYARCHINIT_WORKSPACE_DIR", str(tmp_path / "ws"))
+    monkeypatch.setattr(pa.db, "is_postgres", True)
+    sp = pa.paradata_source([], ["Saggio"]).sites["Saggio"]
+    assert sp.problem.startswith("paradata store not found for a PostgreSQL database") and not sp.held
+    monkeypatch.setattr(pa.db, "is_postgres", False)
+
+    # us_media as before the move of the folders into _preview_dirs, also with media_root
+    a = register_media(pa.db, _jpeg(tmp_path / "foto" / "us2.jpg", 60), links=[("US", id_us2)])
+    got = [m for m in pa.us_media("Saggio", "1", "2") if m["id_media"] == a][0]
+    assert got["path"] == tmp_path / "foto" / "us2.jpg"
+    assert got["thumb"].parent == tmp_path / "media" / "thumb" and got["resize"].parent == tmp_path / "media" / "resize"
+    pm = PyArchInit(pa.db, media_root=tmp_path / "m")
+    assert pm._preview_dirs() == (tmp_path / "m" / "thumb", tmp_path / "m" / "resize")
+    b = register_media(pm.db, _jpeg(tmp_path / "foto" / "us3.jpg", 30), links=[("US", pm.us_id("Saggio", "1", "3"))],
+                       **pm._media_dirs())
+    got = [m for m in pm.us_media("Saggio", "1", "3") if m["id_media"] == b][0]
+    assert got["thumb"].parent == tmp_path / "m" / "thumb" and got["resize"].parent == tmp_path / "m" / "resize"
+    assert pa._preview_dirs() == (tmp_path / "media" / "thumb", tmp_path / "media" / "resize")
