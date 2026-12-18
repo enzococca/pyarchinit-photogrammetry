@@ -8,13 +8,17 @@ marker of their description, values from the JSON blob of ``pyarchinit.paradata_
 """
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import re
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from ..io.site_paradata import SiteParadata
+from sqlalchemy.engine import make_url
+
+from ..io.site_paradata import SEVERAL_LICENCES, SiteParadata
 
 NS = "{http://graphml.graphdrawing.org/xmlns}"
 NODE_LABEL = "{http://www.yworks.com/xml/graphml}NodeLabel"
@@ -33,24 +37,53 @@ def _safe(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", text)
 
 
+def qgis_settings_path() -> Path:
+    """The settings file of QGIS's default profile (``QgsSettings``), where PyArchInit keeps its options."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path.home() / ".local" / "share"
+    return base / "QGIS" / "QGIS3" / "profiles" / "default" / "QGIS" / "QGIS3.ini"
+
+
+def _qgis_workspace() -> str:
+    """PyArchInit's QGIS setting ``pyarchinit/paradata_workspace`` (copied into ``PYARCHINIT_WORKSPACE_DIR`` only
+    inside QGIS, ``pyarchinitPlugin.initGui``), read only; ``""`` when not set or not readable."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        parser.read(qgis_settings_path(), encoding="utf-8")
+        value = parser.get("pyarchinit", "paradata_workspace", fallback="")
+    except (configparser.Error, OSError, UnicodeDecodeError):
+        return ""
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] == '"':  # QSettings quotes values with special characters
+        value = value[1:-1]
+    return value.replace("\\\\", "\\")  # and doubles every backslash
+
+
+def workspace_root() -> Path:
+    """The root of PyArchInit's PostgreSQL stores: ``$PYARCHINIT_WORKSPACE_DIR``, then the QGIS setting
+    ``pyarchinit/paradata_workspace``, then ``~/pyarchinit/pyarchinit_DB_folder``."""
+    root = os.environ.get("PYARCHINIT_WORKSPACE_DIR") or _qgis_workspace()
+    return Path(root).expanduser() if root else Path.home() / "pyarchinit" / "pyarchinit_DB_folder"
+
+
 def store_path(db, sito: str) -> Path | None:
     """Where PyArchInit keeps the store of ``sito`` for the database ``db``; None when it cannot be placed.
 
     SQLite: beside the database file. PostgreSQL (``_workspace._resolve_workspace_dir``):
-    ``<root>/<host>_<port>_<dbname>/<sito>/``, root ``$PYARCHINIT_WORKSPACE_DIR`` or
-    ``~/pyarchinit/pyarchinit_DB_folder``, the connection read from the database URL as s3dgraphy reads the
-    engine's. Nothing is created.
+    ``<root>/<host>_<port>_<dbname>/<sito>/``, root from :func:`workspace_root`, the connection read from the
+    database URL as s3dgraphy reads the engine's. Nothing is created.
     """
     if getattr(db, "is_postgres", False):
-        from sqlalchemy.engine import make_url
-
         engine = getattr(db, "engine", None)
         try:
             url = engine.url if engine is not None else make_url(db.url)
         except Exception:
             return None
-        root = os.environ.get("PYARCHINIT_WORKSPACE_DIR")
-        root = Path(root).expanduser() if root else Path.home() / "pyarchinit" / "pyarchinit_DB_folder"
+        root = workspace_root()
         slug = _safe(f"{url.host or 'unknown_host'}_{url.port or '5432'}_{url.database or 'unknown_db'}")
         return root / slug / _safe(str(sito)) / store_name(sito)
     path = getattr(db, "sqlite_path", None)
@@ -71,18 +104,25 @@ def _text(value) -> str:
     return "" if value is None else str(value).strip()
 
 
-def read_site_paradata(path: Path | None) -> SiteParadata | None:
+def read_site_paradata(path: Path | None, *, postgres: bool = False) -> SiteParadata | None:
     """The licence, embargoes and authors in a site's store.
 
     ``path`` None (the store could not be placed) -> a held site; no file -> None (absent); a file that is there
     but cannot be read -> a held site with ``problem`` set (it may hold an embargo nobody can see). The reason of an
-    embargo is never read out.
+    embargo is never read out. With ``postgres`` a store not found is still absent but named in ``problem`` (the
+    folder looked in), since its place depends on settings this program may not see.
     """
     if path is None:
         return SiteParadata(held=True, problem=NOT_PLACED)
     path = Path(path)
-    if not path.exists():
+    try:
+        path.stat()  # inside the try: an unsearchable folder is held, never taken for "absent"
+    except (FileNotFoundError, NotADirectoryError):
+        if postgres:
+            return SiteParadata(problem=f"paradata store not found for a PostgreSQL database: looked in {path.parent}")
         return None
+    except OSError as exc:
+        return SiteParadata(held=True, problem=f"paradata store unreadable: {exc}")
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError, UnicodeDecodeError, ValueError) as exc:
@@ -118,7 +158,7 @@ def read_site_paradata(path: Path | None) -> SiteParadata | None:
     problem = ""
     licence = licences[0] if licences else None
     if len({lic["spdx"] for lic in licences}) > 1:
-        licence, problem = None, "several licences"
+        licence, problem = None, SEVERAL_LICENCES
     elif licence is not None and not licence["url"]:
         licence = next((lic for lic in licences if lic["url"]), licence)
     return SiteParadata(licence=licence, embargoes=tuple(embargoes), authors=tuple(authors), problem=problem)

@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from xml.sax.saxutils import escape
 
-from pyarchinit_photogrammetry.io.site_paradata import SiteParadata, embargo_in_force, licence_of
+import pytest
+
+from pyarchinit_photogrammetry.io.site_paradata import SEVERAL_LICENCES, SiteParadata, embargo_in_force, licence_of
+from pyarchinit_photogrammetry.pyarchinit import paradata_store
 from pyarchinit_photogrammetry.pyarchinit.paradata_store import read_site_paradata, store_name, store_path
 
 DATA = Path(__file__).parent / "data"
@@ -70,14 +75,19 @@ def test_embargo_rules(tmp_path):
     assert not embargo_in_force(_embargoes(tmp_path, yesterday), TODAY)
     assert embargo_in_force(_embargoes(tmp_path, tomorrow), TODAY)
     missing = _embargoes(tmp_path, None)
-    assert missing.embargoes == ("",) and missing.embargo == ""
+    assert missing.embargoes == ("",) and missing.embargo is None
     assert embargo_in_force(missing, TODAY)
-    assert embargo_in_force(_embargoes(tmp_path, "presto"), TODAY)
+    presto = _embargoes(tmp_path, "presto")
+    assert embargo_in_force(presto, TODAY) and presto.embargo is None
+    # only YYYY-MM-DD is a date, whatever the Python version (3.11 would read "20010101" as a date)
+    assert embargo_in_force(_embargoes(tmp_path, "20010101"), TODAY)
+    assert embargo_in_force(_embargoes(tmp_path, "2001-W01-1"), TODAY)
     none = _embargoes(tmp_path)
     assert none.embargo is None and not embargo_in_force(none, TODAY)
     two = _embargoes(tmp_path, yesterday, "2099-01-01")
     assert embargo_in_force(two, TODAY) and two.embargo == "2099-01-01"
-    assert _embargoes(tmp_path, "presto", yesterday).embargo == yesterday
+    # an unreadable date is no date to show: the site is held without one
+    assert _embargoes(tmp_path, "presto", yesterday).embargo is None
     assert not embargo_in_force(None, TODAY)  # no store: nothing to hold
 
 
@@ -110,7 +120,13 @@ def test_store_path_sqlite(pa_db):
         db.engine.dispose()
 
 
-def test_store_path_postgres(monkeypatch, tmp_path):
+@pytest.fixture
+def no_qgis(monkeypatch, tmp_path):
+    """No QGIS settings: never the user's real profile."""
+    monkeypatch.setattr(paradata_store, "qgis_settings_path", lambda: tmp_path / "no_qgis" / "QGIS3.ini")
+
+
+def test_store_path_postgres(monkeypatch, tmp_path, no_qgis):
     monkeypatch.setenv("PYARCHINIT_WORKSPACE_DIR", str(tmp_path))
     cfg = SimpleNamespace(server="postgres", host="db.example", port="", database="scavi")
     db = SimpleNamespace(is_postgres=True, sqlite_path=None, config=cfg, url="postgresql://utente@db.example/scavi")
@@ -129,8 +145,64 @@ def test_licence_of():
     by = {"spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"}
     a = SiteParadata(licence=by)
     assert licence_of([a, SiteParadata(licence=dict(by)), SiteParadata()]) == (by, "")
-    assert licence_of([a, SiteParadata(licence={"spdx": "CC0-1.0", "url": ""})]) == (None, "several licences")
+    assert licence_of([a, SiteParadata(licence={"spdx": "CC0-1.0", "url": ""})]) == (None, SEVERAL_LICENCES)
     assert licence_of([SiteParadata(licence={"spdx": "CC-BY-4.0", "url": "http://example.org/by"})]) == (
         {"spdx": "CC-BY-4.0", "url": ""}, "")
     assert licence_of([SiteParadata(licence={"spdx": "CC-BY-4.0", "url": "javascript:alert(1)"})])[0]["url"] == ""
     assert licence_of([]) == (None, "")
+
+
+def test_qgis_workspace_setting(monkeypatch, tmp_path):
+    """PyArchInit copies the QGIS setting ``pyarchinit/paradata_workspace`` into the env var only inside QGIS:
+    read it from the default profile's QGIS3.ini (env var first, then QGIS, then the default root)."""
+    ini = tmp_path / "QGIS3.ini"
+    ini.write_text("[General]\nfoo=1\n\n[pyarchinit]\nparadata_workspace=" + str(tmp_path / "ws") + "\n",
+                   encoding="utf-8")
+    monkeypatch.setattr(paradata_store, "qgis_settings_path", lambda: ini)
+    monkeypatch.delenv("PYARCHINIT_WORKSPACE_DIR", raising=False)
+    db = SimpleNamespace(is_postgres=True, sqlite_path=None, url="postgresql://u@h/d")
+    assert store_path(db, "S") == tmp_path / "ws" / "h_5432_d" / "S" / "paradata_s.graphml"
+    monkeypatch.setenv("PYARCHINIT_WORKSPACE_DIR", str(tmp_path / "env"))
+    assert store_path(db, "S").parents[2] == tmp_path / "env"
+    monkeypatch.delenv("PYARCHINIT_WORKSPACE_DIR")
+    ini.write_text('[pyarchinit]\nparadata_workspace="C:\\\\Dati, scavi"\n', encoding="utf-8")
+    assert paradata_store._qgis_workspace() == "C:\\Dati, scavi"
+    ini.write_text("[pyarchinit]\nparadata_workspace=\n", encoding="utf-8")
+    assert store_path(db, "S").parents[2] == Path.home() / "pyarchinit" / "pyarchinit_DB_folder"
+    ini.write_text("not an ini [", encoding="utf-8")
+    assert store_path(db, "S").parents[2] == Path.home() / "pyarchinit" / "pyarchinit_DB_folder"
+
+
+def test_qgis_settings_path_by_platform(monkeypatch, tmp_path):
+    monkeypatch.setattr(paradata_store.sys, "platform", "darwin")
+    assert paradata_store.qgis_settings_path() == (Path.home() / "Library" / "Application Support" / "QGIS"
+                                                   / "QGIS3" / "profiles" / "default" / "QGIS" / "QGIS3.ini")
+    monkeypatch.setattr(paradata_store.sys, "platform", "linux")
+    assert paradata_store.qgis_settings_path() == (Path.home() / ".local" / "share" / "QGIS" / "QGIS3" / "profiles"
+                                                   / "default" / "QGIS" / "QGIS3.ini")
+    monkeypatch.setattr(paradata_store.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert paradata_store.qgis_settings_path() == (tmp_path / "QGIS" / "QGIS3" / "profiles" / "default" / "QGIS"
+                                                   / "QGIS3.ini")
+
+
+def test_postgres_store_not_found_is_named(tmp_path):
+    p = tmp_path / "h_5432_d" / "S" / "paradata_s.graphml"
+    sp = read_site_paradata(p, postgres=True)
+    assert sp == SiteParadata(problem=f"paradata store not found for a PostgreSQL database: looked in {p.parent}")
+    assert not sp.held and not embargo_in_force(sp, TODAY)
+    assert read_site_paradata(p) is None
+
+
+@pytest.mark.skipif(sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                    reason="needs POSIX permissions and a non-root user")
+def test_unsearchable_folder_is_held(tmp_path):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    store = _store(locked / "paradata_s.graphml", [("EmbargoNode", "e", {"until_date": "2099-01-01"})])
+    locked.chmod(0)
+    try:
+        sp = read_site_paradata(store)
+        assert sp.held and sp.problem and embargo_in_force(sp, TODAY)
+    finally:
+        locked.chmod(0o755)
