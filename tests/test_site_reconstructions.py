@@ -93,15 +93,18 @@ def _parse(data: bytes) -> tuple[dict, bytes]:
     return json.loads(data[20:20 + size]), data[20 + size + 8:]
 
 
-def _give_look(ch, entry: dict, *, side: int = 512, subdivide: int = 0, origin=True, png_side: int = 512):
-    """Turn ``entry`` into a hypothesis (USVs) with a look over its own volume."""
+def _give_look(ch, entry: dict, *, side: int = 512, subdivide: int = 0, origin=True, png_side: int = 512,
+               relative: bool = True):
+    """Turn ``entry`` into a hypothesis (USVs) with a look over its own volume (``relative``: its positions
+    relative to an origin, else world coordinates and no ``origin``)."""
     import trimesh
 
     entry["tipo"] = "USVs"
     entry["name"] = f"USVs{entry['us']}"
     mesh = trimesh.load(str(site_volumes.path(ch, entry)), force="mesh")
     lo, hi = mesh.bounds
-    world_origin = [float(lo[0]) - 0.25, float(lo[1]) - 0.5, float(lo[2])]
+    world_origin = [float(lo[0]) - 0.25, float(lo[1]) - 0.5, float(lo[2])] if relative else [0.0, 0.0, 0.0]
+    origin = origin and relative
     folder = ch.data_dir / "proxies" / "looks"
     folder.mkdir(parents=True, exist_ok=True)
     name = f"ipotesi_{entry['us']}"
@@ -148,8 +151,8 @@ def _node_box(gltf, blob, node_index, translation=(0.0, 0.0, 0.0)):
 
 
 def _no_leak(data: bytes):
-    for word in (FAKE.encode(), b"extras", b"Exif", b"/Users", b"finto", b"Blender", b"ipotesi_", b"generator",
-                 b"copyright"):
+    for word in (FAKE.encode(), b"extras", b"Exif", b"/Users", b"finto", b"Blender", b"ipotesi_", b"copyright",
+                 b"xmp", b"VENDOR"):
         assert word not in data, word
 
 
@@ -184,7 +187,7 @@ def test_look_in_the_frame_of_the_site(tmp_path):
     target = next(i for i, n in enumerate(vg["nodes"]) if n.get("name") == "USVs14")
     vlo, vhi = _node_box(vg, vblob, target)
     assert np.allclose(lo, vlo, atol=0.001) and np.allclose(hi, vhi, atol=0.001)
-    assert gltf["asset"] == {"version": "2.0"}
+    assert gltf["asset"] == {"version": "2.0", "generator": site_reconstructions.GENERATOR}
     assert all(abs(t) < 100 for t in root["translation"])  # the local frame: no true coordinate
     assert all(abs(x) < 100 for x in look["bounds"])
     for kind in ("nodes", "meshes", "materials", "images", "scenes"):
@@ -340,3 +343,105 @@ def test_look_in_a_frame_of_true_coordinates(tmp_path):
     vg, vblob = _parse((site / "data" / "proxies.glb").read_bytes())
     vlo, vhi = _node_box(vg, vblob, next(i for i, n in enumerate(vg["nodes"]) if n.get("name") == "USVs14"))
     assert np.allclose(lo, vlo, atol=0.001) and np.allclose(hi, vhi, atol=0.001)
+
+
+def _with_json(data: bytes, change) -> bytes:
+    """The GLB ``data`` with its JSON changed by ``change(gltf)``."""
+    gltf, blob = _parse(data)
+    change(gltf)
+    text = _pad(json.dumps(gltf).encode("utf-8"), b" ")
+    total = 12 + 8 + len(text) + 8 + len(blob)
+    return (struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(text), b"JSON") + text
+            + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+
+
+def test_repack_keeps_only_the_extensions_the_viewer_reads():
+    def change(gltf):
+        gltf["extensions"] = {"KHR_xmp_json_ld": {"packets": [{"dc:creator": [FAKE]}]}}
+        gltf["nodes"][0]["extensions"] = {"VENDOR_scena": {"path": "/Users/finto/scavo/a.blend"}}
+        gltf["materials"][0]["extensions"] = {"KHR_materials_unlit": {},
+                                              "KHR_materials_variants": {"variants": [{"name": FAKE}]}}
+        gltf["textures"][0]["extensions"] = {"KHR_texture_transform": {"scale": [1, 1], "extras": {"a": FAKE}}}
+        gltf["images"][0]["extensions"] = {"KHR_xmp_json_ld": {"packet": 0}}
+        gltf["extensionsUsed"] = ["KHR_xmp_json_ld", "VENDOR_scena", "KHR_materials_unlit",
+                                  "KHR_materials_variants", "KHR_texture_transform"]
+
+    data = _with_json(_look_glb([[0, 0, 0], [1, 1, 1]], [0, 0, 0]), change)
+    out = site_reconstructions.repack_glb(data, (1.0, 2.0, 3.0), "USVs14")
+    _no_leak(out)
+    gltf, _blob = _parse(out)
+    assert gltf["extensionsUsed"] == ["KHR_materials_unlit", "KHR_texture_transform"]
+    assert "extensionsRequired" not in gltf and "extensions" not in gltf
+    assert gltf["materials"][0]["extensions"] == {"KHR_materials_unlit": {}}
+    assert gltf["textures"][0]["extensions"] == {"KHR_texture_transform": {"scale": [1, 1]}}
+    assert "extensions" not in gltf["nodes"][0] and "extensions" not in gltf["images"][0]
+    assert gltf["asset"] == {"version": "2.0", "generator": site_reconstructions.GENERATOR}
+    # an extension the site cannot read, required: refused; one it reads, required: kept as required
+    with pytest.raises(ValueError):
+        site_reconstructions.repack_glb(_with_json(data, lambda g: g.update(
+            extensionsRequired=["KHR_draco_mesh_compression"])), (0, 0, 0), "x")
+    kept = site_reconstructions.repack_glb(_with_json(data, lambda g: g.update(
+        extensionsRequired=["KHR_texture_transform"])), (0, 0, 0), "x")
+    assert _parse(kept)[0]["extensionsRequired"] == ["KHR_texture_transform"]
+
+
+def test_true_coordinates_in_a_look_are_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(site_reconstructions, "MAX_POSITION", 1000.0)  # the fixture is at 1000/5000 m
+    doc, _ch = _doc(tmp_path, relative=False)
+    site, manifest = _build(doc, tmp_path / "site")
+    assert not (site / "data" / "looks").exists() and "look" not in _volumes(site)["USVs14"]
+    assert any("USVs14" in n and "coordinates too large: give an origin" in n for n in manifest["build"]["notes"])
+
+
+def test_a_broken_look_leaves_the_build_going(tmp_path, monkeypatch):
+    def broken(*_a, **_k):
+        raise KeyError("byteLength")
+
+    monkeypatch.setattr(site_reconstructions, "repack_glb", broken)
+    doc, ch = _doc(tmp_path)
+    site, manifest = _build(doc, tmp_path / "site")
+    assert "look" not in _volumes(site)["USVs14"] and not (site / "data" / "looks").exists()
+    assert any("USVs14" in n and "look left out" in n for n in manifest["build"]["notes"])
+    # the notes name a volume as the site does (scrubbed)
+    notes: list[str] = []
+    loaded = site_volumes.load(ch, notes)
+    from pyarchinit_photogrammetry.io.site import _Shift
+
+    prepared = site_volumes.prepare(ch, loaded, _Shift(), "local", str, notes)
+    assert site_reconstructions.check(ch, prepared["kept"], notes, scrub=lambda t: "pulito") == []
+    assert notes[-1] == f"{ch.label}: look left out of pulito (its model cannot be read)"
+
+
+def test_no_footprint_for_a_volume_without_extent_in_plan():
+    import trimesh
+
+    from pyarchinit_photogrammetry.io.site import _Shift
+
+    wall = trimesh.Trimesh([[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [[0, 1, 2], [0, 2, 3]], process=False)
+    assert site_reconstructions._footprint({"us": "9", "tipo": "USVs"}, wall, [], _Shift()) is None
+
+
+def test_a_look_under_an_embargo_keeps_its_unit_record(tmp_path):
+    """An embargo holds the paradata back, not the look: it goes as geometry with the key of its unit record."""
+    import trimesh
+    from test_site_paradata import _site_document, _site_rows, _source
+
+    doc = _site_document(tmp_path / "progetto")
+    ch = doc.chunk
+    folder = ch.data_dir / "proxies"
+    folder.mkdir(parents=True, exist_ok=True)
+    trimesh.creation.box(bounds=[[1009.0, 5000.0, 99.0], [1011.0, 5002.0, 100.0]]).export(folder / "USVs101.ply")
+    entry = {"name": "USVs101", "us": "101", "area": "1", "tipo": "USVs", "file": "proxies/USVs101.ply",
+             "volume_m3": 4.0, "area_m2": 4.0, "z_top": [100.0, 100.0], "z_bottom": [99.0, 99.0]}
+    ch.meta["proxies"] = [entry]
+    _give_look(ch, entry)
+    doc.save()
+    path = doc.export_site(tmp_path / "site", products=("units", "proxies", "looks"), unit_records=_site_rows(),
+                           paradata=_source(tmp_path, embargoes=("2099-01-01",)))
+    site = path.parent
+    assert not (site / "data" / "paradata.json").exists()
+    records = json.loads((site / "data" / "records.json").read_text(encoding="utf-8"))
+    look = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"][0]
+    assert look["key"] == "USVs101" and look["record"] in records and look["record"].startswith("u")
+    assert records[look["record"]]["title"].startswith("USVS 101")
+    assert _volumes(site)["USVs101"]["look"] is True

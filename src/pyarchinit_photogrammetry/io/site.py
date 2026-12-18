@@ -1174,7 +1174,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 return records.key(*unit) if unit is not None else None
 
             # the looks decided before the volumes are written: only those that go give their volume ``look``
-            checked = site_reconstructions.check(ch, volumes["kept"], notes) if "looks" in products else []
+            checked = site_reconstructions.check(ch, volumes["kept"], notes, scrub) \
+                if "looks" in products else []
             layer = site_volumes.write(ch, volumes, data, rel, shift, scrub,
                                        None if records is None else volume_record,
                                        unit_groups[0] if unit_groups else None, notes,

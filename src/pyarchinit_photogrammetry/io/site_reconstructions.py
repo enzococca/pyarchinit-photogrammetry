@@ -29,6 +29,13 @@ LOOK_VERSION = 1
 GROW = 0.1  # the box of a volume grown by this part of its size on every side: a look must meet it
 NEED_VOLUMES = "looks need the unit volumes"
 QUALITY = 85  # of a texture re-encoded as JPEG
+MAX_POSITION = 100_000.0  # metres: a GLB position farther from its origin is a true coordinate float32 cannot hold
+GENERATOR = "pyarchinit-photogrammetry"  # the one ``asset.generator`` a published look carries
+# the extensions of glTF a published look keeps: what the vendored GLTFLoader of the viewer renders by itself, with
+# no decoder and nothing in them that can name a person or a path. Every other (KHR_xmp_json_ld: authors; vendor
+# extensions: anything; Draco, meshopt, basisu, WebP: decoders the site does not carry) is dropped at every depth
+EXTENSIONS = frozenset({"KHR_materials_unlit", "KHR_texture_transform", "KHR_mesh_quantization",
+                        "KHR_materials_emissive_strength"})
 
 _JSON, _BIN = 0x4E4F534A, 0x004E4942
 _IMAGE_TYPES = {"image/jpeg": "JPEG", "image/png": "PNG"}
@@ -148,13 +155,39 @@ def _pack(gltf: dict, blob: bytes) -> bytes:
     return struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body
 
 
-def _strip(value):
-    """``value`` (the JSON of a glTF) without any ``extras`` and any ``name``, at every depth."""
+def _strip(value, names: bool = True):
+    """``value`` (the JSON of a glTF) without any ``extras``, any ``name`` (``names``) and any extension but those of
+    :data:`EXTENSIONS`, at every depth; inside a kept extension the names stay (``extras`` never do)."""
     if isinstance(value, dict):
-        return {k: _strip(v) for k, v in value.items() if k not in ("extras", "name")}
+        out = {}
+        for k, v in value.items():
+            if k == "extras" or (names and k == "name") or k in ("extensionsUsed", "extensionsRequired"):
+                continue
+            if k == "extensions":
+                if not isinstance(v, dict):
+                    continue
+                kept = {e: _strip(x, names=False) for e, x in v.items() if e in EXTENSIONS}
+                if kept:
+                    out[k] = kept
+                continue
+            out[k] = _strip(v, names)
+        return out
     if isinstance(value, list):
-        return [_strip(v) for v in value]
+        return [_strip(v, names) for v in value]
     return value
+
+
+def _used(value, found: set) -> set:
+    """The extensions named in the ``extensions`` objects of ``value``, at every depth."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k == "extensions" and isinstance(v, dict):
+                found.update(v)
+            _used(v, found)
+    elif isinstance(value, list):
+        for v in value:
+            _used(v, found)
+    return found
 
 
 def _image_side(data: bytes) -> tuple[int, int]:
@@ -204,19 +237,20 @@ def clean_image(data: bytes, kind: str) -> bytes:
 
 
 def repack_glb(data: bytes, translation, name: str) -> bytes:
-    """The glTF binary ``data`` cleaned and placed: every ``extras`` and every ``name`` dropped, ``asset`` reduced to
-    ``{"version": "2.0"}``, its images (JPEG or PNG) re-encoded without their metadata (:func:`clean_image`), the
+    """The glTF binary ``data`` cleaned and placed: every ``extras``, every ``name`` and every extension but those of
+    :data:`EXTENSIONS` dropped (``extensionsUsed`` rebuilt), ``asset`` reduced to ``{"version": "2.0", "generator":
+    GENERATOR}``, its images (JPEG or PNG) re-encoded without their metadata (:func:`clean_image`), the
     binary chunk rebuilt from the buffer views (4-byte aligned), and one new root node named ``name`` with
     ``translation`` (Y up) holding the roots of its scene, the one scene left.
 
     ``ValueError`` when it is not a glTF 2.0 binary, names a file outside itself (``uri``), needs an extension
-    (``extensionsRequired``: a site carries no decoder), has an image of another type or over :data:`LOOK_SIDE`."""
+    other than :data:`EXTENSIONS` (``extensionsRequired``: a site carries no decoder), has an image of another type or over :data:`LOOK_SIDE`."""
     gltf, blob = _chunks(data)
     for kind in ("buffers", "images"):
         if any(isinstance(x, dict) and "uri" in x for x in gltf.get(kind) or []):
             raise ValueError("a glTF that names files outside itself")
-    if gltf.get("extensionsRequired"):
-        raise ValueError("a glTF that needs extensions")
+    if set(gltf.get("extensionsRequired") or ()) - EXTENSIONS:
+        raise ValueError("a glTF that needs extensions the site cannot read")
     buffers = gltf.get("buffers") or []
     if len(buffers) > 1:
         raise ValueError("a glTF binary with several buffers")
@@ -248,7 +282,13 @@ def repack_glb(data: bytes, translation, name: str) -> bytes:
         new_views.append(nv)
         new_blob += part
     out = _strip(gltf)
-    out["asset"] = {"version": "2.0"}
+    out["asset"] = {"version": "2.0", "generator": GENERATOR}
+    used = sorted(_used(out, set()))
+    if used:
+        out["extensionsUsed"] = used
+        required = sorted(set(gltf.get("extensionsRequired") or ()) & set(used))
+        if required:
+            out["extensionsRequired"] = required
     if new_views:
         out["bufferViews"] = new_views
         out["buffers"] = [{"byteLength": len(new_blob)}]
@@ -293,7 +333,8 @@ def _texture_side(data: bytes) -> int:
 
 
 def _look_mesh(data: bytes, origin):
-    """The look as one mesh in world coordinates (Z up): its positions (Y up, as glTF) plus ``origin``."""
+    """``(mesh, reach)``: the look as one mesh in world coordinates (Z up), its positions (Y up, as glTF) plus
+    ``origin``; ``reach``: the largest position of the GLB itself, in absolute value."""
     import trimesh
 
     scene = trimesh.load(io.BytesIO(data), file_type="glb", process=False)
@@ -304,7 +345,7 @@ def _look_mesh(data: bytes, origin):
         raise ValueError("a look without faces")
     v = np.asarray(mesh.vertices, float)
     world = np.column_stack([v[:, 0], -v[:, 2], v[:, 1]]) + np.asarray(origin, float)
-    return trimesh.Trimesh(world, np.asarray(mesh.faces), process=False)
+    return trimesh.Trimesh(world, np.asarray(mesh.faces), process=False), float(np.abs(v).max())
 
 
 def _meets(lo, hi, box_lo, box_hi) -> bool:
@@ -314,7 +355,7 @@ def _meets(lo, hi, box_lo, box_hi) -> bool:
     return bool(np.all(np.asarray(lo, float) <= box_hi + grow) and np.all(np.asarray(hi, float) >= box_lo - grow))
 
 
-def check(chunk, kept, notes: list[str]) -> list[dict]:
+def check(chunk, kept, notes: list[str], scrub=None) -> list[dict]:
     """Which looks of the volumes ``kept`` (``[(entry, mesh), ...]``, :func:`.site_volumes.prepare`) of ``chunk``
     go on the site, decided before anything is written: ``[{"entry", "look", "glb", "png", "mesh"}]`` (``look``:
     :func:`look_of`; ``glb`` and ``png``: the files cleaned, :func:`repack_glb` and :func:`clean_image`; ``mesh``:
@@ -324,7 +365,10 @@ def check(chunk, kept, notes: list[str]) -> list[dict]:
     textures at most :data:`LOOK_SIDE` px a side, it meets the box of its volume grown by 10 % (in 3D, and its plan
     bounds in plan), its plan image is at most :data:`LOOK_SIDE` px a side, each file under the limit of a Pages
     file, and the looks before it leave room in :data:`CHUNK_LOOK_BYTES`. Any other is left out with a note in
-    ``notes`` and its volume keeps no ``look``: the translucent volume on the site, as without a look."""
+    ``notes`` (named by ``scrub`` of its name, as the volumes are) and its volume keeps no ``look``: the translucent
+    volume on the site, as without a look. A look whose GLB has positions over :data:`MAX_POSITION` m is refused
+    too: true coordinates in float32 (its ``origin`` missing). A look that fails in any other way is left out
+    with its reason; the build goes on."""
     from ..archaeo.proxies import is_virtual
     from .site_publish import PAGES_FILE_BYTES
     from .site_volumes import VOLUME_FACES, _name
@@ -334,7 +378,7 @@ def check(chunk, kept, notes: list[str]) -> list[dict]:
     for entry, mesh in kept:
         if not isinstance(entry, dict) or entry.get("look") is None:
             continue
-        name = _name(entry)
+        name = scrub(_name(entry)) if scrub is not None else _name(entry)
 
         def leave(why, name=name):
             notes.append(f"{chunk.label}: look left out of {name} ({why})")
@@ -354,9 +398,12 @@ def check(chunk, kept, notes: list[str]) -> list[dict]:
             continue
         try:
             side = _texture_side(data)
-            body = _look_mesh(data, look["origin"])
+            body, reach = _look_mesh(data, look["origin"])
         except Exception:  # noqa: BLE001 - any broken file leaves the look out, never the site
             leave("its model cannot be read")
+            continue
+        if not reach <= MAX_POSITION:
+            leave("coordinates too large: give an origin")
             continue
         if len(body.faces) > VOLUME_FACES:
             leave(f"{len(body.faces)} faces, over {VOLUME_FACES}")
@@ -383,6 +430,9 @@ def check(chunk, kept, notes: list[str]) -> list[dict]:
         except ValueError as e:
             leave(str(e))
             continue
+        except Exception:  # noqa: BLE001 - a malformed GLB (a view without its length, an index out of range)
+            leave("its model cannot be read")
+            continue
         if max(len(glb), len(png)) > PAGES_FILE_BYTES:
             leave(f"a file over {PAGES_FILE_BYTES // 2**20} MiB")
             continue
@@ -398,7 +448,8 @@ def check(chunk, kept, notes: list[str]) -> list[dict]:
 def _footprint(entry: dict, mesh, polygons, shift):
     """The plan of a look in the frame of the site (shapely): the unit polygon of the same type and number (and
     area when both have one; a unit drawn in pieces, their union), else the outline of the volume ``mesh`` in plan
-    (the union of its faces seen from above, simplified to 1 cm)."""
+    (the union of its faces seen from above, simplified to 1 cm). None when that is empty (a volume with no extent in
+    plan): the look has no ``footprint`` then."""
     from shapely import affinity
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
@@ -416,6 +467,8 @@ def _footprint(entry: dict, mesh, polygons, shift):
         e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
         flat = np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) > 1e-12
         shape = unary_union([Polygon(t) for t in tri[flat]]).buffer(0).simplify(0.01)
+    if shape.is_empty or not shape.area > 0:
+        return None
     return affinity.translate(shape, -shift.dx, -shift.dy)
 
 
@@ -442,7 +495,8 @@ def write(checked, keys, volumes_json, data, rel: str, shift, origin, polygons, 
 
     Files ``looks/<k>.glb`` (the cleaned GLB, its root node named by the key of its volume and moved from the
     ``origin`` of the look to the frame of the volumes) and ``looks/<k>.png``, ``k`` from 1; ``looks.json``:
-    ``{"looks": [{"key", "model", "plan", "bounds", "footprint", "group", "record"}]}``, ``bounds`` (of the plan
+    ``{"looks": [{"key", "model", "plan", "bounds", "footprint", "group", "record"}]}`` (no ``footprint`` when the
+    volume has no extent in plan), ``bounds`` (of the plan
     image) and ``footprint`` (a GeoJSON geometry) in the frame of the site."""
     from .site import DECIMALS, TITLES
 
@@ -461,11 +515,14 @@ def write(checked, keys, volumes_json, data, rel: str, shift, origin, polygons, 
         (folder / f"{k}.png").write_bytes(item["png"])
         b = look["plan_bounds"]
         volume = by_key.get(key) or {}
-        looks.append({"key": key, "model": f"{rel}/looks/{k}.glb", "plan": f"{rel}/looks/{k}.png",
-                      "bounds": [round(b[0] - shift.dx, DECIMALS), round(b[1] - shift.dy, DECIMALS),
-                                 round(b[2] - shift.dx, DECIMALS), round(b[3] - shift.dy, DECIMALS)],
-                      "footprint": _rounded(_footprint(entry, item["mesh"], polygons, shift), DECIMALS),
-                      "group": volume.get("group"), "record": volume.get("record")})
+        one = {"key": key, "model": f"{rel}/looks/{k}.glb", "plan": f"{rel}/looks/{k}.png",
+               "bounds": [round(b[0] - shift.dx, DECIMALS), round(b[1] - shift.dy, DECIMALS),
+                          round(b[2] - shift.dx, DECIMALS), round(b[3] - shift.dy, DECIMALS)]}
+        shape = _footprint(entry, item["mesh"], polygons, shift)
+        if shape is not None:
+            one["footprint"] = _rounded(shape, DECIMALS)
+        one.update(group=volume.get("group"), record=volume.get("record"))
+        looks.append(one)
     (Path(data) / "looks.json").write_text(json.dumps({"looks": looks}, ensure_ascii=False, separators=(",", ":")),
                                            encoding="utf-8")
     layer = {"id": "looks", "type": "looks", "url": f"{rel}/looks.json", "title": TITLES["looks"],
