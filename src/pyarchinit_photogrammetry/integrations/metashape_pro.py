@@ -14,7 +14,9 @@ from __future__ import annotations
 import glob
 import json
 import logging
+import ntpath
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -51,16 +53,17 @@ def standard_locations(platform: str | None = None, home: str | None = None) -> 
     """Where the installers of Metashape Professional put it on ``platform`` (``sys.platform`` by default)."""
     platform = platform or sys.platform
     home = home or os.path.expanduser("~")
+    path = ntpath if platform.startswith("win") else posixpath  # the separators of that platform, wherever this runs
     if platform == "darwin":
-        apps = ["/Applications/MetashapePro.app", os.path.join(home, "Applications", "MetashapePro.app")]
+        apps = ["/Applications/MetashapePro.app", path.join(home, "Applications", "MetashapePro.app")]
         apps += sorted(glob.glob("/Applications/*/MetashapePro.app"))
-        return [os.path.join(a, "Contents", "MacOS", "MetashapePro") for a in apps]
+        return [path.join(a, "Contents", "MacOS", "MetashapePro") for a in apps]
     if platform.startswith("win"):
         roots = [os.environ.get(k) for k in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)")]
         roots = [r for r in dict.fromkeys(roots) if r] or [r"C:\Program Files"]
-        return [os.path.join(r, "Agisoft", "Metashape Pro", "metashape.exe") for r in roots]
-    places = [os.path.join(d, "metashape-pro", "metashape.sh")
-              for d in ("/opt", "/usr/local", home, os.path.join(home, "Applications"), os.path.join(home, "opt"))]
+        return [path.join(r, "Agisoft", "Metashape Pro", "metashape.exe") for r in roots]
+    places = [path.join(d, "metashape-pro", "metashape.sh")
+              for d in ("/opt", "/usr/local", home, path.join(home, "Applications"), path.join(home, "opt"))]
     found = shutil.which("metashape.sh")
     if found and "pro" in found.lower():  # the Standard edition installs as metashape/, the Professional metashape-pro/
         places.append(found)

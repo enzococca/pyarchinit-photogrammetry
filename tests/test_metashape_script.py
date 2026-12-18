@@ -203,15 +203,18 @@ def test_find_metashape_pro(tmp_path, monkeypatch):
 
 
 def test_standard_locations_are_the_professional_ones(tmp_path):
+    import ntpath
+    import posixpath
+
     from pyarchinit_photogrammetry.integrations.metashape_pro import standard_locations
 
     mac = standard_locations("darwin", str(tmp_path))
     assert mac[0] == "/Applications/MetashapePro.app/Contents/MacOS/MetashapePro"
     assert all("MetashapePro.app" in p for p in mac)
     win = standard_locations("win32", str(tmp_path))
-    assert all(p.endswith(os.path.join("Agisoft", "Metashape Pro", "metashape.exe")) for p in win)
+    assert all(p.endswith(ntpath.join("Agisoft", "Metashape Pro", "metashape.exe")) for p in win)
     linux = standard_locations("linux", str(tmp_path))
-    assert os.path.join(str(tmp_path), "metashape-pro", "metashape.sh") in linux
+    assert posixpath.join(str(tmp_path), "metashape-pro", "metashape.sh") in linux
     assert all("metashape-pro" in p or "pro" in p.lower() for p in linux)
 
 
