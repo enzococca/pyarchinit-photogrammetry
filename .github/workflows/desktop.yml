@@ -102,7 +102,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
           # everything as on x64 (VTK and pye57 from the windows-arm wheels), PostGIS through psycopg 3
-          pip install -e ".[gui,scans,mesh,bim,learn,munsell,postgis,raw,build]"
+          pip install -e ".[gui,scans,mesh,bim,learn,munsell,postgis,raw,pdf,build]"
           # the native core of this commit (the runner image has Rust, as in the windows-arm workflow)
           maturin build --release -m native/Cargo.toml --out core_wheels
           pip install (Get-ChildItem core_wheels/*.whl).FullName

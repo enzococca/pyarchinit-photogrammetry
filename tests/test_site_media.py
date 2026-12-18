@@ -542,3 +542,79 @@ def test_decompression_bomb_warning_refused(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         clean_image(src, tmp_path / "out" / "1")
     assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
+
+
+def _pdf_with(tmp_path: Path, name: str, build) -> Path:
+    import io
+
+    import pypdf
+
+    w = pypdf.PdfWriter()
+    page = w.add_blank_page(100, 100)
+    build(w, page)
+    out = io.BytesIO()
+    w.write(out)
+    path = tmp_path / "in" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(out.getvalue())
+    return path
+
+
+def _annotated(w, page):
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, RectangleObject, TextStringObject
+
+    note = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Text"),
+                             NameObject("/Rect"): RectangleObject([0, 0, 10, 10]),
+                             NameObject("/Contents"): TextStringObject("Crollo del muro"),
+                             NameObject("/T"): TextStringObject("Nome Finto"),
+                             NameObject("/RC"): TextStringObject("<body><p>Nome Finto scrive</p></body>")})
+    note_ref = w._add_object(note)
+    popup = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Popup"),
+                              NameObject("/Rect"): RectangleObject([10, 10, 50, 50]), NameObject("/Parent"): note_ref,
+                              NameObject("/T"): TextStringObject("Nome Finto")})
+    popup_ref = w._add_object(popup)
+    note[NameObject("/Popup")] = popup_ref
+    page[NameObject("/Annots")] = ArrayObject([note_ref, popup_ref])
+
+
+def test_pdf_annotation_authors_removed(tmp_path):
+    pytest.importorskip("pypdf")
+    import pypdf
+
+    src = _pdf_with(tmp_path, "note.pdf", _annotated)
+    assert src.read_bytes().count(b"Nome Finto") >= 3
+    dst = tmp_path / "pulito.pdf"
+    assert clean_pdf(src, dst)
+    assert b"Nome Finto" not in dst.read_bytes()
+    annots = [a.get_object() for a in pypdf.PdfReader(dst).pages[0]["/Annots"]]
+    assert [str(a["/Subtype"]) for a in annots] == ["/Text", "/Popup"]
+    assert all("/T" not in a and "/RC" not in a for a in annots)
+    assert annots[0]["/Contents"] == "Crollo del muro"  # the note itself stays
+
+
+def test_pdf_annotation_authors_checked(tmp_path, monkeypatch):
+    """An author left in a note by the scrubbing fails the check: published as it is and named."""
+    pytest.importorskip("pypdf")
+    src = _pdf_with(tmp_path, "note.pdf", _annotated)
+    monkeypatch.setattr(site_media, "ANNOTATION_PEOPLE", ())
+    assert not clean_pdf(src, tmp_path / "x.pdf") and not (tmp_path / "x.pdf").exists()
+
+
+def test_pdf_with_jpeg2000_is_named(tmp_path):
+    pytest.importorskip("pypdf")
+    from pypdf.generic import DictionaryObject, NameObject, NumberObject, StreamObject
+
+    def jpx(w, page):
+        img = StreamObject()
+        img._data = b"\x00\x00\x00\x0cjP  \r\n\x87\n" + b"\x00" * 64
+        img.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Image"),
+                    NameObject("/Width"): NumberObject(4), NameObject("/Height"): NumberObject(4),
+                    NameObject("/Filter"): NameObject("/JPXDecode")})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): DictionaryObject(
+            {NameObject("/Im0"): w._add_object(img)})})
+
+    src = _pdf_with(tmp_path, "jpx.pdf", jpx)
+    assert not clean_pdf(src, tmp_path / "x.pdf") and not (tmp_path / "x.pdf").exists()
+    a = Attachments(tmp_path / "data", "data", scrub)
+    a.add(_item(1, src, mediatype="documento", descrizione="Con JPEG 2000"))
+    assert a.uncleaned == [{"type": "pdf", "caption": "Con JPEG 2000", "file": "data/media/1.pdf"}]

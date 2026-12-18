@@ -227,6 +227,11 @@ def _strip_jpeg(data: bytes) -> bytes:
     raise ValueError("JPEG without image data")
 
 
+def _filters(stream) -> set[str]:
+    f = stream.get("/Filter")
+    return {str(x) for x in f} if isinstance(f, list) else ({str(f)} if f is not None else set())
+
+
 def _dct_only(stream) -> bool | None:
     """True when ``stream`` is a JPEG (``/DCTDecode`` its only filter), None when DCT comes after another filter (not
     walked), False otherwise."""
@@ -235,6 +240,16 @@ def _dct_only(stream) -> bool | None:
     if "/DCTDecode" not in names and "/DCT" not in names:
         return False
     return True if len(names) == 1 else None
+
+
+# the people in a PDF's notes: the author of an annotation (/T, also on its popup) and its rich text (/RC, which
+# can name the author again); removed from every annotation by clean_pdf
+ANNOTATION_PEOPLE = ("/T", "/RC")
+
+
+def _is_annotation(o) -> bool:
+    """Whether the dictionary ``o`` is an annotation: ``/Type /Annot``, or a popup/markup that names its parent."""
+    return o.get("/Type") == "/Annot" or (o.get("/Subtype") == "/Popup") or ("/Popup" in o and "/Rect" in o)
 
 
 def _walk_pdf(start, owner, visit) -> set[int]:
@@ -262,7 +277,8 @@ def _walk_pdf(start, owner, visit) -> set[int]:
 
 def _pdf_clean_enough(path: Path) -> bool:
     """Whether the PDF written at ``path`` has no Info dictionary, no XMP (``/Metadata``, ``/PieceInfo``, objects of
-    type ``/Metadata``) in any object and no metadata segment in any JPEG."""
+    type ``/Metadata``) in any object, no author (``/T``, ``/RC``) in any annotation, no metadata segment in any JPEG
+    and no JPEG 2000 image (its XMP boxes are not stripped)."""
     import pypdf
     from pypdf.generic import DictionaryObject, StreamObject
 
@@ -275,6 +291,10 @@ def _pdf_clean_enough(path: Path) -> bool:
         if not isinstance(o, DictionaryObject):
             return
         if "/Metadata" in o or "/PieceInfo" in o or o.get("/Type") == "/Metadata":
+            bad.append(o)
+        elif _is_annotation(o) and ("/T" in o or "/RC" in o):  # a person's name in a note
+            bad.append(o)
+        elif isinstance(o, StreamObject) and _filters(o) & {"/JPXDecode", "/JPX"}:  # JPEG 2000: XMP not stripped
             bad.append(o)
         elif isinstance(o, StreamObject):
             dct = _dct_only(o)
@@ -301,7 +321,8 @@ def _pdf_clean_enough(path: Path) -> bool:
 
 def clean_pdf(src, dst) -> bool:
     """Rewrite the PDF ``src`` as ``dst`` with pypdf: a new document with its pages and only what they reach, no Info
-    dictionary, no ``/Metadata`` or ``/PieceInfo`` in any object (document, pages, images, fonts...), the JPEG
+    dictionary, no ``/Metadata`` or ``/PieceInfo`` in any object (document, pages, images, fonts...), no author
+    (:data:`ANNOTATION_PEOPLE`) in any annotation or its popup, the JPEG
     images without their EXIF, XMP, IPTC, comments and other ``APPn`` segments (JFIF, ICC profile and Adobe colour
     transform kept, image data unchanged). The written file is checked (:func:`_pdf_clean_enough`). False, and
     nothing written, when pypdf is missing, the file is encrypted or cannot be read, or the check fails: the caller
@@ -328,6 +349,10 @@ def clean_pdf(src, dst) -> bool:
             for key in ("/Metadata", "/PieceInfo"):
                 if key in o:
                     del o[NameObject(key)]
+            if _is_annotation(o):
+                for key in ANNOTATION_PEOPLE:
+                    if key in o:
+                        del o[NameObject(key)]
             if isinstance(o, StreamObject) and _dct_only(o):
                 o._data = _strip_jpeg(o._data)
 
