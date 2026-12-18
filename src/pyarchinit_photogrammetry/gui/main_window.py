@@ -8633,7 +8633,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._warn_dem_limited()
 
     def build_ortho(self) -> None:
-        from ..engine.ortho import TONE_SIGMA
+        from ..engine.ortho import TONE_SIGMA, default_max_angle
 
         ch = self.chunk
         if ch is not None and not ch.aligned_cameras and ch.product_path("model") is not None:
@@ -8645,6 +8645,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._warn("Costruisci prima il DEM o il modello.")
             return
         choices, _codes = self._cloud_class_choices()
+        angle = default_max_angle(self.chunk)  # of this kind of survey: shown, and used unless another is typed
         v = ParamDialog.ask(self, "Ortofoto", [
             Field("surface", "Superficie", "dem" if self.chunk.dem_path else "model",
                   choices=[("dem", "DEM"), ("model", "Modello (true ortho)")]),
@@ -8663,9 +8664,10 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("fill_holes", "Riempi i piccoli buchi (fino a 100 pixel)", True,
                   tip="Celle che nessuna foto vede, riempite dai bordi; i buchi grandi restano trasparenti"),
             Field("resolution", "Risoluzione (m/pixel)", None, kind="optional_float"),
-            Field("max_angle", "Angolo massimo di vista dalla verticale (gradi)", 70.0, minimum=10.0, maximum=90.0,
+            Field("max_angle", "Angolo massimo di vista dalla verticale (gradi)", angle, minimum=10.0, maximum=90.0,
                   decimals=0, tip="Dove tutte le foto guardano più di traverso la cella resta trasparente: viste "
-                                  "radenti (foto oblique ai bordi del rilievo) stirano la foto sulla superficie")]
+                                  "radenti (foto oblique ai bordi del rilievo) stirano la foto sulla superficie. "
+                                  "75 per un volo che guarda in basso, 70 negli altri casi")]
             + ([Field("hide", "Classi da rendere trasparenti", [], choices=choices, kind="checklist")]
                if len(choices) > 1 else []) + self._version_fields("orthomosaic"),
             intro=self._class_hint("Le classi scelte (attrezzi, persone, vegetazione) diventano trasparenti dove sono "
@@ -8678,7 +8680,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         hide = sorted(v.get("hide") or []) or None
         self.run_task("Ortofoto", self._versioned("orthomosaic", v, lambda p: self.chunk.build_orthomosaic(
             v["resolution"], v["surface"], v["blending"], hide_classes=hide, progress=p, skip_unreadable=skip,
-            max_angle=v.get("max_angle", 70.0), colour_correction=bool(v.get("colour", True)),
+            max_angle=v.get("max_angle", angle), colour_correction=bool(v.get("colour", True)),
             ghosting=bool(v.get("ghosting")), fill_holes=bool(v.get("fill_holes", True)),
             tone_sigma=TONE_SIGMA if v.get("tone", True) else 0.0)),
             lambda _r: self._show_raster("ortho"))

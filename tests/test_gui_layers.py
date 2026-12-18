@@ -819,6 +819,21 @@ def test_products_from_chosen_classes(window, qapp, monkeypatch, tmp_path):
         w.build_ortho()
         w.runner.wait()
         assert built["build_orthomosaic"]["tone_sigma"] == 0.0  # the tone left to the seams alone
+        # the largest angle from the vertical shown is the one of the chunk: 70 degrees, 75 for a flight that looks
+        # down; the one typed wins
+        from pyarchinit_photogrammetry.engine import dense
+
+        assert asked[-1][1]["max_angle"].default == 70.0 and built["build_orthomosaic"]["max_angle"] == 70.0
+        monkeypatch.setattr(dense, "looks_down", lambda chunk: True)
+        w.build_ortho()
+        w.runner.wait()
+        assert asked[-1][1]["max_angle"].default == 75.0 and built["build_orthomosaic"]["max_angle"] == 75.0
+        monkeypatch.setattr(mw.ParamDialog, "ask", ask({"surface": "dem", "blending": "mosaic", "resolution": None,
+                                                         "max_angle": 62.0}))
+        w.build_ortho()
+        w.runner.wait()
+        assert built["build_orthomosaic"]["max_angle"] == 62.0
+        monkeypatch.setattr(dense, "looks_down", lambda chunk: False)
         monkeypatch.setattr(mw.ParamDialog, "ask", ask({"source": "point_cloud", "surface": "arbitrary",
                                                          "face_count": "medium", "voxel": 0.0, "classes": [2]}))
         w.build_model()
