@@ -13,6 +13,13 @@
 // node named by the key of the volume, Y up as the tiles) and what the page shows of each (proxies.json). They are
 // drawn translucent, each in its colour (a reconstructive hypothesis, ``virtual``, in the opacity it gives); a click on
 // a volume gives that unit, even behind the surface of the model (the volumes usually lie under it).
+//
+// The looks of the reconstructive hypotheses of a chunk (layer "looks"): one glTF file a hypothesis (Y up, its root
+// moved into the frame of the volumes, named by the key of its volume), read when it is first shown and drawn as it
+// was baked (no light). What is shown follows the mode (``setMode``): "remains" the models, the clouds and the
+// measured volumes; "reconstruction" the looks, and the translucent volume of a hypothesis without one; "both" all;
+// ``setVolumesOnly``: every hypothesis as its translucent volume instead of its look; ``setPhase``: the volumes and
+// looks of one group (phase) of the volumes, with those in no group.
 
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -68,6 +75,7 @@ function boxOf(models) {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (const m of models) {
+    if (!Array.isArray(m.def.box)) continue; // the looks: within the box of their volumes
     for (let i = 0; i < 3; i++) {
       lo[i] = Math.min(lo[i], m.def.box[i]);
       hi[i] = Math.max(hi[i], m.def.box[i + 3]);
@@ -115,7 +123,20 @@ function volumesOf(gltf, data) {
   return found;
 }
 
-// models: [{chunk, def}] with def a "tiles", "points" or "volumes" layer of site.json. Returns the view, or throws
+// The materials of a look drawn as baked: its colours and texture without light (the scene has none), both sides.
+function unlit(object) {
+  object.traverse((child) => {
+    if (!child.isMesh) return;
+    const old = child.material;
+    const map = old && old.map ? old.map : null;
+    child.material = new THREE.MeshBasicMaterial({map, color: map || !old || !old.color ? 0xffffff : old.color,
+      side: THREE.DoubleSide, transparent: Boolean(old && old.transparent), opacity: old ? old.opacity : 1});
+    if (old) old.dispose();
+  });
+}
+
+// models: [{chunk, def, looks?}] with def a "tiles", "points", "volumes" or "looks" layer of site.json (``looks``:
+// for a "looks" layer, [{key, url, group, record}] with ``url`` the address of its GLB). Returns the view, or throws
 // when the browser has no WebGL.
 export async function createView(container, models) {
   const renderer = new THREE.WebGLRenderer({antialias: true});
@@ -138,6 +159,16 @@ export async function createView(container, models) {
 
   const loaded = [];
   for (const model of models) {
+    if (model.def.type === 'looks') {
+      const holder = new THREE.Group();
+      const origin = model.def.origin || [0, 0, 0];
+      holder.position.set(origin[0] - centre.x, origin[1] - centre.y, origin[2] - centre.z);
+      scene.add(holder);
+      const looks = new Map((model.looks || []).map((look) => [look.key, {data: look, object: null, loading: false,
+        failed: false}]));
+      loaded.push({...model, holder, looks, wanted: true});
+      continue;
+    }
     if (model.def.type === 'volumes') {
       const holder = new THREE.Group();
       const origin = model.def.origin || [0, 0, 0];
@@ -162,7 +193,7 @@ export async function createView(container, models) {
         failed = true;
       }
       loaded.push({...model, holder, data, volumes, failed, hiddenGroups: new Set(),
-        shown: model.def.visible !== false});
+        shown: model.def.visible !== false, wanted: model.def.visible !== false});
       continue;
     }
     const answer = await fetch(model.def.url);
@@ -198,7 +229,8 @@ export async function createView(container, models) {
       return texture;
     });
     const points = model.def.type === 'points';
-    const entry = {...model, tiles, holder, tileset, points, shown: model.def.visible !== false, opacity: 1};
+    const entry = {...model, tiles, holder, tileset, points, shown: model.def.visible !== false, opacity: 1,
+      wanted: model.def.visible !== false};
     tiles.addEventListener('load-model', ({scene: content}) => {
       content.traverse((object) => {
         if (entry.opacity < 1) fade(object, entry.opacity); // a tile loaded after the opacity was chosen
@@ -236,6 +268,95 @@ export async function createView(container, models) {
   const view = {
     renderer, camera, controls, scene, centre, models: loaded, active: false, mode: null, points: [],
     closed: false, onPick: null, onMeasure: null,
+  };
+
+  // ------------------------------------------------------------------ remains, reconstruction, phases
+  const recon = {mode: 'both', phase: null, volumesOnly: false};
+  const inPhase = (group) => !recon.phase || !group || group === recon.phase;
+  const volumesOf3d = (chunk) => loaded.find((m) => m.volumes && m.chunk === chunk);
+  // whether the hypothesis ``key`` of ``chunk`` has a look that can be shown (one that failed: its volume instead)
+  const hasLook = (chunk, key) => loaded.some((m) => m.looks && m.chunk === chunk && m.looks.has(key)
+    && !m.looks.get(key).failed);
+  function volumeShown(m, v) {
+    const group = v.data.group || '';
+    if (m.hiddenGroups.has(group) || !inPhase(v.data.group)) return false;
+    if (v.data.virtual === true) {
+      return recon.mode !== 'remains' && (recon.volumesOnly || !hasLook(m.chunk, v.data.key));
+    }
+    return recon.mode !== 'reconstruction';
+  }
+  function lookShown(m, look) {
+    if (recon.mode === 'remains' || recon.volumesOnly || look.failed || !inPhase(look.data.group)) return false;
+    const volumes = volumesOf3d(m.chunk);
+    return !(volumes && volumes.hiddenGroups.has(look.data.group || ''));
+  }
+  function loadLook(m, look) {
+    look.loading = true;
+    const loader = new GLTFLoader();
+    // its texture read by an <img> (the page allows images from blob: addresses), not fetched as an ImageBitmap
+    // (fetch is a connection, which the page allows only to its own server and its data store)
+    loader.register((parser) => {
+      parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+      return {name: 'ppg_texture_as_image'};
+    });
+    loader.loadAsync(look.data.url).then((gltf) => {
+      gltf.scene.rotation.x = Math.PI / 2; // Y up of glTF to the Z up of the site
+      unlit(gltf.scene);
+      gltf.scene.traverse((object) => {
+        if (object.isMesh) object.userData.look = look.data.key;
+      });
+      look.object = gltf.scene;
+      m.holder.add(gltf.scene);
+    }).catch((error) => {
+      console.warn(`${look.data.url}: ${error && error.message}`);
+      look.failed = true; // its translucent volume stands for it
+    }).finally(() => {
+      look.loading = false;
+      refresh();
+    });
+  }
+  // what is shown of every layer: the switches of the page (setVisible, setGroupVisible) and the mode, the phase
+  function refresh() {
+    for (const m of loaded) {
+      if (m.tiles) {
+        m.holder.visible = m.wanted && recon.mode !== 'reconstruction';
+      } else if (m.volumes) {
+        m.holder.visible = m.wanted;
+        for (const v of m.volumes.values()) v.mesh.visible = volumeShown(m, v);
+      } else if (m.looks) {
+        m.holder.visible = m.wanted;
+        for (const look of m.looks.values()) {
+          const on = m.wanted && lookShown(m, look);
+          if (on && !look.object && !look.loading && !look.failed) loadLook(m, look); // read when first shown
+          if (look.object) look.object.visible = on;
+        }
+      }
+    }
+  }
+  view.setMode = (mode) => {
+    if (!['remains', 'reconstruction', 'both'].includes(mode)) return;
+    recon.mode = mode;
+    refresh();
+  };
+  view.setPhase = (name) => {
+    recon.phase = name || null;
+    refresh();
+  };
+  view.setVolumesOnly = (on) => {
+    recon.volumesOnly = Boolean(on);
+    refresh();
+  };
+  // the keys of the looks and of the volumes shown now
+  view.visibleKeys = () => {
+    const out = {looks: [], volumes: []};
+    for (const m of loaded) {
+      if (!m.holder.visible) continue;
+      if (m.volumes) for (const v of m.volumes.values()) if (v.mesh.visible) out.volumes.push(v.data.key);
+      if (m.looks) {
+        for (const look of m.looks.values()) if (look.object && look.object.visible) out.looks.push(look.data.key);
+      }
+    }
+    return out;
   };
 
   function draw() {
@@ -284,9 +405,20 @@ export async function createView(container, models) {
         volume = {hit: hits[0], model: m, item};
       }
     }
+    // a look shown: the hypothesis of its volume (the volume itself hidden)
+    for (const m of loaded) {
+      if (!m.looks || !m.holder.visible) continue;
+      const volumes = volumesOf3d(m.chunk);
+      if (!volumes) continue;
+      const shownLooks = [...m.looks.values()].filter((look) => look.object && look.object.visible);
+      const hits = ray.intersectObjects(shownLooks.map((look) => look.object), true);
+      if (!hits.length || (volume && hits[0].distance >= volume.hit.distance)) continue;
+      const item = volumes.volumes.get(hits[0].object.userData.look);
+      if (item) volume = {hit: hits[0], model: volumes, item};
+    }
     let best = null;
     for (const m of loaded) {
-      if (!m.holder.visible || m.volumes || m.opacity === 0) continue; // a model made invisible takes no click
+      if (!m.tiles || !m.holder.visible || m.opacity === 0) continue; // a model made invisible takes no click
       const hits = ray.intersectObject(m.tiles.group, true);
       if (hits.length && (!best || hits[0].distance < best.hit.distance)) best = {hit: hits[0], model: m};
     }
@@ -348,7 +480,8 @@ export async function createView(container, models) {
     return {kind: area ? 'area' : 'distance', ...measures(view.points, area && view.points.length > 2)};
   };
   view.setVisible = (index, visible) => {
-    loaded[index].holder.visible = visible;
+    loaded[index].wanted = visible;
+    refresh();
   };
   // the opacity (0-1) of the model or cloud ``index``, its tiles loaded and those to come
   view.setOpacity = (index, opacity) => {
@@ -365,7 +498,7 @@ export async function createView(container, models) {
     const group = name || '';
     if (visible) m.hiddenGroups.delete(group);
     else m.hiddenGroups.add(group);
-    for (const v of m.volumes.values()) v.mesh.visible = !m.hiddenGroups.has(v.data.group || '');
+    refresh();
   };
 
   // the volumes marked: more opaque, with their edges drawn
@@ -404,6 +537,7 @@ export async function createView(container, models) {
   // read before the view was made): a volumes layer shown never stands for the tiles of a model or a cloud still on
   // their way, the tiles shown must have some tile in view; volumes alone are ready at once
   view.ready = () => {
+    if (loaded.some((m) => m.looks && [...m.looks.values()].some((look) => look.loading))) return false;
     const shown = loaded.filter((m) => m.holder.visible);
     const tiled = shown.filter((m) => m.tiles);
     if (!tiled.length) return shown.length > 0;
@@ -448,6 +582,7 @@ export async function createView(container, models) {
   }
   new ResizeObserver(resize).observe(container);
   resize();
+  refresh();
   view.home();
 
   function frame() {

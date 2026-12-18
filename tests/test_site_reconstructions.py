@@ -445,3 +445,174 @@ def test_a_look_under_an_embargo_keeps_its_unit_record(tmp_path):
     assert look["key"] == "USVs101" and look["record"] in records and look["record"].startswith("u")
     assert records[look["record"]]["title"].startswith("USVS 101")
     assert _volumes(site)["USVs101"]["look"] is True
+
+
+# --- the viewer: the looks in 3D and on the plan, remains / reconstruction, one phase at a time ---
+
+SITE_NAME = "Sito di prova"
+
+
+def _phases(chunk, site):
+    """Two phases (invented): the hypothesis USVs 14 in "Fase 1", the unit US 12 in "Fase 2"."""
+    return [{"kind": "unit_groups", "id": "fasi", "title": {"it": "Fasi", "en": "Phases"},
+             "groups": [{"name": "Fase 1", "title": "Fase 1", "colour": "#aa3300",
+                         "units": [{"tipo": "USVs", "us": "14"}]},
+                        {"name": "Fase 2", "title": "Fase 2", "colour": "#0033aa",
+                         "units": [{"tipo": "US", "us": "12"}]}]}]
+
+
+def test_reconstruction_in_the_page(tmp_path):
+    """The look of a hypothesis is in the 3D view and on the plan (its top render clipped to its footprint): remains
+    hide it and the volume of the hypothesis, reconstruction shows it; a click in its footprint on the plan gives the
+    hypothesis; "Volumi" shows the translucent volume instead of the look; one phase at a time hides the look and the
+    polygons of the other phases; the styles chosen by the viewer survive; a site without looks has no switch; the
+    words are in English after the switch; nothing is asked outside the page's own server."""
+    from test_site import Browser, _serving, find_browser
+
+    from pyarchinit_photogrammetry.io import site_plugins
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc, ch = _doc(tmp_path)
+    ch.meta["drawings"]["units"][1]["tipo"] = "USVs"   # the polygon of the hypothesis: its footprint
+    doc.save()
+    rows = [{"sito": SITE_NAME, "area": "1", "us": "12", "unita_tipo": "US", "d_stratigrafica": "Strato"},
+            {"sito": SITE_NAME, "area": "1", "us": "14", "unita_tipo": "USVs", "d_stratigrafica": "Muro ipotizzato"}]
+    entry = site_plugins.register(_phases, owner="em", with_site=True)
+    try:
+        site = doc.export_site(tmp_path / "site", products=("units", "proxies", "looks"), unit_records=rows).parent
+        plain = doc.export_site(tmp_path / "plain", products=("units", "proxies"), unit_records=rows).parent
+    finally:
+        site_plugins.unregister(entry)
+    look = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"][0]
+    assert look["key"] == "USVs14" and look["group"] == "Fase 1"
+    assert look["bounds"] == [1.0, -1.0, 3.0, 1.0]
+    # a footprint smaller than the bounds of its image (by hand): the image only inside it
+    look["footprint"] = {"type": "Polygon", "coordinates": [[[1.0, -1.0], [3.0, -1.0], [2.0, 1.0], [1.0, -1.0]]]}
+    (site / "data" / "looks.json").write_text(json.dumps({"looks": [look]}), encoding="utf-8")
+    shown = "ppgSite.state.view3d.visibleKeys()"
+    plan = "ppgSite.state.recon.plan.filter((p) => p.layer.getVisible()).map((p) => p.look.key)"
+    units = ("ppgSite.state.entries.find((e) => e.def.id === 'units').layer.getSource().getFeatures()"
+             ".filter((f) => ppgSite.state.entries.find((e) => e.def.id === 'units').layer.getStyleFunction()(f, 1))"
+             ".map((f) => f.get('us')).sort()")
+
+    with _serving(site) as port:
+        origin = f"http://127.0.0.1:{port}"
+        browser = Browser(executable, tmp_path / "profilo", size=(1200, 800))
+        try:
+            browser.call("Page.navigate", {"url": origin + "/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            assert browser.js("document.documentElement.dataset.state") == "ready", browser.errors
+            if browser.js("ppgSite.state.language") != "it":
+                browser.js("document.getElementById('language').click()")
+            # the switches on the plan, "both" first; the look drawn on the plan
+            modes = browser.js("[...document.querySelectorAll('#layers [data-mode]')]"
+                               ".map((b) => [b.dataset.mode, b.checked, b.closest('label').textContent.trim()])")
+            assert modes == [["remains", False, "Resti"], ["reconstruction", False, "Ricostruzione"],
+                             ["both", True, "Entrambi"]], modes
+            assert "Volumi" in browser.js("document.querySelector('#layers [data-volumes-only]')"
+                                          ".closest('label').textContent")
+            assert browser.js("ppgSite.state.recon.mode") == "both"
+            assert browser.js(plan) == ["USVs14"]
+            # a style chosen on the units layer: kept through the switches (state.looks is the map of the styles)
+            browser.js("ppgSite.state.looks.set('data/units.geojson', {colour: '#123456'})")
+
+            # a click in the footprint: the hypothesis, by its record
+            box = browser.js("(() => { const r = document.getElementById('map').getBoundingClientRect();"
+                             " return [r.left, r.top]; })()")
+            px = browser.js("ppgSite.map.getPixelFromCoordinate([2.0, 0.0])")
+            browser.click(box[0] + px[0], box[1] + px[1])
+            browser.wait("document.querySelector('#info .record') !== null", 10)
+            info = browser.js("document.getElementById('info').innerText")
+            assert "USVS 14" in info.upper() and "Muro ipotizzato" in info, info
+            assert browser.js("document.documentElement.dataset.highlight") == look["record"]
+
+            # the top render drawn inside its footprint only (the drawings hidden to see it)
+            browser.js("ppgSite.state.entries.forEach((e) => e.layer.setVisible(false)); ppgSite.map.renderSync()")
+            shot = browser.screenshot()
+            scale = shot.shape[1] / browser.js("window.innerWidth")
+
+            def colour(x, y):
+                px = browser.js(f"ppgSite.map.getPixelFromCoordinate([{x}, {y}])")
+                return shot[round((box[1] + px[1]) * scale), round((box[0] + px[0]) * scale)][:3].astype(int)
+
+            ground = colour(0.5, 0.0)
+            assert np.abs(colour(2.0, -0.5) - ground).sum() > 30              # inside the footprint: the image
+            assert np.abs(colour(1.15, 0.8) - ground).sum() < 6                # in its bounds, out of its footprint
+            browser.js("ppgSite.setMode('both')")                              # the drawings back
+
+            # remains on the plan: no look
+            browser.js("ppgSite.setMode('remains')")
+            assert browser.js(plan) == []
+            assert browser.js("document.querySelector('#layers [data-mode=remains]').checked")
+            browser.js("ppgSite.setMode('both')")
+
+            # one phase at a time on the plan: the look and the polygon of another phase hidden, the switch hidden
+            # without groups (below, the plain site)
+            assert browser.js("document.querySelector('#layers [data-phase]') !== null")
+            assert browser.js(units) == ["12", "14"]
+            browser.js("ppgSite.setPhase('Fase 2')")
+            assert browser.js(plan) == []
+            assert browser.js(units) == ["12"]
+            browser.js("ppgSite.setPhase('Fase 1')")
+            assert browser.js(plan) == ["USVs14"]
+            assert browser.js(units) == ["14"]
+            browser.js("ppgSite.setPhase(null)")
+            assert browser.js(units) == ["12", "14"]
+
+            # the 3D view
+            browser.js("ppgSite.setTab('3d')")
+            browser.wait("document.documentElement.dataset.model === 'ready' && ppgSite.state.view3d.ready()", 60)
+            assert browser.js(shown) == {"looks": ["USVs14"], "volumes": ["US12"]}
+            assert browser.js("document.querySelectorAll('#layers [data-mode]').length") == 3
+            browser.js("ppgSite.setMode('remains')")
+            assert browser.js(shown) == {"looks": [], "volumes": ["US12"]}   # no look, the hypothesis hidden
+            browser.js("ppgSite.setMode('reconstruction')")
+            browser.wait("ppgSite.state.view3d.ready()", 30)
+            assert browser.js(shown) == {"looks": ["USVs14"], "volumes": []}
+            # the look picked: the hypothesis
+            browser.js("(() => { const v = ppgSite.state.view3d; const p = v.pick(...v.project(2.0, 0.0, 0.95));"
+                       " window.picked = p && p.feature ? p.feature.properties.us : null; })()")
+            assert browser.js("window.picked") == "14"
+            # volumes only: the translucent volume instead of the look
+            browser.js("document.querySelector('#layers [data-volumes-only]').click()")
+            assert browser.js(shown) == {"looks": [], "volumes": ["USVs14"]}
+            browser.js("document.querySelector('#layers [data-volumes-only]').click()")
+            assert browser.js(shown) == {"looks": ["USVs14"], "volumes": []}
+            browser.js("ppgSite.setMode('both')")
+            browser.js("ppgSite.setPhase('Fase 2')")
+            assert browser.js(shown) == {"looks": [], "volumes": ["US12"]}
+            assert browser.js("document.querySelector('#layers select[data-phase]').value") == "Fase 2"
+            browser.js("ppgSite.setPhase(null)")
+            assert browser.js(shown) == {"looks": ["USVs14"], "volumes": ["US12"]}
+            # the keyboard: the radio of the modes and the box of the volumes are form controls
+            assert browser.js("document.querySelector('#layers [data-mode=remains]').tagName") == "INPUT"
+            assert browser.js("ppgSite.state.looks instanceof Map") is True
+            assert browser.js("ppgSite.state.looks.get('data/units.geojson').colour") == "#123456"
+
+            # the words in English
+            browser.js("document.getElementById('language').click()")
+            words = browser.js("document.getElementById('layers').innerText")
+            for w in ("Remains", "Reconstruction", "Both", "Volumes", "all", "one at a time"):
+                assert w in words, (w, words)
+            assert not browser.errors, browser.errors
+            outside = [u for u in browser.requests if not u.startswith((origin, "about:", "blob:", "data:"))]
+            assert not outside, outside
+        finally:
+            browser.close()
+
+    # a site without looks: no switch of the modes, no phases of the reconstructions
+    with _serving(plain) as port:
+        browser = Browser(executable, tmp_path / "profilo2")
+        try:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            assert browser.js("document.documentElement.dataset.state") == "ready", browser.errors
+            assert browser.js("document.querySelector('[data-mode]') === null")
+            browser.js("ppgSite.setTab('3d')")
+            browser.wait("document.documentElement.dataset.model === 'ready'", 60)
+            assert browser.js("document.querySelector('[data-mode]') === null")
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()

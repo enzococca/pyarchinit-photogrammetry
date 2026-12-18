@@ -138,3 +138,10 @@ footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--line); 
   header { flex-wrap: wrap; align-items: center; }
   .tab { padding: 3px 8px; }
 }
+/* the switches of the reconstructions: remains / reconstruction / both, volumes only, the phases */
+.recon { margin: 0 0 8px; padding: 0 0 6px; border-bottom: 1px solid var(--line); }
+.recon-modes { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.recon-modes .tune-check { margin: 0; }
+.recon-one { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+.recon-one .tune-check { margin: 0; }
+.recon select { margin-left: 4px; max-width: 160px; font: inherit; }

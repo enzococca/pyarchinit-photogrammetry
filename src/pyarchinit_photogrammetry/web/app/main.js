@@ -18,7 +18,10 @@ const state = {site: null, language: 'it', map: null, entries: [], dems: [], hid
   last: null, whole: false, left: [], tab: 'plan', models: [], view3d: null, opening: null, result3d: null,
   epoch: -1, sections: [], section: null, sectionMap: null, sectionSketch: null, highlight: null, extras: [],
   sketch: null, drawMap: null, records: new Map(), paradata: new Map(), media: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
-  lookVersion: new Map(), tuning: null, swatches: [], failed: []};
+  lookVersion: new Map(), tuning: null, swatches: [], failed: [], recon: null};
+// ``state.recon``: the reconstructions of the site when a chunk has a "looks" layer (else null): the mode shown
+// (remains, reconstruction, both), the hypotheses as volumes only, the phase shown (null: all), and what the plan
+// draws of them (see the section "the reconstructions"). ``state.looks`` is another thing: the styles of the layers.
 
 // A new pick (a click on the plan, the model or a section, a record chosen): its number. A pick that waited on a
 // file (a records.json, a height) shows nothing when a later one came meanwhile: the panel shows the last one.
@@ -108,11 +111,22 @@ function dateBar() {
   });
 }
 
+// whether the layer ``entry`` of the plan is shown: its switch, its date, and the mode of the reconstructions (the
+// orthophoto and the relief are remains)
+function entryShown(entry) {
+  const remains = entry.def.type === 'image' && ['ortho', 'hillshade', 'dem'].includes(entry.def.id);
+  return entry.def.visible !== false && shown(entry.chunk)
+    && !(remains && state.recon && state.recon.mode === 'reconstruction');
+}
+
 function applyVisibility() {
-  for (const entry of state.entries) entry.layer.setVisible(entry.def.visible !== false && shown(entry.chunk));
+  for (const entry of state.entries) entry.layer.setVisible(entryShown(entry));
+  if (state.recon) planLooks();
   if (state.view3d) {
     state.models.forEach((model, index) => {
-      state.view3d.setVisible(index, model.def.visible !== false && shown(model.chunk));
+      // the looks follow the mode of the reconstructions (their layer has no switch of its own)
+      const on = model.def.type === 'looks' || model.def.visible !== false;
+      state.view3d.setVisible(index, on && shown(model.chunk));
       for (const group of model.def.groups || []) {
         state.view3d.setGroupVisible(index, group.name, !state.hidden.has(`${model.def.url}|${group.name}`));
       }
@@ -220,6 +234,249 @@ function plainLook(def) {
   return {width: def.id === 'sections' ? 4 : 2, radius: 4, fill: true, fillOpacity: def.id === 'units' ? 0.12 : 0.2};
 }
 
+// ---------------------------------------------------------------------------------------------- the reconstructions
+// The looks of the hypotheses (looks.json of a chunk: key, model, plan, bounds, footprint, group, record): in the 3D
+// view (view3d.js) and on the plan, each its top render (an image over ``bounds``) clipped to its footprint with a
+// thin dark outline; a click in the footprint gives the hypothesis. A switch shows the remains, the reconstruction
+// or both; a box the hypotheses as their translucent volumes; the phases (the groups of the volumes) all, or one at
+// a time: the volumes, looks and unit polygons of the other phases hidden, those in no phase kept.
+const LOOK_FILE = (ext) => new RegExp(`^data/(\\d+/)?looks/\\d+\\.${ext}$`); // where the site writes them
+const MODES = ['remains', 'reconstruction', 'both'];
+
+// a look of looks.json as the page takes it, or null: a key, its files where the site writes them, four bounds
+function cleanReconLook(value) {
+  if (!value || typeof value !== 'object' || typeof value.key !== 'string' || !value.key) return null;
+  if (typeof value.model !== 'string' || !LOOK_FILE('glb').test(value.model)) return null;
+  const bounds = Array.isArray(value.bounds) && value.bounds.length === 4 && value.bounds.every(Number.isFinite)
+    && value.bounds[0] < value.bounds[2] && value.bounds[1] < value.bounds[3] ? value.bounds : null;
+  const plan = typeof value.plan === 'string' && LOOK_FILE('png').test(value.plan) && bounds ? value.plan : null;
+  return {key: value.key, model: value.model, plan, bounds, footprint: value.footprint || null,
+    group: typeof value.group === 'string' && value.group ? value.group : null,
+    record: typeof value.record === 'string' && value.record ? value.record : null};
+}
+
+async function readJson(url) {
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(`${url}: HTTP ${answer.status}`);
+  return answer.json();
+}
+
+// the volumes layer of ``chunk`` (its def), or null
+function volumesDef(chunk) {
+  return (chunk.layers || []).find((d) => d.type === 'volumes') || null;
+}
+
+// The looks of every chunk with a "looks" layer read (and the volumes of the chunk, for the phases of the polygons),
+// their images put on the plan under the drawings. A file that cannot be read is named in the notice.
+async function readReconstructions(projection) {
+  const recon = state.recon;
+  await Promise.all(recon.layers.map(async ({chunk, def}) => {
+    try {
+      const block = await readJson(def.url);
+      const looks = (Array.isArray(block && block.looks) ? block.looks : []).map(cleanReconLook).filter(Boolean);
+      recon.data.set(chunk.id, looks);
+    } catch (error) {
+      console.warn(`${def.url}: ${error && error.message}`);
+      recon.data.set(chunk.id, []);
+      state.failed.push({chunk, def});
+    }
+    const volumes = volumesDef(chunk);
+    if (!volumes || typeof volumes.data !== 'string') return;
+    try {
+      const block = await readJson(volumes.data);
+      recon.volumes.set(chunk.id, Array.isArray(block && block.volumes) ? block.volumes : []);
+    } catch (error) {
+      console.warn(`${volumes.data}: ${error && error.message}`);
+    }
+  }));
+  const reader = new ol.format.GeoJSON();
+  const outline = new ol.style.Style({stroke: new ol.style.Stroke({color: 'rgba(20, 20, 20, 0.85)', width: 1})});
+  recon.outline = new ol.layer.Vector({source: new ol.source.Vector(),
+    style: (feature) => {
+      const item = recon.byFeature.get(feature);
+      return item && item.layer.getVisible() ? outline : null; // the outline of a look shown
+    }});
+  const images = [];
+  for (const {chunk} of recon.layers) {
+    for (const look of recon.data.get(chunk.id) || []) {
+      if (!look.plan) continue;
+      let shape = null;
+      try {
+        shape = look.footprint ? reader.readGeometry(look.footprint) : null;
+      } catch (error) {
+        shape = null; // no footprint that can be read: the image whole, within its bounds
+      }
+      if (shape && !['Polygon', 'MultiPolygon'].includes(shape.getType())) shape = null;
+      const ring = shape || ol.geom.Polygon.fromExtent(look.bounds);
+      const layer = new ol.layer.Image({source: new ol.source.ImageStatic({url: dataUrl(look.plan), projection,
+        imageExtent: look.bounds}), visible: false});
+      const rings = ring.getType() === 'MultiPolygon' ? ring.getCoordinates().flat() : ring.getCoordinates();
+      layer.on('prerender', (event) => { // only inside its footprint
+        const context = event.context;
+        context.save();
+        context.beginPath();
+        for (const part of rings) {
+          part.forEach((c, i) => { // a place of the plan to a pixel of the map, then of its canvas
+            const [px, py] = ol.render.getRenderPixel(event, state.map.getPixelFromCoordinate(c));
+            if (i) context.lineTo(px, py);
+            else context.moveTo(px, py);
+          });
+          context.closePath();
+        }
+        context.clip('evenodd');
+      });
+      layer.on('postrender', (event) => event.context.restore());
+      const feature = new ol.Feature(ring);
+      const item = {chunk, look, layer, shape: ring, feature};
+      recon.byFeature.set(feature, item);
+      recon.outline.getSource().addFeature(feature);
+      recon.plan.push(item);
+      images.push(layer);
+    }
+  }
+  // over the pictures, under the drawings
+  const all = state.map.getLayers();
+  let at = all.getArray().findIndex((layer) => layer instanceof ol.layer.Vector);
+  if (at < 0) at = all.getLength();
+  for (const layer of [...images, recon.outline]) all.insertAt(at++, layer);
+  planLooks();
+}
+
+// whether the look of the group ``group`` is in the phase shown
+function inPhase(group) {
+  return !state.recon.phase || !group || group === state.recon.phase;
+}
+
+// the looks of the plan shown or not by the mode, the box of the volumes, the phase and the date
+function planLooks() {
+  const recon = state.recon;
+  for (const item of recon.plan) {
+    item.layer.setVisible(recon.mode !== 'remains' && !recon.volumesOnly && shown(item.chunk)
+      && inPhase(item.look.group));
+  }
+  if (recon.outline) recon.outline.changed();
+}
+
+// the phase of the unit polygon ``feature`` of the units layer ``def``: that of the volume of its type, number and
+// area (as site_volumes.apply_groups gives the volumes theirs); null in none
+const TEXT = (value) => (value === undefined || value === null ? '' : String(value).trim());
+const KIND = (value) => (TEXT(value) || 'US').toUpperCase();
+function polygonPhase(def, feature) {
+  const recon = state.recon;
+  if (!recon.phaseOf.has(feature)) {
+    const entry = state.entries.find((e) => e.def === def);
+    const volumes = entry ? recon.volumes.get(entry.chunk.id) || [] : [];
+    const kind = KIND(feature.get('tipo'));
+    const us = TEXT(feature.get('us'));
+    const area = TEXT(feature.get('area'));
+    const found = us ? volumes.find((v) => v && KIND(v.tipo) === kind && TEXT(v.us) === us
+      && (!area || !TEXT(v.area) || TEXT(v.area) === area)) : null;
+    recon.phaseOf.set(feature, found && typeof found.group === 'string' && found.group ? found.group : null);
+  }
+  return recon.phaseOf.get(feature);
+}
+
+// everything drawn again after a switch of the reconstructions: plan, 3D view, the controls in the list
+function applyRecon() {
+  const recon = state.recon;
+  applyVisibility();
+  for (const entry of state.entries) {
+    if (entry.def.id === 'units') entry.layer.changed();
+  }
+  if (state.view3d && state.view3d.setMode) {
+    state.view3d.setMode(recon.mode);
+    state.view3d.setVolumesOnly(recon.volumesOnly);
+    state.view3d.setPhase(recon.phase);
+  }
+  for (const input of document.querySelectorAll('#layers [data-mode]')) input.checked = input.dataset.mode === recon.mode;
+  for (const input of document.querySelectorAll('#layers [data-volumes-only]')) input.checked = recon.volumesOnly;
+  for (const input of document.querySelectorAll('#layers [data-phases]')) {
+    input.checked = input.dataset.phases === (recon.phase ? 'one' : 'all');
+  }
+  for (const select of document.querySelectorAll('#layers select[data-phase]')) {
+    if (recon.phase) select.value = recon.phase;
+  }
+}
+
+function setMode(mode) {
+  if (!state.recon || !MODES.includes(mode)) return;
+  state.recon.mode = mode;
+  applyRecon();
+}
+
+// the phase ``name`` shown alone (null: every phase)
+function setPhase(name) {
+  if (!state.recon) return;
+  state.recon.phase = name && state.recon.phases.some((g) => g.name === name) ? name : null;
+  applyRecon();
+}
+
+function setVolumesOnly(on) {
+  if (!state.recon) return;
+  state.recon.volumesOnly = Boolean(on);
+  applyRecon();
+}
+
+let reconControls = 0; // the names of the radio groups (one set of controls a list)
+
+function radio(name, checked, value, attribute, label, onChoose) {
+  const row = el('label', null, 'tune-check');
+  const input = el('input');
+  input.type = 'radio';
+  input.name = name;
+  input.checked = checked;
+  input.dataset[attribute] = value;
+  input.addEventListener('change', () => {
+    if (input.checked) onChoose();
+  });
+  row.append(input, el('span', label));
+  return row;
+}
+
+// The switches of the reconstructions at the head of the list of the layers (plan and 3D): remains, reconstruction
+// or both; the hypotheses as volumes; the phases, all or one at a time (none without groups).
+function reconSwitches(box) {
+  const recon = state.recon;
+  if (!recon) return;
+  reconControls += 1;
+  const part = el('div', null, 'recon');
+  const modes = el('div', null, 'recon-modes');
+  modes.setAttribute('role', 'radiogroup');
+  modes.setAttribute('aria-label', title(recon.layers[0].def.title) || word('reconstruction'));
+  for (const mode of MODES) {
+    modes.append(radio(`recon-mode-${reconControls}`, recon.mode === mode, mode, 'mode', word(mode),
+      () => setMode(mode)));
+  }
+  part.append(modes);
+  const only = el('label', null, 'tune-check');
+  only.append(check(recon.volumesOnly, setVolumesOnly), el('span', word('volumesOnly')));
+  only.querySelector('input').dataset.volumesOnly = '';
+  part.append(only);
+  if (recon.phases.length) {
+    const phases = el('div', null, 'recon-phases');
+    phases.setAttribute('role', 'radiogroup');
+    phases.setAttribute('aria-label', word('phases'));
+    const select = el('select');
+    select.dataset.phase = '';
+    select.setAttribute('aria-label', word('phases'));
+    for (const group of recon.phases) {
+      const option = el('option', title(group.title) || group.name);
+      option.value = group.name;
+      select.append(option);
+    }
+    if (recon.phase) select.value = recon.phase;
+    select.addEventListener('change', () => setPhase(select.value));
+    phases.append(radio(`recon-phase-${reconControls}`, !recon.phase, 'all', 'phases', word('phaseAll'),
+      () => setPhase(null)));
+    const one = el('div', null, 'recon-one'); // the list of the phases beside its choice, out of its label
+    one.append(radio(`recon-phase-${reconControls}`, Boolean(recon.phase), 'one', 'phases', word('phaseOne'),
+      () => setPhase(select.value)), select);
+    phases.append(one);
+    part.append(phases);
+  }
+  box.append(part);
+}
+
 // whether the feature ``feature`` of the vector layer ``def`` is in a group the viewer made invisible (opacity 0)
 function inClearGroup(def, feature) {
   if (!def || !def.groups || !def.groups.length) return false;
@@ -274,6 +531,10 @@ function vectorStyle(def) {
       const opacities = [...groups.keys()].map((g) => (state.looks.get(`${def.url}|${g}`) || {}).opacity ?? 1).join();
       if (opacities !== alphas) texts.clear();
       alphas = opacities;
+    }
+    if (def.id === 'units' && state.recon && state.recon.phase) { // one phase at a time: another phase hidden
+      const phase = polygonPhase(def, feature);
+      if (phase && phase !== state.recon.phase) return null;
     }
     const p = feature.getProperties();
     const group = groupOf(p[by], groups);
@@ -696,10 +957,11 @@ function legendRows(box, def) {
 }
 
 function modelList(box) {
+  reconSwitches(box);
   const several = shownChunks().length > 1;
   let last = null;
   state.models.forEach((model, index) => {
-    if (!shown(model.chunk)) return;
+    if (!shown(model.chunk) || model.def.type === 'looks') return; // the looks: by the switches above
     if (several && last !== model.chunk) box.append(el('h3', model.chunk.label));
     last = model.chunk;
     const row = el('label', null, 'layer');
@@ -834,6 +1096,7 @@ function layerList() {
     return;
   }
   if (state.tab.startsWith('x:')) return;
+  reconSwitches(box);
   const several = shownChunks().length > 1;
   for (const chunk of state.site.chunks) {
     if (!shown(chunk)) continue;
@@ -843,7 +1106,7 @@ function layerList() {
       row.dataset.layer = entry.def.id;
       row.append(check(entry.def.visible !== false, (on) => {
         entry.def.visible = on;
-        entry.layer.setVisible(on && shown(chunk));
+        entry.layer.setVisible(entryShown(entry));
       }));
       if (entry.def.colour) row.append(swatchOf(entry.def.url, null, entry.def.colour));
       row.append(el('span', title(entry.def.title)));
@@ -993,7 +1256,11 @@ function recordOf(chunk, key) {
       units,
       onNode: (k) => {
         const other = graph.nodes[k] && graph.nodes[k].record;
-        if (other) selectRecord(chunk, other);
+        if (other) {
+          selectRecord(chunk, other).then((done) => {
+            if (done) focusRecord();
+          });
+        }
       },
     }));
   }
@@ -1034,12 +1301,21 @@ function markUnits(chunk, key) {
 async function selectRecord(chunk, key) {
   const n = newPick();
   await Promise.all([loadRecords(chunk), loadParadata(chunk), loadMedia(chunk)]);
-  if (n !== state.pick) return;
+  if (n !== state.pick) return false;
   mark3d(chunk, key); // the 3D view follows the plan and the relations, opened or not
   if (state.tab === 'plan') markUnits(chunk, key);
   document.documentElement.dataset.highlight = key;
   state.last = {tab: state.tab, features: [], selected: {chunk, key}};
   showInfo();
+  return true;
+}
+
+// the focus on the heading of the record shown (a node of the paradata chosen: the panel was made again under it)
+function focusRecord() {
+  const heading = document.querySelector('#info .record h3');
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
 }
 
 function showInfo() {
@@ -1183,7 +1459,8 @@ async function clicked(event) {
   state.highlight.getSource().clear(); // a unit selected before is no longer
   delete document.documentElement.dataset.highlight;
   const [x, y] = event.coordinate;
-  const features = featuresAt(state.map, event.pixel, [state.sketch, state.highlight]);
+  const features = featuresAt(state.map, event.pixel, [state.sketch, state.highlight,
+    ...(state.recon && state.recon.outline ? [state.recon.outline] : [])]);
   const trace = features.find((f) => f.def && f.def.id === 'sections' && f.properties.section !== undefined);
   if (trace) { // the trace of a section: the section opens
     const item = state.sections.find((s) => s.section.id === String(trace.properties.section));
@@ -1198,6 +1475,19 @@ async function clicked(event) {
     height = await heightAt(x, y);
   } catch (error) {
     console.error(error);
+  }
+  // in the footprint of a look shown: the hypothesis (its record, else its volume)
+  const hit = state.recon ? state.recon.plan.find((item) => item.layer.getVisible()
+    && item.shape.intersectsCoordinate([x, y])) : null;
+  if (hit && hit.look.record) {
+    await selectRecord(hit.chunk, hit.look.record);
+    return;
+  }
+  if (hit) {
+    const volume = (state.recon.volumes.get(hit.chunk.id) || []).find((v) => v && v.key === hit.look.key) || {};
+    const properties = {label: volume.label || hit.look.key, us: volume.us, area: volume.area, tipo: volume.tipo,
+      volume_m3: volume.volume_m3, virtual: true};
+    features.unshift({properties, fields: null, def: volumesDef(hit.chunk), chunk: hit.chunk});
   }
   await loadRecordsOf(features);
   if (n !== state.pick) return;
@@ -1299,6 +1589,11 @@ function showMeasure3d(result) {
 async function openModel() {
   if (state.view3d) return state.view3d;
   if (!state.opening) {
+    for (const model of state.models) { // the looks of a chunk, their files at the data store of the site
+      if (model.def.type !== 'looks') continue;
+      model.looks = ((state.recon && state.recon.data.get(model.chunk.id)) || [])
+        .map((look) => ({key: look.key, url: dataUrl(look.model), group: look.group, record: look.record}));
+    }
     state.opening = import('./view3d.js').then(({createView}) => createView($('view3d'), state.models));
   }
   const view = await state.opening;
@@ -1322,6 +1617,11 @@ async function openModel() {
     showMeasure3d(result);
   };
   state.view3d = view;
+  if (state.recon) {
+    view.setMode(state.recon.mode);
+    view.setVolumesOnly(state.recon.volumesOnly);
+    view.setPhase(state.recon.phase);
+  }
   state.models.forEach((model, index) => { // the opacity this viewer left
     const look = state.looks.get(model.def.url);
     if (look && look.opacity !== undefined && view.setOpacity) view.setOpacity(index, look.opacity);
@@ -1573,6 +1873,15 @@ async function start() {
         state.models.push({chunk, def});
         continue;
       }
+      if (def.type === 'looks') { // the reconstructions: in the 3D tab and on the plan
+        if (!state.recon) {
+          state.recon = {mode: 'both', volumesOnly: false, phase: null, layers: [], data: new Map(),
+            volumes: new Map(), phases: [], plan: [], outline: null, byFeature: new Map(), phaseOf: new WeakMap()};
+        }
+        state.recon.layers.push({chunk, def});
+        state.models.push({chunk, def});
+        continue;
+      }
       const cog = def.type === 'vector' ? null : raster(chunk, def);
       if (cog) cog.catch(() => {}); // its failure is met where it is awaited, below (not as unhandled)
       wanted.push({chunk, def, cog});
@@ -1614,6 +1923,16 @@ async function start() {
   const fit = () => state.map.getView().fit(extent, {padding: [24, 24, 24, 24]});
   fit();
   state.map.on('singleclick', clicked);
+  if (state.recon) {
+    // the phases: the groups of the volumes of the chunks with looks, those of no group left aside
+    for (const {chunk} of state.recon.layers) {
+      for (const group of (volumesDef(chunk) || {}).groups || []) {
+        if (group && typeof group.name === 'string' && group.name !== ''
+            && !state.recon.phases.some((g) => g.name === group.name)) state.recon.phases.push(group);
+      }
+    }
+    await readReconstructions(projection);
+  }
   $('fit').addEventListener('click', () => {
     if (state.tab === '3d' && state.view3d) state.view3d.home();
     else if (state.tab === 'sections' && state.section && state.sectionMap) {
@@ -1663,7 +1982,7 @@ async function start() {
   }
   showWords();
   window.ppgSite = {map: state.map, site, state, heightAt, measured, setTab, openModel, openSection, setEpoch,
-    showOnPlan, selectRecord, dataUrl, showInfo, loadParadata, loadMedia};
+    showOnPlan, selectRecord, dataUrl, showInfo, loadParadata, loadMedia, setMode, setPhase};
   const nothingOnPlan = !state.entries.length && !state.dems.length;
   if (nothingOnPlan && (state.models.length || state.sections.length)) {
     await setTab(state.models.length ? '3d' : 'sections'); // a survey without a plan opens on what it has

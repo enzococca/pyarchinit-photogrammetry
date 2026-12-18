@@ -39,6 +39,8 @@ export const WORDS = {
     restingOn: 'Ipotesi che si basano su questo documento', notInPyArchInit: 'non ancora in PyArchInit',
     licence: 'Licenza', kind_document: 'Documento', kind_extractor: 'Estrattore', kind_combiner: 'Combinatore',
     kind_property: 'Proprietà', openWide: 'Apri in grande', close: 'Chiudi',
+    remains: 'Resti', reconstruction: 'Ricostruzione', both: 'Entrambi', volumesOnly: 'Volumi',
+    phaseAll: 'tutte', phaseOne: 'una alla volta', phases: 'Fasi',
   },
   en: {
     layers: 'Layers', measure: 'Measure', distance: 'Distance', area: 'Area', stop: 'Done',
@@ -78,6 +80,8 @@ export const WORDS = {
     restingOn: 'Hypotheses resting on this document', notInPyArchInit: 'not yet in PyArchInit',
     licence: 'Licence', kind_document: 'Document', kind_extractor: 'Extractor', kind_combiner: 'Combiner',
     kind_property: 'Property', openWide: 'Open wide', close: 'Close',
+    remains: 'Remains', reconstruction: 'Reconstruction', both: 'Both', volumesOnly: 'Volumes',
+    phaseAll: 'all', phaseOne: 'one at a time', phases: 'Phases',
   },
 };
 

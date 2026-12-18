@@ -791,6 +791,8 @@ def test_card_in_the_page(tmp_path):
             browser.wait(f"(document.querySelector('#info .record h3') || {{}}).textContent === "
                          f"{records[d1]['title']!r}", 10)
             assert browser.js("document.querySelector('.overlay')") is None
+            # the focus on the heading of the record opened (the panel was made again under it)
+            browser.wait("document.activeElement === document.querySelector('#info .record h3')", 10)
 
             # the record of a unit: its photo, its video as a link that opens apart
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {us12!r})")
