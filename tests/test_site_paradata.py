@@ -854,8 +854,8 @@ def test_card_in_the_page(tmp_path):
 
 
 def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
-    """``ppg web build --pyarchinit``: the paradata and the attachments with the records (``--paradata``, on by
-    default; ``--no-paradata`` leaves them out), what was published, left out or held said in the output."""
+    """``ppg web build --pyarchinit --paradata``: the paradata and the attachments with the records (off by default,
+    like the records), what was published, left out or held said in the output."""
     import json
     import sqlite3
 
@@ -905,7 +905,7 @@ def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
     base = ["web", "build", str(project)]
     units = ["--product", "units", "--product", "drawings", "--pyarchinit", "--url", str(pa_db)]
 
-    r = run.invoke(app, base + [str(tmp_path / "site"), *units])
+    r = run.invoke(app, base + [str(tmp_path / "site"), *units, "--paradata"])
     assert r.exit_code == 0, r.output
     site = tmp_path / "site"
     media = json.loads((site / "data" / "media.json").read_text(encoding="utf-8"))["media"]
@@ -917,11 +917,13 @@ def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
     assert "DOC D.1" in {n["label"] for n in graph["nodes"].values()}
     assert str(pa_db.parent) not in r.output and str(files) not in r.output
 
-    r = run.invoke(app, base + [str(tmp_path / "plain"), *units, "--no-paradata"])
-    assert r.exit_code == 0, r.output
-    assert "paradata:" not in r.output and "records: 3 of 3 units" in r.output
-    assert not (tmp_path / "plain" / "data" / "paradata.json").exists()
-    assert not (tmp_path / "plain" / "data" / "media.json").exists()
+    for name, flags in (("plain", []), ("off", ["--no-paradata"])):  # off by default, and asked off
+        r = run.invoke(app, base + [str(tmp_path / name), *units, *flags])
+        assert r.exit_code == 0, r.output
+        assert "paradata:" not in r.output and "records: 3 of 3 units" in r.output
+        assert not (tmp_path / name / "data" / "paradata.json").exists()
+        assert not (tmp_path / name / "data" / "media.json").exists()
+        assert not (tmp_path / name / ".ppg-site-report.json").exists()
 
     r = run.invoke(app, base + [str(tmp_path / "nopa"), "--product", "units", "--paradata"])
     assert r.exit_code == 0, r.output
@@ -930,7 +932,7 @@ def test_web_build_with_paradata(pa_db, tmp_path, monkeypatch):
 
     # a store that cannot be placed holds the paradata of the site back, and says it
     monkeypatch.setattr(paradata_store, "store_path", lambda db, sito: None)
-    r = run.invoke(app, base + [str(tmp_path / "held"), *units])
+    r = run.invoke(app, base + [str(tmp_path / "held"), *units, "--paradata"])
     assert r.exit_code == 0, r.output
     assert "paradata held: the paradata store of Saggio is not found" in r.output
     assert not (tmp_path / "held" / "data" / "paradata.json").exists()

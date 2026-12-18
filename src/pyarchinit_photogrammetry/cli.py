@@ -6530,8 +6530,8 @@ def web_build(project: Path,
               url: Optional[str] = typer.Option(None, "--url", help="the PyArchInit database of --pyarchinit "
                                                 "(SQLite path or SQLAlchemy URL); default: that of PyArchInit's "
                                                 "config.cfg"),
-              paradata: Optional[bool] = typer.Option(None, "--paradata/--no-paradata", help="with --pyarchinit "
-                                                      "(on by default): the paradata connected to the units, "
+              paradata: bool = typer.Option(False, "--paradata/--no-paradata", help="with --pyarchinit (off by "
+                                            "default, like the records): the paradata connected to the units, "
                                                       "every attachment of their records (images and PDFs "
                                                       "without metadata, other files as they are) and the "
                                                       "licence of the site; an embargo holds the paradata back"),
@@ -6551,7 +6551,7 @@ def web_build(project: Path,
         typer.echo("--url is read only with --pyarchinit: no records published", err=True)
     if paradata and not pyarchinit:
         typer.echo("--paradata is read only with --pyarchinit: no paradata published", err=True)
-    rows, source = _site_unit_rows(doc, chunks, product, url, paradata=paradata is not False) if pyarchinit else \
+    rows, source = _site_unit_rows(doc, chunks, product, url, paradata=paradata) if pyarchinit else \
         (None, None)
 
     def by_chunk(pairs):  # a name of --date/--label that is the label of a chunk of another project
