@@ -325,6 +325,7 @@ class FakePyArchInit:
         self.asked: list = []
         self.source = source  # what paradata_source gives (a ParadataSource, or an exception raised)
         self.sourced: list = []
+        self.threads: list = []  # for each call: whether it ran in the thread of the window
 
     def us_rows(self, sites):
         self.asked.append(list(sites))
@@ -343,6 +344,7 @@ class FakePyArchInit:
 
     def paradata_source(self, rows, sites):
         self.sourced.append((len(rows), list(sites)))
+        self.threads.append(threading.current_thread() is threading.main_thread())
         if isinstance(self.source, Exception):
             raise self.source
         return self.source
@@ -566,7 +568,8 @@ def test_build_with_paradata_writes_them(win, qapp, tmp_path):
     pane.records.setChecked(True)
     assert pane.paradata.isChecked()
     _build(w, qapp, pane, tmp_path / "sito", products=("dem", "units"))
-    assert fake.sourced == [(3, [SITE])]  # read once, in the thread of the window, with the rows of the records
+    assert fake.sourced == [(3, [SITE])]  # read once, with the rows of the records
+    assert fake.threads == [False]  # in the worker: the window does not freeze on many attachments
     site_dir = tmp_path / "sito"
     graph = json.loads((site_dir / "data" / "paradata.json").read_text(encoding="utf-8"))
     assert sorted(n["label"] for n in graph["nodes"].values()) == ["DOC D.1", "US 1", "USM 2"]

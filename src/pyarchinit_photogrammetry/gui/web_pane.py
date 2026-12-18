@@ -1451,7 +1451,7 @@ class WebPublishing(QObject):
         except ValueError as exc:
             w._warn(str(exc))
             return False
-        rows = None  # the records read here, in the thread of the window: the worker never touches the database
+        rows = None  # the records read here, in the thread of the window
         if o.get("records"):
             if pane.pa is None:
                 log.warning(tr("Sito senza le schede US: PyArchInit non è collegato"))
@@ -1460,14 +1460,18 @@ class WebPublishing(QObject):
                     rows = pane.pa.us_rows(site_records.unit_sites(doc, o["chunks"]))
                 except Exception as exc:  # noqa: BLE001 - the site is built without the records, said in the log
                     log.warning(tr("Sito senza le schede US: PyArchInit non leggibile ({0})", exc))
-        source = None  # the paradata and the attachments, read here too: with the records only
-        if o.get("paradata") and rows is not None:
-            try:
-                source = pane.pa.paradata_source(rows, site_records.unit_sites(doc, o["chunks"]))
-            except Exception as exc:  # noqa: BLE001 - the site is built without the paradata, said in the log
-                log.warning(tr("Sito senza paradati: PyArchInit non leggibile ({0})", exc))
+        # the paradata and the attachments, with the records only: read in the worker (queries, a stat of every
+        # attachment and the graph of each site would freeze the window); what went wrong said by done, in the window
+        pa = pane.pa if o.get("paradata") and rows is not None else None
+        unit_sites = site_records.unit_sites(doc, o["chunks"]) if pa is not None else None
 
         def job(progress):
+            source, problem = None, None
+            if pa is not None:
+                try:
+                    source = pa.paradata_source(rows, unit_sites)
+                except Exception as exc:  # noqa: BLE001 - the site is built without the paradata, said in the log
+                    problem = str(exc)
             path = site.export_site(doc, folder, chunks=o["chunks"], products=o["products"], frame=o["frame"],
                                     title=o["title"] or None, description=o["description"] or None,
                                     language=o["languages"], quality=o["quality"],
@@ -1478,14 +1482,16 @@ class WebPublishing(QObject):
                                     timeline=bool(o.get("timeline")), unit_records=rows,
                                     people=bool(o.get("people")), usm_heights=o.get("usm_heights") or "none",
                                     rasters=o.get("rasters") or None, paradata=source)
-            return path, site.site_size(path.parent)
+            return path, site.site_size(path.parent), source is not None, problem
 
         def done(result):
             self._building = False
-            path, size = result
+            path, size, sourced, problem = result
+            if problem is not None:
+                log.warning(tr("Sito senza paradati: PyArchInit non leggibile ({0})", problem))
             # the records asked but not read (no bridge, a database not readable): recorded as not there, so the pane
             # says the choices changed once PyArchInit is back
-            site.record_site(doc, path, dict(o, records=rows is not None, paradata=source is not None), sources)
+            site.record_site(doc, path, dict(o, records=rows is not None, paradata=sourced), sources)
             pane.failure = ""
             attached, held = built_paradata_texts(built_report(path.parent))
             log.info(tr("Sito web: {0}, {1}", path.parent, size_text(size)) +
