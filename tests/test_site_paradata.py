@@ -1,6 +1,8 @@
 """The paradata of the published web site: the Extended Matrix rules (:mod:`pyarchinit_photogrammetry.io.site_paradata`)."""
 from __future__ import annotations
 
+import pytest
+
 # ``allowed_connections`` of the seven edges PyArchInit types, transcribed from s3Dgraphy_connections_datamodel.json
 # of the s3dgraphy==1.6.0.dev197 wheel (connections model version 1.6.72), in PyArchInit's priority order.
 ALLOWED = {
@@ -660,3 +662,148 @@ def test_budget_note_names_the_attachments(tmp_path):
     assert any("sections, drawings and attachments alone take" in n for n in manifest["build"]["notes"])
     manifest = _built(doc, tmp_path / "b", unit_records=_site_rows(), budget_mb=0.001)[1]
     assert any("sections and drawings alone take" in n for n in manifest["build"]["notes"])
+
+
+# --- the page: the card of a hypothesis, the attachments, the licence ---
+
+MARKUP = "<img src=x onerror=alert(1)>"
+
+
+def _write_json(path, value):
+    import json
+
+    path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+
+
+def test_card_in_the_page(tmp_path):
+    """The record of a hypothesis carries its paradata graph (each node opens its record, a node of no record is no
+    button), a document lists the hypotheses resting on it, records show their attachments (thumbnails, links to the
+    other files), a caption holding markup is text, the licence is in the footer as a link only when https; the
+    words are in English after the switch; nothing is asked outside the page's own server."""
+    import json
+
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc = _site_document(tmp_path / "progetto")
+    site, _manifest, records, graph, media, _report = _built(doc, tmp_path / "site", unit_records=_site_rows(),
+                                                            paradata=_source(tmp_path))
+    k = {n["label"]: key for key, n in graph["nodes"].items()}
+    hyp, d1, us12 = k["USVS 101"], k["DOC D.1"], _key(records, "US 12")
+    chain = {k[x] for x in ("property prop1", "Combinar C.1", "Extractor E.1", "Extractor E.2", "DOC D.1", "DOC D.2")}
+    # by hand: a caption holding markup, a video of US 12, an unpublished unit an extractor reads
+    data = site / "data"
+    media["2"]["caption"] = MARKUP
+    (data / "media" / "5.mp4").write_bytes(b"\0\0\0\x18ftypmp42")
+    media["5"] = {"type": "file", "file": "data/media/5.mp4", "thumb": None, "caption": "", "bytes": 12}
+    records[us12]["media"] = ["1", "5"]
+    graph["nodes"]["x1"] = {"kind": "unit", "label": "US 99", "record": None, "media": []}
+    graph["edges"].append([k["Extractor E.1"], "x1", "extracted_from"])
+    _write_json(data / "media.json", {"media": media})
+    _write_json(data / "records.json", records)
+    _write_json(data / "paradata.json", graph)
+
+    def info(browser):
+        return browser.js("document.getElementById('info').textContent")
+
+    def node(key):
+        return f"document.querySelector('#info svg [data-key=\"{key}\"]')"
+
+    def title(browser):
+        return browser.js("(document.querySelector('#info .record h3') || {}).textContent || ''")
+
+    with _serving(site) as port:
+        origin = f"http://127.0.0.1:{port}"
+        browser = Browser(executable, tmp_path / "profilo")
+        try:
+            browser.call("Page.navigate", {"url": origin + "/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            assert browser.js("document.documentElement.dataset.state") == "ready", browser.errors
+            if browser.js("ppgSite.state.language") != "it":
+                browser.js("document.getElementById('language').click()")
+            foot = browser.js("[...document.querySelectorAll('#foot a')].map((a) => [a.href, a.rel, a.textContent])")
+            assert foot == [[LICENCE["url"], "noopener", "CC-BY-4.0"]], foot
+            assert "Licenza" in browser.js("document.getElementById('foot').innerText")
+
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
+            browser.wait("document.querySelector('#info svg [data-key]') !== null", 10)
+            keys = set(browser.js("[...document.querySelectorAll('#info svg [data-key]')].map((g) => g.dataset.key)"))
+            assert chain | {hyp, us12, "x1"} <= keys, keys
+            assert browser.js(node(d1) + ".getAttribute('role')") \
+                == "button"
+            assert browser.js(node("x1") + ".getAttribute('role')") is None
+            assert browser.js(node("x1") + ".tabIndex") == -1
+            assert "Paradati" in info(browser) and "Proprietà" in info(browser)
+            # the caption with markup: text, no element made of it
+            assert MARKUP in info(browser)
+            assert browser.js("document.querySelectorAll('#info img[src=x]').length") == 0
+            assert browser.js("document.querySelectorAll('#info img[onerror]').length") == 0
+
+            # the keyboard opens a node: D.1, its record, the hypothesis resting on it
+            browser.js(node(d1) + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))")
+            browser.wait(f"(document.querySelector('#info .record h3') || {{}}).textContent === "
+                         f"{records[d1]['title']!r}", 10)
+            assert "Ipotesi che si basano su questo documento" in info(browser)
+            resting = browser.js("[...document.querySelectorAll('#info .resting button')].map((b) => b.textContent)")
+            assert resting == ["USVS 101"], resting
+            thumbs = browser.js("[...document.querySelectorAll('#info .attachments img')].map((i) => i.src)")
+            assert [t.rsplit("/", 1)[1] for t in thumbs] == ["1-t.jpg", "3-t.jpg"], thumbs
+            browser.js("document.querySelector('#info .resting button').click()")
+            browser.wait(f"(document.querySelector('#info .record h3') || {{}}).textContent === "
+                         f"{records[hyp]['title']!r}", 10)
+            # a click on a node of the card
+            browser.js(node(k["Extractor E.2"]) + ".dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+            browser.wait("(document.querySelector('#info .record h3') || {}).textContent === 'Extractor E.2'", 10)
+
+            # the record of a unit: its photo, its video as a link that opens apart
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {us12!r})")
+            browser.wait("document.querySelector('#info .attachments') !== null", 10)
+            src = browser.js("document.querySelector('#info .attachments img').src")
+            assert src.endswith("media/1-t.jpg"), src
+            links = browser.js("[...document.querySelectorAll('#info .attachments a')]"
+                               ".map((a) => [a.getAttribute('href'), a.rel, a.target, a.textContent])")
+            assert links == [["data/media/5.mp4", "noopener", "_blank", "Allegato 5"]], links
+            browser.js("document.querySelector('#info .attachments button').click()")
+            browser.wait("document.querySelector('#info .preview img') !== null", 10)
+            assert browser.js("document.querySelector('#info .preview img').src").endswith("media/1.jpg")
+            assert "Foto della US 12" in info(browser)
+
+            # a hypothesis drawn in the project but not in PyArchInit
+            browser.js("ppgSite.state.last = {tab: 'plan', features: [{properties: {label: 'USVs 7', virtual: true},"
+                       " fields: {}, chunk: ppgSite.site.chunks[0], def: {id: 'volumes'}}]}; ppgSite.showInfo()")
+            assert "non ancora in PyArchInit" in info(browser)
+
+            # the words in English
+            browser.js("document.getElementById('language').click()")
+            assert "not yet in PyArchInit" in info(browser)
+            assert "Licence" in browser.js("document.getElementById('foot').innerText")
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
+            browser.wait("document.querySelector('#info svg [data-key]') !== null", 10)
+            text = info(browser)
+            assert "Paradata" in text and "Property" in text and "Attachments" in text, text
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {d1!r})")
+            browser.wait("document.querySelector('#info .resting') !== null", 10)
+            assert "Hypotheses resting on this document" in info(browser)
+            assert title(browser) == records[d1]["title"]
+            assert not browser.errors, browser.errors
+            outside = [u for u in browser.requests if not u.startswith((origin, "about:", "blob:", "data:"))]
+            assert not outside, outside
+        finally:
+            browser.close()
+
+    # a licence address that is not https: its name as text, no link
+    manifest = json.loads((site / "site.json").read_text(encoding="utf-8"))
+    manifest["licence"] = {"spdx": "CC-BY-4.0", "url": "http://example.org/licence"}
+    _write_json(site / "site.json", manifest)
+    with _serving(site) as port:
+        browser = Browser(executable, tmp_path / "profilo2")
+        try:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            assert browser.js("document.querySelectorAll('#foot a').length") == 0
+            assert "CC-BY-4.0" in browser.js("document.getElementById('foot').innerText")
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()

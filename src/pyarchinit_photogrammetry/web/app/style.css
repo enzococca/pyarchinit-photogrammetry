@@ -51,6 +51,30 @@ h4 { margin: 8px 0 2px; font-size: 12px; font-weight: 600; color: var(--soft); }
 .record td { white-space: pre-line; }
 ul.relations { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 ul.relations span { display: inline-block; padding: 4px 0; margin-right: 6px; color: var(--soft); }
+.attachments ul { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.attachments li { max-width: 100%; }
+.attachments a { color: var(--mark); overflow-wrap: anywhere; }
+button.thumb { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 82px; padding: 3px; }
+button.thumb img { display: block; width: 74px; height: 56px; object-fit: cover; border-radius: 3px; }
+button.thumb span { font-size: 11px; max-width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview { margin: 6px 0 0; }
+.preview img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
+.preview figcaption { color: var(--soft); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.paradata { overflow-x: auto; margin: 2px 0 4px; padding-bottom: 2px; }
+.paradata svg { display: block; font: 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.paradata .head { fill: var(--soft); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
+.paradata .edges line { stroke: var(--soft); stroke-width: 1; }
+.paradata .node rect { fill: var(--paper); stroke: var(--line); }
+.paradata .node text { fill: var(--ink); }
+.paradata .node.this rect { stroke: var(--mark); stroke-width: 2; }
+.paradata .node.hypothesis rect { fill: #f3eefb; }
+.paradata .node.document rect { fill: #eef5fb; }
+.paradata .node.count rect { fill: var(--ground); }
+.paradata .node[role=button] { cursor: pointer; }
+.paradata .node[role=button]:hover rect, .paradata .node[role=button]:focus rect { stroke: var(--mark); }
+.paradata .node[role=button]:focus { outline: none; }
+.paradata .node[role=button]:focus-visible rect { stroke-width: 3; }
+footer .licence a { color: var(--mark); }
 button {
   font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
   padding: 4px 10px; cursor: pointer;

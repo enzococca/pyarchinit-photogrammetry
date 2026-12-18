@@ -9,14 +9,15 @@
 
 import {open} from './cog.js';
 import {WORDS, pick, isWords} from './i18n.js';
-import {recordBlock} from './records.js';
+import {recordBlock, attachmentsBlock, imagePreview} from './records.js';
+import {paradataCard, restingOn} from './paradata.js';
 
 const ol = window.ol;
 const $ = (id) => document.getElementById(id);
 const state = {site: null, language: 'it', map: null, entries: [], dems: [], hidden: new Set(), draw: null,
   last: null, whole: false, left: [], tab: 'plan', models: [], view3d: null, opening: null, result3d: null,
   epoch: -1, sections: [], section: null, sectionMap: null, sectionSketch: null, highlight: null, extras: [],
-  sketch: null, drawMap: null, records: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
+  sketch: null, drawMap: null, records: new Map(), paradata: new Map(), media: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
   lookVersion: new Map(), tuning: null, swatches: [], failed: []};
 
 // A new pick (a click on the plan, the model or a section, a record chosen): its number. A pick that waited on a
@@ -897,8 +898,70 @@ function recordsOf(chunk) {
   return records && !(records instanceof Promise) ? records : null;
 }
 
+// A JSON file of ``chunk`` read once into ``cache`` (by the id of the chunk): its value, ``fallback`` when it cannot
+// be read (said in the console), null when the chunk has none (``entry`` without an address).
+function readOnce(cache, chunk, entry, pick, fallback) {
+  if (!chunk || !entry || typeof entry.url !== 'string') return Promise.resolve(null);
+  if (!cache.has(chunk.id)) {
+    cache.set(chunk.id, fetch(entry.url).then((answer) => {
+      if (!answer.ok) throw new Error(`${entry.url}: HTTP ${answer.status}`);
+      return answer.json();
+    }).then(pick).catch((error) => {
+      console.error(error);
+      return fallback;
+    }).then((value) => {
+      cache.set(chunk.id, value);
+      return value;
+    }));
+  }
+  return cache.get(chunk.id);
+}
+
+// the paradata graph of ``chunk`` (its paradata.json: nodes, edges, rests_on), or null when it has none
+function loadParadata(chunk) {
+  return readOnce(state.paradata, chunk, chunk && chunk.paradata, (graph) => ({
+    nodes: graph && graph.nodes && typeof graph.nodes === 'object' ? graph.nodes : {},
+    edges: Array.isArray(graph && graph.edges) ? graph.edges : [],
+    rests_on: graph && graph.rests_on && typeof graph.rests_on === 'object' ? graph.rests_on : {},
+  }), {nodes: {}, edges: [], rests_on: {}});
+}
+
+// the attachments of ``chunk`` (the ``media`` of its media.json, by number), or null when it has none
+function loadMedia(chunk) {
+  return readOnce(state.media, chunk, chunk && chunk.media,
+    (block) => (block && block.media && typeof block.media === 'object' ? block.media : {}), {});
+}
+
+// what ``cache`` holds of ``chunk`` once read (null while it is being read, or when there is nothing)
+function readOf(cache, chunk) {
+  const value = chunk ? cache.get(chunk.id) : null;
+  return value && !(value instanceof Promise) ? value : null;
+}
+
 async function loadRecordsOf(features) {
-  await Promise.all([...new Set(features.map((f) => f.chunk).filter(Boolean))].map(loadRecords));
+  const chunks = [...new Set(features.map((f) => f.chunk).filter(Boolean))];
+  await Promise.all(chunks.flatMap((c) => [loadRecords(c), loadParadata(c), loadMedia(c)]));
+}
+
+// The address of a published attachment: under the data store of the site like the other data, but a file of
+// text kept on the page's own host when the data went to a bucket (site_publish.stays_on_pages) stays relative.
+function mediaUrl(path) {
+  return /\.(geo)?json$/i.test(path) ? path : dataUrl(path);
+}
+
+// the attachments of a record (or of a node of the paradata), with a picture opened whole under them
+function attachmentsOf(chunk, keys) {
+  const media = readOf(state.media, chunk);
+  if (!media || !Array.isArray(keys) || !keys.length) return null;
+  let block = null;
+  const options = {word, url: mediaUrl};
+  block = attachmentsBlock(keys, media, {...options, onImage: (item, k) => {
+    const shown = block.querySelector('.preview');
+    if (shown) shown.remove();
+    const figure = imagePreview(item, k, options);
+    if (figure) block.append(figure);
+  }});
+  return block;
 }
 
 function recordOf(chunk, key) {
@@ -912,6 +975,41 @@ function recordOf(chunk, key) {
     onRelation: (other) => selectRecord(chunk, other),
   });
   node.setAttribute('aria-label', word('record'));
+  const graph = readOf(state.paradata, chunk);
+  const vertex = graph && graph.nodes[key] && typeof graph.nodes[key] === 'object' ? graph.nodes[key] : null;
+  const attachments = attachmentsOf(chunk, Array.isArray(record.media) ? record.media : vertex && vertex.media);
+  if (attachments) node.append(attachments);
+  if (vertex && vertex.kind === 'hypothesis') {
+    // the units it rests on: its relations toward a published unit (the card's first column)
+    const units = (record.relations || []).map((r) => r[3]).filter((k) => typeof k === 'string');
+    node.append(el('h4', word('paradata')));
+    node.append(paradataCard(key, graph, {
+      label: (k) => (graph.nodes[k] ? graph.nodes[k].label : k),
+      word,
+      units,
+      onNode: (k) => {
+        const other = graph.nodes[k] && graph.nodes[k].record;
+        if (other) selectRecord(chunk, other);
+      },
+    }));
+  }
+  if (vertex && vertex.kind === 'document') {
+    const resting = restingOn(key, graph).filter((k) => graph.nodes[k].record);
+    if (resting.length) {
+      node.append(el('h4', word('restingOn')));
+      const list = el('ul', null, 'relations resting');
+      for (const k of resting) {
+        const button = el('button', graph.nodes[k].label || k);
+        button.type = 'button';
+        button.dataset.record = graph.nodes[k].record;
+        button.addEventListener('click', () => selectRecord(chunk, graph.nodes[k].record));
+        const item = el('li');
+        item.append(button);
+        list.append(item);
+      }
+      node.append(list);
+    }
+  }
   return node;
 }
 
@@ -931,7 +1029,7 @@ function markUnits(chunk, key) {
 
 async function selectRecord(chunk, key) {
   const n = newPick();
-  await loadRecords(chunk);
+  await Promise.all([loadRecords(chunk), loadParadata(chunk), loadMedia(chunk)]);
   if (n !== state.pick) return;
   mark3d(chunk, key); // the 3D view follows the plan and the relations, opened or not
   if (state.tab === 'plan') markUnits(chunk, key);
@@ -977,10 +1075,36 @@ function showInfo() {
       .map(([k, v]) => [fieldName(k, fields), about && k === 'volume_m3' ? `${word('about')} ${text(v)}` : text(v)]));
     box.append(list);
     if (record) box.append(recordOf(chunk, record));
-    else if (chunk && chunk.records && def && (def.id === 'units' || def.id === 'volumes')) {
+    else if (virtual === true && chunk && chunk.records) { // a hypothesis drawn here, no row of it in PyArchInit
+      box.append(el('p', word('notInPyArchInit'), 'note'));
+    } else if (chunk && chunk.records && def && (def.id === 'units' || def.id === 'volumes')) {
       box.append(el('p', word('noRecord'), 'note'));
     }
   }
+}
+
+// The licence of the site (from PyArchInit's site-level paradata) and its authors: the name of the licence a link only
+// to an address of the rule below (secure, a host, a plain path), else text.
+const LICENCE_URL = /^https:\/\/[A-Za-z0-9.-]+(\/[^\s"'<>]*)?$/;
+function licenceLine(site) {
+  const licence = site.licence && typeof site.licence === 'object' ? site.licence : null;
+  if (!licence) return null;
+  const url = typeof licence.url === 'string' ? licence.url : '';
+  const name = (typeof licence.spdx === 'string' && licence.spdx) || url;
+  if (!name) return null;
+  const line = el('p', `${word('licence')}: `, 'licence');
+  if (LICENCE_URL.test(url)) {
+    const link = el('a', name);
+    link.href = url;
+    link.rel = 'noopener';
+    link.target = '_blank';
+    line.append(link);
+  } else {
+    line.append(document.createTextNode(name));
+  }
+  const authors = Array.isArray(site.authors) ? site.authors.filter((a) => typeof a === 'string' && a) : [];
+  if (authors.length) line.append(document.createTextNode(` · ${authors.join(', ')}`));
+  return line;
 }
 
 function showWords() {
@@ -1013,6 +1137,8 @@ function showWords() {
   foot.replaceChildren(el('p', site.frame === 'local' ? word('local') : `${word('crs')}: ${site.crs || ''}`));
   const generator = site.generator || {};
   const libraries = state.models.length ? 'OpenLayers · three.js · 3DTilesRendererJS' : 'OpenLayers';
+  const licence = licenceLine(site);
+  if (licence) foot.append(licence);
   foot.append(el('p', `${word('made')} ${generator.name || ''} ${generator.version || ''} · ${libraries}`));
   dateBar();
   layerList();
@@ -1533,7 +1659,7 @@ async function start() {
   }
   showWords();
   window.ppgSite = {map: state.map, site, state, heightAt, measured, setTab, openModel, openSection, setEpoch,
-    showOnPlan, selectRecord, dataUrl};
+    showOnPlan, selectRecord, dataUrl, showInfo, loadParadata, loadMedia};
   const nothingOnPlan = !state.entries.length && !state.dems.length;
   if (nothingOnPlan && (state.models.length || state.sections.length)) {
     await setTab(state.models.length ? '3d' : 'sections'); // a survey without a plan opens on what it has

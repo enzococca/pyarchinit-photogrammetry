@@ -35,6 +35,10 @@ export const WORDS = {
     layerStyle: 'Opacità e stile', opacity: 'Opacità', colour: 'Colore', lineWidth: 'Spessore delle linee',
     pointSize: 'Dimensione dei punti', fill: 'Riempimento', fillOpacity: 'Opacità del riempimento', reset: 'Ripristina',
     layersFailed: 'Questi livelli non sono stati letti (il server non li ha dati):',
+    attachment: 'Allegato', attachments: 'Allegati', paradata: 'Paradati',
+    restingOn: 'Ipotesi che si basano su questo documento', notInPyArchInit: 'non ancora in PyArchInit',
+    licence: 'Licenza', kind_document: 'Documento', kind_extractor: 'Estrattore', kind_combiner: 'Combinatore',
+    kind_property: 'Proprietà',
   },
   en: {
     layers: 'Layers', measure: 'Measure', distance: 'Distance', area: 'Area', stop: 'Done',
@@ -70,6 +74,10 @@ export const WORDS = {
     layerStyle: 'Opacity and style', opacity: 'Opacity', colour: 'Colour', lineWidth: 'Line width',
     pointSize: 'Point size', fill: 'Fill', fillOpacity: 'Fill opacity', reset: 'Reset',
     layersFailed: 'These layers could not be read (the host did not give them):',
+    attachment: 'Attachment', attachments: 'Attachments', paradata: 'Paradata',
+    restingOn: 'Hypotheses resting on this document', notInPyArchInit: 'not yet in PyArchInit',
+    licence: 'Licence', kind_document: 'Document', kind_extractor: 'Extractor', kind_combiner: 'Combiner',
+    kind_property: 'Property',
   },
 };
 
