@@ -30,7 +30,8 @@ hidden = (collect_submodules("pyarchinit_photogrammetry") + collect_submodules("
           + collect_submodules("fontTools.ttLib.tables") + collect_submodules("fpdf") + collect_submodules("openpyxl")
           + collect_submodules("keyring.backends"))
 for optional in ("open3d", "ifcopenshell", "psycopg2", "ppg_core", "pye57", "colour",  # ppg_core: native kernels
-                 "anthropic"):  # anthropic: the Claude provider of the assistant (its SDK, in the extra `assistant`)
+                 "anthropic",  # anthropic: the Claude provider of the assistant (its SDK, in the extra `assistant`)
+                 "pypdf"):  # pypdf: the PDFs attached to a published site, rewritten without metadata (extra `pdf`)
     try:
         __import__(optional)
     except Exception:

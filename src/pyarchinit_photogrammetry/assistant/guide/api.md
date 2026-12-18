@@ -1723,20 +1723,29 @@ and the page asks nothing outside its own folder (no CDN).
 
 | Call | Description |
 | --- | --- |
-| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none")` | the site of the chunks (objects, keys or labels, or chunk objects of other projects; default every chunk with something to publish); returns the path of `site.json`. Since 1.10.0 the cloud, the sections, the dates, the budget (below); since 2.1.0 the names of people (`people`), the records of the units (`unit_records`, `usm_heights`) and the product `proxies` (below) |
+| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None)` | the site of the chunks (objects, keys or labels, or chunk objects of other projects; default every chunk with something to publish); returns the path of `site.json`. Since 1.10.0 the cloud, the sections, the dates, the budget (below); since 2.1.0 the names of people (`people`), the records of the units (`unit_records`, `usm_heights`) and the product `proxies` (below); since 2.4.0 the paradata, the attachments and the licence (`paradata`) and the product `looks` (below) |
 | `io.site.build_notes(manifest)` | since 1.10.0: what the build reduced or left out (`build.notes` of `site.json`, published with the site; since 2.0.0 they give the kind alone of the error of a plugin, whose text is in the log of the program) |
 | `io.site.chunk_date(chunk)` | since 1.10.0: the date of a survey, `YYYY-MM-DD`: the one set on the chunk (`archaeo.timeline.set_phase_date`), else the earliest of its photos |
 | `io.site.export_site(document, folder, ...)` | the same as a module function |
 | `io.site.server(folder, host="127.0.0.1", port=0, ranges=True)` | a static server with HTTP range requests for a site folder, not started (`serve_forever()`, `shutdown()`, `server_close()`); `port=0` a free port, in `server_address`; `ranges=False` answers with whole files, as a host without range requests |
 | `io.site.Preview(folder, host="127.0.0.1", port=0, ranges=True)` | the same server in a thread of its own: `.start()`, `.url`, `.port`, `.stop()` (the thread joined, the port freed); the window's preview |
 | `io.site.record_site(document, manifest, options, sources)`, `site_record(document)`, `site_stale(document, record)` | the site built last kept in `document.meta["web_site"]` (folder relative to the project when it lies there, options, time, size, the state of its products from `site_sources(document, chunks, products)` taken before the build); `site_stale` lists the products built again or changed since |
-| `ppg web build project.ppg FOLDER [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=YYYY-MM-DD]... [--label CHUNK=TEXT]... [--timeline] [--pyarchinit [--url URL]] [--people] [--usm-heights none\|relative\|absolute]` | command line: the site written, and what the build reduced; `--chunk OTHER.ppg:LABEL` takes a chunk of another project; since 2.1.0 `--pyarchinit` the records of the units from the database of PyArchInit's `config.cfg` (or `--url`: a SQLite path or an SQLAlchemy URL), with `records: N of M units` and the units without one printed - exit code 1, nothing built, when the database cannot be read; `--people` the names of people; `--usm-heights` the heights of the masonry units (default `none`) |
+| `ppg web build project.ppg FOLDER [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=YYYY-MM-DD]... [--label CHUNK=TEXT]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute]` | command line: the site written, and what the build reduced; `--chunk OTHER.ppg:LABEL` takes a chunk of another project; since 2.1.0 `--pyarchinit` the records of the units from the database of PyArchInit's `config.cfg` (or `--url`: a SQLite path or an SQLAlchemy URL), with `records: N of M units` and the units without one printed - exit code 1, nothing built, when the database cannot be read; `--people` the names of people; `--usm-heights` the heights of the masonry units (default `none`); since 2.4.0 `--paradata` (off by default) the paradata, the attachments and the licence, with what was published, left out and held back printed |
 | `io.site_records.published_columns(people=False)` | since 2.1.0: the columns of `us_table` a site publishes (101, then `schedatore`, `direttore_us`, `responsabile_us` with `people`); `RECORD_FIELDS` (the groups), `PEOPLE_COLUMNS`, `NEVER_COLUMNS` (27), `USM_HEIGHTS` (`"none"`, `"relative"`, `"absolute"`) |
 | `io.site_records.match_unit(rows, sito, area, tipo, us)` | since 2.1.0: the row of `us_table` a unit stands for, as a `Found` (`row`, `step`: 0 none, 1 area and type, 2 area only, 3 every area; `reason`: `"no number"`, `"no site"`, `"no row"`, `"several rows"`; `ignored`) |
 | `io.site_records.unit_sites(document, chunks=None)` | since 2.1.0: the sites whose rows the units of the chunks may stand for (that of each polygon and outline, else `document.meta["sito"]`; the project's too when a chunk has volumes); never an empty one |
 | `io.site_records.match_report(document, chunks, rows, *, read=True, products=None)`, `summary(report)` | since 2.1.0: how the units match the rows, without writing anything (one dict a unit: `chunk`, `what`, `label`, `step`, `reason`, `ignored`; `read=False` the volumes not read, as the pane counts); `summary` gives `(matched, total)` |
 | `io.site_volumes.thin_volume(mesh, target_faces)` | since 2.1.0: a unit volume thinned for the site, closed and with its thickness: `(mesh, how)`, `how` among `"kept"`, `"quadric"`, `"regrid"`, `"dropped"` (mesh None); `VOLUME_FACES` (20,000), `CHUNK_VOLUME_FACES` (600,000) |
 | `PyArchInit.us_rows(sites)` | since 2.1.0: the rows of `us_table` of the `sites` (each read once, trimmed; an empty one left out; a single text is one site), never a query without a site |
+| `io.site_paradata.chunk_paradata(records, rows, *, frame, dz, fixed, usm_heights, people, scrub, held_sites=frozenset())` | since 2.4.0: the paradata of `rows` (`us_table`) connected to the units of a chunk with a record (`records`, an `io.site_records.ChunkRecords`), or None: a `ChunkParadata` (`nodes`, `edges`, `rests_on`, `records`, `media_of`, `generic`, `report`, `kept_rows`); the rows of a site in `held_sites` are never reached |
+| `io.site_paradata.edge_type(source_tipo, target_tipo)`, `node_kind(tipo)`, `canonical_type(tipo)`, `is_paradata(row)`, `edges(rows)` | since 2.4.0: the Extended Matrix edge between two types of `unita_tipo` (the first of `EDGE_RULES` that matches in this direction, else `GENERIC`, `"generic_connection"`), the kind of a node (`document`, `extractor`, `combiner`, `property`, `hypothesis`, `unit`), a type spelt as PyArchInit spells it (`PARADATA_TYPES`: `DOC`, `Extractor`, `Combinar`, `property`), the links written in the relations; `DATA_MODEL` `"1.6.72"` |
+| `io.site_paradata.SiteParadata`, `ParadataSource`, `embargo_in_force(site, today)`, `licence_of(sites)` | since 2.4.0: the licence, the embargoes and the authors of a site (`held`, `problem`, `embargo`: the latest until date); what PyArchInit gives a site beyond the records (`media`, `sites`, `today`, `problems`); whether the paradata of a site are held back; the one licence of the sites, `(dict, "")` or `(None, "several licences")` |
+| `io.site_media.Attachments(folder, rel, scrub)` | since 2.4.0: the attachments of a chunk in `folder/media/`: `add(item)` (an item of `PyArchInit.media_rows`; its key `k`, or None when left out), `write()` (`media.json`), `items`, `report`, `uncleaned`, `refused` |
+| `io.site_media.clean_image(src, dst_stem, side=2048)`, `clean_pdf(src, dst)`, `kind_of(path, mediatype=None)`, `looks_active(path)`, `pdf_active(path)` | since 2.4.0: an image re-encoded without its metadata (`.jpg`, or `.png` with transparency; `ValueError` when it cannot be read); a PDF rewritten without its metadata (`False` when it cannot be: pypdf missing, encrypted, broken, JPEG 2000 images); `"active"`, `"pdf"`, `"image"` or `"file"` by the name; a file that starts as HTML, SVG or XML; a PDF with scripts, actions, embedded files, rich media or XFA; `ACTIVE_TYPES`, `IMAGE_SIDE` (2048), `THUMB_SIDE` (256) |
+| `io.site_reconstructions.look_of(chunk, entry)`, `present(chunk)`, `check(chunk, kept, notes, scrub=None)`, `write(...)`, `repack_glb(data, translation, name)` | since 2.4.0: the look of a volume entry when it is valid (below), the entries with one, which go on the site (under the caps), the files written (`looks/<k>.glb`, `looks/<k>.png`, `looks.json`), a GLB cleaned (no `extras`, names, generator or copyright, extensions kept only from `EXTENSIONS`, its images re-encoded); `LOOK_SIDE` (1024), `CHUNK_LOOK_BYTES` (60 MiB), `MAX_POSITION` (100 km) |
+| `PyArchInit.media_rows(id_us, problems=None)` | since 2.4.0: the attachments of the units `id_us` as PyArchInit links them (`media_to_entity_table`, `entity_type` `US`): `id_us` -> `[{"id_media", "filepath", "filetype", "mediatype", "descrizione", "original", "resize", "thumb", "remote"}]` in the order of `id_media`, the files on this computer or None; an attachment whose files the system refuses to look at is left out alone, `"attachment not readable: <reason>"` (never the path) appended to `problems`; read only |
+| `PyArchInit.paradata_source(rows, sites, today=None)` | since 2.4.0: an `io.site_paradata.ParadataSource` for `export_site(paradata=)`: the attachments of the rows' units and the paradata store of each site (`pyarchinit.paradata_store.store_path`, `read_site_paradata`); a database without the media tables gives no attachments and a problem, not an error |
+| `pyarchinit.paradata_store.store_path(db, sito)`, `read_site_paradata(path, *, postgres=False)`, `workspace_root()`, `store_name(sito)` | since 2.4.0: where PyArchInit keeps the paradata store of a site (beside a SQLite database; `<root>/<host>_<port>_<database>/<sito>/` for PostgreSQL, the root from `PYARCHINIT_WORKSPACE_DIR`, the QGIS setting `pyarchinit/paradata_workspace`, else `~/pyarchinit/pyarchinit_DB_folder`), read with the standard library: None when there is none, a held `SiteParadata` when it cannot be placed or read |
 | `ppg web serve FOLDER [--port 8765] [--host 127.0.0.1] [--open] [--no-ranges]` | command line: the site served to look at it, on this computer alone unless `--host` says otherwise; `--no-ranges` to see the page as on a host without range requests |
 
 **The folder**: `index.html`, `site.json` (the manifest: format `ppg-site` version 1, title, languages,
@@ -1880,6 +1889,60 @@ rows = PyArchInit.connect().us_rows(site_records.unit_sites(doc))
 print(site_records.summary(site_records.match_report(doc, None, rows)))   # (matched, total)
 doc.export_site("site_records", unit_records=rows, usm_heights="relative")
 ```
+
+**Paradata, attachments and licence** (since 2.4.0, `paradata`, with `unit_records` only - without them a note, and
+nothing of it published): `paradata` is what `PyArchInit.paradata_source(rows, io.site_records.unit_sites(doc))`
+returns. Each chunk gets the paradata connected to its units with a record (`io.site_paradata.chunk_paradata`: from
+those units forward along the links of `rapporti`, typed by the Extended Matrix rules of the data model 1.6.72 as
+PyArchInit reads them; a unit or a hypothesis reached is an end) in `data/[<n>/]paradata.json` (`nodes`: key ->
+`{"kind", "label", "record", "media"}`, the paradata nodes keyed `p1`, `p2`..., the units reached that the site does
+not publish `x1`, `x2`... with no record; `edges`: `[from, to, type]`; `rests_on`: document key -> the hypotheses
+resting on it), their records after those of the units in `records.json` (`records.count` still counts the units),
+and the attachments of every unit with a record and of every paradata node cleaned (`io.site_media.Attachments`) in
+`data/[<n>/]media/<k>.<ext>` (with their thumbnails `<k>-t.jpg` or `.png`) and `media.json` (`{"media": {k: {"type", "file",
+"thumb", "caption", "bytes"}}}`); a record or a node lists its attachments in `media`, and the chunk in `site.json`
+gains `paradata` and `media` (`url`, `count`, and the `bytes` of the attachments). Active content and images that
+cannot be read are left out, files without a cleaner published as they are. The paradata of a site under an embargo
+in force, or whose store could not be placed or read, are left out; the attachments of its units are not.
+`site.json` gains `licence` (`{"spdx", "url"}`, the url only when `https://`) and, with `people`, `authors` (of the
+sites not held). What was kept, left out, held back or published with its metadata goes to the hidden
+`.ppg-site-report.json` (`io.site.REPORT`), written last and never published: `site_publish.plan` reads it for what
+becomes public. None (the default): none of this, the site as without it. What the pane shows and asks:
+[Reconstructions, paradata and attachments](gui/web-publish.md#reconstructions-paradata-and-attachments).
+
+```python
+from pyarchinit_photogrammetry.io import site_records
+from pyarchinit_photogrammetry.pyarchinit import PyArchInit
+
+pa = PyArchInit.connect()
+sites = site_records.unit_sites(doc)
+rows = pa.us_rows(sites)
+doc.export_site("site_paradata", unit_records=rows, paradata=pa.paradata_source(rows, sites))
+```
+
+**The looks of the hypotheses** (since 2.4.0, `"looks"`, on by default for a chunk that has them, with
+`"proxies"`): a reconstructive hypothesis among `chunk.meta["proxies"]` may have a look, written by a plugin
+(blender-em) in its entry:
+
+```python
+entry["look"] = {
+    "version": 1,
+    "model": "looks/a.glb",            # the glTF binary, relative to the chunk's proxies/ folder, inside it
+    "plan": "looks/a.png",             # the picture seen from above, for the plan
+    "plan_bounds": [xmin, ymin, xmax, ymax],   # where the picture lies, in the coordinates of the chunk
+    "origin": [x, y, z],               # the point the positions of the GLB are relative to (zeros when absent)
+    "epoch": "...",                    # optional
+}
+```
+
+The GLB is Y up (as glTF), its positions relative to `origin` (float32 cannot hold true coordinates: a position
+farther than 100 km from it refuses the look), self-contained (no `uri`), its textures JPEG or PNG inside it, no
+extension the page cannot read without a decoder (no Draco, meshopt, Basis or WebP). A look goes when it has at most
+20,000 faces and textures and plan picture of at most 1024 pixels a side, meets the box of its volume grown by 10 %,
+each file is under 25 MiB and the looks of the chunk stay under 60 MiB; any other is left out with a note and its
+volume stays translucent. Each look is cleaned (`repack_glb`) and written as `data/[<n>/]looks/<k>.glb` and
+`looks/<k>.png` with `looks.json` (`key`, `model`, `plan`, `bounds`, `footprint`, `group`, `record`); its volume in
+`proxies.json` gets `"look": true`.
 
 **What plugins add** (since 1.10.0): a plugin registers `context.add_site_contributions(provider)` (see
 [Plugins](plugins.md#on-the-web-site-of-a-survey)); its layers are drawn on the plan with a legend and their

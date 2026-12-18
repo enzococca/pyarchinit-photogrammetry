@@ -6479,16 +6479,19 @@ class UsmHeights(str, enum.Enum):
     absolute = "absolute"
 
 
-def _site_unit_rows(doc, chunks, products, url) -> list[dict]:
+def _site_unit_rows(doc, chunks, products, url, paradata: bool = False) -> tuple[list[dict], object]:
     """The rows of ``us_table`` for ``ppg web build --pyarchinit``, read from the database of ``url`` (default: that
-    of PyArchInit's configuration); prints how the units match them (the per-unit report is not published)."""
+    of PyArchInit's configuration), and with ``paradata`` what PyArchInit gives beyond them (the attachments, the
+    paradata stores of the sites: ``PyArchInit.paradata_source``; None when not asked or not readable, said and the
+    site built without them); prints how the units match the rows (the per-unit report is not published)."""
     from .io import site, site_records
     from .pyarchinit import PyArchInit
 
     try:
         chosen = site._chunks(doc, chunks)
         sites = site_records.unit_sites(doc, chosen)
-        rows = PyArchInit.connect(url).us_rows(sites)
+        pa = PyArchInit.connect(url)
+        rows = pa.us_rows(sites)
         report = site_records.match_report(doc, chosen, rows, products=products or site.DEFAULT_PRODUCTS)
     except ValueError as exc:
         typer.echo(str(exc), err=True)
@@ -6501,7 +6504,65 @@ def _site_unit_rows(doc, chunks, products, url) -> list[dict]:
     for r in report:
         if not r.get("step"):
             typer.echo(f"  {r['label']} ({r['chunk']}): {r['reason']}")
-    return rows
+    source = None
+    if paradata:
+        try:
+            source = pa.paradata_source(rows, sites)
+        except Exception as exc:  # noqa: BLE001 - any error of the database: said, the site built without them
+            typer.echo(f"paradata not read, none published: PyArchInit cannot be read: {exc}", err=True)
+    return rows, source
+
+
+def _site_paradata_report(folder: Path) -> None:
+    """What ``ppg web build`` did with the paradata and the attachments (the hidden report of the build, never
+    published): what was published, each item left out with its reason, the sites held back, the files published
+    with their metadata and those left out."""
+    import json
+
+    from .io import site
+
+    try:
+        report = json.loads((folder / site.REPORT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    para, att = report.get("paradata") or {}, report.get("attachments") or {}
+    count = sum(int(att.get(k) or 0) for k in ("image", "pdf", "file"))
+    typer.echo(f"paradata: {int(para.get('records') or 0)} records, {count} attachments "
+               f"({int(att.get('bytes') or 0) / 1e6:.1f} MB)")
+    for item in report.get("left_out") or []:
+        if "label" in item:
+            typer.echo(f"  {item['label']} (chunk {item.get('chunk', '?')}): {item.get('reason', '')}")
+        else:
+            typer.echo(f"  {item.get('count', 0)} paradata records: {item.get('reason', '')}")
+    held = report.get("held") or {}
+    not_placed, unreadable = held.get("not_placed") or [], held.get("date_not_readable") or []
+    broken = held.get("unreadable") or []  # a store there but not readable
+    embargo = [s for s in held.get("sites") or [] if s not in not_placed and s not in unreadable and s not in broken]
+    if embargo and held.get("until"):
+        typer.echo(f"paradata held by an embargo until {' or '.join(held['until'])}: "
+                   + ", ".join(repr(s) for s in embargo))
+    for s in unreadable:
+        typer.echo(f"paradata held: the embargo date of {s} cannot be read")
+    for s in not_placed:
+        typer.echo(f"paradata held: the paradata store of {s} is not found")
+    for s in broken:
+        typer.echo(f"paradata held: the paradata store of {s} cannot be read")
+
+    def named(u: dict) -> str:
+        return f"{u.get('type') or 'file'} '{u.get('caption') or u.get('file') or u.get('label') or '?'}'"
+
+    for u in att.get("uncleaned") or []:
+        typer.echo(f"  {named(u)}: metadata not removed")
+    for u in att.get("refused") or []:
+        typer.echo(f"  {named(u)}: left out ({u.get('reason', '')})")
+    refused = {"active content", "image not readable"}  # listed above, with their type
+    for u in att.get("left_out") or []:
+        if u.get("reason") and u.get("reason") not in refused:
+            typer.echo(f"  {named(u)}: left out ({u['reason']})")
+    for problem in report.get("problems") or []:
+        typer.echo(f"  problem: {problem}")
+    if report.get("licence_problem"):
+        typer.echo(f"  no licence written on the page: {report['licence_problem']}")
 
 
 @web_app.command("build")
@@ -6519,8 +6580,9 @@ def web_build(project: Path,
                                                            "languages of the page, the first shown first "
                                                            "(default it, en)"),
               product: Optional[list[str]] = typer.Option(None, "--product", help="orthomosaic, dem, units, "
-                                                          "drawings, model, cloud, sections or proxies (the unit "
-                                                          "volumes), repeatable (default: "
+                                                          "drawings, model, cloud, sections, proxies (the unit "
+                                                          "volumes) or looks (the looks of the hypotheses, "
+                                                          "with proxies), repeatable (default: "
                                                           "all the chunk has but the cloud)"),
               quality: int = typer.Option(85, "--quality", help="quality of the WebP of the orthophoto"),
               ortho_resolution: Optional[float] = typer.Option(None, "--ortho-resolution", help="the orthophoto "
@@ -6545,6 +6607,11 @@ def web_build(project: Path,
               url: Optional[str] = typer.Option(None, "--url", help="the PyArchInit database of --pyarchinit "
                                                 "(SQLite path or SQLAlchemy URL); default: that of PyArchInit's "
                                                 "config.cfg"),
+              paradata: bool = typer.Option(False, "--paradata/--no-paradata", help="with --pyarchinit (off by "
+                                            "default, like the records): the paradata connected to the units, "
+                                                      "every attachment of their records (images and PDFs "
+                                                      "without metadata, other files as they are) and the "
+                                                      "licence of the site; an embargo holds the paradata back"),
               people: bool = typer.Option(False, "--people", help="publish the names of people too (who recorded, "
                                           "who drew, who directed); the accounts never"),
               usm_heights: UsmHeights = typer.Option(UsmHeights.none, "--usm-heights", help="the heights of a masonry unit (quota_min_usm, quota_max_usm) "
@@ -6559,7 +6626,10 @@ def web_build(project: Path,
     chunks = _site_chunks(doc, chunk)
     if url and not pyarchinit:
         typer.echo("--url is read only with --pyarchinit: no records published", err=True)
-    rows = _site_unit_rows(doc, chunks, product, url) if pyarchinit else None
+    if paradata and not pyarchinit:
+        typer.echo("--paradata is read only with --pyarchinit: no paradata published", err=True)
+    rows, source = _site_unit_rows(doc, chunks, product, url, paradata=paradata) if pyarchinit else \
+        (None, None)
 
     def by_chunk(pairs):  # a name of --date/--label that is the label of a chunk of another project
         out = []
@@ -6576,7 +6646,7 @@ def web_build(project: Path,
                                labels=by_chunk(labels) or None, dates=by_chunk(dates) or None,
                                timeline=True if timeline or dates else None, unit_records=rows,
                                people=people, usm_heights=usm_heights.value, rasters=raster or None,
-                               ortho_resolution=ortho_resolution)
+                               ortho_resolution=ortho_resolution, paradata=source)
     except (ValueError, FileExistsError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from None
@@ -6586,6 +6656,8 @@ def web_build(project: Path,
     typer.echo(f"{path.parent}: {size / 1e6:.1f} MB, frame {frame}")
     for note in site.build_notes(path):
         typer.echo(f"  {note}")
+    if source is not None:
+        _site_paradata_report(path.parent)
     if frame == "crs":
         typer.echo("the site holds the real coordinates of the survey")
     typer.echo(f"look at it: ppg web serve {path.parent}")
