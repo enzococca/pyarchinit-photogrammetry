@@ -453,12 +453,34 @@ SITE_NAME = "Sito di prova"
 
 
 def _phases(chunk, site):
-    """Two phases (invented): the hypothesis USVs 14 in "Fase 1", the unit US 12 in "Fase 2"."""
+    """Two phases (invented): the hypothesis USVs 14 in "Fase 1", the units US 12 and US 20 in "Fase 2"."""
     return [{"kind": "unit_groups", "id": "fasi", "title": {"it": "Fasi", "en": "Phases"},
              "groups": [{"name": "Fase 1", "title": "Fase 1", "colour": "#aa3300",
                          "units": [{"tipo": "USVs", "us": "14"}]},
                         {"name": "Fase 2", "title": "Fase 2", "colour": "#0033aa",
-                         "units": [{"tipo": "US", "us": "12"}]}]}]
+                         "units": [{"tipo": "US", "us": "12"}, {"tipo": "US", "us": "20"}]}]}]
+
+
+def _second_chunk(doc):
+    """A second chunk without looks: the unit US 20 (in "Fase 2"), its polygon and its volume."""
+    import trimesh
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+
+    ch = doc.add_chunk("Saggio 2")
+    ch.crs = "EPSG:32633"
+    doc.save()
+    shape = box(1006.0, 5000.0, 1008.0, 5002.0)
+    ch.meta["drawings"] = {"units": [UnitPolygon(shape, us="20", area="1", sito=SITE_NAME).to_dict()]}
+    folder = ch.data_dir / "proxies"
+    folder.mkdir(parents=True, exist_ok=True)
+    mesh = trimesh.creation.box(bounds=[[1006.0, 5000.0, 100.0], [1008.0, 5002.0, 100.5]])
+    mesh.export(folder / "US20.ply")
+    ch.meta["proxies"] = [{"name": "US20", "us": "20", "area": "1", "tipo": "US", "sito": SITE_NAME,
+                           "file": "proxies/US20.ply", "volume_m3": 2.0, "area_m2": 4.0, "z_top": [100.5, 100.5],
+                           "z_bottom": [100.0, 100.0], "base": "thickness", "thickness": 0.5}]
+    doc.save()
 
 
 def test_reconstruction_in_the_page(tmp_path):
@@ -483,6 +505,8 @@ def test_reconstruction_in_the_page(tmp_path):
     try:
         site = doc.export_site(tmp_path / "site", products=("units", "proxies", "looks"), unit_records=rows).parent
         plain = doc.export_site(tmp_path / "plain", products=("units", "proxies"), unit_records=rows).parent
+        _second_chunk(doc)
+        multi = doc.export_site(tmp_path / "multi", products=("units", "proxies", "looks"), unit_records=rows).parent
     finally:
         site_plugins.unregister(entry)
     look = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"][0]
@@ -542,11 +566,24 @@ def test_reconstruction_in_the_page(tmp_path):
             assert np.abs(colour(1.15, 0.8) - ground).sum() < 6                # in its bounds, out of its footprint
             browser.js("ppgSite.setMode('both')")                              # the drawings back
 
-            # remains on the plan: no look
+            # remains on the plan: no look, no plan of the hypothesis
             browser.js("ppgSite.setMode('remains')")
             assert browser.js(plan) == []
+            assert browser.js(units) == ["12"]
             assert browser.js("document.querySelector('#layers [data-mode=remains]').checked")
             browser.js("ppgSite.setMode('both')")
+
+            # a measured unit under the click in the footprint (a footprint over both units, by hand): both offered,
+            # the measured unit first
+            browser.js("ppgSite.state.recon.plan[0].shape = new ol.geom.Polygon([[[-2.5, -1.5], [3.5, -1.5], "
+                       "[3.5, 1.5], [-2.5, 1.5], [-2.5, -1.5]]])")
+            browser.js("ppgSite.map.getView().fit([-3, -2, 4, 2]); ppgSite.map.renderSync()")   # both in view
+            px = browser.js("ppgSite.map.getPixelFromCoordinate([-1.0, 0.0])")
+            browser.click(box[0] + px[0], box[1] + px[1])
+            browser.wait("document.querySelectorAll('#info .record').length === 2", 10)
+            info = browser.js("document.getElementById('info').innerText")
+            assert "Strato" in info and "Muro ipotizzato" in info, info
+            assert info.index("Strato") < info.index("Muro ipotizzato"), info
 
             # one phase at a time on the plan: the look and the polygon of another phase hidden, the switch hidden
             # without groups (below, the plain site)
@@ -586,6 +623,16 @@ def test_reconstruction_in_the_page(tmp_path):
             assert browser.js("document.querySelector('#layers select[data-phase]').value") == "Fase 2"
             browser.js("ppgSite.setPhase(null)")
             assert browser.js(shown) == {"looks": ["USVs14"], "volumes": ["US12"]}
+            # the hypothesis marked: the edges of its look drawn
+            browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {look['record']!r})")
+            browser.wait("ppgSite.state.view3d.models.find((m) => m.looks).looks.get('USVs14').outlines.length > 0",
+                         10)
+            # its group switched off in the legend of the volumes: the look hidden on the plan too
+            browser.js("document.querySelector('#layers [data-group=\"Fase 1\"] input').click()")
+            assert browser.js(shown) == {"looks": [], "volumes": ["US12"]}
+            assert browser.js(plan) == []
+            browser.js("document.querySelector('#layers [data-group=\"Fase 1\"] input').click()")
+            assert browser.js(plan) == ["USVs14"]
             # the keyboard: the radio of the modes and the box of the volumes are form controls
             assert browser.js("document.querySelector('#layers [data-mode=remains]').tagName") == "INPUT"
             assert browser.js("ppgSite.state.looks instanceof Map") is True
@@ -602,7 +649,7 @@ def test_reconstruction_in_the_page(tmp_path):
         finally:
             browser.close()
 
-    # a site without looks: no switch of the modes, no phases of the reconstructions
+    # a site without looks: no switch of the modes; its volumes in groups: the phases, on the plan and in 3D
     with _serving(plain) as port:
         browser = Browser(executable, tmp_path / "profilo2")
         try:
@@ -610,9 +657,41 @@ def test_reconstruction_in_the_page(tmp_path):
             browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
             assert browser.js("document.documentElement.dataset.state") == "ready", browser.errors
             assert browser.js("document.querySelector('[data-mode]') === null")
+            assert browser.js("document.querySelector('[data-volumes-only]') === null")
+            assert browser.js("document.querySelector('#layers select[data-phase]') !== null")
+            browser.js("ppgSite.setPhase('Fase 2')")
+            assert browser.js(units) == ["12"]
             browser.js("ppgSite.setTab('3d')")
             browser.wait("document.documentElement.dataset.model === 'ready'", 60)
             assert browser.js("document.querySelector('[data-mode]') === null")
+            assert browser.js("document.querySelector('#layers select[data-phase]').value") == "Fase 2"
+            assert browser.js(shown) == {"looks": [], "volumes": ["US12"]}
+            browser.js("ppgSite.setPhase(null)")
+            assert browser.js(shown) == {"looks": [], "volumes": ["US12", "USVs14"]}
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()
+
+    # two chunks, the second without looks: one phase at a time filters both alike, on the plan and in 3D
+    by_chunk = ("ppgSite.state.entries.filter((e) => e.def.id === 'units').map((e) => e.layer.getSource()"
+                ".getFeatures().filter((f) => e.layer.getStyleFunction()(f, 1)).map((f) => f.get('us')).sort())")
+    with _serving(multi) as port:
+        browser = Browser(executable, tmp_path / "profilo3")
+        try:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            assert browser.js("document.documentElement.dataset.state") == "ready", browser.errors
+            assert browser.js(by_chunk) == [["12", "14"], ["20"]]
+            browser.js("ppgSite.setPhase('Fase 1')")
+            assert browser.js(by_chunk) == [["14"], []]
+            browser.js("ppgSite.setPhase('Fase 2')")
+            assert browser.js(by_chunk) == [["12"], ["20"]]
+            browser.js("ppgSite.setTab('3d')")
+            browser.wait("document.documentElement.dataset.model === 'ready' && ppgSite.state.view3d.ready()", 60)
+            assert browser.js(shown) == {"looks": [], "volumes": ["US12", "US20"]}
+            browser.js("ppgSite.setPhase('Fase 1')")
+            browser.wait("ppgSite.state.view3d.ready()", 30)
+            assert browser.js(shown) == {"looks": ["USVs14"], "volumes": []}
             assert not browser.errors, browser.errors
         finally:
             browser.close()

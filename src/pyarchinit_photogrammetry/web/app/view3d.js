@@ -128,8 +128,9 @@ function unlit(object) {
   object.traverse((child) => {
     if (!child.isMesh) return;
     const old = child.material;
-    const map = old && old.map ? old.map : null;
-    child.material = new THREE.MeshBasicMaterial({map, color: map || !old || !old.color ? 0xffffff : old.color,
+    // its texture, its colour (the factor of the texture, as glTF gives it) and the colours of its vertices
+    child.material = new THREE.MeshBasicMaterial({map: old && old.map ? old.map : null,
+      color: old && old.color ? old.color : 0xffffff, vertexColors: Boolean(old && old.vertexColors),
       side: THREE.DoubleSide, transparent: Boolean(old && old.transparent), opacity: old ? old.opacity : 1});
     if (old) old.dispose();
   });
@@ -296,7 +297,14 @@ export async function createView(container, models) {
     // its texture read by an <img> (the page allows images from blob: addresses), not fetched as an ImageBitmap
     // (fetch is a connection, which the page allows only to its own server and its data store)
     loader.register((parser) => {
-      parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+      const options = parser.options;
+      const images = new THREE.TextureLoader(options.manager); // set as the parser sets its own
+      images.setPriority(options.priority);
+      images.setCache(options.cache);
+      images.setCrossOrigin(options.crossOrigin);
+      images.setWithCredentials(options.withCredentials);
+      images.setRequestHeader(options.requestHeader);
+      parser.textureLoader = images;
       return {name: 'ppg_texture_as_image'};
     });
     loader.loadAsync(look.data.url).then((gltf) => {
@@ -306,7 +314,9 @@ export async function createView(container, models) {
         if (object.isMesh) object.userData.look = look.data.key;
       });
       look.object = gltf.scene;
+      look.outlines = [];
       m.holder.add(gltf.scene);
+      if (marked.has(`${m.chunk.id}|${look.data.key}`)) outlineLook(look, true); // marked before it came
     }).catch((error) => {
       console.warn(`${look.data.url}: ${error && error.message}`);
       look.failed = true; // its translucent volume stands for it
@@ -501,9 +511,38 @@ export async function createView(container, models) {
     refresh();
   };
 
-  // the volumes marked: more opaque, with their edges drawn
+  // the volumes marked: more opaque, with their edges drawn; the look of a hypothesis marked: its edges drawn
   const edgeMaterial = new THREE.LineBasicMaterial({color: 0x000000});
+  const marked = new Set(); // `${chunk id}|${key}` of the volumes marked
+  function outlineLook(look, on) {
+    if (!look.object) return;
+    for (const line of look.outlines) {
+      line.parent.remove(line);
+      line.geometry.dispose();
+    }
+    look.outlines = [];
+    if (!on) return;
+    look.object.traverse((object) => {
+      if (!object.isMesh) return;
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry, 30), edgeMaterial);
+      line.renderOrder = 2;
+      object.add(line);
+      look.outlines.push(line);
+    });
+  }
   function mark(items) {
+    marked.clear();
+    for (const m of loaded) {
+      if (!m.volumes) continue;
+      for (const v of m.volumes.values()) if (items.includes(v)) marked.add(`${m.chunk.id}|${v.data.key}`);
+    }
+    for (const m of loaded) {
+      if (!m.looks) continue;
+      for (const look of m.looks.values()) {
+        const on = marked.has(`${m.chunk.id}|${look.data.key}`);
+        if (on !== Boolean(look.outlines && look.outlines.length)) outlineLook(look, on);
+      }
+    }
     for (const m of loaded) {
       if (!m.volumes) continue;
       for (const v of m.volumes.values()) {
