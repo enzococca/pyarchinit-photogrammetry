@@ -28,15 +28,19 @@ import warnings
 import zlib
 from pathlib import Path
 
+from .site_publish import PAGES_FILE_BYTES, R2_PUT_BYTES
+
 IMAGE_SIDE = 2048
 THUMB_SIDE = 256
 QUALITY = 85
 IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp", ".gif", ".heic", ".heif", ".avif", ".dng",
                ".cr2", ".cr3", ".nef", ".arw", ".orf", ".raf", ".rw2")
 ACTIVE_TYPES = (".html", ".htm", ".xhtml", ".xht", ".shtml", ".mht", ".mhtml", ".svg", ".svgz", ".js", ".mjs", ".cjs",
-                ".xml", ".xsl", ".xslt")
-# the first bytes of a file a browser would read as HTML, SVG or XML (after a BOM and blanks, any case)
-ACTIVE_HEADS = (b"<!doctype html", b"<html", b"<svg", b"<?xml", b"<head", b"<body", b"<script", b"<iframe", b"<!--")
+                ".xml", ".xsl", ".xslt",
+                # XML data: a browser renders them as XML and runs the XHTML script in them (zipped ones too: .kmz
+                # holds a .kml, .qgz a .qgs)
+                ".kml", ".kmz", ".gpx", ".gml", ".qgs", ".qgz", ".dae", ".x3d", ".xsd", ".rss", ".atom", ".rdf",
+                ".owl", ".xspf")
 # names that make a PDF run something: scripts, actions on opening or on events, programs, embedded files, forms
 PDF_ACTIVE_NAMES = frozenset({b"JS", b"JavaScript", b"AA", b"Launch", b"EmbeddedFile", b"EmbeddedFiles",
                               b"RichMedia", b"XFA"})
@@ -60,8 +64,9 @@ def kind_of(path, mediatype=None) -> str:
 
 
 def looks_active(path) -> bool:
-    """Whether the file ``path`` starts as HTML, SVG or XML (:data:`ACTIVE_HEADS`), whatever its name: after a byte
-    order mark (UTF-8 or UTF-16) and blanks, in any case. False when it cannot be read."""
+    """Whether the file ``path`` starts as markup (HTML, SVG, XML of any root): after a byte order mark (UTF-8 or
+    UTF-16) and blanks, ``<`` followed by a letter, ``?`` or ``!``, whatever its name. False when it cannot be
+    read."""
     try:
         with open(path, "rb") as fh:
             head = fh.read(1024)
@@ -69,8 +74,8 @@ def looks_active(path) -> bool:
         return False
     if head[:2] in (b"\xff\xfe", b"\xfe\xff"):
         head = head.decode("utf-16", errors="ignore").encode("utf-8", errors="ignore")
-    head = head.removeprefix(b"\xef\xbb\xbf").lstrip(b" \t\r\n\x0c\x00").lower()
-    return head.startswith(ACTIVE_HEADS)
+    head = head.removeprefix(b"\xef\xbb\xbf").lstrip(b" \t\r\n\x0c\x00")
+    return head[:1] == b"<" and (head[1:2].isalpha() or head[1:2] in (b"?", b"!"))
 
 
 _PDF_NAME = re.compile(rb"/([^\s/<>\[\]()%{}]*)")
@@ -90,8 +95,14 @@ def pdf_active(path) -> bool:
     ``/AA``, ``/Launch``, embedded files, rich media, XFA forms; an ``/OpenAction`` counts through the script or
     the program it starts). Reads the bytes, pypdf or not: every dictionary outside the streams, and the compressed
     object streams (``/ObjStm``), where a PDF 1.5 keeps its dictionaries. An object stream that cannot be read
-    (encrypted, an unknown filter) cannot be checked: counted as active."""
-    data = Path(path).read_bytes()
+    (encrypted, an unknown filter) cannot be checked: counted as active. A file over
+    :data:`~.site_publish.R2_PUT_BYTES` is never read: :class:`MemoryError`."""
+    with open(path, "rb") as fh:
+        if os.fstat(fh.fileno()).st_size > R2_PUT_BYTES:
+            raise MemoryError(f"PDF over {R2_PUT_BYTES} bytes")
+        data = fh.read(R2_PUT_BYTES + 1)
+    if len(data) > R2_PUT_BYTES:  # grown while read
+        raise MemoryError(f"PDF over {R2_PUT_BYTES} bytes")
     pieces, last = [], 0
     for m in _PDF_STREAM.finditer(data):
         head = data[last:m.start()]
@@ -373,11 +384,12 @@ def clean_pdf(src, dst) -> bool:
         return False
 
 
-def _pdf_active(path: Path) -> bool:
+def _pdf_active(path: Path) -> bool | None:
+    """:func:`pdf_active`, or None when the PDF cannot be read (an error of the system, or no memory for it)."""
     try:
         return pdf_active(path)
-    except OSError:
-        return False  # not readable: the copy below fails and says so
+    except (OSError, MemoryError):
+        return None
 
 
 def _extension(path: Path) -> str:
@@ -431,8 +443,6 @@ class Attachments:
     def add(self, item: dict) -> str | None:
         """Publish the attachment ``item`` (once per ``id_media``) and return its key ``k``; None when it is left
         out (the reason in :attr:`report`)."""
-        from .site_publish import PAGES_FILE_BYTES, R2_PUT_BYTES
-
         id_media = item.get("id_media")
         if id_media in self._keys:
             return self._keys[id_media]
@@ -463,9 +473,20 @@ class Attachments:
         if not sources:
             left_out("remote" if item.get("remote") else "missing")
             return None
-        if looks_active(sources[0][1]) or (kind == "pdf" and _pdf_active(sources[0][1])):
+        if kind != "image" and _size(sources[0][1]) > R2_PUT_BYTES:  # before any reading of the file
+            left_out("over 315 MB")
+            return None
+        if looks_active(sources[0][1]):
             left_out("active content", listed=True)
             return None
+        if kind == "pdf":
+            active = _pdf_active(sources[0][1])
+            if active is None:
+                left_out("file not readable")
+                return None
+            if active:
+                left_out("active content", listed=True)
+                return None
 
         k = str(len(self.items) + 1)
         stem = self.media / k

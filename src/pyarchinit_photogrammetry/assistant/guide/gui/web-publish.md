@@ -296,8 +296,9 @@ media in PyArchInit, with the paths of the computer cut out. What the program do
 
 - **active content**, which would run on the address of the site or in a PDF reader: the files `.html`, `.htm`,
   `.xhtml`, `.xht`, `.shtml`, `.mht`, `.mhtml`, `.svg`, `.svgz`, `.js`, `.mjs`, `.cjs`, `.xml`, `.xsl`, `.xslt`;
-  any file whose first bytes are HTML, SVG or XML whatever its name - so the XML data files too (KML, GPX, GML,
-  COLLADA, QGIS projects, X3D...); and the PDFs with scripts, actions, embedded files, rich media or XFA forms;
+  the XML data files `.kml`, `.kmz`, `.gpx`, `.gml`, `.qgs`, `.qgz`, `.dae`, `.x3d`, `.xsd`, `.rss`, `.atom`, `.rdf`,
+  `.owl`, `.xspf`; any file whose first bytes are markup (`<` followed by a letter, `?` or `!`: HTML, SVG, XML of
+  any kind) whatever its name; and the PDFs with scripts, actions, embedded files, rich media or XFA forms;
 - the **images that cannot be read**, whose position and metadata could therefore not be removed: never published as
   they are. When PyArchInit has a reduced copy of the image (its resized copy, else its thumbnail) the program cleans
   and publishes that instead, and says how many images came from such a copy;

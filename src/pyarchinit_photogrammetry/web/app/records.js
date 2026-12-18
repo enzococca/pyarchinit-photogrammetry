@@ -53,7 +53,7 @@ export function recordBlock(record, {title, fieldName, word, onRelation}) {
 // The published files of an attachment are under data/[<n>/]media/, named by number; anything else is not shown.
 const MEDIA_PATH = /^data\/(\d+\/)?media\/[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?$/;
 // kinds a browser would run as a page of the site: the build leaves them out, and the page never links them
-const ACTIVE = /\.(html?|xhtml?|xht|svgz?|js|mjs|xml|xslt?|shtml)$/i;
+const ACTIVE = /\.(html?|xhtml?|xht|shtml|mht|mhtml|svgz?|m?js|cjs|xml|xslt?|kml|kmz|gpx|gml|qgs|qgz|dae|x3d|xsd|rss|atom|rdf|owl|xspf)$/i;
 
 function mediaPath(path) {
   return typeof path === 'string' && MEDIA_PATH.test(path) && !ACTIVE.test(path) ? path : null;

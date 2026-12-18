@@ -306,8 +306,9 @@ PyArchInit, con i percorsi del computer tolti. Che cosa il programma non fa:
 
 - il **contenuto attivo**, che girerebbe all'indirizzo del sito o in un lettore di PDF: i file `.html`, `.htm`,
   `.xhtml`, `.xht`, `.shtml`, `.mht`, `.mhtml`, `.svg`, `.svgz`, `.js`, `.mjs`, `.cjs`, `.xml`, `.xsl`, `.xslt`;
-  ogni file i cui primi byte sono HTML, SVG o XML qualunque sia il suo nome - quindi anche i file di dati XML (KML,
-  GPX, GML, COLLADA, progetti QGIS, X3D...); e i PDF con script, azioni, file incorporati, contenuti multimediali o
+  i file di dati XML `.kml`, `.kmz`, `.gpx`, `.gml`, `.qgs`, `.qgz`, `.dae`, `.x3d`, `.xsd`, `.rss`, `.atom`, `.rdf`,
+  `.owl`, `.xspf`; ogni file i cui primi byte sono marcatura (`<` seguito da una lettera, `?` o `!`: HTML, SVG, XML di
+  ogni tipo) qualunque sia il suo nome; e i PDF con script, azioni, file incorporati, contenuti multimediali o
   moduli XFA;
 - le **immagini che non si leggono**, di cui quindi non si potevano togliere la posizione e i metadati: mai
   pubblicate come sono. Quando PyArchInit ha una copia ridotta dell'immagine (la sua copia ridimensionata, altrimenti

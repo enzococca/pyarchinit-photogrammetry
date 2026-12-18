@@ -618,3 +618,81 @@ def test_pdf_with_jpeg2000_is_named(tmp_path):
     a = Attachments(tmp_path / "data", "data", scrub)
     a.add(_item(1, src, mediatype="documento", descrizione="Con JPEG 2000"))
     assert a.uncleaned == [{"type": "pdf", "caption": "Con JPEG 2000", "file": "data/media/1.pdf"}]
+
+
+@pytest.mark.parametrize("group", [
+    (".kml", ".kmz", ".gpx", ".gml", ".qgs", ".qgz"),  # GIS data
+    (".dae", ".x3d"),  # 3D scenes
+    (".xsd", ".rss", ".atom", ".rdf", ".owl", ".xspf"),  # schemas, feeds, ontologies, playlists
+])
+def test_xml_data_files_left_out(tmp_path, group):
+    """XML data files are active content whatever their first bytes (a browser renders XML and runs XHTML script in
+    it): left out and listed, even without an ``<?xml`` declaration."""
+    a = Attachments(tmp_path / "data", "data", scrub)
+    for n, ext in enumerate(group, 1):
+        assert kind_of(Path(f"a{ext.upper()}")) == "active", ext
+        src = tmp_path / "in" / f"dati{ext}"
+        src.parent.mkdir(exist_ok=True)
+        src.write_bytes(b"PK\x03\x04 zip" if ext in (".kmz", ".qgz") else b"<root><h:script xmlns:h='x'/></root>")
+        assert a.add(_item(n, src, mediatype="documento", descrizione=f"d{n}")) is None, ext
+    assert [r["reason"] for r in a.report] == ["active content"] * len(group)
+    assert [r["type"] for r in a.refused] == [e.lstrip(".") for e in group]
+
+
+def test_any_markup_head_is_active(tmp_path):
+    """A head that starts with ``<`` and a letter, ``?`` or ``!`` is markup a browser may run: XML of any root."""
+    a = Attachments(tmp_path / "data", "data", scrub)
+    heads = {"traccia.txt": b"<kml xmlns='http://www.opengis.net/kml/2.2'><h:script/></kml>",
+             "percorso.dat": b"\xef\xbb\xbf  <gpx version='1.1'/>", "nota.txt": b"<!ENTITY x 'y'>",
+             "pi.txt": b"<?xml-stylesheet href='a'?>"}
+    for n, (name, head) in enumerate(heads.items(), 1):
+        src = tmp_path / "in" / name
+        src.parent.mkdir(exist_ok=True)
+        src.write_bytes(head)
+        assert site_media.looks_active(src), name
+        assert a.add(_item(n, src, mediatype="documento")) is None, name
+    for n, body in enumerate((b"< 3 m di profondita'", b"<= 2 cm", b"<1> prima riga"), 50):
+        src = tmp_path / "in" / f"testo{n}.txt"
+        src.write_bytes(body)
+        assert not site_media.looks_active(src), body
+
+
+def test_viewer_never_links_an_active_type():
+    """The viewer's deny-list (records.js ``ACTIVE``) covers every extension the build leaves out."""
+    import re
+    js = (Path(site_media.__file__).parents[1] / "web" / "app" / "records.js").read_text(encoding="utf-8")
+    pattern = re.search(r"const ACTIVE = /(.+)/i;", js).group(1)
+    for ext in site_media.ACTIVE_TYPES:
+        assert re.search(pattern, f"data/media/1{ext.upper()}", re.I), ext
+    assert not re.search(pattern, "data/media/1.pdf", re.I) and not re.search(pattern, "data/media/1.jpg", re.I)
+
+
+def test_huge_pdf_checked_only_under_the_cap(tmp_path, monkeypatch):
+    """A PDF over the cap is never read whole (left out by its size); a PDF that cannot be read for memory or any
+    error of the system is left out with a reason and the build goes on."""
+    a = Attachments(tmp_path / "data", "data", scrub)
+    huge = _sparse(tmp_path / "in" / "enorme.pdf", R2_PUT_BYTES + 1_000_000, b"%PDF-1.7\n")
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("read before the size check")
+    monkeypatch.setattr(site_media, "pdf_active", no_read)
+    assert a.add(_item(1, huge, mediatype="documento")) is None
+    assert a.report[-1]["reason"] == "over 315 MB"
+
+    small = tmp_path / "in" / "piccolo.pdf"
+    small.write_bytes(b"%PDF-1.7\n%%EOF\n")
+    for n, error in enumerate((MemoryError, PermissionError), 2):
+        def fail(*args, error=error, **kwargs):
+            raise error()
+        monkeypatch.setattr(site_media, "pdf_active", fail)
+        assert a.add(_item(n, small, mediatype="documento")) is None
+        assert a.report[-1]["reason"] == "file not readable"
+    assert not a.items
+
+
+def test_pdf_active_reads_a_bounded_amount(tmp_path, monkeypatch):
+    """pdf_active refuses (MemoryError, caught by the build) a file over the cap instead of reading it whole."""
+    big = _sparse(tmp_path / "grande.pdf", 4096, b"%PDF-1.7\n")
+    monkeypatch.setattr(site_media, "R2_PUT_BYTES", 1024)
+    with pytest.raises(MemoryError):
+        site_media.pdf_active(big)
