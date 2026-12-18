@@ -521,6 +521,13 @@ _FENCED = re.compile(r"(?:<tool_call>\s*)?^[ \t]*```[\w-]*[ \t]*\n(?P<body>.*?)^
                      re.MULTILINE | re.DOTALL)
 _TAGGED = re.compile(r"<tool_call>\s*(?P<body>.*?)\s*</tool_call>", re.DOTALL)
 _TOOL_NAME = re.compile(r"^[A-Za-z_][\w.\-]*$")
+# the XML of Qwen3-Coder: <tool_call><function=NAME><parameter=KEY>VALUE</parameter>...</function></tool_call>, from
+# the start of a line; Qwen models also drop the opener, double </function> or leave a stray </tool_call>
+_CLOSER = r"(?:</function>|</tool_call>)"
+_XML_CALL = re.compile(r"^[ \t]*(?:<tool_call>\s*)?<function=(?P<name>[^>\n]*)>"
+                       r"(?P<body>(?:\s*<parameter=[^>\n]*>.*?</parameter>)*)\s*" + _CLOSER + r"(?:\s*" + _CLOSER + r")*",
+                       re.MULTILINE | re.DOTALL)
+_XML_PARAMETER = re.compile(r"<parameter=(?P<key>[^>\n]*)>(?P<value>.*?)</parameter>", re.DOTALL)
 
 
 def _as_call(value) -> tuple[str, dict] | None:
@@ -555,6 +562,27 @@ def _as_call(value) -> tuple[str, dict] | None:
     return name, arguments
 
 
+def _xml_call(match: re.Match) -> tuple[str, dict] | None:
+    """(name, arguments) of a call written in the XML of Qwen3-Coder; None when the name is not a tool name. A value
+    loses one newline at each end and is decoded as JSON when it is JSON (numbers, lists, objects), else kept as
+    written."""
+    name = match.group("name").strip()
+    if not _TOOL_NAME.match(name):
+        return None
+    arguments: dict = {}
+    for parameter in _XML_PARAMETER.finditer(match.group("body")):
+        key, value = parameter.group("key").strip(), parameter.group("value")
+        if not key:
+            return None
+        value = value[1:] if value.startswith("\n") else value
+        value = value[:-1] if value.endswith("\n") else value
+        try:
+            arguments[key] = json.loads(value)
+        except (json.JSONDecodeError, ValueError):
+            arguments[key] = value
+    return name, arguments
+
+
 def _calls_in(body: str) -> list[tuple[str, dict]] | None:
     """The calls of a JSON text (or a Python literal) that is only tool calls (one object, or a list of them); None
     otherwise."""
@@ -571,7 +599,7 @@ def _calls_in(body: str) -> list[tuple[str, dict]] | None:
 
 
 def text_tool_calls(text: str, prefix: str = "text") -> tuple[list[ToolCall], str]:
-    """The tool calls a model wrote as JSON in ``text`` and the text without them; their ids ``<prefix>_<i>``.
+    """The tool calls a model wrote as JSON (or as Qwen's XML) in ``text`` and the text without them; their ids ``<prefix>_<i>``.
 
     What counts as a call: a fenced block (```json, ```python, ``` ...) or a ``<tool_call>`` block whose whole content
     is one call or a list of calls, or - when there is no such block - a line on its own from which the JSON of the
@@ -579,19 +607,28 @@ def text_tool_calls(text: str, prefix: str = "text") -> tuple[list[ToolCall], st
     ..."): a deliberate choice, small local models (Qwen2.5-Coder) write their calls exactly so. A call is JSON (or a
     Python literal) with exactly the shape ``{"name": ..., "arguments": {...}}`` ("parameters" too, arguments as JSON
     text, or the OpenAI ``{"function": {...}}``) whose arguments are JSON; any other JSON stays text, and so does a
-    call written in the middle of a sentence. The name is not checked here: an unknown tool reaches the tools, which
+    call written in the middle of a sentence. The XML of Qwen3-Coder counts too, from the start of a line:
+    ``<tool_call><function=NAME><parameter=KEY>VALUE</parameter>...</function></tool_call>``, with or without the
+    opener and with closers doubled or stray, only parameters inside (:func:`_xml_call`). The name is not checked here: an unknown tool reaches the tools, which
     answer it as they answer a real call."""
     text = text or ""
     found: list[tuple[str, dict]] = []
     spans: list[tuple[int, int]] = []
-    for pattern in (_FENCED, _TAGGED):
+    blocks: list[tuple[int, list[tuple[str, dict]]]] = []
+    for pattern in (_FENCED, _TAGGED, _XML_CALL):
         for m in pattern.finditer(text):
             if any(a <= m.start() < b for a, b in spans):
                 continue
-            calls = _calls_in(m.group("body"))
+            if pattern is _XML_CALL:
+                call = _xml_call(m)
+                calls = [call] if call else None
+            else:
+                calls = _calls_in(m.group("body"))
             if calls:
-                found += calls
+                blocks.append((m.start(), calls))
                 spans.append(m.span())
+    for _, calls in sorted(blocks, key=lambda block: block[0]):  # in the order they were written
+        found += calls
     if not found:  # bare: the whole answer (or its lines from the first "{" or "[") is the JSON of the calls
         stripped = text.strip()
         for start in (0, *(i + 1 for i, ch in enumerate(stripped) if ch == "\n")):

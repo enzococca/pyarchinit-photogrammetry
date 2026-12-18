@@ -663,6 +663,52 @@ def test_pcss_reads_a_tool_call_written_in_the_text(openai_fake):
     assert reply.tool_calls[0].arguments == {"chunk": "S1"}
 
 
+def test_pcss_reads_a_qwen_xml_call_written_in_the_text(openai_fake):
+    """Qwen models on the service may write a call in the XML of Qwen3-Coder, even malformed: it is read and made."""
+    openai_fake.script = [({"content": "<function=dem_statistics>\n</function>\n</function>\n</tool_call>"}, "stop")]
+    provider = providers.make_provider("pcss", "Qwen4-35B-A3B", openai_fake.url, api_key="k")
+    reply = provider.complete([Message("user", "Statistiche?")], [TOOL])
+    assert reply.stop == "tool_calls" and [(c.name, c.arguments) for c in reply.tool_calls] == [("dem_statistics", {})]
+    assert reply.text == ""
+
+
+def test_qwen_xml_tool_calls_are_read_from_the_text():
+    # a real answer of Qwen4-35B-A3B on the PCSS service: no opener, a doubled </function>, a stray </tool_call>
+    text = "<function=blender_em_scene>\n</function>\n</function>\n</tool_call>"
+    calls, rest = providers.text_tool_calls(text)
+    assert [(c.id, c.name, c.arguments, c.from_text) for c in calls] == [("text_0", "blender_em_scene", {}, True)]
+    assert rest == ""
+    # the well-formed Qwen3-Coder shape, several parameters: JSON values decoded, the rest kept as strings
+    text = ("Controllo il DEM.\n<tool_call>\n<function=dem_statistics>\n<parameter=chunk>\nSaggio 1\n</parameter>\n"
+            "<parameter=resolution>\n0.05\n</parameter>\n<parameter=bands>\n[1, 2]\n</parameter>\n"
+            '<parameter=options>\n{"fill": true}\n</parameter>\n<parameter=note>\nprima riga\n  seconda riga\n'
+            "</parameter>\n</function>\n</tool_call>")
+    calls, rest = providers.text_tool_calls(text, prefix="text_2")
+    assert [(c.id, c.name) for c in calls] == [("text_2_0", "dem_statistics")]
+    assert calls[0].arguments == {"chunk": "Saggio 1", "resolution": 0.05, "bands": [1, 2], "options": {"fill": True},
+                                  "note": "prima riga\n  seconda riga"}
+    assert rest == "Controllo il DEM."
+    # two calls in one answer, in their order
+    text = ("<tool_call>\n<function=markers>\n</function>\n</tool_call>\n<tool_call>\n<function=dem_statistics>\n"
+            "<parameter=chunk>\nSaggio 2\n</parameter>\n</function>\n</tool_call>")
+    calls, rest = providers.text_tool_calls(text)
+    assert [(c.id, c.name, c.arguments) for c in calls] == [("text_0", "markers", {}),
+                                                           ("text_1", "dem_statistics", {"chunk": "Saggio 2"})]
+    assert rest == ""
+
+
+def test_function_tags_in_prose_stay_text():
+    for text in ("Il modello scrive <function=markers> quando vuole un attrezzo.",  # in the middle of a sentence
+                 "Scrivo cosi':\n<function=markers> e poi il resto della frase",  # no closing tag
+                 "<function=Mario Rossi>\n</function>",  # not a tool name
+                 "<function=markers>\nqui del testo libero\n</function>"):  # not only parameters inside
+        assert providers.text_tool_calls(text) == ([], text), text
+    # the JSON forms are read as before, also next to the XML one
+    calls, _ = providers.text_tool_calls('<tool_call>\n{"name": "markers", "arguments": {}}\n</tool_call>\n'
+                               "<function=dem_statistics>\n</function>")
+    assert [c.name for c in calls] == ["markers", "dem_statistics"]
+
+
 def test_pcss_answers_are_capped(openai_fake):
     """An open model that loops (in its reasoning too) stops at a cap: the tokens are the quota of the account."""
     openai_fake.script = [({"content": "Fatto"}, "stop")]
