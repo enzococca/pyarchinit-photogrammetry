@@ -415,8 +415,7 @@ def _logo(source):
         st = os.stat(source)
         return _logo_image(str(source), st.st_mtime_ns, st.st_size)
     except (OSError, TypeError, ValueError):
-        log.warning("print: a logo cannot be read, left out")
-        return None
+        return None  # said by who writes the plates, once: a plate asks for its logos many times
 
 
 @lru_cache(maxsize=6)
@@ -433,8 +432,13 @@ def _logo_image(source, _mtime, _size):
         page.paste(im, mask=im.getchannel("A"))
         return page
     except Exception as e:  # noqa: BLE001 - whatever a plugin of Pillow raises on a broken file
-        log.warning("print: a logo cannot be read, left out (%s)", type(e).__name__)
+        log.debug("print: a logo cannot be read (%s)", type(e).__name__)
         return None
+
+
+def _lost(s: Sheet) -> int:
+    """How many logos of a sheet cannot be read: it is drawn without them."""
+    return sum(_logo(src) is None for src in list(s.block.logos or ())[:3])
 
 
 def _word(s: Sheet, w: Words, key: str, *args) -> str:
@@ -1311,6 +1315,8 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
         pdf = _pdf(title, Words(sheets[0].language).language) if suffix == ".pdf" else None
         page = None
         for n, (s, d) in enumerate(zip(sheets, each)):
+            if lost := _lost(s):
+                log.warning("print: sheet %d without %d logos that cannot be read", n + 1, lost)
             strips = next(it, None)
             if strips is None:
                 raise ValueError(f"{len(sheets)} sheets and {n} images")

@@ -96,6 +96,7 @@ def choose(target, plates: bool | None = None, progress=None) -> Plates | None:
         else:
             out.entries.append(entry)
             if lost := print_plates.lost_logos(document, entry):
+                log.warning("report: plate %d without %d logos that cannot be read", n + 1, lost)
                 out.bare.append((n + 1, _name(entry), lost))
     return out if listed else None
 

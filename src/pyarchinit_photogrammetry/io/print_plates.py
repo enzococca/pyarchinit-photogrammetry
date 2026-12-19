@@ -265,7 +265,7 @@ def image_of(document, entry: dict, dpi: float | None = None):
 
 def lost_logos(document, entry: dict) -> int:
     """How many logos of a plate are missing or cannot be read: it is printed without them."""
-    return sum(print_sheet._logo(path) is None for path in sheet_of(document, entry).block.logos)
+    return print_sheet._lost(sheet_of(document, entry))
 
 
 def check_texts(entry: dict) -> None:

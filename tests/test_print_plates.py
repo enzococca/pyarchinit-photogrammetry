@@ -489,3 +489,27 @@ def test_the_pdf_does_not_say_when_it_was_made(doc, tmp_path):
     data, pdf = out.read_bytes(), pypdf.PdfReader(out)
     assert not {"/CreationDate", "/ModDate"} & set(pdf.metadata) and pdf.xmp_metadata is None
     assert b"CreationDate" not in data and b"ModDate" not in data
+
+
+def test_a_lost_logo_is_logged_once_for_each_plate(doc, tmp_path, caplog):
+    Image.new("RGB", (60, 30), (10, 90, 160)).save(tmp_path / "l.png")
+    pp.folder(doc).mkdir(parents=True, exist_ok=True)
+    names = [pp.add_logo(tmp_path / "l.png", pp.folder(doc)) for _ in range(2)]
+    plates = [_add(doc), _add(doc), _add(doc)]
+    for entry in plates[:2]:
+        entry["sheet"]["block"]["logos"] = list(names)
+    (pp.folder(doc) / names[0]).unlink()
+    (pp.folder(doc) / names[1]).write_bytes(b"not an image")
+
+    def said():
+        out = [r for r in caplog.records if "logo" in r.getMessage() and r.levelname == "WARNING"]
+        caplog.clear()
+        return len(out)
+
+    caplog.clear()
+    assert not pp.problems(doc, plates) and pp.write(doc, plates, tmp_path / "a.pdf").exists()
+    assert said() == 2
+    from pyarchinit_photogrammetry.io.report import generate_report
+
+    generate_report(doc, tmp_path / "r.html", language="it")
+    assert said() == 2
