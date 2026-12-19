@@ -22,6 +22,7 @@ import numpy as np
 
 from ..engine.texturing import PAGE_SIZE
 from ..io.site_reconstructions import LOOK_SIDE
+from .i18n import tr
 
 ATLAS = "looks_display.jpg"
 MIN_CELL = 64  # px: a cell of the atlas is never smaller (more looks: the extra ones in blue)
@@ -79,8 +80,11 @@ def _look_pieces(look: dict, index: int) -> list[_Piece]:
     try:
         loaded = trimesh.load(io.BytesIO(look["model"].read_bytes()), file_type="glb", process=False)
     except Exception as exc:  # trimesh raises many kinds on a broken file
-        raise ValueError("unreadable GLB") from exc
-    geoms = loaded.dump(concatenate=False) if isinstance(loaded, trimesh.Scene) else [loaded]
+        raise ValueError(tr("GLB illeggibile")) from exc
+    try:  # images are decoded lazily (the copies of dump, the first read of their pixels): a broken one fails here
+        geoms = loaded.dump(concatenate=False) if isinstance(loaded, trimesh.Scene) else [loaded]
+    except Exception as exc:
+        raise ValueError(tr("immagine illeggibile")) from exc
     origin = np.asarray(look["origin"], float)
     out = []
     for k, g in enumerate(geoms):
@@ -96,14 +100,29 @@ def _look_pieces(look: dict, index: int) -> list[_Piece]:
         if image is None:
             image = getattr(material, "image", None)
         if image is not None and uv is not None and len(uv) == len(v):
-            out.append(_Piece(world[faces], np.asarray(uv, float)[faces], image=image, key=[index, k]))
+            out.append(_Piece(world[faces], np.asarray(uv, float)[faces], image=_rgb(image), key=[index, k]))
             continue
         colour = _colour(material) if material is not None else None
         if colour is None:
-            raise ValueError("no image")
+            raise ValueError(tr("senza immagine"))
         out.append(_Piece(world[faces], colour=colour))
     if not out:
-        raise ValueError("no faces")
+        raise ValueError(tr("senza facce"))
+    return out
+
+
+def _rgb(image):
+    """``image`` (PIL) decoded now, in RGB (RGBA, grey, palette converted), at most :data:`LOOK_SIDE` px a side.
+    ValueError when its pixels cannot be read."""
+    from PIL import Image
+
+    try:
+        out = image.convert("RGB")
+        if max(out.size) > LOOK_SIDE:
+            f = LOOK_SIDE / max(out.size)
+            out = out.resize((max(1, int(out.size[0] * f)), max(1, int(out.size[1] * f))), Image.Resampling.LANCZOS)
+    except Exception as exc:  # PIL raises OSError, SyntaxError, ValueError... on broken data
+        raise ValueError(tr("immagine illeggibile")) from exc
     return out
 
 
@@ -125,8 +144,8 @@ def _entries(chunk, notes: list[str]) -> list[tuple[int, tuple, list[_Piece]]]:
                 out.append((i, plain, _look_pieces(look, i)))
                 continue
             except ValueError as exc:
-                notes.append(f"look of {entry.get('name') or entry.get('us') or i} not shown ({exc}): "
-                             "its volume in blue")
+                notes.append(tr("Aspetto di {0} non mostrato ({1}): il suo volume in blu",
+                                entry.get("name") or entry.get("us") or i, exc))
                 plain = tuple(int(c) for c in VIRTUAL_RGB)
         corners = _volume(chunk, entry)
         if corners is not None:
@@ -160,7 +179,7 @@ def _layout(chunk, entries, max_side: int, notes: list[str]):
             entries[last + 1:]
         dropped += 1
     if dropped:
-        notes.append(f"{dropped} looks not shown (no room left in the texture): their volumes in blue")
+        notes.append(tr("{0} aspetti non mostrati (non c'è più spazio nella texture): i loro volumi in blu", dropped))
     cells = images + colours
     cols = max(1, int(np.ceil(np.sqrt(len(cells))))) if cells else 1
     cell = max(1, min(LOOK_SIDE, max_side // cols))
@@ -182,7 +201,7 @@ def _write_atlas(out: Path, cells, cell: int, cols: int, rows: int) -> None:
     for k, c in enumerate(cells):
         r, q = divmod(k, cols)
         if isinstance(c, _Piece):
-            tile = c.image.convert("RGB").resize((cell, cell), Image.Resampling.LANCZOS)
+            tile = c.image.resize((cell, cell), Image.Resampling.LANCZOS)
         else:
             tile = Image.new("RGB", (cell, cell), c)
         canvas.paste(tile, (q * cell, r * cell))
@@ -235,6 +254,6 @@ def looks_scene(chunk, off: np.ndarray, max_side: int = PAGE_SIZE):
             _write_atlas(atlas, cells, cell, cols, rows)
             sidecar.write_text(json.dumps({"digest": digest, "version": _VERSION}), encoding="utf-8")
         except OSError as exc:
-            notes.append(f"the texture of the looks could not be written ({exc.strerror or exc})")
+            notes.append(tr("Impossibile scrivere la texture degli aspetti ({0})", exc.strerror or exc))
             return vertices, faces, uv, None, notes
     return vertices, faces, uv, atlas, notes

@@ -117,7 +117,7 @@ def test_broken_glb_falls_back_with_note(tmp_path):
     doc, ch = _doc(tmp_path)
     site_reconstructions.look_of(ch, ch.meta["proxies"][1])["model"].write_bytes(b"glTF not really")
     v, f, uv, atlas, notes = scene_looks.looks_scene(ch, OFF)
-    assert len(notes) == 1 and "USVs14" in notes[0]
+    assert notes == ["Aspetto di USVs14 non mostrato (GLB illeggibile): il suo volume in blu"]  # Italian, for the log
     assert len(v) == 2 * BOX  # the volume instead of the look
     assert np.abs(_pixels(atlas, uv[BOX:]) - VIRTUAL_RGB.astype(int)).max() < 25
 
@@ -205,3 +205,20 @@ def test_without_proxies_nothing(tmp_path):
     ch.meta["proxies"] = []
     v, f, uv, atlas, notes = scene_looks.looks_scene(ch, OFF)
     assert v.shape == (0, 3) and f.shape == (0, 3) and uv.shape == (0, 2) and atlas is None
+
+
+def test_broken_image_falls_back_alone(tmp_path):
+    from PIL import Image
+
+    doc, ch = _doc(tmp_path, both=True)
+    _set_image(ch, ch.meta["proxies"][0], _solid((220, 20, 20)))
+    noise = Image.fromarray(np.random.default_rng(0).integers(0, 255, (64, 64, 3), np.uint8))
+    look = _set_image(ch, ch.meta["proxies"][1], noise)
+    data = bytearray(look["model"].read_bytes())
+    at = data.index(b"IDAT") + 4  # the pixels of the embedded PNG broken, its header kept: decoded only when read
+    data[at:at + 200] = b"\xff" * 200
+    look["model"].write_bytes(bytes(data))
+    v, f, uv, atlas, notes = scene_looks.looks_scene(ch, OFF)
+    assert atlas is not None and len(notes) == 1 and "USVs14" in notes[0]
+    assert np.abs(_pixels(atlas, uv[:BOX]) - (220, 20, 20)).max() < 25  # the other look still shown
+    assert np.abs(_pixels(atlas, uv[BOX:]) - VIRTUAL_RGB.astype(int)).max() < 25
