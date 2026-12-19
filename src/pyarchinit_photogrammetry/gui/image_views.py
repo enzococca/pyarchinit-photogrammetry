@@ -51,10 +51,11 @@ def dem_limits(z: np.ndarray) -> tuple[float, float]:
     return float(lo), float(hi)
 
 
-def dem_colors(z: np.ndarray, res: float, limits: tuple[float, float] | None = None) -> np.ndarray:
+def dem_colors(z: np.ndarray, res: float, limits: tuple[float, float] | None = None, fill: float | None = None) -> np.ndarray:
     """Hypsometric tint x hillshade, RGBA (transparent where no data). ``limits``: the heights
     at the ends of the colour ramp (default: from ``z``; a detail window keeps those of the
-    whole DEM, so its colours match)."""
+    whole DEM, so its colours match). ``fill``: the height the shading takes where there is none (default: the mean of
+    ``z``; parts read one by one are given the same, or the edge of the data would change from one to the next)."""
     valid = np.isfinite(z)
     rgba = np.zeros(z.shape + (4,), np.uint8)
     if not valid.any():
@@ -64,7 +65,7 @@ def dem_colors(z: np.ndarray, res: float, limits: tuple[float, float] | None = N
     stops = np.array([[0.0, 40, 90, 160], [0.25, 60, 160, 120], [0.5, 230, 220, 120], [0.75, 200, 130, 60],
                       [1.0, 250, 250, 250]])
     col = np.stack([np.interp(t, stops[:, 0], stops[:, k]) for k in (1, 2, 3)], -1)
-    zf = np.where(valid, z, np.nanmean(z[valid]))
+    zf = np.where(valid, z, np.nanmean(z[valid]) if fill is None else fill)
     gy, gx = np.gradient(zf, res)
     slope = np.arctan(np.hypot(gx, gy))
     aspect = np.arctan2(gy, -gx)
@@ -244,19 +245,20 @@ def relief_colors(z: np.ndarray, kind: str, limits: tuple[float, float] | None =
 def read_window_rgba(path, kind: str, window: tuple[int, int, int, int], out_shape: tuple[int, int],
                      dem_range: tuple[float, float] | None = None, diff_limit: float | None = None,
                      bands: tuple[int, int, int] | None = None, limits: list | None = None,
-                     palette: str = "rdylgn") -> np.ndarray:
+                     palette: str = "rdylgn", overview: int | None = None, fill: float | None = None) -> np.ndarray:
     """RGBA ``(h, w, 4)`` of a window ``(col, row, width, height)`` of a raster read at
     ``out_shape`` (the overviews of the file are used when smaller), coloured like the whole
     raster: orthomosaic bands as they are, DEM tinted and shaded, difference of DEMs diverging,
     a vegetation index on its ramp, a zoning by class, a reflectance orthomosaic by three of its
-    bands (1-based ``bands``) stretched between ``limits``."""
+    bands (1-based ``bands``) stretched between ``limits``. ``overview``: the window is of that overview of the file (its
+    index), not of its full size; ``fill``: see :func:`dem_colors`."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.windows import Window
 
     col, row, width, height = window
     h, w = out_shape
-    with rasterio.open(path) as src:
+    with rasterio.open(path, **({} if overview is None else {"overview_level": overview})) as src:
         win = Window(col, row, width, height)
         if kind in SCALAR_KINDS:
             z = src.read(1, window=win, out_shape=(h, w), masked=True,
@@ -285,7 +287,7 @@ def read_window_rgba(path, kind: str, window: tuple[int, int, int, int], out_sha
             if kind in RELIEF_KINDS:
                 return relief_colors(z, kind, dem_range)
             res = abs(src.transform.a) * width / max(w, 1)
-            return dem_colors(z, res, dem_range)
+            return dem_colors(z, res, dem_range, fill)
         if kind == "reflectance":
             bands = bands or (1, 2, 3)
             arr = src.read(list(bands), window=win, out_shape=(3, h, w), resampling=Resampling.average,
@@ -373,6 +375,7 @@ class _ZoomView(QGraphicsView):
         return pen
 
 
+NOT_PRINTED = 3  # data key of a graphics item that is a notice or a tool of the view: it stays out of its prints
 NOT_PICKED = 2  # data key of a graphics item that clicks, queries and selections pass through (the edges of a TIN)
 
 
@@ -682,9 +685,11 @@ class RasterView(_ZoomView):
         self.pixmap_item = None
         frame = self.scene().addRect(QRectF(0, 0, w, h), self._pen("#9aa0a6", 1))
         frame.setZValue(-2)
+        frame.setData(NOT_PRINTED, True)
         if text:
             label = self.scene().addText(text)
             label.setPos(4, 4)
+            label.setData(NOT_PRINTED, True)
         self.setSceneRect(QRectF(0, 0, w, h))
         self.fit()
         self.raster_loaded.emit()
@@ -950,6 +955,24 @@ class RasterView(_ZoomView):
             self._show_detail(*self._read_detail(job))
         else:
             self._detail_pool.submit(self._read_detail_async, job)
+
+    def read_raster(self, window, shape, overview: int | None = None) -> np.ndarray:
+        """RGBA ``(h, w, 4)`` of a window of the file shown (of one of its overviews) at ``shape``, with the colours and
+        the limits of the whole, as the detail (:func:`read_window_rgba`): for a print, part by part."""
+        kind = self.kind if self.kind in SCALAR_KINDS or self.kind == "reflectance" else "ortho"
+        fill = None
+        if kind == "dem" and self.z is not None and np.isfinite(self.z).any():
+            fill = float(np.nanmean(self.z))
+        return read_window_rgba(self.path, kind, window, shape, self._dem_range, self.diff_limit,
+                                bands=getattr(self, "_bands", None), limits=getattr(self, "_band_limits", None),
+                                palette=self.thermal_palette if kind == "thermal" else self.palette,
+                                overview=overview, fill=fill)
+
+    def editing_items(self) -> list:
+        """What the tools draw over the view - selection, snapping, rubber bands, vertices, SAM preview: never printed."""
+        items = [*self._sel_marks, *self._sam_items, *self._snap_marks.values(), self._rubber, self._band,
+                 self._lasso_item, *((self._vedit or {}).get("marks") or [])]
+        return [it for it in items if it is not None and shiboken6.isValid(it)]
 
     @staticmethod
     def _read_detail(job):

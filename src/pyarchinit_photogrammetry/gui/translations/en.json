@@ -676,6 +676,9 @@
   "Costruisci prima il DEM: la scena viene ortorettificata su di esso.": "Build the DEM first: the scene is orthorectified on it.",
   "Costruisci prima l'ortofoto di riflettanza.": "Build the reflectance orthomosaic first.",
   "Costruisci prima l'ortofoto o il DEM.": "Build the orthophoto or the DEM first.",
+  "Coordinate in gradi fuori dalla Terra: la vista non si può stampare in scala.": "Coordinates in degrees off the Earth: the view cannot be printed to scale.",
+  "Il file del raster è cambiato da quando è mostrato: mostralo di nuovo e ripeti.": "The file of the raster has changed since it was shown: show it again and repeat.",
+  "La vista è cambiata durante la stampa: ripeti.": "The view changed while printing: repeat.",
   "Costruisci prima l'ortofoto termica.": "Build the thermal orthomosaic first.",
   "Costruisci prima l'ortofoto.": "Build the orthophoto first.",
   "Costruisci prima la nuvola densa o il modello.": "Build the dense cloud or the model first.",
@@ -4413,6 +4416,8 @@
   "Diventano pubbliche le date di {0} rilievi, sulla pagina iniziale.": "The dates of {0} surveys become public, on the first page."
  },
  "formats": {
+  "Con coordinate in gradi (o in una proiezione non in misura vera) una tavola così estesa non è in scala ovunque: usa 1:{0} o più grande, o un foglio più piccolo.": "With coordinates in degrees (or in a projection not in true measure) a plate this wide is not to scale everywhere: use 1:{0} or larger, or a smaller sheet.",
+  "Il file del raster mostrato non si legge: {0}": "The file of the raster shown cannot be read: {0}",
   "circa {0}": "about {0}",
   "{0} proxy creati, volume misurato {1} m3 ({2} misurati); {3} ipotesi ricostruttive ({4} m3), fuori dal volume": "{0} proxies created, measured volume {1} m3 ({2} measured); {3} reconstructive hypotheses ({4} m3), outside the volume",
   "{0} proxy misurati, volume totale {1} m3; {2} ipotesi ricostruttive ({3} m3), fuori dal totale": "{0} measured proxies, total volume {1} m3; {2} reconstructive hypotheses ({3} m3), out of the total",

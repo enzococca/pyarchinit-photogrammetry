@@ -1,0 +1,603 @@
+"""What the views show, drawn for a plate at print resolution (:mod:`..io.print_sheet`).
+
+:func:`shown` says what the 2D view (:class:`.image_views.RasterView`: orthophoto, DEM and the other rasters of the plan,
+elevations, sections) shows now, in metres on the plane of the sheet: extent, centre, north, system, title.
+:func:`plan_source` draws the window of a :class:`~..io.print_sheet.Sheet` at its size in pixels, strip by strip.
+
+Nothing of the view is touched: its items are painted here one by one, in their order, on an image of this module. The
+raster is read again from its file at the resolution of the print, with the colours of the whole. Pens, dots and labels
+have on paper the size they have on a screen of 96 dpi (``SCREEN_DPI``), at any resolution. Qt paints in the thread of the
+interface: :func:`plan_source` must be read there; between two strips whoever reads it can let the interface breathe.
+
+The plane of the sheet is in metres, turned as the view is: for a raster that is north up in a projected system in metres
+its coordinates are those of the system. ``Sheet.transform`` leads from it to the system (feet, degrees, a turned raster).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field, replace
+from typing import Iterator
+
+import cv2
+import numpy as np
+import shiboken6
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QFontInfo, QImage, QPainter, QPainterPath, QPainterPathStroker, QPen, QTransform
+from PySide6.QtWidgets import (QAbstractGraphicsShapeItem, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem,
+                               QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsSimpleTextItem, QGraphicsTextItem,
+                               QGraphicsView, QStyleOptionGraphicsItem)
+
+from ..core import crs as crs_mod
+from ..core.progress import as_progress
+from ..io import print_sheet
+from .i18n import tr
+from .image_views import NOT_PRINTED, polyline_path
+
+SCREEN_DPI = 96.0  # the screen the pens and the labels are measured on: a line of 2 pixels is 0.53 mm on paper
+STRIP = 512  # rows of a strip
+TILE = (1024, 256)  # the raster is read this many pixels of the print at a time
+ACCURACY_MM = 0.2  # the most a length on the plate may differ from its ratio
+DISTORTED = 0.01  # a projected system whose metres differ this much from those of the ground (Web Mercator) is corrected
+CLASSES = ("zones", "coverage", "aspect")  # colours that mean a class: never blended
+THINNEST = 1.01  # pixels: the thinnest line asked of Qt
+PALE = 200  # a label as light as this is outlined where the paper is white
+COVERED = 0.98  # ... unless this much of its box is on the raster
+INK = "#202020"
+
+
+# ------------------------------------------------------------------------------------------------ the plane of the sheet
+def _matrix(t) -> np.ndarray:
+    """An affine of rasterio, or the six numbers of ``Sheet.transform``, as a 3 x 3 matrix."""
+    return np.array([[*tuple(t)[:3]], [*tuple(t)[3:6]], [0.0, 0.0, 1.0]], float)
+
+
+def _apply(m: np.ndarray, x, y) -> tuple:
+    return m[0, 0] * x + m[0, 1] * y + m[0, 2], m[1, 0] * x + m[1, 1] * y + m[1, 2]
+
+
+def _qt(m: np.ndarray) -> QTransform:
+    return QTransform(m[0, 0], m[1, 0], m[0, 1], m[1, 1], m[0, 2], m[1, 2])
+
+
+class _System:
+    """The coordinates of a view and how long their units are on the ground."""
+
+    def __init__(self, crs=None):
+        self.name, self.known, self.crs = "", False, None
+        self.unit = 1.0  # metres (or radians)
+        if crs is None or isinstance(crs, str) and crs_mod.is_local(crs):
+            return
+        try:
+            system = crs_mod.to_pyproj(crs_mod.horizontal(crs if isinstance(crs, str) else crs.to_wkt()))
+            if not (system.is_projected or system.is_geographic):
+                return  # a local frame with a name
+            code = system.to_epsg()
+            self.unit = float(system.axis_info[0].unit_conversion_factor or 1.0)
+        except Exception:  # noqa: BLE001 - a system PROJ cannot read: not known
+            return
+        self.crs, self.known = system, True
+        self.name = f"{system.name} (EPSG:{code})" if code else system.name
+        self.geographic = system.is_geographic
+
+    def lonlat(self, x, y):
+        if self.geographic:
+            return np.degrees(np.asarray(x, float) * self.unit), np.degrees(np.asarray(y, float) * self.unit)
+        from pyproj import Proj
+
+        return Proj(self.crs)(x, y, inverse=True)
+
+    def distance(self, x0, y0, x1, y1):
+        """Metres on the ellipsoid between points."""
+        lon0, lat0 = self.lonlat(x0, y0)
+        lon1, lat1 = self.lonlat(x1, y1)
+        return np.asarray(self.crs.get_geod().inv(lon0, lat0, lon1, lat1)[2], float)
+
+    def metres(self, x: float, y: float) -> tuple[float, float, bool]:
+        """Metres in a unit of X and of Y at a place, and whether they change from place to place: those of the
+        ellipsoid for degrees and for a projection far from true size, else the metres of the projection itself."""
+        if not self.known:
+            return 1.0, 1.0, False
+        d = (1e-3 if self.geographic else 100.0) / (math.degrees(1.0) * self.unit if self.geographic else self.unit)
+        try:
+            sx = float(self.distance(x - d, y, x + d, y)) / (2 * d)
+            sy = float(self.distance(x, y - d, x, y + d)) / (2 * d)
+        except Exception:  # noqa: BLE001 - out of the area of the projection
+            sx = sy = float("nan")
+        good = math.isfinite(sx) and math.isfinite(sy) and sx > 0 and sy > 0
+        if self.geographic:
+            if not good:
+                raise ValueError(tr("Coordinate in gradi fuori dalla Terra: la vista non si può stampare in scala."))
+            return sx, sy, True
+        if good and max(abs(sx / self.unit - 1), abs(sy / self.unit - 1)) > DISTORTED:
+            return sx, sy, True
+        return self.unit, self.unit, False
+
+
+def _system(view, crs, elevation: bool) -> _System:
+    if elevation or view.kind == "frame":  # metres on a wall; the frame of a plugin may be no place of the world
+        return _System()
+    own = None
+    if view.path is not None:
+        import rasterio
+
+        try:
+            with rasterio.open(view.path) as src:
+                own = src.crs
+        except (rasterio.errors.RasterioError, OSError):
+            own = None
+    found = _System(own)
+    return found if found.known else _System(crs)
+
+
+def _turn(linear: np.ndarray) -> float:
+    """The direction of the rows of a raster (its affine in metres), radians from the east; 0 when it is north up."""
+    angle = math.atan2(linear[1, 0], linear[0, 0])
+    return 0.0 if abs(angle) < 1e-9 else angle
+
+
+def _to_world(view, system: _System, at: tuple[float, float]) -> tuple[np.ndarray, bool]:
+    """The plane of the sheet -> the coordinates of the view (3 x 3), for a plate around ``at``; and whether it holds
+    only there."""
+    ux, uy, local = system.metres(*at)
+    unit = np.diag([ux, uy])
+    angle = _turn(unit @ _matrix(view.tr)[:2, :2])
+    c, s = math.cos(angle), math.sin(angle)
+    out = np.eye(3)
+    out[:2, :2] = np.diag([1 / ux, 1 / uy]) @ np.array([[c, -s], [s, c]])
+    if local:
+        out[:2, 2] = at
+    return out, local
+
+
+@dataclass(frozen=True)
+class Shown:
+    """What the view shows now. ``window`` and ``centre``: metres on the plane of the sheet, with ``transform`` to the
+    coordinates of the view (None when they are the same). ``north``: degrees from the top of the page, None when it
+    is not known or on an elevation. ``crs``: the name of the system ("" when there is none). ``title``: the name of the
+    raster. ``resolution``: metres of a pixel of the file, None without a raster. ``heights``: whether the ``y`` of an
+    elevation is the height (False: metres upwards on a wall whose heights were not kept)."""
+
+    kind: str
+    window: print_sheet.Window
+    centre: tuple
+    transform: tuple | None
+    north: float | None
+    crs: str
+    crs_known: bool
+    title: str
+    resolution: float | None
+    heights: bool = True
+    _view: object = field(default=None, repr=False, compare=False)
+    _system: object = field(default=None, repr=False, compare=False)
+
+    def at(self, centre) -> "Shown":
+        """The same for a plate with its centre at ``centre``, metres on this plane. Degrees take the metres they have
+        there: plane, ``centre`` and ``transform`` change together."""
+        world = self.window.grid(*centre)
+        m, local = _to_world(self._view, self._system, world)
+        if not local:
+            return replace(self, centre=tuple(float(v) for v in centre))
+        back = np.linalg.inv(m)
+        w = self.window
+        corners = [_apply(back, *w.grid(x, y)) for x in (w.x0, w.x1) for y in (w.y0, w.y1)]
+        return _shown(self, m, corners, (0.0, 0.0))
+
+    def sheet_fields(self, centre=None) -> dict:
+        """``kind``, ``centre``, ``transform`` and ``north`` of a :class:`~..io.print_sheet.Sheet` of this view, around
+        its centre or ``centre`` (metres on this plane)."""
+        s = self if centre is None else self.at(centre)
+        return {"kind": s.kind, "centre": s.centre, "transform": s.transform, "north": s.north}
+
+    def paper_dpi(self, scale: float) -> float | None:
+        """The pixels of the raster in an inch of a plate 1:``scale``; None without a raster. Under the resolution of the
+        print the raster is the limit: it is interpolated, nothing is added."""
+        return None if self.resolution is None else 0.0254 * float(scale) / self.resolution
+
+
+def _shown(base: Shown, m: np.ndarray, corners, centre=None) -> Shown:
+    transform = None if np.array_equal(m, np.eye(3)) else tuple(float(v) for v in m[:2].ravel())
+    xy = np.asarray(corners, float)
+    (x0, y0), (x1, y1) = xy.min(0), xy.max(0)
+    window = print_sheet.Window(float(x0), float(y0), float(x1), float(y1), transform)
+    north = print_sheet.grid_north(transform) + 0.0 if base.crs_known and base.kind == "plan" else None
+    return replace(base, window=window, transform=transform, north=north,
+                   centre=centre or (float(x0 + x1) / 2, float(y0 + y1) / 2))
+
+
+def _visible_rect(view) -> QRectF:
+    """The part of the scene in the view, without the emptiness around rasters and drawings."""
+    full = QRectF(QGraphicsView.sceneRect(view)).united(view.raster_rect())
+    for layer in view.layers.values():
+        for item, _label, _attrs in layer["features"]:
+            if not item.isVisible():
+                continue
+            if item.flags() & QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations:
+                full = full.united(QRectF(item.scenePos(), item.scenePos()).adjusted(-1e-6, -1e-6, 1e-6, 1e-6))
+            else:
+                full = full.united(item.sceneBoundingRect())
+    rect = view.mapToScene(view.viewport().rect()).boundingRect().intersected(full)
+    return full if rect.isEmpty() else rect
+
+
+def shown(view, crs: str | None = None, elevation: dict | None = None) -> Shown | None:
+    """What ``view`` shows now, for the window of the prints; None when it shows nothing. ``crs``: the system of the
+    chunk, for a raster whose file has none. ``elevation``: the entry of the elevation or section shown
+    (``chunk.meta["elevations"]``), None on the plan."""
+    if view.tr is None:
+        return None
+    system = _system(view, crs, elevation is not None)
+    rect = _visible_rect(view)
+    tr_ = _matrix(view.tr)
+    world = [_apply(tr_, x, y) for x in (rect.left(), rect.right()) for y in (rect.top(), rect.bottom())]
+    at = _apply(tr_, rect.center().x(), rect.center().y())
+    m, local = _to_world(view, system, at)
+    resolution = None
+    if view.has_raster():
+        ground = np.linalg.inv(m)[:2, :2] @ _to_file(view)[0][:2, :2]
+        resolution = float(np.hypot(*ground).max())
+    base = Shown("plan" if elevation is None else "elevation", None, None, None, None, system.name, system.known,
+                 view.raster_title, resolution, elevation is None or bool(elevation.get("v_is_height")), view, system)
+    back = np.linalg.inv(m)
+    return _shown(base, m, [_apply(back, *w) for w in world], (0.0, 0.0) if local else None)
+
+
+def _check_metres(sheet, system: _System) -> None:
+    """``ValueError`` when a length of the plate would not be in its ratio."""
+    w, scale = print_sheet.window(sheet), round(float(sheet.scale), 1)
+    ux, uy, local = system.metres(*w.grid(*sheet.centre))
+    if local:  # on the ellipsoid: the sides and the diagonals
+        p = np.array([(w.x0, w.y0), (w.x1, w.y0), (w.x1, w.y1), (w.x0, w.y1)])
+        a, b = p[[0, 1, 2, 3, 0, 1]], p[[1, 2, 3, 0, 2, 3]]
+        true = system.distance(*w.grid(*a.T), *w.grid(*b.T))
+        off = float(np.abs(true - np.hypot(*(a - b).T)).max()) * 1000 / scale
+        if not off <= ACCURACY_MM:
+            most = scale * ACCURACY_MM / off if off > 0 else 0  # the error grows with the side of the window
+            good = [s for s in (*print_sheet.SCALES, 2000, 5000, 10_000, 20_000, 50_000) if s <= most]
+            raise ValueError(tr("Con coordinate in gradi (o in una proiezione non in misura vera) una tavola così estesa "
+                                "non è in scala ovunque: usa 1:{0} o più grande, o un foglio più piccolo.",
+                                good[-1] if good else max(1, int(most))))
+        return
+    m = np.diag([ux, uy]) @ _matrix(sheet.transform or (1, 0, 0, 0, 1, 0))[:2, :2]
+    stretch = np.abs(np.linalg.svd(m, compute_uv=False) - 1).max() * math.hypot(w.x1 - w.x0, w.y1 - w.y0)
+    if stretch * 1000 / scale > ACCURACY_MM or np.linalg.det(m) < 0:
+        raise ValueError("transform: the plane of the sheet is not in metres")
+
+
+# ------------------------------------------------------------------------------------------------ images, resampled
+def _sample(image: np.ndarray, to_image: np.ndarray, box: tuple[int, int, int, int], size: tuple[float, float],
+            origin: tuple[float, float] = (0.0, 0.0), nearest: bool = False) -> np.ndarray:
+    """``image`` (premultiplied RGBA) on the pixels ``box`` (x0, y0, x1, y1) of the print. ``to_image``: from the print to
+    the pixels of the whole image, ``size`` wide and high, of which ``image`` is the part that starts at ``origin``.
+
+    A pixel depends on its place alone, not on the box it is asked with: parts made one by one join without a seam.
+    Where the image is finer than the print a pixel is the mean of several samples; where it is coarser, interpolated."""
+    x0, y0, x1, y1 = box
+    ratio = float(np.hypot(to_image[:2, 0], to_image[:2, 1]).max())
+    n = 1 if nearest else min(max(math.ceil(ratio - 1e-6), 1), 8)
+    xs = (np.arange((x1 - x0) * n) + 0.5) / n + x0
+    ys = (np.arange((y1 - y0) * n) + 0.5) / n + y0
+    cols, rows = _apply(to_image, xs[None, :], ys[:, None])
+    shape = (len(ys), len(xs))
+    cols, rows = np.broadcast_to(cols, shape), np.broadcast_to(rows, shape)
+    inside = (cols >= 0) & (cols <= size[0]) & (rows >= 0) & (rows <= size[1])
+    out = cv2.remap(image, (cols - origin[0] - 0.5).astype(np.float32), (rows - origin[1] - 0.5).astype(np.float32),
+                    cv2.INTER_NEAREST if nearest else cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    out[~inside] = 0
+    return out if n == 1 else cv2.resize(out, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
+
+
+def _premultiplied(rgba: np.ndarray) -> np.ndarray:
+    alpha = rgba[..., 3:].astype(np.uint16)
+    if (alpha == 255).all():
+        return np.ascontiguousarray(rgba)
+    return np.dstack([((rgba[..., :3] * alpha + 127) // 255).astype(np.uint8), rgba[..., 3]])
+
+
+def _to_file(view) -> tuple[np.ndarray, tuple[int, int]]:
+    """Pixels of the file -> coordinates of the view, and the size of the file."""
+    (sw, sh), (bw, bh) = view._src_size, view._base_size
+    return _matrix(view.tr) @ np.diag([bw / sw, bh / sh, 1.0]), (sw, sh)
+
+
+class _Raster:
+    """The raster of the view, read again from its file at the resolution of the print."""
+
+    def __init__(self, view, to_world: np.ndarray):
+        """``to_world``: pixels of the print -> coordinates of the view."""
+        import rasterio
+
+        self.view = view
+        georef, size = _to_file(view)
+        try:
+            with rasterio.open(view.path) as src:
+                same = (src.width, src.height) == size
+                levels = src.overviews(1)
+        except (rasterio.errors.RasterioError, OSError) as exc:
+            raise ValueError(tr("Il file del raster mostrato non si legge: {0}", str(exc))) from exc
+        if not same:
+            raise ValueError(tr("Il file del raster è cambiato da quando è mostrato: mostralo di nuovo e ripeti."))
+        to_file = np.linalg.inv(georef) @ to_world
+        step = float(np.hypot(to_file[:2, 0], to_file[:2, 1]).min())  # pixels of the file in one of the print
+        # the overview (its pixels as they are: a window of it read at another size would fall on other pixels from one
+        # strip to the next), then whole blocks of 2, 4, 8... of its pixels; never coarser than the print
+        fine = [i for i, o in enumerate(levels) if o <= step * (1 + 1e-6)]
+        self.overview = max(fine, key=lambda i: levels[i]) if fine else None
+        if self.overview is not None:
+            with rasterio.open(view.path, overview_level=self.overview) as src:
+                level = src.width, src.height
+            to_file = np.diag([level[0] / size[0], level[1] / size[1], 1.0]) @ to_file
+            step = float(np.hypot(to_file[:2, 0], to_file[:2, 1]).min())
+            size = level
+        self.block = 1
+        while self.block * 2 <= step * (1 + 1e-6) and self.block * 2 <= min(size):
+            self.block *= 2
+        self.to_blocks = np.diag([1 / self.block, 1 / self.block, 1.0]) @ to_file
+        self.size = size[0] / self.block, size[1] / self.block  # the last block may be a part of one
+        self.blocks = size[0] // self.block, size[1] // self.block
+        self.nearest = view.kind in CLASSES
+
+    def _tile(self, box) -> np.ndarray | None:
+        x0, y0, x1, y1 = box
+        cols, rows = _apply(self.to_blocks, np.array([x0, x1, x0, x1], float), np.array([y0, y0, y1, y1], float))
+        margin = 3  # the interpolation, and the slope of the relief
+        c0, r0 = max(math.floor(cols.min()) - margin, 0), max(math.floor(rows.min()) - margin, 0)
+        c1 = min(math.ceil(cols.max()) + margin, self.blocks[0])
+        r1 = min(math.ceil(rows.max()) + margin, self.blocks[1])
+        if c1 <= c0 or r1 <= r0:
+            return None
+        b = self.block
+        # never a single row or column: the relief has no slope there
+        c0, r0 = min(c0, max(c1 - 2, 0)), min(r0, max(r1 - 2, 0))
+        rgba = self.view.read_raster((c0 * b, r0 * b, (c1 - c0) * b, (r1 - r0) * b), (r1 - r0, c1 - c0), self.overview)
+        return _sample(_premultiplied(rgba), self.to_blocks, box, self.size, (c0, r0), self.nearest)
+
+    def covered(self, box) -> float:
+        """How much of ``box`` (pixels of the print) has the raster under it, 0 to 1."""
+        x0, y0, x1, y1 = box
+        tile = self._tile((x0, y0, max(x1, x0 + 1), max(y1, y0 + 1)))
+        return 0.0 if tile is None else float((tile[..., 3] > 127).mean())
+
+    def strip(self, top: int, width: int, rows: int) -> np.ndarray:
+        out = np.zeros((rows, width, 4), np.uint8)
+        for y in range(top, top + rows, TILE[1]):
+            for x in range(0, width, TILE[0]):
+                box = x, y, min(x + TILE[0], width), min(y + TILE[1], top + rows)
+                tile = self._tile(box)
+                if tile is not None:
+                    out[y - top:box[3] - top, x:box[2]] = tile
+        return out
+
+
+# ------------------------------------------------------------------------------------------------ the drawings
+class _PaperPainter(QPainter):
+    """A painter whose cosmetic pens, which have a width in pixels of the device, are as wide as on the screen. The
+    items written in Python (those of the plugins too) set their pens through it."""
+
+    ppg_k = 1.0
+
+    def setPen(self, pen) -> None:  # noqa: N802 - Qt's name
+        super().setPen(_paper_pen(pen, self.ppg_k) if isinstance(pen, QPen) else pen)
+
+
+def _paper_pen(pen: QPen, k: float) -> QPen:
+    if not pen.isCosmetic():
+        return pen
+    pen, width = QPen(pen), (pen.widthF() or 1.0) * k
+    if width < THINNEST:  # a preview: Qt draws a line of one pixel in steps that begin at the edge of the image, so that
+        colour = pen.color()  # strips do not join; a little wider it does not, and paler it weighs the same
+        colour.setAlphaF(colour.alphaF() * width / THINNEST)
+        pen.setColor(colour)
+        width = THINNEST
+    pen.setWidthF(width)
+    pen.setCosmetic(True)
+    return pen
+
+
+def _text_factor() -> float:
+    """How much larger a font in points is on a screen of 96 dpi than Qt makes it here (a Mac counts 72 in an inch)."""
+    font = QFont()
+    font.setPointSizeF(72.0)
+    return SCREEN_DPI / max(QFontInfo(font).pixelSize(), 1)
+
+
+class _Drawn:
+    """An item of the scene as it goes on the print: in which place, how opaque, over which rows."""
+
+    def __init__(self, item, to_paper: QTransform, k: float, text: float, raster):
+        self.item, self.k, self.opacity = item, k, item.effectiveOpacity()
+        m = item.deviceTransform(to_paper)  # on a screen of 96 dpi, where marks and labels have their size
+        if isinstance(item, (QGraphicsSimpleTextItem, QGraphicsTextItem)) and item.font().pointSizeF() > 0:
+            m = QTransform.fromScale(text, text) * m
+        self.matrix = m * QTransform.fromScale(k, k)
+        self.image = self.dashes = self.outline = None
+        rect = self.matrix.mapRect(item.boundingRect())
+        pen = item.pen() if isinstance(item, QAbstractGraphicsShapeItem) else None
+        margin = k * (2.0 * max(pen.widthF(), 1.0) + 2.0 if pen is not None else 24.0)
+        self.top, self.bottom = rect.top() - margin, rect.bottom() + margin
+        self.left, self.right = rect.left() - margin, rect.right() + margin
+        self.raster, self.pale = raster, False
+        if isinstance(item, QGraphicsSimpleTextItem) and pen.style() == Qt.PenStyle.NoPen:
+            c = item.brush().color()
+            self.pale = min(c.red(), c.green(), c.blue()) >= PALE
+            self.box = math.floor(rect.left()), math.floor(rect.top()), math.ceil(rect.right()), math.ceil(rect.bottom())
+
+    def alive(self) -> bool:
+        return shiboken6.isValid(self.item) and self.item.scene() is not None
+
+    def _outline(self):
+        """A pale label with a dark edge, when it is on the paper: the view has a grey behind it, the paper is white."""
+        if self.pale:
+            self.pale = False  # decided once, the same in every strip
+            if self.raster is None or self.raster.covered(self.box) < COVERED:
+                copy = QGraphicsSimpleTextItem(self.item.text())
+                copy.setFont(self.item.font())
+                copy.setBrush(self.item.brush())
+                copy.setPen(QPen(QColor(INK), 2.0))
+                self.outline = copy
+        return self.outline
+
+    def _path(self):
+        if isinstance(self.item, QGraphicsPathItem):
+            return self.item.path()
+        if isinstance(self.item, QGraphicsLineItem):
+            line = self.item.line()
+            return polyline_path([line.p1(), line.p2()])
+        path = QPainterPath()
+        if isinstance(self.item, QGraphicsRectItem):
+            path.addRect(self.item.rect())
+        else:
+            path.addEllipse(self.item.rect())
+        return path
+
+    def _shape(self, p: _PaperPainter, move: QTransform) -> None:
+        """A path, a rectangle, a line, an ellipse. A dashed line is turned into its dashes once for the whole print: Qt would
+        begin them again at the edge of each strip."""
+        pen, path = _paper_pen(self.item.pen(), self.k), self._path()
+        dashed = pen.style() not in (Qt.PenStyle.NoPen, Qt.PenStyle.SolidLine) and pen.isCosmetic()
+        p.setBrush(self.item.brush() if isinstance(self.item, QAbstractGraphicsShapeItem) else QBrush())
+        QPainter.setPen(p, QPen(Qt.PenStyle.NoPen) if dashed else pen)
+        p.drawPath(path)
+        if dashed:
+            if self.dashes is None:
+                s = QPainterPathStroker()
+                s.setWidth(pen.widthF())
+                s.setCapStyle(pen.capStyle())
+                s.setJoinStyle(pen.joinStyle())
+                s.setMiterLimit(pen.miterLimit())
+                s.setDashPattern(pen.dashPattern())
+                s.setDashOffset(pen.dashOffset())
+                self.dashes = s.createStroke(self.matrix.map(path))
+            p.setWorldTransform(move)
+            p.fillPath(self.dashes, pen.brush())
+
+    def _pixmap(self, p: _PaperPainter, top: int, width: int, rows: int) -> None:
+        item = self.item
+        box = (max(math.floor(self.left), 0), max(math.floor(self.top), top), min(math.ceil(self.right), width),
+               min(math.ceil(self.bottom), top + rows))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            return
+        if self.image is None:
+            self.image = _pixmap_rgba(item.pixmap())
+            q, ratio, at = self.matrix, item.pixmap().devicePixelRatio(), item.offset()
+            place = np.array([[q.m11(), q.m21(), q.dx()], [q.m12(), q.m22(), q.dy()], [0.0, 0.0, 1.0]])
+            place = place @ np.array([[1 / ratio, 0, at.x()], [0, 1 / ratio, at.y()], [0, 0, 1.0]])
+            self.to_image = np.linalg.inv(place)
+            while min(self.image.shape[:2]) >= 2 and np.hypot(self.to_image[:2, 0], self.to_image[:2, 1]).min() > 4:
+                h, w = self.image.shape[:2]  # much finer than the print: halved, the samples then see all of it
+                self.image = cv2.resize(self.image, (max(w // 2, 1), max(h // 2, 1)), interpolation=cv2.INTER_AREA)
+                self.to_image = np.diag([self.image.shape[1] / w, self.image.shape[0] / h, 1.0]) @ self.to_image
+        h, w = self.image.shape[:2]
+        part = _sample(self.image, self.to_image, box, (w, h),
+                       nearest=item.transformationMode() == Qt.TransformationMode.FastTransformation)
+        _draw_rgba(p, part, box[0], box[1] - top)
+
+    def paint(self, p: _PaperPainter, top: int, width: int, rows: int) -> None:
+        if self.bottom < top or self.top > top + rows or self.right < 0 or self.left > width:
+            return
+        item, move = self.item, QTransform.fromTranslate(0, -top)
+        p.save()
+        try:
+            p.setOpacity(self.opacity)
+            if isinstance(item, QGraphicsPixmapItem):
+                self._pixmap(p, top, width, rows)
+                return
+            p.setWorldTransform(self.matrix * move)
+            if isinstance(item, (QGraphicsPathItem, QGraphicsRectItem, QGraphicsLineItem, QGraphicsEllipseItem)) and (
+                    not isinstance(item, QGraphicsEllipseItem) or item.spanAngle() % 5760 == 0):
+                self._shape(p, move)
+                return
+            option = QStyleOptionGraphicsItem()
+            option.exposedRect = item.boundingRect()
+            outline = self._outline()
+            if outline is not None:
+                outline.paint(p, option, None)
+            item.paint(p, option, None)
+        finally:
+            p.restore()
+
+
+def _pixmap_rgba(pixmap) -> np.ndarray:
+    image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
+    rows = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())
+    return rows[:, :image.width() * 4].reshape(image.height(), image.width(), 4).copy()
+
+
+def _draw_rgba(p: QPainter, rgba: np.ndarray, x: int, y: int) -> None:
+    """Premultiplied RGBA, its pixels on those of the device."""
+    rgba = np.ascontiguousarray(rgba)
+    h, w = rgba.shape[:2]
+    image = QImage(rgba.data, w, h, 4 * w, QImage.Format.Format_RGBA8888_Premultiplied)
+    p.setWorldTransform(QTransform())
+    p.drawImage(QPointF(x, y), image)
+
+
+def _items(view, to_paper: QTransform, k: float, raster) -> list[_Drawn]:
+    """The items of the scene that go on the print, from the lowest."""
+    text = _text_factor()
+    tools = {id(it) for it in view.editing_items()}
+    if view._detail_item is not None:  # the raster is read again where its reduced copy is
+        tools.add(id(view._detail_item))
+    under = raster if view.raster_opacity >= 1.0 else None
+    return [_Drawn(it, to_paper, k, text, under)
+            for it in view.scene().items(Qt.SortOrder.AscendingOrder)
+            if it.isVisible() and id(it) not in tools and not it.data(NOT_PRINTED)]
+
+
+# ------------------------------------------------------------------------------------------------ the strips
+def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, strip: int = STRIP) -> Iterator:
+    """The image of ``sheet`` drawn from what ``view`` shows now: ``(top, array)``, RGB, ``strip`` rows at a time, for
+    :func:`~..io.print_sheet.write`. For a plan and for an elevation (``sheet`` made with :meth:`Shown.sheet_fields`);
+    ``crs`` as in :func:`shown`.
+
+    Refused here, before any drawing (``ValueError``, in words for the user): nothing shown, a file of the raster that is
+    gone or changed, a window too wide for a true scale in degrees. The strips are drawn as they are asked for, in the
+    thread of the interface; ``progress`` is told after each, and can cancel. ``RuntimeError`` when the view shows
+    something else meanwhile."""
+    if view.tr is None:
+        raise ValueError(tr("Costruisci prima l'ortofoto o il DEM."))
+    if sheet.kind not in ("plan", "elevation"):
+        raise ValueError(f"kind: plan or elevation, not {sheet.kind!r}")
+    if int(strip) < 1:
+        raise ValueError("strip: one row at least")
+    w, h = print_sheet.pixels(sheet, dpi)
+    win = print_sheet.window(sheet)
+    _check_metres(sheet, _system(view, crs, sheet.kind == "elevation"))
+    sx, sy = (win.x1 - win.x0) / w, (win.y1 - win.y0) / h
+    to_world = _matrix(sheet.transform or (1, 0, 0, 0, 1, 0)) @ np.array([[sx, 0, win.x0], [0, -sy, win.y1], [0, 0, 1.0]])
+    k = float(dpi) / SCREEN_DPI
+    scene = np.diag([1 / k, 1 / k, 1.0]) @ np.linalg.inv(np.linalg.inv(_matrix(view.tr)) @ to_world)
+    raster = _Raster(view, to_world) if view.has_raster() and view.raster_visible else None
+    return _strips(view, _qt(scene), k, raster, (w, h), int(strip), as_progress(progress))
+
+
+def _strips(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], rows: int, progress) -> Iterator:
+    w, h = size
+    shown_tr, base = view.tr, view.pixmap_item
+    drawn = _items(view, to_paper, k, raster)
+    for top in range(0, h, rows):
+        progress(top / h)
+        if view.tr is not shown_tr or not all(d.alive() for d in drawn):
+            raise RuntimeError(tr("La vista è cambiata durante la stampa: ripeti."))
+        n = min(rows, h - top)
+        image = QImage(w, n, QImage.Format.Format_RGB32)
+        image.fill(QColor("white"))
+        p = _PaperPainter(image)
+        p.ppg_k = k
+        try:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            for d in drawn:
+                if d.item is base:
+                    if raster is not None:
+                        p.setOpacity(d.opacity)
+                        _draw_rgba(p, raster.strip(top, w, n), 0, 0)
+                        p.setOpacity(1.0)
+                else:
+                    d.paint(p, top, w, n)
+        finally:
+            p.end()
+        bits = np.frombuffer(image.constBits(), np.uint8).reshape(n, image.bytesPerLine())[:, :4 * w].reshape(n, w, 4)
+        yield top, bits[..., 2::-1].copy()
+    progress(1.0)
+
+
+__all__ = ["Shown", "shown", "plan_source"]
