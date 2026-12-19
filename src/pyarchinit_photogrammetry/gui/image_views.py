@@ -779,6 +779,13 @@ class RasterView(_ZoomView):
         self._view_changed()
         self.raster_loaded.emit()
 
+    def follow_files(self, moved) -> None:
+        """The same raster read from ``moved(path)`` from now on (the project saved in another folder): nothing else of
+        the view changes."""
+        if self.path is not None:
+            self.path = Path(moved(self.path))
+        self._raster_choices = {(kind, str(moved(path))): v for (kind, path), v in self._raster_choices.items()}
+
     def raster_rect(self) -> QRectF:
         """The raster (or the empty frame) shown, in scene pixels."""
         w, h = self._base_size

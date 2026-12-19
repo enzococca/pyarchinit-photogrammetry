@@ -7,6 +7,7 @@ import logging
 import math
 from pathlib import Path
 
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QMenu
 
 from ..io import print_plates
@@ -72,7 +73,8 @@ class PrintActions:
         kept = not self.runner.busy and bool(print_plates.entries(self.doc))  # the plates are there without a view too
         self.a_print_view.setEnabled(source is not None or kept)
         tip = tr("Quello che la vista mostra su un foglio, in scala: anteprima, cartiglio, PDF o PNG, e le tavole del progetto")
-        self.a_print_view.setToolTip(f"{tr('Stampa vista')} (Ctrl+P): {why or tip}")
+        key = self.a_print_view.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+        self.a_print_view.setToolTip(f"{tr('Stampa vista')} ({key}): {why or tip}")
         self.a_print_view.setStatusTip(why or tip)
 
     def _print_crs(self) -> str | None:

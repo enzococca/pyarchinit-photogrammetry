@@ -1682,7 +1682,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         finally:
             self._links_quiet -= 1
 
-    def refresh_all(self, reset_views: bool = False, progress=None) -> None:
+    def refresh_all(self, reset_views: bool = False, progress=None, keep_views: bool = False) -> None:
+        """The window made again from the project. ``keep_views``: nothing was rebuilt (a project saved), the 2D and the 3D
+        view stay on what they show, as they show it."""
         step = progress or (lambda *_a, **_k: None)
         self._probe_reset()  # products may have been built or removed
         self._update_title()
@@ -1692,11 +1694,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         step(0.15, tr("Foto (le miniature arrivano mentre lavori)"))
         self.photos.set_chunk(self.chunk)
         step(0.25, tr("Vista 3D"))
-        self.model_view.set_chunk(self.chunk) if reset_views else self.model_view.set_chunk(self.chunk,
-                                                                                             self.model_view.kind)
+        if not keep_views:
+            self.model_view.set_chunk(self.chunk, None if reset_views else self.model_view.kind)
         self._draw_free_3d()
         step(0.6, tr("Ortofoto e DEM"))
-        self._load_raster()
+        if keep_views and self.ortho_view.tr is not None and (self.ortho_view.path is None or self.ortho_view.path.exists()):
+            self._rustgis_check_rasters()
+            self._update_stale_banner()
+        else:
+            self._load_raster()
         self._update_stack()
         self._capture_states()
         self._update_rebuild_action()
@@ -3200,7 +3206,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._prune_frames()
             self._prune_plan_edits()
             clean = self.history is not None and self.history.unchanged()
+            before = self.doc.files_path
             self.doc.save(path)
+            self._views_follow(before)
             self._add_recent(self.doc.path)
         else:
             self._store_drawings()
@@ -3211,9 +3219,24 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if clean:  # saving writes the ties back as they are read (a marker given its identity back): not an edit
             self.history.rebase()
         self._dirty(False)
-        self.refresh_all()
+        self.refresh_all(keep_views=True)
         self.statusBar().showMessage(tr("Salvato {0}", self.doc.path), 5000)
         return True
+
+    def _views_follow(self, before: Path) -> None:
+        """After *save as*: what the views show of the files folder the project had (``before``) is read from the new one."""
+        old, new = before.resolve(), self.doc.files_path
+
+        def moved(path):
+            try:
+                return new / Path(path).resolve().relative_to(old)
+            except ValueError:  # a file of elsewhere
+                return path
+
+        self.ortho_view.follow_files(moved)
+        self.model_view.paths = {kind: str(moved(path)) for kind, path in self.model_view.paths.items()}
+        if (merged := getattr(self, "_mosaic_view", None)) is not None:
+            self._mosaic_view = (merged[0], str(moved(merged[1])))
 
     def _prune_frames(self) -> None:
         """The drawings of elevations no longer in their chunk out of it, at saving: a removal saved is for good."""

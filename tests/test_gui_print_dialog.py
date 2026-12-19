@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -161,6 +162,7 @@ def make(qapp, said, asked, monkeypatch):
     yield build
     for dlg in made:
         dlg.done(0)  # nothing asked
+        assert not dlg.work.exists()  # its temporary folder
         dlg.deleteLater()
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
@@ -750,6 +752,174 @@ def test_logos_of_a_project_never_saved_are_not_lost_in_silence(make, plan, aske
     asked.answers = [0, 0]
     dlg.reject()
     assert not dlg.isVisible() and pp.block(d)["logos"] == dlg.logos and (pp.folder(d) / dlg.logos[0]).exists()
+
+
+@pytest.fixture
+def fresh(qapp, tmp_path, monkeypatch, said):
+    """The window on a project never saved, with an orthophoto, a DEM, an index, an elevation, a kept DEM and a model; the
+    system's window of the files saves it in ``w.target``."""
+    import shutil
+
+    import trimesh
+
+    from pyarchinit_photogrammetry.core import versions
+    from pyarchinit_photogrammetry.gui import main_window as mw
+
+    d = ppg.Document()
+    ch = d.add_chunk("Saggio 1")
+    ch.crs = UTM
+    for name, dem in (("orthomosaic", False), ("dem", True), ("index", True), ("elevation", False)):
+        _raster(ch.data_dir / f"{name}.tif", dem=dem, w=420 if name == "elevation" else 400)
+    ch._set_product("orthomosaic", ch.data_dir / "orthomosaic.tif")
+    ch._set_product("dem", ch.data_dir / "dem.tif")
+    versions.keep_active(ch, "dem")
+    ch.meta["elevations"] = [{"id": "e1", "name": "Nord", "kind": "elevation", "orthophoto": "elevation.tif", "relief": "none.tif",
+                              "v_is_height": True, "resolution": 0.02, "size": [420, 300], "depth": [-1.0, 1.0],
+                              "bounds": [X0, Y0 - 6, X0 + 8.4, Y0], "crs": UTM,
+                              "frame": {"kind": "plane", "origin": [0, 0, 0], "u_axis": [1, 0, 0], "v_axis": [0, 0, 1]}}]
+    trimesh.creation.box((4.0, 3.0, 1.0)).export(ch.data_dir / "model.ply")
+    ch._set_product("model", ch.data_dir / "model.ply")
+    shutil.copy(ch.data_dir / "model.ply", ch.data_dir / "vecchio.ply")
+    w = mw.MainWindow(d, autoconnect=False)
+    w.runner.show_dialog = False
+    w.resize(1200, 800)
+    w.target = tmp_path / "salvato" / "scavo.ppg"
+    w.target.parent.mkdir()
+    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName", lambda *a, **k: (str(w.target), ""))
+    w.show()
+    qapp.processEvents()
+    yield w
+    w.setWindowModified(False)
+    w.close()
+    w.deleteLater()
+    qapp.processEvents()
+
+
+def _show(w, what):
+    view, ch = w.ortho_view, w.chunk
+    if what == "dem":
+        w._load_raster("dem")
+    elif what == "index":
+        w._load_raster("index", ch.data_dir / "index.tif")
+    elif what == "version":
+        w.show_version("dem", ch.meta["versions"]["dem"][0]["id"])
+    elif what == "elevation":
+        w.show_elevation(ch.meta["elevations"][0])
+    else:
+        view = w.model_view
+        view.show_kind("model")
+        if what == "3d version":
+            view.show_version("model", ch.data_dir / "vecchio.ply", "di prima")
+        view.set_ortho(True, save=False)
+        cam = view.canvas.get_cam()
+        cam.distance *= 0.7
+        view.canvas._put_cam(cam)
+    w.show_view(view)
+    return view
+
+
+def _state(w, view):
+    """What a view shows, its files as they are called in the project."""
+    root = w.doc.files_path.resolve()
+
+    def rel(p):
+        return None if p is None else str(Path(p).resolve().relative_to(root))
+
+    if view is w.model_view:
+        cam = view.canvas.get_cam()
+        return view.kind, {k: rel(p) for k, p in view.paths.items()}, cam.distance, cam.R.tolist(), list(cam.target)
+    z = None if view.z is None else np.nansum(view.z)
+    t = view.transform()
+    return (view.kind, rel(view.path), view.raster_title, w._raster_version, w.drawings_frame, view._dem_range, z,
+            view.raster_visible, view.raster_opacity, t.m11(), view.mapToScene(0, 0).toTuple(), sorted(view.layers))
+
+
+SHOWN = ["dem", "index", "version", "elevation", "3d", "3d version"]
+
+
+@pytest.mark.parametrize("what", SHOWN)
+def test_a_plate_of_a_project_never_saved(qapp, fresh, asked, make, what):
+    """It is saved first, and the view stays on what is being printed."""
+    w = fresh
+    view = _show(w, what)
+    if view is w.ortho_view:
+        view.scale(1.7, 1.7)
+        view.set_raster_opacity(0.6)
+        view.add_line([(X0 + 1, Y0 - 1), (X0 + 2, Y0 - 2)], layer="Di un plugin")
+    qapp.processEvents()
+    before = _state(w, view)
+    source, why = w._print_source()
+    assert not why
+
+    def save():
+        w.save_document()
+        if view is w.ortho_view:  # a disk that keeps the times of the files to two seconds
+            os.utime(view.path, (view.path.stat().st_mtime + 2,) * 2)
+
+    dlg = make(w.doc, source(), save=save)
+    dlg.dpi.setCurrentIndex(0)
+    dlg.fields["title"].setText("Titolo mio")
+    dlg.fields["author"].setText("Ada Esempio")
+    asked.answers = [0]
+    entry = dlg.add_plate()
+    assert entry and entry["name"] == "Titolo mio" and entry["sheet"]["block"]["author"] == "Ada Esempio"
+    assert w.doc.path == w.target.resolve() and _state(w, view) == before and not dlg.source.changed()
+    assert pp.problems(w.doc, [entry]) == {}
+
+
+@pytest.mark.parametrize("what", SHOWN)
+def test_saving_leaves_the_views_on_what_they_show(qapp, fresh, what):
+    w = fresh
+    assert w.save_document()
+    view = _show(w, what)
+    qapp.processEvents()
+    before = _state(w, view)
+    assert w.save_document() and _state(w, view) == before
+    w.target = w.target.with_name("altro.ppg")
+    assert w.save_document(ask=True) and _state(w, view) == before  # in the folder of the new one
+    qapp.processEvents()
+    assert _state(w, view) == before
+
+
+def test_a_raster_rebuilt_before_saving_is_still_refused(qapp, fresh, asked, make, said):
+    w = fresh
+    _show(w, "dem")
+    dlg = make(w.doc, w._print_source()[0](), save=w.save_document)
+    dem = w.chunk.data_dir / "dem.tif"
+    _raster(dem, dem=True)
+    os.utime(dem, (dem.stat().st_mtime + 60,) * 2)
+    asked.answers = [0]
+    assert dlg.add_plate() is None and "cambiato" in said[-1]
+
+
+def test_the_shortcut_is_written_as_the_system_does(fresh):
+    from PySide6.QtGui import QKeySequence
+
+    native = QKeySequence("Ctrl+P").toString(QKeySequence.SequenceFormat.NativeText)
+    fresh.show_view(fresh.ortho_view)
+    assert f"({native})" in fresh.a_print_view.toolTip()
+
+
+def test_what_cannot_be_read_keeps_its_place(make, doc, plan, asked):
+    dlg = _three(make, doc, plan)
+    a, b, c = doc.meta[pp.KEY]
+    doc.meta[pp.KEY] = ["boh", a, {"x": 1}, b, c]
+    dlg.fill_plates(0)
+    dlg.move_plate(1)
+    assert doc.meta[pp.KEY] == ["boh", b, {"x": 1}, a, c]
+    asked.answers = [0]
+    dlg.remove_plate()
+    assert doc.meta[pp.KEY] == ["boh", b, {"x": 1}, c]
+
+
+def test_save_all_names_a_plate_with_half_a_character(make, doc, plan, monkeypatch, tmp_path, asked):
+    dlg = _three(make, doc, plan)
+    doc.meta[pp.KEY][0]["name"] = "Prima\ud800"
+    doc.meta[pp.KEY][1]["sheet"]["block"]["title"] = "Seconda\ud800"
+    dlg.fill_plates(0)
+    asked.answers = [0]
+    _to(monkeypatch, tmp_path / "t.pdf")
+    assert dlg.save_plates() and "carattere" in asked[0] and "2. Seconda" in asked[0]
 
 
 @pytest.mark.parametrize("forward, up, it, en", [

@@ -56,6 +56,10 @@ class PlanSource:
     def __init__(self, view, crs: str | None = None, elevation: dict | None = None, classes=None):
         self.view, self.crs, self.elevation = view, crs, elevation
         self.shown = view_prints.shown(view, crs, elevation, classes)
+        self.settle()
+
+    def settle(self) -> None:
+        """The raster as it is on the disk now is the one shown."""
         self._stamp = self._file()
 
     def _file(self):
@@ -97,6 +101,9 @@ class ModelSource:
 
     def changed(self) -> bool:
         return False
+
+    def settle(self) -> None:
+        pass
 
     def strips(self, sheet, dpi, shown, markers=False, strip=view_prints.STRIP):
         return model_prints.model_source(self.view, sheet, dpi, shown=shown, markers=markers, strip=strip)
@@ -909,7 +916,7 @@ class PrintDialog(QDialog):
         folder = str(self.settings.value("print/folder", "") or "")
         if not folder or not Path(folder).is_dir():
             folder = str(self.document.path.parent if self.document.path is not None else Path.home())
-        stem = " ".join(re.sub(r"[\x00-\x1f\\/:*?\"<>|«»]+", " ", name).split())[:80].strip(". ") or tr("tavola")
+        stem = " ".join(re.sub(r"[\x00-\x1f\ud800-\udfff\\/:*?\"<>|«»]+", " ", name).split())[:80].strip(". ") or tr("tavola")
         text, _ = QFileDialog.getSaveFileName(self, tr("Salva la tavola"), str(Path(folder) / (stem + suffix)),
                                               "PDF (*.pdf)" if suffix == ".pdf" else "PNG (*.png)")
         if not text:
@@ -952,9 +959,12 @@ class PrintDialog(QDialog):
                             "aggiungerne una.")
             if choice(self, "question", tr("Stampa vista"), why, [tr("Salva il progetto")]) is None:
                 return False
+            same = self.source is not None and not self.source.changed()
             try:
                 if self.save is not None:
                     self.save()
+                    if same:  # the view shows the copy of its raster in the new folder
+                        self.source.settle()
             except Exception as exc:  # noqa: BLE001 - said: the window and what was typed stay
                 log.error("Salvataggio non riuscito: %s", exc)
                 message(self, "critical", tr("Stampa vista"), tr("Il progetto non è stato salvato: {0}", reason(exc)))
@@ -1110,10 +1120,18 @@ class PrintDialog(QDialog):
             QApplication.restoreOverrideCursor()
 
     def _set_plates(self, plates: list[dict], row: int) -> None:
-        """The list of the project; what in it is no plate this version knows stays, at the end."""
+        """The plates of the project in another order, one renamed or one less; what in the list is no plate this version
+        knows keeps its place."""
         known = print_plates.entries(self.document)
-        others = [e for e in self.document.meta.get(print_plates.KEY) or () if not any(e is x for x in known)]
-        self.document.meta[print_plates.KEY] = plates + others
+        if len(plates) < len(known):
+            gone = [e for e in known if not any(e is x for x in plates)]
+            known = [e for e in known if not any(e is x for x in gone)]
+        else:
+            gone = []
+        rest = iter(plates)
+        self.document.meta[print_plates.KEY] = [
+            next(rest) if any(e is x for x in known) else e
+            for e in self.document.meta.get(print_plates.KEY) or () if not any(e is x for x in gone)]
         self.modified()
         self.fill_plates(row)
 
