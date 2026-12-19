@@ -484,3 +484,83 @@ def test_a_site_without_a_plan_opens_on_what_it_has(doc, tmp_path):
         assert not browser.errors, browser.errors
     finally:
         browser.close()
+
+
+# ---------------------------------------------------------------------------------------------- a build that stopped
+def test_a_stopped_build_names_the_files_in_the_way(doc, tmp_path, monkeypatch):
+    folder = tmp_path / "s"
+    _stopped(doc, folder, monkeypatch, page=_page())
+    assert site.build_leftovers(folder) == []
+    for n in range(6):
+        (folder / f"nota {n}.txt").write_text("mia")
+    (folder / ".DS_Store").write_text("")
+    assert site.build_leftovers(folder) == [f"nota {n}.txt" for n in range(6)]
+    with pytest.raises(FileExistsError) as e:
+        _build(doc, folder)
+    said = str(e.value)
+    assert "stopped" in said and "nota 0.txt, nota 1.txt, nota 2.txt" in said and "nota 5.txt" not in said
+    assert "3 more" in said and "move" in said and "not a site built by this program" not in said
+    assert (folder / "nota 0.txt").read_text() == "mia"
+    other = tmp_path / "altra"
+    other.mkdir()
+    (other / "tesi.txt").write_text("mia")
+    assert site.build_leftovers(other) == []
+    with pytest.raises(FileExistsError, match="not a site built by this program"):
+        _build(doc, other)
+    (other / ".ppg-publish.json").write_text("{}")  # the record of a publication says it as well
+    assert site.build_leftovers(other) == ["tesi.txt"]
+
+
+# ---------------------------------------------------------------------------------------------- the page alone
+def _images_of(doc, page, tmp_path) -> Path:
+    folder = tmp_path / "copie"
+    folder.mkdir()
+    for f in site_page.image_folder(doc).iterdir():
+        shutil.copyfile(f, folder / f.name)
+    return folder
+
+
+def test_the_page_alone_is_the_one_of_the_site(doc, tmp_path):
+    page = _page(people=[{"name": "Nome Cognome", "photo": _photo(doc)}], surveys={"0": {"it": "Un rilievo",
+                                                                                         "date": "2024"}})
+    products = ["orthomosaic", "units", "proxies", "sections"]
+    built, _ = _build(doc, tmp_path / "s", page=page)
+    folder = tmp_path / "anteprima"
+    notes = site.preview_page(doc, folder, page, _images_of(doc, page, tmp_path),
+                              {"chunks": ["0"], "products": products, "languages": ["it", "en"]}, built=built)
+    assert notes == []
+    for name, lang in (("index.html", "it"), ("en.html", "en")):
+        alone = (folder / name).read_text(encoding="utf-8")
+        assert f'href="map-{lang}.html' in alone and 'href="map.html' not in alone
+        assert alone.replace(f"map-{lang}.html", "map.html") == (built / name).read_text(encoding="utf-8")
+    files = [{f.name: f.read_bytes() for f in (x / "page").iterdir()} for x in (folder, built)]
+    assert files[0] == files[1] and "card-plan.jpg" in files[0]  # the pictures of the cards too
+    for lang, words in (("it", "insieme al sito"), ("en", "with the site")):
+        text = (folder / f"map-{lang}.html").read_text(encoding="utf-8")
+        assert words in text and f'<html lang="{lang}">' in text and "<script" not in text
+        assert site_page.POLICY in text
+
+
+def test_the_page_alone_without_a_site(doc, tmp_path):
+    folder = tmp_path / "anteprima"
+    page = _page(hero=_photo(doc))
+    options = {"chunks": ["0"], "products": ["orthomosaic"], "languages": ["en"]}
+    images = _images_of(doc, page, tmp_path)
+    for built in (None, tmp_path / "nessuno"):  # written again in the same folder: the same page
+        assert site.preview_page(doc, folder, page, images, options, built=built) == []
+        text = (folder / "index.html").read_text(encoding="utf-8")
+        assert "page/hero.jpg" in text and "map-en.html?view=plan" in text and "view=3d" not in text
+        assert not (folder / "page" / "card-plan.jpg").exists() and not (folder / "it.html").exists()
+
+
+def test_the_text_of_a_survey_not_in_the_site_is_told_by_its_name(doc, tmp_path):
+    """The keys of the chunks say nothing to the user; a date alone (the window proposes it) is not told at all."""
+    doc.add_chunk("Saggio lontano")
+    doc.add_chunk("Saggio vicino")
+    page = _page(surveys={"1": {"it": "Una riga"}, "2": {"it": "", "date": "2020"}})
+    (tmp_path / "vuota").mkdir()
+    notes = site.preview_page(doc, tmp_path / "a", page, tmp_path / "vuota", {"chunks": ["0"], "products": ["units"]})
+    assert len(notes) == 1 and "'Saggio lontano'" in notes[0]
+    folder, manifest = _build(doc, tmp_path / "s", chunks=["0"], page=page)
+    assert "lontano" not in json.dumps(manifest)  # it is not published: no name of it in site.json
+    assert notes[0] in site.survey_names(doc, manifest["build"]["notes"])

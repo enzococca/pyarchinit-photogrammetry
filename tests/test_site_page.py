@@ -671,3 +671,30 @@ def test_normalise_keeps_the_date_of_a_survey_only_when_typed():
     assert data["surveys"] == {"1": {"it": "a", "en": "", "date": "2018-05"}, "2": {"it": "b", "en": ""},
                                "3": {"it": "", "en": "", "date": "2018"}, "4": {"it": "", "en": ""}}
     assert normalise(json.loads(json.dumps(data))) == data
+
+
+def test_a_date_cleared_by_the_user_stays_cleared(tmp_path):
+    """An empty date kept for a survey is the choice of showing none: that of the site does not come back."""
+    data = normalise({"surveys": {"1": {"it": "a", "date": ""}, "2": {"it": "b"}}})
+    assert data["surveys"]["1"] == {"it": "a", "en": "", "date": ""} and "date" not in data["surveys"]["2"]
+    manifest = _manifest("ortho")
+    manifest["chunks"] = [{"key": n, "label": f"S{n}", "date": "2020-01-01", "layers": []} for n in (1, 2)]
+    page, notes = _write(tmp_path, {"surveys": data["surveys"]}, manifest)
+    assert "1 gennaio 2020 S2 b S1 a" in page.text and page.text.count("gennaio") == 1 and notes == []
+
+
+def test_unused_images_go_only_those_of_the_page(tmp_path):
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.io.site_page import remove_unused
+
+    doc = ppg.Document()
+    doc.save(tmp_path / "p.ppg")
+    src = tmp_path / "a.png"
+    _image(src)
+    used, person, gone = (add_image(doc, src) for _ in range(3))
+    folder = image_folder(doc)
+    (folder / "appunti.txt").write_text("miei")
+    (folder / "foto.jpg").write_bytes(b"mia")
+    page = normalise({"enabled": False, "cards": {"plan": used}, "people": [{"name": "", "photo": person}]})
+    remove_unused(doc, page)
+    assert {f.name for f in folder.iterdir()} == {used, person, "appunti.txt", "foto.jpg"} and gone

@@ -712,7 +712,8 @@ class WorkspaceTree(QTreeWidget):
                              published["address"])
         if stale:
             it.setForeground(0, QColor(PALETTE["red"]))
-            tip = tr("Da rifare: cambiati dopo il sito {0}", ", ".join(stale)) + "\n" + tip
+            names = ", ".join(tr("pagina iniziale") if x == "page" else x for x in stale)
+            tip = tr("Da rifare: cambiati dopo il sito {0}", names) + "\n" + tip
         it.setToolTip(0, tip + "\n" + tr("Doppio clic: Pubblica sul web"))
         return it
 

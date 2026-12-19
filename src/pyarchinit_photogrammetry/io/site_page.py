@@ -150,10 +150,12 @@ def _languages(value) -> dict:
 
 
 def _survey(value: dict) -> dict:
-    """The line of a survey in both languages and, only when one was typed, its ``date`` as it was typed."""
+    """The line of a survey in both languages and, only when there is one, its ``date`` as it was typed: an empty one is
+    a date the user cleared, and no date is shown then."""
     when = value.get("date")
-    when = _string(when if when is None or isinstance(when, str) else str(when)).strip()
-    return {**_languages(value), **({"date": when} if when else {})}
+    if when is None:
+        return _languages(value)
+    return {**_languages(value), "date": _string(when if isinstance(when, str) else str(when)).strip()}
 
 
 def _day(value: str) -> date | None:
@@ -164,6 +166,11 @@ def _day(value: str) -> date | None:
         return date.fromisoformat((value + "-01-01")[:10])
     except ValueError:
         return None
+
+
+def date_ok(value: str) -> bool:
+    """Whether the page can show the date ``value`` of a survey: one :func:`_day` reads, or none."""
+    return not value.strip() or _day(value.strip()) is not None
 
 
 def _file(value) -> str:
@@ -249,13 +256,36 @@ def _clean(src: Path, stem: Path, side: int) -> Path:
         raise ValueError(f"{src.name}: {e}") from e
 
 
+def clean_copy(src, folder: Path) -> str:
+    """Copy the image ``src`` into ``folder``, cleaned; return the name of the copy, one of its own each time.
+    ValueError, with a text for the user, for an SVG or an unreadable file."""
+    return _clean(Path(src), Path(folder) / f"image-{uuid.uuid4().hex[:12]}", SIDES["hero"]).name
+
+
+_ADDED = re.compile(r"image-[0-9a-f]{12}\.(?:jpg|png)")  # the names :func:`clean_copy` gives
+
+
+def image_names(page: dict) -> set[str]:
+    """The images of the project the content ``page`` names."""
+    page = normalise(page)
+    return {n for n in (page["hero"], page["logo"], *page["cards"].values(), *(p["photo"] for p in page["people"]),
+                        *(x["image"] for x in page["logos"])) if n}
+
+
+def remove_unused(document, page: dict) -> None:
+    """The images made by :func:`add_image` that ``page`` no longer names taken out of the project: no other file."""
+    folder, used = image_folder(document), image_names(page)
+    for f in folder.iterdir() if folder.is_dir() else ():
+        if _ADDED.fullmatch(f.name) and f.name not in used and not f.is_dir():
+            f.unlink(missing_ok=True)
+
+
 def add_image(document, src) -> str:
     """Copy the image ``src`` into the project for the page, cleaned; return the name of the copy, one of its own
     each time. ValueError, with a text for the user, for an SVG, an unreadable file, a project never saved."""
     if document.path is None:
         raise ValueError("save the project first: the images of the page are kept beside it")
-    stem = image_folder(document) / f"image-{uuid.uuid4().hex[:12]}"
-    return _clean(Path(src), stem, SIDES["hero"]).name
+    return clean_copy(src, image_folder(document))
 
 
 # ---------------------------------------------------------------------------------------------- the colours
@@ -283,9 +313,16 @@ def accent_on(background: str, accent: str) -> tuple[str, str]:
     return colour, max(("#ffffff", "#000000"), key=lambda text: _contrast(colour, text))
 
 
+def shown_colours(theme: str, accent: str) -> tuple[str, str, str]:
+    """The background of ``theme``, ``accent`` as it is shown on it and the colour of the text of a button
+    (:func:`accent_on`)."""
+    paper = _COLOURS[theme]["paper"]
+    return (paper, *accent_on(paper, accent))
+
+
 def _colours(page: dict) -> str:
     theme = _COLOURS[page["theme"]]
-    accent, on_accent = accent_on(theme["paper"], page["accent"])
+    _paper, accent, on_accent = shown_colours(page["theme"], page["accent"])
     return (f"{_CSS_MARK}\n:root {{\n  --accent: {accent}; --on-accent: {on_accent}; --paper: {theme['paper']}; "
             f"--line: {theme['line']};\n}}\n")
 
@@ -303,6 +340,11 @@ def _link(value: str) -> str | None:
         return value if parts.scheme == "https" and parts.hostname and "@" not in parts.netloc else None
     except ValueError:
         return None
+
+
+def link_ok(value: str) -> bool:
+    """Whether the page can carry the link ``value`` of a person or of a logo: one :func:`_link` takes, or none."""
+    return not value.strip() or _link(value.strip()) is not None
 
 
 def _anchor(link: str, inner: str, cls: str = "") -> str:
@@ -394,16 +436,16 @@ def _views(manifest: dict) -> list[str]:
 
 
 def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> list[dict]:
-    """The chunks of the site by date (those without one last; the date typed in ``page["surveys"]`` wins over that of
-    the manifest, one not written as :func:`_day` reads it is left out), each with its line there: that of
-    its ``key`` when the manifest gives one, else of its label. Never of its ``id``, which is only its position in the
-    site: the line of another survey would be shown."""
+    """The chunks of the site by date (those without one last; the date in ``page["surveys"]`` wins over that of
+    the manifest, an empty one too: no date; one not written as :func:`_day` reads it is left out), each with its line
+    there: that of its ``key`` when the manifest gives one, else of its label. Never of its ``id``, which is only its
+    position in the site: the line of another survey would be shown."""
     from .site import _scrub
 
     chunks = list(manifest.get("chunks") or [])
     keys = [str(c["key"] if "key" in c else c.get("label", "")) for c in chunks]
     for key, line in page["surveys"].items():
-        if key not in keys and any(v.strip() for v in line.values()):
+        if key not in keys and any(line[lang].strip() for lang in LANGUAGES):  # a date alone, proposed, is no loss
             notes.append(f"page: the text of the survey {_scrub(key, roots)!r} is left out, "
                          "the site has no such survey")
     for key in dict.fromkeys(keys):
@@ -412,10 +454,9 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
             notes.append(f"page: the date of the survey {_scrub(key, roots)!r} is left out, "
                          "write it as YYYY, YYYY-MM or YYYY-MM-DD")
             line.pop("date")
-    out = [{"date": str((page["surveys"].get(key) or {}).get("date") or c.get("date") or ""),
-            "label": str(c.get("label") or ""),
-            "line": page["surveys"].get(key) or {}}
-           for c, key in zip(chunks, keys)]
+    lines = [page["surveys"].get(key) or {} for key in keys]
+    out = [{"date": str(line["date"] if "date" in line else c.get("date") or ""), "label": str(c.get("label") or ""),
+            "line": line} for c, line in zip(chunks, lines)]
     return sorted(out, key=lambda s: (not s["date"], s["date"]))
 
 

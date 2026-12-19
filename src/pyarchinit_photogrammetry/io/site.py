@@ -110,6 +110,7 @@ PAGE_OWN = (VIEWER_PAGE, "it.html", "en.html", "page")
 OWN = ("index.html", MANIFEST, "app", "data", REPORT)  # what a site folder holds: rewritten when built again
 WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
 PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
+LEFTOVERS = 3  # of the files in the way of a build (:func:`build_leftovers`), how many a message names
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
 DECIMALS = 4  # of the coordinates of the drawings: a tenth of a millimetre
 
@@ -639,6 +640,22 @@ def _stopped_build(folder: Path) -> bool:
                           (n in PAGE_OWN and is_ours(folder / n)) for n in names)
 
 
+def build_leftovers(folder: str | os.PathLike) -> list[str]:
+    """The files of the user's in a ``folder`` where a build stopped halfway (it has the temporary folder of a build or
+    the record of the publications, and no ``site.json``): they keep it from being built again. Empty for any other
+    folder, a site and one that never held a build among them."""
+    from .site_page import is_ours
+
+    folder = Path(folder).expanduser()
+    if folder_kind(folder) != "other":
+        return []
+    names = [f.name for f in folder.iterdir() if not _system_file(f.name)]
+    if not any(n.startswith(WORK) or n == PUBLISH_STATE for n in names):
+        return []
+    return sorted(n for n in names if n not in OWN and not n.startswith(WORK) and n != PUBLISH_STATE
+                  and not (n in PAGE_OWN and is_ours(folder / n)))
+
+
 def page_names(languages) -> list[str]:
     """The names of :data:`PAGE_OWN` a site in ``languages`` with a page that presents it writes."""
     return [n for n in PAGE_OWN if n in (VIEWER_PAGE, "page", *(f"{x}.html" for x in list(languages)[1:]))]
@@ -663,6 +680,12 @@ def _prepare(folder: Path, page_languages=None) -> None:
     kind = folder_kind(folder)
     if kind == "file":
         raise FileExistsError(f"{folder} is a file: choose a folder")
+    left = build_leftovers(folder) if kind == "other" else []
+    if left:
+        more = f" and {len(left) - LEFTOVERS} more" if len(left) > LEFTOVERS else ""
+        raise FileExistsError(f"a build of the site stopped halfway in {folder}, and files not written by this program "
+                              f"are in the way: {', '.join(left[:LEFTOVERS])}{more}. Nothing was touched: move them "
+                              "and build the site again")
     if kind == "other":
         raise FileExistsError(f"{folder} holds other files and is not a site built by this program: "
                               "it was left as it is, choose another folder")
@@ -742,6 +765,89 @@ def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict
         return site_page.write_page(folder, page, facts, site_page.image_folder(document),
                                     roots=_page_roots(document, roots),
                                     pictures=site_page.default_pictures(folder, page, facts, Path(tmp)))
+
+
+def survey_names(document, notes: list[str]) -> list[str]:
+    """``notes`` of a page, to show to the user, with the labels of the chunks of ``document`` where they name a survey
+    by its key. Never for ``site.json``: a chunk that is not published has no name there."""
+    labels = {repr(str(ch.key)): repr(str(ch.label)) for ch in document.chunks}
+    return [re.sub(r"(?<=the survey )'\d+'", lambda m: labels.get(m.group(), m.group()), n) for n in notes]
+
+
+_PREVIEW_VIEW = {  # what the buttons of the page open when it is looked at alone
+    "it": ("La mappa e il 3D", "La mappa e il 3D arrivano insieme al sito: costruiscilo da «Pubblica sul web» per "
+                               "vederli qui.", "Torna alla pagina"),
+    "en": ("The map and the 3D", "The map and the 3D come with the site: build it from “Publish on the web” to see "
+                                 "them here.", "Back to the page"),
+}
+
+
+def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, options: dict, built=None) -> list[str]:
+    """Write in ``folder`` the page ``page`` alone (:func:`.site_page.write_page`), to look at it before the site is
+    built: as a build with ``options`` (those of ``record_site``: ``chunks`` as keys, ``products``, ``rasters``,
+    ``languages``, ``title``, ``timeline``) would write it. ``images``: the folder of its images; ``built``: the folder
+    of the site built last, for the pictures of the cards no one chose. Its buttons lead to a short page that says the
+    viewer comes with the site. Return the notes."""
+    from . import site_page
+
+    folder, page = Path(folder), site_page.normalise(page)
+    folder.mkdir(parents=True, exist_ok=True)
+    chosen, products = set(options.get("chunks") or []), set(options.get("products") or [])
+    languages = list(options.get("languages") or LANGUAGES)
+    roots = _private_roots(document)
+    layers = {"orthomosaic": ("ortho", "image"), "dem": ("dem", "image"), "units": ("units", "vector"),
+              "drawings": ("drawings", "vector"), "model": ("model", "tiles"), "cloud": ("cloud", "points"),
+              "proxies": ("volumes", "volumes")}
+    layers.update({"looks": ("looks", "looks")} if "proxies" in products else {})  # they need the volumes
+    chunks = []
+    for ch in document.chunks:
+        if str(ch.key) not in chosen:
+            continue
+        have = [p for p in chunk_products(ch) if p in products]
+        chunks.append({"key": str(ch.key), "label": _scrub(str(ch.label), roots),
+                       "date": chunk_date(ch) if options.get("timeline") else None,
+                       "layers": [dict(zip(("id", "type"), layers[p])) for p in have if p in layers],
+                       "sections": [{}] if "sections" in have else []})
+    if options.get("rasters") and chunks:
+        chunks[0]["layers"].append({"id": "raster", "type": "image"})
+    name = options.get("title") or (document.meta or {}).get("sito") or \
+        (Path(document.path).stem if document.path else "Rilievo")
+    facts = {"title": _scrub(str(name), roots), "languages": languages, "chunks": chunks}
+    with tempfile.TemporaryDirectory(prefix=WORK) as tmp:
+        pictures = {}
+        try:
+            manifest = json.loads((Path(built) / MANIFEST).read_text(encoding="utf-8")) if built is not None else {}
+            if manifest.get("licence"):
+                facts["licence"] = manifest["licence"]
+            pictures = site_page.default_pictures(Path(built), page, manifest, Path(tmp)) if manifest else {}
+        except Exception as exc:  # noqa: BLE001 - a site gone or half written: the page is shown without its pictures
+            log.info("pictures of the site built last not read: %s", exc)
+        notes = site_page.write_page(folder, page, facts, images, roots=_page_roots(document, roots),
+                                     pictures=pictures)
+    for n, lang in enumerate(languages):
+        path = folder / ("index.html" if n == 0 else f"{lang}.html")
+        text = path.read_text(encoding="utf-8")  # a quote typed by the user is escaped: these are our links
+        path.write_text(text.replace('href="map.html', f'href="map-{lang}.html'), encoding="utf-8")
+        title, words, back = _PREVIEW_VIEW[lang]
+        (folder / f"map-{lang}.html").write_text(f"""<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{site_page.POLICY}">
+<title>{title}</title>
+<link rel="stylesheet" href="{site_page.FOLDER}/colours.css">
+<link rel="stylesheet" href="app/page.css">
+</head>
+<body>
+<main><section><div class="wide"><h2>{title}</h2>
+<p>{words}</p>
+<p class="buttons"><a class="button" href="{path.name}">{back}</a></p>
+</div></section></main>
+</body>
+</html>
+""", encoding="utf-8")
+    return survey_names(document, notes)
 
 
 def _lookup(mapping, chunk):
@@ -1870,7 +1976,6 @@ def site_stale(document, record: dict) -> list[str]:
 
 
 __all__ = ["export_site", "build_notes", "chunk_date", "server", "Preview", "folder_kind", "chunk_products",
-           "site_sources", "page_state", "page_clash", "record_site", "site_record", "site_folder", "site_stale",
-           "site_size", "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB", "LANGUAGES", "MANIFEST", "FORMAT",
-           "FORMAT_VERSION",
-           "META_KEY"]
+           "site_sources", "page_state", "page_clash", "build_leftovers", "preview_page", "survey_names", "record_site",
+           "site_record", "site_folder", "site_stale", "site_size", "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB",
+           "LANGUAGES", "MANIFEST", "FORMAT", "FORMAT_VERSION", "META_KEY"]
