@@ -350,3 +350,106 @@ def test_a_png_is_written_while_the_window_answers(doc, tmp_path, monkeypatch):
     with pytest.raises(Cancelled):
         ps.write([sheet], [_noise(sheet, 50)], tmp_path / "b.png", 50, progress)
     assert [p.name for p in tmp_path.glob("*.p*") if p.is_file()] == ["a.png"] and not list(tmp_path.glob(".*"))
+
+
+# ------------------------------------------------------------------------------- a plate made before the page changed
+def _logo_of(doc, size=(200, 600)) -> str:
+    pp.folder(doc).mkdir(parents=True, exist_ok=True)
+    path = pp.folder(doc) / "nuovo.png"
+    Image.new("RGB", size, (10, 90, 160)).save(path)
+    name = pp.add_logo(path, pp.folder(doc))
+    path.unlink()
+    return name
+
+
+def _measured(path, sheet):
+    """On the PDF, in mm: the targets, the crosses, the texts of the grid, the bar, the place of the view."""
+    pypdf = pytest.importorskip("pypdf")
+    from test_print_sheet import _crosses, blobs, read_pdf
+
+    page, area = read_pdf(path)[0], ps.drawing_area(sheet)
+    x, y, w, h, pw, ph = max(page["images"], key=lambda i: i[4])
+    assert (x, y, w, h) == pytest.approx(area, abs=0.01)
+    image = max((i.image for i in pypdf.PdfReader(path).pages[0].images), key=lambda i: i.size[0]).convert("RGB")
+    assert image.size == (pw, ph)
+    spots = [(x + c / pw * w, y + r / ph * h) for c, r in blobs(np.asarray(image))]
+    bars = [r for r in page["rects"] if r[1] > y + h and r[3] < 3 and r[2] < 60 and r[0] > 120]
+    bar = max(r[0] + r[2] for r in bars) - min(r[0] for r in bars)
+    return spots, _crosses(page, area), page["texts"], bar, area
+
+
+CHANGES = ["logo removed", "taller block", "lower block"]
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+@pytest.mark.parametrize("kind", ["plan", "elevation"])
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_plate_outlives_the_page_it_was_made_for(doc, tmp_path, monkeypatch, change, kind, hidden):
+    """Another room for the view: the targets stay on their crosses and values, 2 m stay 2 m, the bar as long as it says."""
+    import math
+
+    from test_print_sheet import view
+
+    real = ps._left_cell
+
+    def taller(*a):
+        high, items = real(*a)
+        return high + 17.3, items
+
+    centre = (400010.0, 4500020.0) if kind == "plan" else (4.0, 12.0)
+    block = ps.TitleBlock("Saggio 1", "Pianta", "Autrice Inventata", "Museo Inventato", "19/12/2026", "EPSG:32633", "mare")
+    if change == "logo removed":
+        block = dataclasses.replace(block, logos=(str(pp.folder(doc) / _logo_of(doc)),))
+    sheet = ps.Sheet(kind=kind, paper="A4", scale=50, centre=centre, block=block, north=0.0 if kind == "plan" else None,
+                     show_coordinates=not hidden, legend=_sheet().legend)
+    if change == "lower block":
+        monkeypatch.setattr(ps, "_left_cell", taller)
+    before = ps.drawing_area(sheet)
+    (cx, cy), marks = centre, [(centre[0] - 2, centre[1] - 2), (centre[0] + 2, centre[1] + 2)]
+    entry = pp.add(doc, sheet, view(sheet, 150, marks), 150, "Di allora", "2026-12-19")
+    doc.save()
+    doc = ppg.Document.open(doc.path)
+    entry = pp.entries(doc)[0]
+    if change == "logo removed":
+        (pp.folder(doc) / entry["sheet"]["block"]["logos"][0]).unlink()
+    monkeypatch.setattr(ps, "_left_cell", taller if change == "taller block" else real)
+    now = pp.sheet_of(doc, entry)
+    assert abs(ps.drawing_area(now)[3] - before[3]) > 3  # mm: much more than the pixels that are tolerated
+    assert pp.resolution_of(doc, entry) == 150 and pp.problems(doc, [entry]) == {}
+    spots, crosses, texts, bar, (x, y, w, h) = _measured(pp.write(doc, [entry], tmp_path / "a.pdf"), now)
+    assert len(spots) == 2 and spots[1][0] - spots[0][0] == pytest.approx(80, abs=0.2)
+    assert spots[0][1] - spots[1][1] == pytest.approx(80, abs=0.2)
+    assert bar == pytest.approx(40, abs=0.05) and any(t[0] == "2 m" for t in texts)
+    for at, (px, py) in zip(spots, marks):
+        assert at == pytest.approx((x + w / 2 + (px - cx) * 20, y + h / 2 + (cy - py) * 20), abs=0.2)
+        assert min(math.dist(at, c) for c in crosses) < 0.25
+    # the values beside the targets, as they were
+    size = ps.VALUE_SIZE
+    under = {t[0]: t[1] + ps.text_width(t[0], size) / 2 for t in texts if t[2] > y + h and t[2] < y + h + 6}
+    if kind == "plan" and hidden:
+        assert not under or not any(t.endswith((" E", " X")) for t in under)  # crosses without values
+        return
+    names = ("400008", "400012") if kind == "plan" else ("2", "6")
+    for at, name in zip(spots, names):
+        found = [v for k, v in under.items() if k.split()[0] == name]
+        assert found and found[0] == pytest.approx(at[0], abs=0.25), under
+
+
+def test_the_room_of_a_plate_is_kept_and_compared(doc):
+    entry = _bar(doc, 150)
+    assert entry["area"] == pytest.approx(ps.drawing_area(_sheet())[2:])
+    for wrong in ([entry["area"][0] / 2, entry["area"][1] / 2], [entry["area"][0] + 2, entry["area"][1]]):
+        with pytest.raises(ValueError, match="scale"):
+            pp.resolution_of(doc, {**entry, "area": wrong})
+    for none in (None, 3, [1], ["a", "b"], [0, 5], [float("nan"), 2], [True, True]):
+        assert pp.resolution_of(doc, {**entry, "area": none}) == 150  # as a plate of before: the page of today
+
+
+def test_a_logo_that_is_gone_is_counted(doc):
+    name = _logo_of(doc)
+    entry = _add(doc, block=ps.TitleBlock("Saggio", logos=(str(pp.folder(doc) / name),)))
+    assert pp.lost_logos(doc, entry) == 0
+    (pp.folder(doc) / name).write_bytes(b"non un'immagine")
+    assert pp.lost_logos(doc, entry) == 1
+    (pp.folder(doc) / name).unlink()
+    assert pp.lost_logos(doc, entry) == 1 and pp.lost_logos(doc, _add(doc)) == 0

@@ -149,6 +149,7 @@ def add(document, sheet: Sheet, strips, dpi: float | None = None, name: str = ""
     stem = f"tavola-{uuid.uuid4().hex[:12]}"
     part = where / f".{stem}.part"
     try:
+        area = [float(v) for v in print_sheet.drawing_area(sheet)[2:]]
         size = print_sheet.pixels(sheet, dpi)
         print_sheet._make_folder(where, made)
         part.touch(exist_ok=False)  # it can be written there: known before the long work
@@ -171,7 +172,8 @@ def add(document, sheet: Sheet, strips, dpi: float | None = None, name: str = ""
         if not done:
             print_sheet._discard(part, made)
     entry = {"id": stem.rpartition("-")[2], "name": " ".join(str(name or sheet.block.title).split()),
-             "date": date or _date.today().isoformat(), "dpi": dpi, "image": image, "sheet": _data(sheet)}
+             "date": date or _date.today().isoformat(), "dpi": dpi, "area": area, "image": image,
+             "sheet": _data(sheet)}
     document.meta[KEY] = [*(document.meta.get(KEY) or ()), entry]
     return entry
 
@@ -210,11 +212,19 @@ def _opened(document, entry: dict):
         raise ValueError(f"the image of the plate {entry.get('name')!r} cannot be read: {path.name}") from e
 
 
+def _area(entry: dict) -> tuple[float, float] | None:
+    """Width and height on the page, mm, of the view of a plate when it was made; None when the entry does not say it."""
+    value = entry.get("area")
+    found = [_number(v) for v in value] if isinstance(value, (list, tuple)) else []
+    return tuple(found) if len(found) == 2 and None not in found else None
+
+
 def resolution_of(document, entry: dict) -> float:
     """The dots per inch a plate was kept with: its scale on the paper hangs on them, so they are never supposed. They are
     written in the file of the image (:func:`add`); those of ``entry``, when it has them, must be the same within 0.5 %,
-    and the image as large as :func:`~.print_sheet.pixels` says, within :data:`SLACK` pixels. ``ValueError`` when it is
-    not so, or the file cannot be read: such a plate is not printed. Only the head of the file is read."""
+    and the image as large as the room the view had on the page when it was made (``area`` of the entry, mm; without it
+    the one it has today), within :data:`SLACK` pixels. ``ValueError`` when it is not so, or the file cannot be read: such
+    a plate is not printed. Only the head of the file is read."""
     with _opened(document, entry) as im:
         written, size = _number((im.info.get("dpi") or (None,))[0]), im.size
     said = _number(entry.get("dpi"))
@@ -222,7 +232,8 @@ def resolution_of(document, entry: dict) -> float:
         written = float(round(written))  # a PNG keeps whole dots per metre
     dpi = said or written
     if dpi is not None and (written is None or abs(written - dpi) <= 0.005 * dpi):
-        w, h = print_sheet.pixels(sheet_of(document, entry), dpi)
+        area = _area(entry) or print_sheet.drawing_area(sheet_of(document, entry))[2:]
+        w, h = (round(v / 25.4 * dpi) for v in area)
         if abs(size[0] - w) <= SLACK and abs(size[1] - h) <= SLACK:
             return dpi
     raise ValueError(f"the image of the plate {entry.get('name')!r} does not agree with its sheet: its scale would not be true")
@@ -230,8 +241,9 @@ def resolution_of(document, entry: dict) -> float:
 
 def image_of(document, entry: dict, dpi: float | None = None):
     """The image of the view of a plate, of Pillow, at the size :func:`~.print_sheet.pixels` asks for: at the resolution it
-    was kept with, or reduced to ``dpi`` for a preview. The pixel or two it may have more or less are cut or left white: it
-    is never stretched. ``ValueError`` when it cannot be read or its scale is not sure (:func:`resolution_of`)."""
+    was kept with, or reduced to ``dpi`` for a preview. Where the page gives the view another room than when the plate
+    was made (a logo is gone, a later version), it stays about the same centre, cut or with white around: never
+    stretched, so that the grid, the values and the bar are true. ``ValueError`` when it cannot be read or its scale is not sure (:func:`resolution_of`)."""
     from PIL import Image
 
     sheet, kept = sheet_of(document, entry), resolution_of(document, entry)
@@ -245,6 +257,11 @@ def image_of(document, entry: dict, dpi: float | None = None):
     if dpi is not None and dpi < kept:
         im = im.resize(print_sheet.pixels(sheet, dpi), Image.Resampling.BOX)
     return im
+
+
+def lost_logos(document, entry: dict) -> int:
+    """How many logos of a plate are missing or cannot be read: it is printed without them."""
+    return sum(print_sheet._logo(path) is None for path in sheet_of(document, entry).block.logos)
 
 
 def problems(document, plates, progress=None) -> dict[int, str]:
@@ -308,4 +325,5 @@ def remove_unused(document) -> None:
 
 
 __all__ = ["KEY", "BLOCK", "FOLDER", "folder", "entries", "unreadable", "number_of", "named", "block", "add_logo", "add",
-           "sheet_of", "size_on_disk", "resolution_of", "image_of", "problems", "write", "copy_logos", "remove_unused"]
+           "sheet_of", "size_on_disk", "resolution_of", "image_of", "lost_logos", "problems", "write",
+           "copy_logos", "remove_unused"]

@@ -1021,6 +1021,8 @@ class PrintDialog(QDialog):
         left.addWidget(self.plates_note)
         self.plates_bad = _note("", True)
         left.addWidget(self.plates_bad)
+        self.plate_said = _note("", True)  # of the plate chosen
+        left.addWidget(self.plate_said)
         grid = QGridLayout()
         self.b_up = self._button(None, tr("Su"), lambda: self.move_plate(-1))
         self.b_down = self._button(None, tr("Giù"), lambda: self.move_plate(1))
@@ -1082,6 +1084,9 @@ class PrintDialog(QDialog):
         self.b_up.setEnabled(some and row > 0)
         self.b_down.setEnabled(some and row < len(plates) - 1)
         self.b_all.setEnabled(bool(plates))
+        lost = print_plates.lost_logos(self.document, plates[row]) if some else 0
+        _put(self.plate_said, tr("Un logo di questa tavola non si trova più: si stampa senza.") if lost == 1 else
+             tr("{0} loghi di questa tavola non si trovano più: si stampa senza.", lost) if lost else "")
         if not some:
             self.plate_page.pixmap = None
             self.plate_page.say(tr("Nessuna tavola"))
@@ -1169,8 +1174,10 @@ class PrintDialog(QDialog):
             return None
         out = self._run(tr("Stampa vista"), lambda p: print_plates.write(self.document, plates, path, p))
         if out is not None:
-            self._say(tr("Salvata: {0}", path.name) if len(plates) == 1 else
-                      tr("{0} tavole salvate: {1}", len(plates), path.name), path)
+            said = tr("Salvata: {0}", path.name) if len(plates) == 1 else tr("{0} tavole salvate: {1}", len(plates), path.name)
+            if any(print_plates.lost_logos(self.document, e) for e in plates):
+                said += " - " + tr("senza i loghi che non si trovano più")
+            self._say(said, path)
         return out
 
     def _tab_changed(self, _index: int = 0) -> None:

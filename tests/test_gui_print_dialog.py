@@ -693,6 +693,23 @@ def test_a_plate_of_unsure_scale_is_said_and_not_printed(make, doc, plan, monkey
     assert dlg.save_plates() is None and "2. Seconda: " in asked[0] and "la scala non sarebbe" in asked[0]
 
 
+def test_a_plate_whose_logo_is_gone_is_printed_with_a_note(make, doc, plan, monkeypatch, tmp_path, asked):
+    pp.folder(doc).mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (200, 600), (10, 90, 160)).save(tmp_path / "l.png")
+    dlg = make(doc, _plan(plan))
+    dlg.dpi.setCurrentIndex(0)
+    dlg.add_logo(tmp_path / "l.png")
+    assert dlg.add_plate()
+    dlg.tabs.setCurrentIndex(1)
+    dlg._plate_chosen(0)
+    assert dlg.plate_said.isHidden()
+    (pp.folder(doc) / pp.entries(doc)[0]["sheet"]["block"]["logos"][0]).unlink()
+    dlg._plate_chosen(0)
+    assert "logo" in dlg.plate_said.text() and not dlg.plate_said.isHidden() and dlg.plate_page.pixmap is not None
+    _to(monkeypatch, tmp_path / "t.pdf")
+    assert dlg.save_plates() == tmp_path / "t.pdf" and not asked and "senza" in dlg.said.text()
+
+
 def test_a_wrong_title_block_does_not_stop_the_window(make, doc, plan):
     doc.meta[pp.BLOCK] = {"logos": 4, "author": ["x"], "paper": "A9", "language": "zz"}
     dlg = make(doc, _plan(plan))
