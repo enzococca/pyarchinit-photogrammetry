@@ -54,6 +54,9 @@ class SceneData:
     others: list = field(default_factory=list)
     others_opacity: float = 1.0
     notes: list = field(default_factory=list)  # short lines for the log (looks of the hypotheses not shown)
+    # the survey under the looks of the hypotheses (view proxies_looks): the chunk's model as a SceneData of its own
+    # (textured or coloured, same offset), faded by ``others_opacity``; None: nothing under them
+    context: "SceneData | None" = None
 
     def to_display(self, pts) -> np.ndarray:
         """Scene coordinates -> the coordinates shown (heights exaggerated)."""
@@ -126,6 +129,8 @@ def exaggerated(sd: SceneData, factor: float) -> SceneData:
         out.others = [shown_layer(ly, out.to_display) for ly in sd.others]
     if sd.drawing is not None:
         out.drawing = out.to_display(sd.drawing)
+    if sd.context is not None:
+        out.context = dataclasses.replace(sd.context, mesh_vertices=shown(sd.context.mesh_vertices))
     return out
 
 
@@ -435,33 +440,21 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
         sd.texture, uv = display_texture(chunk, mesh.texcoords, mesh.texnumber)  # pages side by side
         sd.mesh_uv = uv.reshape(-1, 2).astype(np.float32)
     elif kind == "proxies":
-        import trimesh
-
-        from ..archaeo.proxies import VIRTUAL_OPACITY, file_path, is_virtual
-
-        V, F, C, A, n = [], [], [], [], 0
-        for i, entry in enumerate(chunk.meta.get("proxies", [])):
-            path = file_path(chunk.data_dir, entry)
-            if not path.exists():
-                continue
-            m = trimesh.load(str(path), process=False, force="mesh")
-            virtual = is_virtual(entry)  # a reconstructive hypothesis: the USV colour, translucent
-            V.append((np.asarray(m.vertices, float) - off).astype(np.float32))
-            F.append(np.asarray(m.faces) + n)
-            colour = VIRTUAL_RGB if virtual else PROXY_COLORS[i % len(PROXY_COLORS)]
-            C.append(np.repeat(colour[None], len(m.vertices), 0))
-            A.append(np.full(len(m.vertices), VIRTUAL_OPACITY if virtual else 1.0, np.float32))
-            n += len(m.vertices)
-        if V:
-            sd.mesh_vertices, sd.mesh_faces, sd.mesh_colors = np.vstack(V), np.vstack(F), np.vstack(C)
-            alpha = np.concatenate(A)
+        volumes = _proxy_volumes(chunk, off)
+        if volumes is not None:
+            sd.mesh_vertices, sd.mesh_faces, sd.mesh_colors, alpha = volumes
             sd.mesh_opacity = alpha if (alpha < 1.0).any() else None
     elif kind == "proxies_looks":  # the hypotheses with their looks, all in one texture atlas (gui.scene_looks)
-        from .scene_looks import looks_scene
+        from . import scene_looks
 
-        v, f, uv, atlas, sd.notes = looks_scene(chunk, off)
-        if len(f):
+        v, f, uv, atlas, sd.notes = scene_looks.looks_scene(chunk, off)
+        if len(f) and atlas is not None:
             sd.mesh_vertices, sd.mesh_faces, sd.mesh_uv, sd.texture = v, f, uv, atlas
+        elif len(f):  # the atlas could not be written: the volumes in their plain colours, opaque (no looks)
+            volumes = _proxy_volumes(chunk, off)
+            if volumes is not None:
+                sd.mesh_vertices, sd.mesh_faces, sd.mesh_colors, _alpha = volumes
+        sd.context = _survey(chunk, off, W, max_faces, max_textured_faces)
     elif kind == "tin":  # the TIN (engine.tin) as a mesh coloured by height
         from ..engine.tin import chunk_tin
 
@@ -529,6 +522,66 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
     if region is not None:
         sd.region = W(chunk.to_internal(region.corners()))
     return sd
+
+
+def _proxy_volumes(chunk, off):
+    """``(vertices, faces, colours, opacity per vertex)`` of the volumes of ``chunk.meta["proxies"]`` (world minus
+    ``off``): an excavated unit in its :data:`PROXY_COLORS`, a hypothesis in :data:`VIRTUAL_RGB` and translucent
+    (the view of the looks, when its atlas cannot be written, takes them opaque);
+    None without any volume."""
+    import trimesh
+
+    from ..archaeo.proxies import VIRTUAL_OPACITY, file_path, is_virtual
+
+    V, F, C, A, n = [], [], [], [], 0
+    for i, entry in enumerate(chunk.meta.get("proxies", [])):
+        path = file_path(chunk.data_dir, entry)
+        if not path.exists():
+            continue
+        m = trimesh.load(str(path), process=False, force="mesh")
+        virtual = is_virtual(entry)  # a reconstructive hypothesis: the USV colour, translucent
+        V.append((np.asarray(m.vertices, float) - off).astype(np.float32))
+        F.append(np.asarray(m.faces) + n)
+        colour = VIRTUAL_RGB if virtual else PROXY_COLORS[i % len(PROXY_COLORS)]
+        C.append(np.repeat(colour[None], len(m.vertices), 0))
+        A.append(np.full(len(m.vertices), VIRTUAL_OPACITY if virtual else 1.0, np.float32))
+        n += len(m.vertices)
+    if not V:
+        return None
+    return np.vstack(V), np.vstack(F), np.vstack(C), np.concatenate(A)
+
+
+def _survey(chunk, off, W, max_faces: int, max_textured_faces: int) -> "SceneData | None":
+    """The survey under the looks: the chunk's textured model (as the view ``model_textured`` shows it, when
+    :func:`_textured_model` allows it), else its coloured model (:func:`display_model`, at most ``max_faces``
+    faces), else None. ``W``: internal coordinates -> scene coordinates (minus ``off``)."""
+    model = chunk.product_path("model")
+    if model is None or not model.exists():
+        return None
+    image = chunk.product_path("model_textured")
+    if image is not None and image.suffix.lower() != ".obj" and _textured_model(chunk, max_textured_faces):
+        from ..engine.texturing import display_texture
+        from ..io.mesh_ply import read_mesh
+
+        mesh = read_mesh(model)
+        faces = np.asarray(mesh.faces)
+        out = SceneData(off, kind="model_textured")
+        out.mesh_vertices = W(mesh.xyz)[faces].reshape(-1, 3)
+        out.mesh_faces = np.arange(len(faces) * 3).reshape(-1, 3)
+        out.texture, uv = display_texture(chunk, mesh.texcoords, mesh.texnumber)
+        out.mesh_uv = uv.reshape(-1, 2).astype(np.float32)
+        return out
+    mesh = display_model(chunk, max_faces)
+    if mesh is None or not len(mesh.faces):
+        return None
+    faces = np.asarray(mesh.faces)
+    if len(faces) > max_faces:
+        faces = faces[np.random.default_rng(0).choice(len(faces), max_faces, replace=False)]
+    out = SceneData(off, kind="model", mesh_vertices=W(mesh.vertices), mesh_faces=faces)
+    vc = getattr(mesh.visual, "vertex_colors", None)
+    if vc is not None and len(vc) == len(mesh.vertices) and np.ptp(vc[:, :3]) > 0:
+        out.mesh_colors = np.asarray(vc)[:, :3].astype(np.uint8)
+    return out
 
 
 def display_model(chunk, max_faces: int = 600_000, path=None):

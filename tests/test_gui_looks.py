@@ -1,0 +1,207 @@
+"""The view «Ricostruzioni (aspetto)» of the 3D view: the looks of the reconstructive hypotheses drawn with their
+images over the survey of the chunk, the opacity slider fading the survey only, the notes of the looks in the log.
+Software renderer, offscreen; the chunk, its model and its look are made in the test (invented data)."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from test_scene_looks import _set_image, _solid
+from test_site_reconstructions import _doc
+
+RED = (220, 20, 20)  # the look
+GREEN = (40, 210, 40)  # the survey (vertex colours of the model)
+
+
+def _with_model(tmp_path):
+    """The project of the looks with one hypothesis (US 14, its look in red) and a model under it: a green plane a
+    little below the bottom of the volume, wider than it."""
+    from pyarchinit_photogrammetry.io.mesh_ply import write_mesh_ply
+
+    doc, ch = _doc(tmp_path)
+    ch.meta["proxies"] = ch.meta["proxies"][1:]  # the excavated unit (its colour is red too) left out
+    _set_image(ch, ch.meta["proxies"][0], _solid(RED))
+    n = 21
+    x, y = np.meshgrid(np.linspace(999.0, 1009.0, n), np.linspace(4996.0, 5006.0, n))
+    xyz = np.column_stack([x.ravel(), y.ravel(), np.full(n * n, 99.7)])
+    faces = []
+    for r in range(n - 1):
+        for c in range(n - 1):
+            a = r * n + c
+            faces += [[a, a + 1, a + n + 1], [a, a + n + 1, a + n]]
+    path = write_mesh_ply(ch.data_dir / "model.ply", xyz, np.asarray(faces), np.tile(np.array(GREEN, np.uint8),
+                                                                                       (n * n, 1)))
+    ch._set_product("model", path)
+    doc.save()
+    return doc, ch
+
+
+@pytest.fixture
+def app(tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "settings"))
+    return app
+
+
+@pytest.fixture
+def view(app, monkeypatch):
+    monkeypatch.setenv("PPG_RENDERER", "software")
+    from pyarchinit_photogrammetry.gui.model_view import ModelView
+
+    mv = ModelView()
+    mv.resize(640, 480)
+    mv.show()
+    app.processEvents()
+    yield mv
+    mv.close()
+
+
+def _image(mv, app) -> np.ndarray:
+    """What the canvas shows, RGB."""
+    app.processEvents()
+    img = mv.canvas.grab().toImage()
+    from PySide6.QtGui import QImage
+
+    img = img.convertToFormat(QImage.Format.Format_RGB888)
+    w, h = img.width(), img.height()
+    return np.frombuffer(img.constBits(), np.uint8, img.bytesPerLine() * h).reshape(h, -1)[:, :3 * w].reshape(h, w, 3).copy()
+
+
+def _is(img, rgb, tol=60) -> np.ndarray:
+    return (np.abs(img.astype(int) - np.asarray(rgb, int)) < tol).all(axis=2)
+
+
+def _show_looks(mv, ch, app) -> np.ndarray:
+    mv.set_chunk(ch, "proxies_looks")
+    assert mv.kind == "proxies_looks"
+    mv.canvas.top_view()
+    mv.canvas.cam.distance *= 4  # the view frames the looks: farther, the survey around them shows
+    mv.canvas.redraw()
+    return _image(mv, app)
+
+
+def test_view_listed_with_its_label(tmp_path, view):
+    _doc_, ch = _with_model(tmp_path)
+    view.set_chunk(ch)  # a chunk with a look: the list of the views has the looks, nothing raised
+    labels = [view.combo.itemText(i) for i in range(view.combo.count())]
+    assert "Ricostruzioni (aspetto)" in labels
+    assert view.combo.itemData(labels.index("Ricostruzioni (aspetto)")) == "proxies_looks"
+
+
+def test_looks_over_the_survey(tmp_path, view, app):
+    _doc_, ch = _with_model(tmp_path)
+    img = _show_looks(view, ch, app)
+    red, green = _is(img, RED), _is(img, GREEN)
+    assert red.sum() > 200, "the look is not drawn"
+    assert green.sum() > 2000, "the survey is not drawn"
+    assert view.others_row.isVisible() and not view.others_combo.isVisible()  # the slider of the survey only
+
+
+def test_opacity_changes_only_the_survey(tmp_path, view, app):
+    _doc_, ch = _with_model(tmp_path)
+    before = _show_looks(view, ch, app)
+    red, green = _is(before, RED), _is(before, GREEN)
+    view.others_slider.setValue(20)
+    view._others_opacity_apply()  # what the timer of the slider calls
+    after = _image(view, app)
+    # (the lines of the trackball drawn over the view change colour with it: a few pixels left out)
+    look = np.abs(after[red].astype(int) - before[red].astype(int)).max(axis=1)
+    assert np.percentile(look, 97) <= 2, "the look changed"
+    survey = np.abs(after[green].astype(int) - before[green].astype(int)).max(axis=1)
+    assert np.median(survey) > 60, "the survey did not"
+    view.refresh()  # the opacity kept when the scene is built again (the slider, the setting of the project)
+    again = _image(view, app)
+    assert np.percentile(np.abs(again[green].astype(int) - after[green].astype(int)).max(axis=1), 97) <= 2
+
+
+def test_rebuilt_atlas_shown_when_the_view_is_reopened(tmp_path, view, app):
+    _doc_, ch = _with_model(tmp_path)
+    assert _is(_show_looks(view, ch, app), RED).sum() > 200
+    yellow = (230, 220, 20)
+    _set_image(ch, ch.meta["proxies"][0], _solid(yellow))  # blender-em wrote a new look: same atlas path
+    img = _show_looks(view, ch, app)
+    assert _is(img, yellow).sum() > 200 and _is(img, RED).sum() < 20
+
+
+def test_survey_without_texture_is_the_coloured_model(tmp_path):
+    from pyarchinit_photogrammetry.gui.scene import build_scene
+
+    _doc_, ch = _with_model(tmp_path)
+    sd = build_scene(ch, "proxies_looks")
+    assert sd.context is not None and sd.context.texture is None
+    assert (sd.context.mesh_colors == GREEN).all() and len(sd.context.mesh_faces) == 800
+    small = build_scene(ch, "proxies_looks", max_faces=100)
+    assert len(small.context.mesh_faces) <= 100
+    assert np.allclose(sd.context.mesh_vertices[:, 2].min() + sd.offset[2], 99.7, atol=1e-3)  # the same offset
+    assert build_scene(ch, "model").context is None  # only the view of the looks has the survey under it
+
+
+def test_survey_textured_when_the_model_has_a_texture(tmp_path, view, app):
+    import cv2
+    from engine_gaps_helpers import grid_mesh
+
+    from pyarchinit_photogrammetry.gui.scene import build_scene
+    from pyarchinit_photogrammetry.io.mesh_ply import MeshData, write_mesh
+
+    _doc_, ch = _with_model(tmp_path)
+    xyz, faces, uv = grid_mesh(999.0, 4996.0, 1009.0, 5006.0, 10, 10, z=lambda x, y: 0.0 * x + 99.7)
+    v = np.empty(len(xyz), [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("red", "u1"), ("green", "u1"), ("blue", "u1")])
+    v["x"], v["y"], v["z"] = xyz.T
+    v["red"], v["green"], v["blue"] = 128, 128, 128  # grey vertices: what shows green is the texture
+    page = np.zeros((64, 64, 3), np.uint8)
+    page[:] = GREEN[::-1]
+    cv2.imwrite(str(ch.data_dir / "model_texture.jpg"), page)
+    mesh = MeshData(v, faces, uv, [], None)
+    mesh.set_texture_file("model_texture.jpg")
+    ch._set_product("model", write_mesh(ch.data_dir / "model.ply", mesh))
+    ch._set_product("model_textured", ch.data_dir / "model_texture.jpg")
+    sd = build_scene(ch, "proxies_looks")
+    assert sd.context.texture is not None and sd.context.mesh_uv is not None
+    img = _show_looks(view, ch, app)
+    assert _is(img, RED).sum() > 200 and _is(img, GREEN).sum() > 2000
+
+
+def test_atlas_not_written_falls_back_to_plain_colours(tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.gui import scene_looks
+    from pyarchinit_photogrammetry.gui.scene import VIRTUAL_RGB, build_scene
+
+    _doc_, ch = _with_model(tmp_path)
+    real = scene_looks.looks_scene
+
+    def no_atlas(chunk, off, *a, **k):
+        v, f, uv, _atlas, notes = real(chunk, off, *a, **k)
+        return v, f, uv, None, notes + ["Impossibile scrivere la texture degli aspetti (finto)"]
+
+    monkeypatch.setattr(scene_looks, "looks_scene", no_atlas)
+    sd = build_scene(ch, "proxies_looks")
+    assert sd.texture is None and sd.mesh_uv is None and sd.mesh_opacity is None
+    assert sd.mesh_colors is not None and len(sd.mesh_colors) == len(sd.mesh_vertices)
+    assert (sd.mesh_colors == VIRTUAL_RGB).all()  # the hypothesis in its plain colour, opaque
+    assert sd.notes[-1].startswith("Impossibile scrivere")
+
+
+def test_notes_reach_the_log_once(tmp_path, app, monkeypatch):
+    from pyarchinit_photogrammetry.gui import main_window as mwmod
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+    from pyarchinit_photogrammetry.io import site_reconstructions
+
+    doc, ch = _with_model(tmp_path)
+    site_reconstructions.look_of(ch, ch.meta["proxies"][0])["model"].write_bytes(b"glTF not really")
+    monkeypatch.setattr(mwmod, "message", lambda *a, **k: None)
+    w = MainWindow(doc, autoconnect=False, check_updates=False)
+    try:
+        note = "Aspetto di USVs14 non mostrato (GLB illeggibile): il suo volume in blu"
+        w.model_view.set_chunk(ch, "proxies_looks")
+        w.model_view.refresh()  # drawn again (a colour, the slider): not logged again
+        app.processEvents()
+        assert w.log_pane.text(visible_only=False).count(note) == 1
+        w.model_view.set_chunk(ch, "model")
+        w.model_view.set_chunk(ch, "proxies_looks")  # shown again: logged again
+        app.processEvents()
+        assert w.log_pane.text(visible_only=False).count(note) == 2
+    finally:
+        w.close()

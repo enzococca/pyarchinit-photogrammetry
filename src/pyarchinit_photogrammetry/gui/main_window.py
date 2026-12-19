@@ -670,6 +670,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.model_view.free_delete_requested.connect(self._free_delete_requested)
         self.model_view.free_drape_requested.connect(self._free_draped)
         self.model_view.busy_message.connect(self._model_busy_message)
+        self.model_view.notes_shown.connect(lambda notes: [self.log_pane.warning(n) for n in notes])  # no dialogs
         self._free_selected = ""  # the free drawing selected in the 3D view
         # a double click on the drawing selected in 3D: its form, once the mouse events of the view are over
         self.model_view.free_properties_requested.connect(

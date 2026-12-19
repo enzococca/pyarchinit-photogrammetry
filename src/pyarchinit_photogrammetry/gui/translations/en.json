@@ -1931,6 +1931,8 @@
   "Proxy 3D delle US...": "3D proxies of the units...",
   "Proxy US": "US proxies",
   "Proxy delle US": "Proxies of the units",
+  "Ricostruzioni (aspetto)": "Reconstructions (look)",
+  "Opacità del rilievo": "Opacity of the survey",
   "Proxy esportati": "Proxies exported",
   "Proxy non ricostruiti: il chunk non ha più il DEM": "Proxies not rebuilt: the chunk no longer has its DEM",
   "Proxy per Extended Matrix": "Proxies for the Extended Matrix",
