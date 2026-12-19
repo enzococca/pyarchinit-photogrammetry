@@ -224,3 +224,49 @@ def test_notes_reach_the_log_once(tmp_path, app, monkeypatch):
         assert w.log_pane.text(visible_only=False).count(note) == 2
     finally:
         w.close()
+
+
+def test_pane_menu_opens_the_looks_only_when_there_are_some(tmp_path, app):
+    """«Vedi in 3D» of the proxies pane: a plain click still shows the volumes, its menu has «Volumi» and «Con
+    l'aspetto», the latter disabled while the chunk has no look."""
+    from pyarchinit_photogrammetry.gui.panels import ProxiesPane
+
+    pane = ProxiesPane()
+    shown, looks = [], []
+    pane.show_requested.connect(lambda: shown.append(1))
+    pane.looks_requested.connect(lambda: looks.append(1))
+    acts = {a.text(): a for a in pane.b_show.menu().actions()}
+    assert set(acts) == {"Volumi", "Con l'aspetto"}
+    has = [False]
+    pane.looks_check = lambda: has[0]
+    pane.set_proxies([])
+    assert not acts["Con l'aspetto"].isEnabled()
+    has[0] = True
+    pane.b_show.menu().aboutToShow.emit()  # checked again when the menu opens
+    assert acts["Con l'aspetto"].isEnabled()
+    pane.b_show.click()
+    acts["Volumi"].trigger()
+    acts["Con l'aspetto"].trigger()
+    assert shown == [1, 1] and looks == [1]
+
+
+def test_pane_looks_open_the_view_in_the_window(tmp_path, app, monkeypatch):
+    from pyarchinit_photogrammetry.gui import main_window as mwmod
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    doc, ch = _with_model(tmp_path)
+    monkeypatch.setattr(mwmod, "message", lambda *a, **k: None)
+    w = MainWindow(doc, autoconnect=False, check_updates=False)
+    try:
+        pane = w.proxies_pane
+        act = next(a for a in pane.b_show.menu().actions() if a.text() == "Con l'aspetto")
+        assert act.isEnabled()
+        act.trigger()
+        app.processEvents()
+        assert w.model_view.kind == "proxies_looks"
+        for e in ch.meta["proxies"]:
+            e.pop("look", None)  # the looks gone (blender-em run again): the action off at the next refresh
+        pane.set_proxies(ch.meta["proxies"])
+        assert not act.isEnabled()
+    finally:
+        w.close()

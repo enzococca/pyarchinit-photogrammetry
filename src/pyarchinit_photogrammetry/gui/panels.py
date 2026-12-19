@@ -3040,6 +3040,7 @@ class ProxiesPane(QWidget):
 
     create_requested = Signal()
     show_requested = Signal()
+    looks_requested = Signal()  # the view of the hypotheses with their looks (blender-em)
     export_requested = Signal()
     publish_requested = Signal(list)  # indices
     quote_requested = Signal(list)
@@ -3055,6 +3056,19 @@ class ProxiesPane(QWidget):
         bar = FlowLayout()
         self.b_new = _tool("model", tr("Crea proxy..."), tr("Solidi delle US tra la superficie e una base"))
         self.b_show = _tool("view3d", tr("Vedi in 3D"))
+        # a click shows the volumes; the arrow also offers the hypotheses with their looks (blender-em)
+        self.looks_check = None  # set by the window: whether the active chunk has a valid look
+        show_menu = QMenu(self.b_show)
+        self.a_volumes = show_menu.addAction(tr("Volumi"))
+        self.a_looks = show_menu.addAction(tr("Con l'aspetto"))
+        self.a_looks.setToolTip(tr("Le ipotesi ricostruttive con l'aspetto fatto in Blender, sopra il rilievo"))
+        self.a_looks.setEnabled(False)
+        show_menu.setToolTipsVisible(True)
+        show_menu.aboutToShow.connect(self._update_looks)
+        self.b_show.setMenu(show_menu)
+        self.b_show.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.a_volumes.triggered.connect(self.show_requested)
+        self.a_looks.triggered.connect(self.looks_requested)
         self.b_export = _tool("export", tr("Esporta (Extended Matrix)"), tr("Un OBJ con un oggetto per US (US12, "
                                                                             "USM3...)"))
         for b in (self.b_new, self.b_show, self.b_export):
@@ -3096,10 +3110,14 @@ class ProxiesPane(QWidget):
         rows = sorted({i.row() for i in self.table.selectedIndexes()})
         return rows or list(range(self.table.rowCount()))
 
+    def _update_looks(self) -> None:
+        """«Con l'aspetto» enabled only when the active chunk has a valid look (``looks_check``)."""
+        self.a_looks.setEnabled(bool(self.looks_check and self.looks_check()))
+
     def set_proxies(self, entries: list[dict]) -> None:
         """The proxies of the chunk; the reconstructive hypotheses (``virtual``) in italics, with a tooltip, and out
         of the total volume, which is the measured one. An approximate volume is said so, and a column *Nota* shows
-        while there is one (its number stays a number in Excel)."""
+        while there is one (its number stays a number in Excel). «Con l'aspetto» of «Vedi in 3D» checked again."""
         from ..archaeo.proxies import is_approximate, is_unchecked, is_virtual, volume_totals
         from .scene import PROXY_COLORS
         from .table_export import RAW_ROLE
@@ -3136,6 +3154,7 @@ class ProxiesPane(QWidget):
                 if tips:
                     it.setToolTip("\n".join(tips))
                 self.table.setItem(r, c, it)
+        self._update_looks()
         t = volume_totals(entries)
         if not entries:
             self.total.setText(tr("Nessun proxy: crea i solidi delle US con 'Crea proxy'"))

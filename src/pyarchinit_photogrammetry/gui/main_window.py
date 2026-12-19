@@ -834,6 +834,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         add(self.proxies_pane, tr("Proxy US"), icon("us"), name="pane_proxies", place="right")
         self.proxies_pane.create_requested.connect(self.create_proxies)
         self.proxies_pane.show_requested.connect(lambda: self._show_model("proxies"))
+        self.proxies_pane.looks_requested.connect(lambda: self._show_model("proxies_looks"))
+        self.proxies_pane.looks_check = self._chunk_has_looks
         self.proxies_pane.export_requested.connect(self.export_proxies)
         self.proxies_pane.publish_requested.connect(self.publish_proxies)
         self.proxies_pane.quote_requested.connect(self.quote_proxies)
@@ -9961,6 +9963,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
         self.run_task("Elaborazione completa", job, lambda c: (
             self._log_interpolated(), self._show_model(None), self._warn_dem_limited(c) if v["dem"] else None))
+
+    def _chunk_has_looks(self) -> bool:
+        """Whether a proxy of the active chunk has a valid look (blender-em): the view «Ricostruzioni (aspetto)»."""
+        ch = self.chunk
+        if ch is None:
+            return False
+        from ..io.site_reconstructions import look_of
+
+        return any(look_of(ch, e) is not None for e in ch.meta.get("proxies", []) if isinstance(e, dict))
 
     def _show_model(self, kind) -> None:
         self.model_view.set_chunk(self.chunk, kind)
