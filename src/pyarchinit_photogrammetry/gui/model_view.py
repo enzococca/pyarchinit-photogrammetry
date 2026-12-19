@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
 
 import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QObject, QPointF, QRectF, Qt, QTimer, Signal
@@ -123,6 +124,19 @@ class _TrackballCanvas:
 
     def scene_up(self) -> np.ndarray:
         return np.asarray(self.sd.up, np.float64)
+
+    def _only_cameras(self) -> bool:
+        """The scene has nothing to show but the cameras (with their markers and region)."""
+        sd = self.sd
+        return (sd.points is None or not len(sd.points)) and sd.mesh_vertices is None and \
+            not sd.others and sd.context is None and not sd.free
+
+    def grab_clean(self) -> np.ndarray:
+        """The frame as a picture of the survey: :meth:`grab_array` without the cameras, the markers, the scale bars
+        (their names too) and the region; the cameras stay when the scene shows nothing else. The view comes back as
+        it was, after an error too: what it shows, its camera, the scene and the selection."""
+        with self._without_aids(cameras=self._only_cameras()):
+            return self.grab_array()
 
     def set_trackball_mode(self, mode: str) -> None:
         self.trackball.mode = mode if mode in TRACKBALL_MODES else "auto"
@@ -730,6 +744,17 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
         w, h = max(self.width(), 1), max(self.height(), 1)
         return lambda pts: cam.project(pts, w, h)
 
+    @contextmanager
+    def _without_aids(self, cameras: bool):
+        """The markers, the scale bars and the region not drawn, nor the cameras unless ``cameras``."""
+        before = self.show_cameras, self.show_markers, self.show_region
+        self.show_cameras, self.show_markers, self.show_region = self.show_cameras and cameras, False, False
+        try:
+            yield
+        finally:
+            self.show_cameras, self.show_markers, self.show_region = before
+            self.update()
+
     def _grab(self) -> QImage:
         """The frame without the trackball."""
         self.trackball.hidden = True
@@ -857,6 +882,8 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         self.point_size = 2.0  # screen pixels of a point
         self.hint = ""  # a line of help in the upper left corner (drawing in 3D)
         self._free_actors: list = []
+        self._camera_actors: list = []  # the cameras; the markers, the scale bars and the region: see grab_clean
+        self._mark_actors: list = []
         self._cloud_actor = None
         self._init_trackball()
         self._tb_actors = self._make_trackball_actors()
@@ -1115,6 +1142,7 @@ class VtkCanvas(_TrackballCanvas, QWidget):
             self._other_actors.append(self._add_other(ly, sd.others_opacity))
         if sd.context is not None and sd.context.mesh_vertices is not None:  # the survey under the looks: faded
             self._other_actors.append(self._add_context(sd.context, sd.others_opacity))
+        self._camera_actors, self._mark_actors = [], []
         if self.show_cameras and sd.cameras:
             pts, lines = [], []
             for fr in sd.cameras:
@@ -1122,7 +1150,10 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                 pts.extend(fr)
                 for i in range(1, 5):
                     lines += [2, b, b + i, 2, b + i, b + 1 + i % 4]
-            pl.add_mesh(pv.PolyData(np.asarray(pts), lines=np.asarray(lines)), color="#5aaaff", line_width=1)
+            self._camera_actors.append(pl.add_mesh(pv.PolyData(np.asarray(pts), lines=np.asarray(lines)),
+                                                   color="#5aaaff", line_width=1))
+        marks = bool(self.show_markers and (sd.markers or sd.scalebars) or self.show_region and sd.region is not None)
+        known = set(pl.renderer.actors) if marks else set()
         if self.show_markers and sd.markers:
             xyz = np.array([m[1] for m in sd.markers])
             pl.add_point_labels(xyz, [m[0] for m in sd.markers], point_color="#50dc5a", point_size=10,
@@ -1143,6 +1174,8 @@ class VtkCanvas(_TrackballCanvas, QWidget):
 
             lines = np.hstack([[2, a, b] for a, b in Region.EDGES])
             pl.add_mesh(pv.PolyData(np.asarray(sd.region, np.float64), lines=lines), color="#ffd200", line_width=2)
+        if marks:  # whatever pyvista made for them: the labels are more than one actor each
+            self._mark_actors = [a for name, a in pl.renderer.actors.items() if name not in known]
         self._axes_actors = []
         self._add_axes(sd)
         self._free_actors = []
@@ -1286,6 +1319,21 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         self.plotter.reset_camera()
         self.trackball.pivot = None  # back to the middle of the scene (the focal point)
         self.plotter.render()
+
+    @contextmanager
+    def _without_aids(self, cameras: bool):
+        """The markers, the scale bars and the region hidden, and the cameras unless ``cameras``."""
+        actors = [(a, a.GetVisibility()) for a in self._mark_actors + ([] if cameras else self._camera_actors)]
+        try:
+            for actor, _shown in actors:
+                actor.SetVisibility(False)
+            # the screenshot takes the frame drawn last, and on macOS render() of the widget waits for the event loop
+            getattr(self.plotter, "_render", self.plotter.render)()
+            yield
+        finally:
+            for actor, shown in actors:
+                actor.SetVisibility(shown)
+            self.plotter.render()
 
     def grab_array(self) -> np.ndarray:
         self.trackball.hidden = True  # the frame without the trackball

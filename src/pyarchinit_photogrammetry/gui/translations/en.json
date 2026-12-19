@@ -4361,7 +4361,7 @@
   "Ipotesi ricostruttive": "Reconstructions",
   "Un JPEG, un PNG o un WebP: ne viene fatta una copia senza i dati nascosti della foto (posizione, fotocamera)": "A JPEG, a PNG or a WebP: a copy of it is made without the hidden data of the photo (position, camera)",
   "Usa la vista 3D": "Use the 3D view",
-  "Prende quello che la vista 3D mostra adesso": "Takes what the 3D view shows now",
+  "Prende quello che la vista 3D mostra adesso, senza camere, marker, barre di scala e regione": "Takes what the 3D view shows now, without cameras, markers, scale bars and region",
   "Nessuna immagine": "No image",
   "File non trovato: scegli di nuovo l'immagine": "File not found: choose the image again",
   "Ruolo": "Role",
