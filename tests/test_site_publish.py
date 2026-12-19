@@ -994,6 +994,24 @@ def test_the_plan_names_the_people_of_the_page(tmp_path):
     assert "Altra Persona" in "\n".join(p.lines())
 
 
+def test_the_plan_says_how_many_dates_the_page_shows(tmp_path):
+    folder = fake.make_site(tmp_path / "sito")
+    manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
+    manifest["chunks"] = [{**manifest["chunks"][0], "label": f"Saggio {n}", "key": str(n)} for n in range(3)]
+    for c in manifest["chunks"]:
+        c.pop("date", None)
+    (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+    _with_page(folder, description={"it": "Dal 2019, <time datetime='2019'>"}, surveys={
+        "0": {"date": "2024-05-12"}, "1": {"date": "2024-05-12"}, "2": {"date": "", "it": "Senza data"}})
+    p = sp.plan(folder, "scavo")
+    assert p.page_dates == 2 and p.as_dict()["page_dates"] == 2
+    assert "the dates of 2 surveys on the first page" in p.public and "2 surveys" in "\n".join(p.lines())
+    none = sp.plan(_with_page(fake.make_site(tmp_path / "altro"), surveys={"0": {"date": "", "it": "x"}}), "scavo")
+    one = sp.Plan(tmp_path, "p", None, "pages", None, "local", page=True, page_dates=1)
+    assert none.page and none.page_dates == 0 and not any("dates" in x or "date of" in x for x in none.public)
+    assert "the date of 1 survey on the first page" in one.public
+
+
 def test_a_page_without_people_still_says_its_texts_go_out(tmp_path):
     p = sp.plan(_with_page(fake.make_site(tmp_path / "sito")), "scavo")
     said = [x for x in p.public if "first page" in x]

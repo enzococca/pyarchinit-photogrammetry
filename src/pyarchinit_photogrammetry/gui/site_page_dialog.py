@@ -360,8 +360,8 @@ class SitePageDialog(QDialog):
         self.note.setStyleSheet(f"color: {PALETTE['amber']};")
         self.note.setVisible(False)
         lay.addWidget(self.note)
-        lay.addWidget(_note(tr("Con la pagina diventano pubblici i nomi, le fotografie e i contatti scritti qui. I "
-                               "testi vanno online così come sono, compresi i luoghi.")))
+        lay.addWidget(_note(tr("Con la pagina diventano pubblici i nomi, le fotografie, i contatti e le date dei "
+                               "rilievi scritti qui. I testi vanno online così come sono, compresi i luoghi.")))
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.b_preview = self.buttons.addButton(tr("Anteprima"), QDialogButtonBox.ButtonRole.ActionRole)
         self.b_preview.setIcon(icon("browser"))
@@ -487,7 +487,8 @@ class SitePageDialog(QDialog):
         lay = QVBoxLayout(tab)
         lay.addWidget(_note(tr("La data e una riga di testo per ogni rilievo. La data è quella del chunk o delle "
                                "sue foto, e la segue finché non ne scrivi un'altra (bastano l'anno, o l'anno e il "
-                               "mese) o la cancelli.")))
+                               "mese) o la cancelli. Le date che vedi qui vanno sulla pagina: per "
+                               "tenerne fuori una, cancellala.")))
         area = QScrollArea()
         area.setWidgetResizable(True)
         area.setFrameShape(QFrame.Shape.NoFrame)

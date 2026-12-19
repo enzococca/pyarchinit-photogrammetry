@@ -4380,7 +4380,7 @@
   "Rilievi": "Surveys",
   "Persone": "People",
   "Loghi e contatti": "Logos and contacts",
-  "Con la pagina diventano pubblici i nomi, le fotografie e i contatti scritti qui. I testi vanno online così come sono, compresi i luoghi.": "The names, the photographs and the contacts written here become public with the page. The texts go online as they are, places included.",
+  "Con la pagina diventano pubblici i nomi, le fotografie, i contatti e le date dei rilievi scritti qui. I testi vanno online così come sono, compresi i luoghi.": "The names, the photographs, the contacts and the dates of the surveys written here become public with the page. The texts go online as they are, places included.",
   "La pagina come sarà, nel browser: la vede solo questo computer, finché la finestra è aperta": "The page as it will be, in the browser: only this computer sees it, while the window is open",
   "Sottotitolo": "Subtitle",
   "Licenza": "Licence",
@@ -4397,7 +4397,7 @@
   "Figure di «Esplora»": "Pictures of “Explore”",
   "Senza una figura scelta, la mappa e i prospetti prendono quella del rilievo; il modello 3D e le ipotesi restano senza. Compaiono solo le voci che il sito ha.": "Without a picture, the map and the elevations take that of the survey; the 3D model and the reconstructions have none. Only what the site has is shown.",
   "«Usa la vista 3D» prende quello che la vista 3D mostra adesso: per un'altra veduta premi OK, gira il modello e riapri questa finestra.": "“Use the 3D view” takes what the 3D view shows now: for another view press OK, turn the model and open this window again.",
-  "La data e una riga di testo per ogni rilievo. La data è quella del chunk o delle sue foto, e la segue finché non ne scrivi un'altra (bastano l'anno, o l'anno e il mese) o la cancelli.": "The date and a line of text for each survey. The date is that of the chunk or of its photos, and follows it until you type another one (the year, or the year and the month, are enough) or clear it.",
+  "La data e una riga di testo per ogni rilievo. La data è quella del chunk o delle sue foto, e la segue finché non ne scrivi un'altra (bastano l'anno, o l'anno e il mese) o la cancelli. Le date che vedi qui vanno sulla pagina: per tenerne fuori una, cancellala.": "The date and a line of text for each survey. The date is that of the chunk or of its photos, and follows it until you type another one (the year, or the year and the month, are enough) or clear it. The dates you see here go on the page: to keep one off it, clear it.",
   "Buttare le modifiche? Quello che hai cambiato in questa finestra si perde.": "Throw away the changes? What you changed in this window is lost.",
   "Butta le modifiche": "Throw away the changes",
   "Resta": "Stay",
@@ -4408,7 +4408,9 @@
   "Il progetto non è ancora salvato. Le immagini della pagina si tengono accanto al progetto: salvalo prima di sceglierle.": "The project is not saved yet. The images of the page are kept beside the project: save it before choosing them.",
   "Scegli un'immagine": "Choose an image",
   "Immagini (*.jpg *.jpeg *.png *.webp *.svg)": "Images (*.jpg *.jpeg *.png *.webp *.svg)",
-  "Troppo chiaro: la pagina lo scurisce per leggerlo.": "Too light: the page darkens it to be read."
+  "Troppo chiaro: la pagina lo scurisce per leggerlo.": "Too light: the page darkens it to be read.",
+  "Diventa pubblica la data di 1 rilievo, sulla pagina iniziale.": "The date of 1 survey becomes public, on the first page.",
+  "Diventano pubbliche le date di {0} rilievi, sulla pagina iniziale.": "The dates of {0} surveys become public, on the first page."
  },
  "formats": {
   "circa {0}": "about {0}",

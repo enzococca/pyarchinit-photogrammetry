@@ -555,23 +555,25 @@ class _Images:
 def published(site: Path) -> dict:
     """What the files of a page in the folder ``site`` make public, read from the files themselves: ``files`` (their
     names there), ``people`` (names), ``photos`` (how many of people), ``contacts`` (the field, or an e-mail address in
-    any text or link) and ``digest`` (of every file; "" without any)."""
+    any text or link), ``dates`` (how many surveys have one) and ``digest`` (of every file; "" without any)."""
     def bare(text: str) -> str:
         return html.unescape(re.sub(r"<[^>]*>", "", text))  # a text typed is escaped: the tags are ours
 
     pages = [n for n in ("index.html", *(f"{x}.html" for x in LANGUAGES)) if is_page(site / n)]
     folder = site / FOLDER
     images = sorted(f.name for f in folder.iterdir() if f.is_file() and not f.is_symlink()) if is_ours(folder) else []
-    people, contacts, digest = [], False, hashlib.sha256()
+    people, contacts, dates, digest = [], False, 0, hashlib.sha256()
     for name in pages:
         text = _text(site / name)
         people += [bare(n) for n in re.findall(r'<li class="person">.*?<b>(.*?)</b>', text, re.DOTALL)]
         contacts = contacts or '<p class="contacts">' in text or 'href="mailto:' in text.lower() or \
             bool(_EMAIL.search(bare(text)))
+        surveys = text.partition('<dl class="surveys">')[2].partition("</dl>")[0]
+        dates = max(dates, surveys.count("<dt><time "))  # the same surveys in every language
     for name in [*pages, *(f"{FOLDER}/{n}" for n in images)]:
         digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256((site / name).read_bytes()).digest())
     files = pages + [n for n in ("map.html", FOLDER) if is_ours(site / n)]
-    return {"files": files, "people": list(dict.fromkeys(people)), "contacts": contacts,
+    return {"files": files, "people": list(dict.fromkeys(people)), "contacts": contacts, "dates": dates,
             "photos": sum(bool(_PERSON.fullmatch(n)) for n in images),
             "digest": digest.hexdigest() if pages or images else ""}
 

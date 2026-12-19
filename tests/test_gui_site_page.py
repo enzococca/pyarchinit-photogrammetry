@@ -526,6 +526,16 @@ def test_a_date_cleared_stays_so_when_the_chunk_has_none(make, doc, tmp_path):
     assert make(doc).surveys[1].date.text() == ""
 
 
+def test_the_window_says_the_dates_become_public(make, doc):
+    from PySide6.QtWidgets import QLabel
+
+    dlg = make(doc)
+    said = " ".join(x.text() for x in dlg.findChildren(QLabel))
+    assert "i nomi, le fotografie, i contatti e le date dei rilievi" in said
+    tab = " ".join(x.text() for x in dlg.tabs.widget(2).findChildren(QLabel))
+    assert "vanno sulla pagina" in tab and "cancellala" in tab
+
+
 def test_a_wrong_date_is_marked_while_typing(make, doc):
     dlg = make(doc)
     date = dlg.surveys[0].date

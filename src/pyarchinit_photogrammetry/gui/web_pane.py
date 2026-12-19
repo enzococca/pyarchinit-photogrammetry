@@ -222,6 +222,9 @@ def page_texts(plan) -> list[str]:
                            tr("{0} fotografie di persone sulla pagina iniziale.")))
     if plan.page_contacts:
         out.append(tr("Diventano pubblici i contatti scritti sulla pagina iniziale."))
+    if plan.page_dates:
+        out.append(_amount(plan.page_dates, tr("Diventa pubblica la data di 1 rilievo, sulla pagina iniziale."),
+                           tr("Diventano pubbliche le date di {0} rilievi, sulla pagina iniziale.")))
     return out
 
 

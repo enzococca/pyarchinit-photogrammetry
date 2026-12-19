@@ -337,11 +337,13 @@ class Plan:
     records: int = 0  # unit records in the site (``records.count`` of the chunks of ``site.json``)
     people: bool = False  # the names of people of the records and drawings are in the site
     # the page that presents the site (``page`` of ``site.json``): whether there is one (index.html; the viewer is
-    # map.html), the names on it, the photos of people, the contacts: read from its files, as they go out
+    # map.html), the names on it, the photos of people, the contacts, how many surveys with their date: read from
+    # its files, as they go out
     page: bool = False
     page_people: list = field(default_factory=list)
     page_photos: int = 0
     page_contacts: bool = False
+    page_dates: int = 0
     page_digest: str = ""  # of the HTML and the images of that page, as ``paradata_digest``
     # what the hidden report of the build (``site.REPORT``) says of the paradata and the attachments; nothing of it
     # without a report. The counts are summed over the chunks (a row published by two chunks counts twice); the
@@ -431,6 +433,9 @@ class Plan:
                 out.append(f"{self.page_photos} photo{'s' if self.page_photos > 1 else ''} of people on the first page")
             if self.page_contacts:
                 out.append("the contacts written on the first page")
+            if self.page_dates:
+                out.append("the date of 1 survey on the first page" if self.page_dates == 1 else
+                           f"the dates of {self.page_dates} surveys on the first page")
         return out + self._paradata_public()
 
     def _paradata_public(self) -> list[str]:
@@ -504,7 +509,8 @@ class Plan:
                 "limits": [vars(x) for x in self.limits], "problems": list(self.problems),
                 "warnings": list(self.warnings), "public": self.public, "page": self.page,
                 "page_people": list(self.page_people), "page_photos": self.page_photos,
-                "page_contacts": self.page_contacts, "page_digest": self.page_digest,
+                "page_contacts": self.page_contacts, "page_dates": self.page_dates,
+                "page_digest": self.page_digest,
                 "paradata": self.paradata,
                 "attachments": dict(self.attachments), "uncleaned": list(self.uncleaned),
                 "refused": list(self.refused), "excluded": list(self.excluded), "held": list(self.held),
@@ -594,7 +600,7 @@ def _read_page(p: Plan, manifest: dict) -> None:
     found = published(p.folder)
     p.page = bool(found["digest"])
     p.page_people, p.page_photos, p.page_contacts = found["people"], found["photos"], found["contacts"]
-    p.page_digest = found["digest"]
+    p.page_dates, p.page_digest = found["dates"], found["digest"]
     page, languages = manifest.get("page"), manifest.get("languages")
     known = ["index.html", *page_names(languages if isinstance(languages, list) else [])] \
         if isinstance(page, dict) and page.get("enabled") is True else []
