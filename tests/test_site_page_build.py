@@ -382,6 +382,26 @@ def test_the_date_of_the_chunk_is_on_the_page(doc, tmp_path, timeline):
     assert alone.replace("map-it.html", "map.html") == text
 
 
+def test_a_wrong_date_shows_none(doc, tmp_path):
+    """Neither the one typed nor that of the chunk: on the page, in the preview and for what makes it stale."""
+    ch = doc.chunks[0]
+    ch.meta["date"] = "2024-05-12"
+    page = _page(surveys={"0": {"it": "Una riga", "date": "maggio"}})
+    record = _record(doc, tmp_path, page)
+    text = (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
+    assert "Una riga" in text and "<time" not in text and "maggio" not in text
+    assert site_page.published(tmp_path / "s")["dates"] == 0
+    notes = site.preview_page(doc, tmp_path / "a", page, tmp_path, {"chunks": ["0"], "products": ["orthomosaic"]})
+    alone = (tmp_path / "a" / "index.html").read_text(encoding="utf-8")
+    assert len(notes) == 1 and "date" in notes[0] and "Una riga" in alone and "<time" not in alone
+    ch.meta["date"] = "2024-06-01"
+    assert site.site_stale(doc, record) == []
+    doc.meta[site_page.KEY] = _page(surveys={"0": {"it": "Una riga", "date": ""}})  # cleared: the same page
+    assert site.site_stale(doc, record) == []
+    doc.meta[site_page.KEY] = _page(surveys={"0": {"it": "Una riga"}})
+    assert site.site_stale(doc, record) == ["page"]
+
+
 def test_turned_off_is_never_published(doc, tmp_path):
     built, manifest = _build(doc, tmp_path / "s", page=_page(turned_off=True))
     assert not [f for f in built.rglob("*") if f.is_file() and b"turned_off" in f.read_bytes()]

@@ -653,8 +653,10 @@ def test_the_date_typed_for_a_survey(tmp_path):
     typed = {"1": "2018", "2": "2019-05", "3": "2017-03-01", "4": "2019-13", "5": "maggio 2018", "6": "0000"}
     page, notes = _write(tmp_path, {"surveys": {k: {"date": v, "it": f"R{k}"} for k, v in typed.items()}}, manifest)
     assert [(a["datetime"]) for t, a in page.tags if t == "time"] == [
-        "2017-03-01", "2018", "2019-05", "2020-01-01", "2020-01-01", "2020-01-01", "2020-01-01"]
-    assert "1 marzo 2017 S3 R3 2018 S1 R1 maggio 2019 S2 R2 1 gennaio 2020 S4 R4" in page.text
+        "2017-03-01", "2018", "2019-05", "2020-01-01"]  # the last is of 7: nothing typed
+    assert "1 marzo 2017 S3 R3 2018 S1 R1 maggio 2019 S2 R2 1 gennaio 2020 S7 S4 R4 S5 R5 S6 R6" in page.text
+    public = site_page.published(tmp_path / "site")["dates"]
+    assert public == 4 and public + len(notes) == len(manifest["chunks"])  # shown, or told that it is left out
     assert "maggio 2018" not in page.text and len(notes) == 3 and all("date" in n for n in notes)
     assert not any("maggio" in n for n in notes) and "'4'" in notes[0]
     english = (tmp_path / "site" / "en.html").read_text(encoding="utf-8")

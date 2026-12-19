@@ -1895,8 +1895,12 @@ def page_state(document, chunks) -> list | None:
              *(x["image"] for x in page["logos"])]
     folder = site_page.image_folder(document)
     wanted = {str(k) for k in chunks}
-    page["surveys"] = {str(ch.key): {"date": chunk_date(ch) or "", **page["surveys"].get(str(ch.key), {})}
-                       for ch in document.chunks if str(ch.key) in wanted}
+    shown = {}
+    for ch in document.chunks:
+        if str(ch.key) in wanted:
+            line = page["surveys"].get(str(ch.key), {})
+            shown[str(ch.key)] = {**line, "date": site_page.shown_date(line, chunk_date(ch))}
+    page["surveys"] = shown
     digest = hashlib.sha1(json.dumps(page, sort_keys=True).encode("utf-8")).hexdigest()
     return [digest] + [_file_state(folder / n) for n in names if n]
 

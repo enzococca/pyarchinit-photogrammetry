@@ -177,6 +177,14 @@ def date_ok(value: str) -> bool:
     return not value.strip() or _day(value.strip()) is not None
 
 
+def shown_date(line: dict, date) -> str:
+    """The date the page shows for a survey: the one typed in its ``line`` (:func:`normalise`), else ``date``, that of
+    the chunk. None when the one typed is empty or cannot be read: the window says so, never another date instead."""
+    if "date" not in line:
+        return str(date or "")
+    return line["date"] if _day(line["date"]) is not None else ""
+
+
 def _file(value) -> str:
     """The name of an image of the project: a name alone, never a path."""
     name = _string(value)
@@ -468,9 +476,9 @@ def _views(manifest: dict) -> list[str]:
 
 def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> list[dict]:
     """The chunks of the site by date (those without one last; the date in ``page["surveys"]`` wins over that of
-    the manifest, an empty one too: no date; one not written as :func:`_day` reads it is left out), each with its line
-    there: that of its ``key`` when the manifest gives one, else of its label. Never of its ``id``, which is only its
-    position in the site: the line of another survey would be shown."""
+    the manifest: :func:`shown_date`; one that cannot be read is noted), each with its line there: that
+    of its ``key`` when the manifest gives one, else of its label. Never of its ``id``, which is only its position in the
+    site: the line of another survey would be shown."""
     from .site import _scrub
 
     chunks = list(manifest.get("chunks") or [])
@@ -484,9 +492,8 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
         if line.get("date") and _day(line["date"]) is None:
             notes.append(f"page: the date of the survey {_scrub(key, roots)!r} is left out, "
                          "write it as YYYY, YYYY-MM or YYYY-MM-DD")
-            line.pop("date")
     lines = [page["surveys"].get(key) or {} for key in keys]
-    out = [{"date": str(line["date"] if "date" in line else c.get("date") or ""), "label": str(c.get("label") or ""),
+    out = [{"date": shown_date(line, c.get("date")), "label": str(c.get("label") or ""),
             "line": line} for c, line in zip(chunks, lines)]
     return sorted(out, key=lambda s: (not s["date"], s["date"]))
 
