@@ -141,6 +141,7 @@ def test_only_https_and_mailto_links(tmp_path):
     assert outside == [*good, "mailto:nome@ente.example", "https://ente.example/contatti"]
     assert sum("link" in n for n in notes) == len(bad) + 1
     assert not any("segreto" in n or "javascript" in n for n in notes)
+    assert all(n.endswith("without a private folder, of any computer, are published") for n in notes if "link" in n)
     assert all(a.get("rel") == "noopener noreferrer" for t, a in page.tags
                if t == "a" and a["href"].startswith("https:"))
 
