@@ -133,10 +133,20 @@ class _TrackballCanvas:
 
     def grab_clean(self) -> np.ndarray:
         """The frame as a picture of the survey: :meth:`grab_array` without the cameras, the markers, the scale bars
-        (their names too) and the region; the cameras stay when the scene shows nothing else. The view comes back as
-        it was, after an error too: what it shows, its camera, the scene and the selection."""
+        (their names too) and the region, nor what the program writes or draws over the scene: the hint, the name of
+        the renderer, the line of the exaggeration (:meth:`vertical_exaggeration` tells it), the axes of a new local
+        system, the last measure, the drawing in progress, the trackball. The cameras stay when the scene shows
+        nothing else; the photo looked through and the drawings of the user always do, and so would a bar that
+        explains the colours. The view comes back as it was, after an error too: what it shows, its camera, the scene
+        and the selection."""
         with self._without_aids(cameras=self._only_cameras()):
             return self.grab_array()
+
+    def vertical_exaggeration(self) -> float | None:
+        """How many times the heights shown are the true ones, None when they are true: a picture with one has no
+        scale along the vertical, and :meth:`grab_clean` does not say it."""
+        factor = float(self.sd.exaggeration)
+        return None if factor == 1.0 else factor
 
     def set_trackball_mode(self, mode: str) -> None:
         self.trackball.mode = mode if mode in TRACKBALL_MODES else "auto"
@@ -320,11 +330,12 @@ def screen_runs(x, y, ok) -> list[list[QPointF]]:
     return runs
 
 
-def free_lines(sd) -> tuple[list, list]:
-    """The lines of the free drawings shown (``SceneData.free`` and the one being drawn) as (points, colour,
-    selected) lists to draw, and their points to draw as dots ((point, colour) pairs, points shown)."""
+def free_lines(sd, saved: bool = True, tools: bool = True) -> tuple[list, list]:
+    """The lines of the free drawings shown (``SceneData.free`` with ``saved``; with ``tools`` the one being drawn and
+    the last measure) as (points, colour, selected) lists to draw, and their points to draw as dots ((point, colour)
+    pairs, points shown)."""
     lines, dots = [], []
-    for _fid, kind, xyz, colour, selected in sd.free:
+    for _fid, kind, xyz, colour, selected in sd.free if saved else ():
         pts = np.asarray(xyz, np.float64).reshape(-1, 3)
         if kind == "point":
             dots += [(p, colour, selected) for p in pts]
@@ -332,6 +343,8 @@ def free_lines(sd) -> tuple[list, list]:
         if kind == "polygon" and len(pts) >= 3:
             pts = np.vstack([pts, pts[:1]])
         lines.append((pts, colour, selected))
+    if not tools:
+        return lines, dots
     if sd.drawing is not None and len(sd.drawing):
         pts = np.asarray(sd.drawing, np.float64).reshape(-1, 3)
         if len(pts) >= 2:
@@ -372,6 +385,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
         self.show_region = True
         self.point_size = 2  # screen pixels of a point
         self.hint = ""  # a line of help in the upper left corner (drawing in 3D)
+        self._bare = False  # nothing of the program over the scene: see grab_clean
         self._image: QImage | None = None
         self._dirty = True
         self._dragging = False
@@ -582,11 +596,14 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
                      if ok[a] and ok[b]]
             if edges:
                 p.drawLines(edges)
-        if self.sd.axes is not None:  # the axes of a new local system (Orienta il sistema locale)
+        if self.sd.axes is not None and not self._bare:  # the axes of a new local system (Orienta il sistema locale)
             self._paint_axes(p, w, h)
         if self.sd.free or self.sd.drawing is not None or self.sd.measure is not None:  # the free drawings, the one
             # being drawn and the last measure
             self._paint_free(p, w, h)
+        if self._bare:
+            p.end()
+            return
         if self.hint:
             flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap)
             box = p.boundingRect(8, 6, max(w - 16, 40), h, flags, self.hint)  # wrapped to the width of the view
@@ -615,7 +632,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     def _paint_free(self, p: QPainter, w: int, h: int) -> None:
         """The free drawings: one polyline per line or polygon (closed), the points and the vertices of the drawing in
         progress as dots, one ``drawPoints`` per colour; the drawing in progress dashed."""
-        lines, dots = free_lines(self.sd)
+        lines, dots = free_lines(self.sd, tools=not self._bare)
         for pts, colour, selected in lines:
             pen = QPen(QColor(colour), 4 if selected else 2)
             if selected is None:
@@ -746,13 +763,16 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
 
     @contextmanager
     def _without_aids(self, cameras: bool):
-        """The markers, the scale bars and the region not drawn, nor the cameras unless ``cameras``."""
+        """The markers, the scale bars, the region and what is over the scene not drawn, nor the cameras unless
+        ``cameras``."""
         before = self.show_cameras, self.show_markers, self.show_region
         self.show_cameras, self.show_markers, self.show_region = self.show_cameras and cameras, False, False
+        self._bare = True
         try:
             yield
         finally:
             self.show_cameras, self.show_markers, self.show_region = before
+            self._bare = False
             self.update()
 
     def _grab(self) -> QImage:
@@ -882,6 +902,8 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         self.point_size = 2.0  # screen pixels of a point
         self.hint = ""  # a line of help in the upper left corner (drawing in 3D)
         self._free_actors: list = []
+        self._tool_actors: list = []  # of these, the drawing in progress and the last measure
+        self._axes_actors: list = []
         self._camera_actors: list = []  # the cameras; the markers, the scale bars and the region: see grab_clean
         self._mark_actors: list = []
         self._cloud_actor = None
@@ -1183,7 +1205,8 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         if self.hint:
             pl.add_text(self.hint, position="upper_left", font_size=10, color="white", name="ppg_hint")
         if sd.exaggeration != 1.0:
-            pl.add_text(exaggeration_text(sd.exaggeration), position="lower_left", font_size=10, color="#c8c8c8")
+            pl.add_text(exaggeration_text(sd.exaggeration), position="lower_left", font_size=10, color="#c8c8c8",
+                        name="ppg_exaggeration")
         if reset:
             self.reset_view()
         elif self.ortho and not self.look_on:  # the scene changed size: the camera far enough behind all of it
@@ -1239,12 +1262,17 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                                                  color=AXES_COLOURS[i], line_width=2))
 
     def _add_free(self, sd: SceneData) -> None:
-        """The free drawings as actors of their own: one polydata of the lines (colour per cell), one of the selected
+        """The free drawings as actors of their own, then the drawing in progress and the last measure as others."""
+        self._free_actors = self._line_actors(*free_lines(sd, tools=False))
+        self._tool_actors = self._line_actors(*free_lines(sd, saved=False))
+        self._free_actors += self._tool_actors
+
+    def _line_actors(self, lines: list, dots: list) -> list:
+        """What :func:`free_lines` gives as actors: one polydata of the lines (colour per cell), one of the selected
         lines (thicker), one of the dots (points and the vertices of the drawing in progress)."""
         import pyvista as pv
 
-        lines, dots = free_lines(sd)
-        pl = self.plotter
+        pl, actors = self.plotter, []
         for chosen in (False, True):
             pts, cells, rgb = [], [], []
             for xyz, colour, selected in lines:
@@ -1258,15 +1286,16 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                 continue
             poly = pv.PolyData(np.vstack(pts), lines=np.asarray(cells, np.int64))
             poly.cell_data["rgb"] = np.asarray(rgb, np.uint8)
-            self._free_actors.append(pl.add_mesh(poly, scalars="rgb", rgb=True, preference="cell",
-                                                 line_width=5 if chosen else 3, lighting=False,
-                                                 show_scalar_bar=False, reset_camera=False))
+            actors.append(pl.add_mesh(poly, scalars="rgb", rgb=True, preference="cell",
+                                      line_width=5 if chosen else 3, lighting=False,
+                                      show_scalar_bar=False, reset_camera=False))
         if dots:
             cloud = pv.PolyData(np.asarray([d[0] for d in dots], np.float64))
             cloud["rgb"] = np.asarray([QColor(d[1]).getRgb()[:3] for d in dots], np.uint8)
-            self._free_actors.append(pl.add_mesh(cloud, scalars="rgb", rgb=True, point_size=9,
-                                                 render_points_as_spheres=True, lighting=False,
-                                                 show_scalar_bar=False, reset_camera=False))
+            actors.append(pl.add_mesh(cloud, scalars="rgb", rgb=True, point_size=9,
+                                      render_points_as_spheres=True, lighting=False,
+                                      show_scalar_bar=False, reset_camera=False))
+        return actors
 
     def update_free(self) -> None:
         """Only the free drawings drawn again (``sd.free`` or ``sd.drawing`` changed): the rest of the scene stays."""
@@ -1322,8 +1351,11 @@ class VtkCanvas(_TrackballCanvas, QWidget):
 
     @contextmanager
     def _without_aids(self, cameras: bool):
-        """The markers, the scale bars and the region hidden, and the cameras unless ``cameras``."""
-        actors = [(a, a.GetVisibility()) for a in self._mark_actors + ([] if cameras else self._camera_actors)]
+        """The markers, the scale bars, the region and what is over the scene hidden, and the cameras unless
+        ``cameras``."""
+        aids = self._mark_actors + ([] if cameras else self._camera_actors) + self._over_actors()
+        actors = [(a, a.GetVisibility()) for a in aids]
+        before, self.trackball.hidden = self.trackball.hidden, True  # before the frame is drawn
         try:
             for actor, _shown in actors:
                 actor.SetVisibility(False)
@@ -1333,7 +1365,13 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         finally:
             for actor, shown in actors:
                 actor.SetVisibility(shown)
+            self.trackball.hidden = before
             self.plotter.render()
+
+    def _over_actors(self) -> list:
+        """What the program writes and draws over the scene."""
+        texts = [self.plotter.renderer.actors.get(name) for name in ("ppg_hint", "ppg_exaggeration")]
+        return [a for a in texts if a is not None] + self._axes_actors + self._tool_actors
 
     def grab_array(self) -> np.ndarray:
         self.trackball.hidden = True  # the frame without the trackball
