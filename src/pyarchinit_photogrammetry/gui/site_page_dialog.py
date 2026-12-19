@@ -13,7 +13,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QImageReader, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QDialog, QDialogButtonBox, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton,
@@ -39,9 +39,9 @@ def _card_names() -> dict[str, str]:
             "looks": tr("Ipotesi ricostruttive")}
 
 
-def _note(text: str = "", red: bool = False) -> QLabel:
+def _note(text: str = "", red: bool = False, kind=QLabel) -> QLabel:
     """A line of explanation under a field."""
-    label = QLabel(text)
+    label = kind(text)
     label.setWordWrap(True)
     label.setStyleSheet(f"color: {PALETTE['red' if red else 'grey']};")
     return label
@@ -51,6 +51,27 @@ def _mark(edit: QLineEdit, wrong: bool) -> None:
     """``edit`` in red while what it holds cannot be shown on the page."""
     edit.setProperty("wrong", wrong)
     edit.setStyleSheet(f"QLineEdit {{ border: 1px solid {PALETTE['red']}; }}" if wrong else "")
+
+
+class _Whole(QLabel):
+    """A note of the window, outside what scrolls: never lower than its lines at the width it has. The layout of a
+    window counts a text that wraps at the width it would like, and the lines more were taken from the tabs."""
+
+    def _fit(self) -> None:
+        self.setMinimumHeight(self.heightForWidth(self.width()) if self.text() else 0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._fit()
 
 
 class _Content(QWidget):
@@ -67,6 +88,7 @@ class _Scrolled(QScrollArea):
     is as wide as the content, up to ``WIDEST``, beyond which it is scrolled that way too."""
 
     WIDEST = 1180  # with the margins of the window, in a screen 1280 wide
+    LOWEST = 120  # room to work in it, whatever the font
 
     def __init__(self, content: QWidget):
         super().__init__()
@@ -80,7 +102,8 @@ class _Scrolled(QScrollArea):
         return min(content + self.verticalScrollBar().sizeHint().width(), self.WIDEST)
 
     def minimumSizeHint(self) -> QSize:
-        return QSize(self._width(self.widget().minimumSizeHint().width()), self.fontMetrics().lineSpacing() * 8)
+        return QSize(self._width(self.widget().minimumSizeHint().width()),
+                     max(self.fontMetrics().lineSpacing() * 8, self.LOWEST))
 
     def sizeHint(self) -> QSize:
         hint = self.widget().sizeHint()
@@ -392,7 +415,7 @@ class SitePageDialog(QDialog):
         self.enabled.clicked.connect(self._enabled_clicked)
         lay.addWidget(self.enabled)
         self.language_note = _note(tr("Una casella vuota mostra il testo dell'altra lingua. Quello che è vuoto in "
-                                      "tutte e due non compare sulla pagina."))
+                                      "tutte e due non compare sulla pagina."), kind=_Whole)
         self.language_note.setVisible(len(self.languages) > 1)
         lay.addWidget(self.language_note)
         self.tabs = QTabWidget()
@@ -403,14 +426,15 @@ class SitePageDialog(QDialog):
         self.tabs.addTab(_Scrolled(self.people), tr("Persone"))
         self.tabs.addTab(_Scrolled(self._logos_tab(page)), tr("Loghi e contatti"))
         lay.addWidget(self.tabs, 1)
-        self.note = _note()  # what the preview left out
+        self.note = _note(kind=_Whole)  # what the preview left out
         self.note.setProperty(NO_TRANSLATE, True)
         self.note.setTextFormat(Qt.TextFormat.PlainText)
         self.note.setStyleSheet(f"color: {PALETTE['amber']};")
         self.note.setVisible(False)
         lay.addWidget(self.note)
         lay.addWidget(_note(tr("Con la pagina diventano pubblici i nomi, le fotografie, i contatti e le date dei "
-                               "rilievi scritti qui. I testi vanno online così come sono, compresi i luoghi.")))
+                               "rilievi scritti qui. I testi vanno online così come sono, compresi i luoghi."),
+                            kind=_Whole))
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.b_preview = self.buttons.addButton(tr("Anteprima"), QDialogButtonBox.ButtonRole.ActionRole)
         self.b_preview.setIcon(icon("browser"))
@@ -566,7 +590,7 @@ class SitePageDialog(QDialog):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(_Scrolled(content), 1)
         self.date_note = _note(tr("Le date in rosso non sono valide e restano fuori dalla pagina: scrivi AAAA, "
-                                  "AAAA-MM o AAAA-MM-GG."), red=True)
+                                  "AAAA-MM o AAAA-MM-GG."), red=True, kind=_Whole)
         self.date_note.setContentsMargins(9, 0, 9, 6)
         outer.addWidget(self.date_note)  # in sight wherever the rows are scrolled
         self.check_dates()

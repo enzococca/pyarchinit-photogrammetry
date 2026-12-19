@@ -811,17 +811,20 @@ def test_enter_in_a_field_does_not_close_the_window(make, doc, qapp):
 
 
 @pytest.fixture
-def larger_font(qapp):
-    """The font of the program larger: that of another system, or of who needs it; ``themed``: with the style of the
-    program too, whose sizes are its own."""
+def other_font(qapp):
+    """The font of the program smaller or larger: that of another system, or of who needs it; ``look``: in another
+    style of Qt, or with the theme of the program, whose sizes are its own. Back as they were at the end."""
     import re
 
     from pyarchinit_photogrammetry.gui import theme
 
     font, sheet, palette, mode = qapp.font(), qapp.styleSheet(), qapp.palette(), qapp.property("ppg_theme")
+    style = qapp.style().objectName()
 
-    def set_to(scale: float, themed: bool) -> None:
-        if themed:
+    def set_to(scale: float, look: str) -> None:
+        if look and look != "theme":
+            qapp.setStyle(look)
+        if look == "theme":
             theme.apply(qapp, "light")
             qapp.setStyleSheet(re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {round(int(m[1]) * scale)}px",
                                       qapp.styleSheet()))
@@ -831,6 +834,7 @@ def larger_font(qapp):
 
     yield set_to
     qapp.setStyleSheet(sheet)
+    qapp.setStyle(style)
     qapp.setPalette(palette)
     qapp.setProperty("ppg_theme", mode)
     qapp.setFont(font)
@@ -870,14 +874,15 @@ def _cut(dlg) -> list[str]:
 
 
 @pytest.mark.parametrize("lang", ["it", "en"])
-@pytest.mark.parametrize("scale", [1.0, 1.3, 1.6])
-@pytest.mark.parametrize("themed", [False, True])
-def test_nothing_is_cut_with_a_larger_font(make, doc, qapp, tmp_path, larger_font, lang, scale, themed):
+@pytest.mark.parametrize("scale", [0.7, 1.0, 1.3, 1.6])
+@pytest.mark.parametrize("look", ["", "Windows", "theme"])
+def test_nothing_is_cut_with_another_font(make, doc, qapp, tmp_path, other_font, lang, scale, look):
     """Every tab, full and with all its explanations, in the window as it opens and on a screen of 1280x800."""
-    from PySide6.QtCore import QSize
+    from PySide6.QtCore import QSize, Qt
+    from PySide6.QtWidgets import QLabel
 
     doc.meta[KEY] = _full(doc, tmp_path)
-    larger_font(scale, themed)
+    other_font(scale, look)
     try:
         i18n.set_current(lang)
         dlg = make(doc, grab_why="x " * 40)
@@ -898,7 +903,11 @@ def test_nothing_is_cut_with_a_larger_font(make, doc, qapp, tmp_path, larger_fon
                 qapp.processEvents()
                 assert dlg.width() <= 1280 and dlg.height() <= 740
                 assert _cut(dlg) == [], (size, dlg.tabs.tabText(n))
-                assert dlg.tabs.currentWidget().height() >= 120  # room to work in it
+                tab = dlg.tabs.currentWidget()
+                assert tab.height() >= max(120, tab.minimumSizeHint().height())  # room to work in it
+                notes = [x for x in dlg.findChildren(QLabel, options=Qt.FindChildOption.FindDirectChildrenOnly)
+                         if x.isVisible()]
+                assert len(notes) == 3 and all(x.height() >= x.heightForWidth(x.width()) for x in notes)
     finally:
         i18n.set_current("it")
 
