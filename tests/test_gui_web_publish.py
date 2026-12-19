@@ -749,7 +749,8 @@ def test_the_consent_without_a_first_page_says_nothing_of_it(make_window, home, 
 
 @pytest.mark.parametrize("more", [{"people": [{"name": "Nome Cognome"}, {"name": "Aggiunta Dopo"}]},
                                   {"people": [{"name": "Nome Cognome", "photo": "x.jpg"}]},
-                                  {"people": [{"name": "Nome Cognome"}], "contacts": {"it": "info@ente.example"}}])
+                                  {"people": [{"name": "Nome Cognome"}], "contacts": {"it": "info@ente.example"}},
+                                  {"people": [{"name": "Nome Cognome"}], "description": {"it": "Un luogo"}}])
 def test_people_added_to_the_page_after_the_consent_are_not_sent(make_window, home, monkeypatch, qapp, more):
     fake.environment(monkeypatch, home)
     w = make_window()

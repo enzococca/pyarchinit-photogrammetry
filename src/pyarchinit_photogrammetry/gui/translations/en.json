@@ -3959,6 +3959,8 @@
   "1 fotografia di persone sulla pagina iniziale.": "1 photo of people on the first page.",
   "{0} fotografie di persone sulla pagina iniziale.": "{0} photos of people on the first page.",
   "Diventano pubblici i contatti scritti sulla pagina iniziale.": "The contacts written on the first page become public.",
+  "{0}: file di una pagina iniziale costruita prima, che site.json non conosce; costruisci di nuovo il sito": "{0}: files of a first page built before, which site.json does not know; build the site again",
+  "La cartella contiene {0}, non scritti dal programma, dove va la pagina iniziale del sito: spostali o scegli un'altra cartella.": "The folder holds {0}, not written by the program, where the first page of the site goes: move them or choose another folder.",
   "Diventano pubblici i nomi delle persone delle schede e dei disegni (chi ha schedato, diretto, disegnato).": "The names of people of the records and drawings become public (who recorded, directed, drew).",
   "Pubblicare?": "Publish?",
   "L'indirizzo dei dati deve iniziare con https:// (il dominio collegato al bucket)": "The address of the data must start with https:// (the domain connected to the bucket)",

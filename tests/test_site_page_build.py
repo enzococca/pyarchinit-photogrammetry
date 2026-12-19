@@ -157,6 +157,93 @@ def test_a_folder_with_the_files_of_a_page_is_still_ours(doc, tmp_path):
     assert not [n for n in PAGE_FILES if (folder / n).exists()]
 
 
+def _stopped(doc, folder, monkeypatch, **kw):
+    """A build of ``folder`` that stops before its ``site.json``, its temporary folder left behind."""
+    real = site._copy_viewer
+
+    def stop(*a, **k):
+        real(*a, **k)
+        (folder / f"{site.WORK}x").mkdir()
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(site, "_copy_viewer", stop)
+        _build(doc, folder, **kw)
+    assert not (folder / "site.json").exists()
+
+
+def test_files_of_the_user_outlive_a_build_stopped_halfway(doc, tmp_path, monkeypatch):
+    folder, _ = _build(doc, tmp_path / "s")
+    (folder / ".ppg-publish.json").write_text("{}")
+    mine = {"map.html": "<p>mia</p>", "it.html": "mio", "page/x.txt": "mio"}
+    (folder / "page").mkdir()
+    for name, text in mine.items():
+        (folder / name).write_text(text)
+    _stopped(doc, folder, monkeypatch)
+    for page in (None, _page()):  # files of others beside the leftovers, as for any other name: never written
+        with pytest.raises(FileExistsError):
+            _build(doc, folder, page=page)
+        assert {n: (folder / n).read_text() for n in mine} == mine
+
+
+@pytest.mark.parametrize("page", [None, _page()])
+def test_a_build_of_a_page_stopped_halfway_is_built_again(doc, tmp_path, monkeypatch, page):
+    folder = tmp_path / "s"
+    _stopped(doc, folder, monkeypatch, page=_page())
+    assert (folder / "page").exists() and site.folder_kind(folder) == "site"
+    _build(doc, folder, page=page)
+    assert [(folder / n).exists() for n in ("map.html", "en.html", "page")] == [page is not None] * 3
+
+
+def test_a_language_file_of_the_user_is_kept(doc, tmp_path):
+    folder, _ = _build(doc, tmp_path / "a", language="it", page=_page())
+    (folder / "en.html").write_text("mio")
+    for page in (_page(), None, _page()):  # a page in Italian alone has no use for that name
+        _build(doc, folder, language="it", page=page)
+        assert (folder / "en.html").read_text() == "mio"
+    folder, _ = _build(doc, tmp_path / "b", page=_page())
+    (folder / "it.html").write_text("mio")
+    _build(doc, folder, page=_page())
+    _build(doc, folder)
+    assert (folder / "it.html").read_text() == "mio" and not (folder / "en.html").exists()
+
+
+def test_a_file_of_the_user_in_the_folder_of_the_page_stays(doc, tmp_path):
+    folder, _ = _build(doc, tmp_path / "s", page=_page(hero=_photo(doc)))
+    (folder / "page" / "mio.txt").write_text("mio")
+    _build(doc, folder, page=_page())
+    assert (folder / "page" / "mio.txt").exists() and not (folder / "page" / "hero.jpg").exists()
+    _build(doc, folder)
+    assert [p.name for p in (folder / "page").iterdir()] == ["mio.txt"]
+
+
+def _built_by_an_older_version(doc, folder):
+    """The site built again by a version that knows nothing of the page: it leaves its files, but index.html."""
+    kept = {n: (folder / n).read_bytes() for n in ("map.html", "en.html")}
+    aside = folder.parent / "aside"
+    shutil.copytree(folder / "page", aside)
+    _build(doc, folder)
+    for name, data in kept.items():
+        (folder / name).write_bytes(data)
+    shutil.move(aside, folder / "page")
+
+
+@pytest.mark.parametrize("page", [None, _page()])
+def test_a_page_left_by_an_older_version_is_ours(doc, tmp_path, page):
+    from pyarchinit_photogrammetry.io import site_publish
+
+    folder, _ = _build(doc, tmp_path / "s", page=_page(
+        people=[{"name": "Nome Cognome", "photo": _photo(doc)}], contacts=_both("tel. 000")))
+    _built_by_an_older_version(doc, folder)
+    plan = site_publish.plan(folder, "scavo")
+    assert plan.page_people == ["Nome Cognome"] and plan.page_photos == 1 and plan.page_contacts
+    assert [c[1] for c in plan.codes if c[0] == "problem"] == ["page_left"]
+    assert "map.html" in plan.problems[0] and "en.html" in plan.problems[0] and "build" in plan.problems[0]
+    _build(doc, folder, page=page)
+    assert [(folder / n).exists() for n in ("map.html", "en.html", "page")] == [page is not None] * 3
+    assert site_publish.plan(folder, "scavo").ok
+
+
 def test_default_pictures_of_the_cards(doc, tmp_path):
     files = sorted(p.name for p in Path(doc.path).parent.rglob("*"))
     folder, _ = _build(doc, tmp_path / "s", page=_page())
@@ -279,9 +366,13 @@ def test_web_build_uses_the_page_of_the_project(doc, tmp_path):
     assert r.exit_code == 0, r.output
     assert (tmp_path / "s" / "map.html").exists()
     assert "Torre di prova" in (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
+    assert "index.html is the page" in r.output
     r = CliRunner().invoke(app, [*args, "--no-page"])
     assert r.exit_code == 0, r.output
     assert not (tmp_path / "s" / "map.html").exists()
+    (tmp_path / "s" / "map.html").write_text("mia")
+    r = CliRunner().invoke(app, [*args, "--no-page"])
+    assert r.exit_code == 0 and "index.html is the page" not in r.output, r.output
 
 
 # ---------------------------------------------------------------------------------------------- the browser
@@ -338,6 +429,37 @@ def test_the_viewer_opens_on_the_view_asked(doc, tmp_path):
         with _serving(plain) as port:
             assert _open(browser, f"http://127.0.0.1:{port}/?view=3d") == "plan"  # a view the site does not have
             assert browser.js("document.getElementById('home')") is None
+        assert not browser.errors, browser.errors
+    finally:
+        browser.close()
+
+
+def test_the_view_asked_opens_on_the_latest_date_that_has_it(doc, tmp_path):
+    from test_site import Browser
+
+    import pyarchinit_photogrammetry as ppg
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    others = []
+    for n, gone in enumerate((("proxies",), ("proxies", "elevations"))):  # sections until 2024, volumes until 2023
+        path = shutil.copytree(Path(doc.path).parent, tmp_path / f"altro{n}") / "progetto.ppg"
+        others.append(ppg.Document.open(path))
+        for key in gone:
+            others[-1].chunks[0].meta.pop(key)
+    chunks = [doc.chunks[0], *(d.chunks[0] for d in others)]
+    folder, manifest = _build(doc, tmp_path / "s", chunks=chunks, page=_page(),
+                              dates=list(zip(chunks, ("2023-05-01", "2024-05-01", "2025-05-01"))))
+    assert len(manifest["timeline"]) == 3
+    browser = Browser(executable, tmp_path / "profilo")
+    try:
+        with _serving(folder) as port:
+            for query, epoch, tab in (("view=3d", 0, "3d"), ("view=looks", 0, "3d"), ("view=sections", 1, "sections"),
+                                      ("view=plan", 2, "plan"), ("view=x", 2, "plan"), ("", 2, "plan")):
+                assert _open(browser, f"http://127.0.0.1:{port}/map.html?{query}") == tab, query
+                assert browser.js("ppgSite.state.epoch") == epoch, query
+                assert browser.js(f"{STATE}.epoch") == str(epoch)
         assert not browser.errors, browser.errors
     finally:
         browser.close()

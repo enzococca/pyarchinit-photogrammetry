@@ -624,3 +624,50 @@ def test_a_page_without_a_logo_has_an_icon_of_its_own(tmp_path):
         assert im.convert("RGB").getpixel((5, 5)) == (0x20, 0x40, 0x60)
     page, _ = _write(tmp_path, {"logo": _image(tmp_path / "images" / "l.png")})
     assert icon(page) == "page/logo.jpg" and not (tmp_path / "site" / "page" / "icon.png").exists()
+
+
+@pytest.mark.parametrize("text", ["/srv/scavi_2025/foto/x.tif", "vedi /srv/scavi2/a.tif", "(/srv/scavi-b/a.tif)",
+                                  r"/srv/scavi2\a.tif", "https://e.example/a e /srv/scavi2/a.tif"])
+def test_a_folder_beside_a_private_one_is_cut_too(text):
+    from pyarchinit_photogrammetry.io.site import _scrub
+
+    assert "srv" not in _scrub(text, ["/srv/scavi"])
+
+
+@pytest.mark.parametrize("text", ["https://e.example/srv/scavi2/a", "https://e.example/?p=/srv/scavi2/a",
+                                  "dati/srv/scavi2/a", "il gruppo /srv/scavi2 intero"])
+def test_a_longer_name_in_a_web_address_stays(text, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site
+
+    assert site._scrub(text, ["/srv/scavi"]) == text
+    monkeypatch.setattr(site, "_private_roots", lambda *a: ["/srv/scavi"])
+    if text.startswith("https:"):
+        page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}], "contacts": _both(text)})
+        assert page.links.count(text) == 2 and notes == []
+
+
+def test_the_date_typed_for_a_survey(tmp_path):
+    manifest = _manifest("ortho")
+    manifest["chunks"] = [{"id": str(n), "key": n, "label": f"S{n}", "date": "2020-01-01", "layers": []}
+                          for n in range(1, 8)]
+    typed = {"1": "2018", "2": "2019-05", "3": "2017-03-01", "4": "2019-13", "5": "maggio 2018", "6": "0000"}
+    page, notes = _write(tmp_path, {"surveys": {k: {"date": v, "it": f"R{k}"} for k, v in typed.items()}}, manifest)
+    assert [(a["datetime"]) for t, a in page.tags if t == "time"] == [
+        "2017-03-01", "2018", "2019-05", "2020-01-01", "2020-01-01", "2020-01-01", "2020-01-01"]
+    assert "1 marzo 2017 S3 R3 2018 S1 R1 maggio 2019 S2 R2 1 gennaio 2020 S4 R4" in page.text
+    assert "maggio 2018" not in page.text and len(notes) == 3 and all("date" in n for n in notes)
+    assert not any("maggio" in n for n in notes) and "'4'" in notes[0]
+    english = (tmp_path / "site" / "en.html").read_text(encoding="utf-8")
+    assert '<time datetime="2019-05">May 2019</time>' in english
+    del manifest["chunks"][0]["date"]  # a date typed is enough to draw the survey
+    page, notes = _write(tmp_path, {"surveys": {"1": {"date": " 2018 "}}},
+                         {**manifest, "chunks": manifest["chunks"][:1]})
+    assert "I rilievi 2018 S1" in page.text and notes == []
+
+
+def test_normalise_keeps_the_date_of_a_survey_only_when_typed():
+    data = normalise({"surveys": {"1": {"it": "a", "date": "2018-05"}, "2": {"it": "b"}, "3": {"date": 2018},
+                                  "4": {"date": None}}})
+    assert data["surveys"] == {"1": {"it": "a", "en": "", "date": "2018-05"}, "2": {"it": "b", "en": ""},
+                               "3": {"it": "", "en": "", "date": "2018"}, "4": {"it": "", "en": ""}}
+    assert normalise(json.loads(json.dumps(data))) == data

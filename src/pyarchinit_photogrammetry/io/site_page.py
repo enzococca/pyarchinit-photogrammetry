@@ -22,6 +22,7 @@ image or a link never stops a build.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import re
 import shutil
@@ -43,6 +44,14 @@ ICON = f"{FOLDER}/icon.png"  # of a page without a logo: a square of its accent 
 FORMATS = ("JPEG", "MPO", "PNG", "WEBP")  # what Pillow calls them (MPO: the JPEG of many phones)
 SIDES = {"hero": 2048, "logo": 640, "card": 1100, "person": 340}  # long side of the images: twice what is drawn
 POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+
+# what tells the files written here from those of the user's with the same names (:func:`is_ours`)
+MARK = "pyarchinit-photogrammetry first page"
+_META = f'<meta name="generator" content="{MARK}">'
+_CSS_MARK = f"/* {MARK} */"
+_OUR_NAMES = re.compile(r"(?:hero|logo|icon|card-(?:plan|3d|sections|looks)|person-\d+|logo-\d+)"
+                        r"\.(?:jpg|png)(?:\.part)?")
+_PERSON = re.compile(r"person-\d+\.(?:jpg|png)")
 
 _COLOURS = {"light": {"paper": "#ffffff", "line": "#dde4e8"}, "warm": {"paper": "#fbfaf7", "line": "#e4dfd6"}}
 _WORDS = {
@@ -80,6 +89,52 @@ _CARDS = {  # what the viewer does in each view, true of every site that has it
 }
 
 
+# ---------------------------------------------------------------------------------------------- what is written here
+def _text(path: Path) -> str:
+    """The text of ``path``, "" when it is no file or a link."""
+    try:
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() and not path.is_symlink() else ""
+    except OSError:
+        return ""
+
+
+def is_page(path: Path) -> bool:
+    """Whether the file ``path`` is a page written here: it says so in its head."""
+    return _META in _text(path).partition("<title>")[0]
+
+
+def is_ours(path: Path) -> bool:
+    """Whether ``path`` - ``map.html``, ``it.html``, ``en.html`` or the folder ``page`` of a site - was written by this
+    program. Only its content says it: the viewer by what it loads and its 3D view, a page by its head, the folder by
+    the first line of its colours (or when it is empty: a build stopped there)."""
+    path = Path(path)
+    if path.name == FOLDER:
+        return path.is_dir() and not path.is_symlink() and (
+            _text(path / "colours.css").startswith(_CSS_MARK) or not any(path.iterdir()))
+    if path.name == "map.html":
+        text = _text(path)
+        return 'src="app/main.js"' in text and 'id="view3d"' in text
+    return is_page(path)
+
+
+def remove(path: Path) -> None:
+    """``path`` (:func:`is_ours`) taken away, when it is ours; of the folder of the images only the files with the names
+    written here, the colours last: those of the user's stay, and the folder with them."""
+    if not is_ours(path):
+        return
+    if path.name != FOLDER:
+        path.unlink(missing_ok=True)
+        return
+    from .site import _system_file
+
+    ours = [f for f in path.iterdir() if _OUR_NAMES.fullmatch(f.name) and not f.is_dir()]
+    for f in [*ours, path / "colours.css"]:
+        f.unlink(missing_ok=True)
+    left = list(path.iterdir())
+    if all(_system_file(f.name) for f in left):
+        shutil.rmtree(path)
+
+
 # ---------------------------------------------------------------------------------------------- the content
 def _string(value) -> str:
     """``value`` when it is a text, without the characters a page cannot hold; "" for anything else."""
@@ -92,6 +147,23 @@ def _string(value) -> str:
 def _languages(value) -> dict:
     value = value if isinstance(value, dict) else {}
     return {lang: _string(value.get(lang)) for lang in LANGUAGES}
+
+
+def _survey(value: dict) -> dict:
+    """The line of a survey in both languages and, only when one was typed, its ``date`` as it was typed."""
+    when = value.get("date")
+    when = _string(when if when is None or isinstance(when, str) else str(when)).strip()
+    return {**_languages(value), **({"date": when} if when else {})}
+
+
+def _day(value: str) -> date | None:
+    """The first day of ``value``: ``YYYY``, ``YYYY-MM`` or ``YYYY-MM-DD``; None when it is none of them."""
+    if not re.fullmatch(r"\d{4}(-\d\d(-\d\d)?)?", value, re.ASCII):
+        return None
+    try:
+        return date.fromisoformat((value + "-01-01")[:10])
+    except ValueError:
+        return None
 
 
 def _file(value) -> str:
@@ -123,7 +195,7 @@ def normalise(data: dict | None) -> dict:
         "logos": [{"image": _file(x.get("image")), "name": _string(x.get("name")),
                    "link": _string(x.get("link")).strip()} for x in logos],
         "cards": {s: _file(cards.get(s)) for s in SECTIONS if _file(cards.get(s))},
-        "surveys": {str(k): _languages(v) for k, v in surveys.items() if isinstance(v, dict)},
+        "surveys": {str(k): _survey(v) for k, v in surveys.items() if isinstance(v, dict)},
     }
 
 
@@ -214,7 +286,7 @@ def accent_on(background: str, accent: str) -> tuple[str, str]:
 def _colours(page: dict) -> str:
     theme = _COLOURS[page["theme"]]
     accent, on_accent = accent_on(theme["paper"], page["accent"])
-    return (f":root {{\n  --accent: {accent}; --on-accent: {on_accent}; --paper: {theme['paper']}; "
+    return (f"{_CSS_MARK}\n:root {{\n  --accent: {accent}; --on-accent: {on_accent}; --paper: {theme['paper']}; "
             f"--line: {theme['line']};\n}}\n")
 
 
@@ -322,7 +394,8 @@ def _views(manifest: dict) -> list[str]:
 
 
 def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> list[dict]:
-    """The chunks of the site by date (those without one last), each with its line of ``page["surveys"]``: that of
+    """The chunks of the site by date (those without one last; the date typed in ``page["surveys"]`` wins over that of
+    the manifest, one not written as :func:`_day` reads it is left out), each with its line there: that of
     its ``key`` when the manifest gives one, else of its label. Never of its ``id``, which is only its position in the
     site: the line of another survey would be shown."""
     from .site import _scrub
@@ -333,7 +406,14 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
         if key not in keys and any(v.strip() for v in line.values()):
             notes.append(f"page: the text of the survey {_scrub(key, roots)!r} is left out, "
                          "the site has no such survey")
-    out = [{"date": str(c.get("date") or ""), "label": str(c.get("label") or ""),
+    for key in dict.fromkeys(keys):
+        line = page["surveys"].get(key) or {}
+        if line.get("date") and _day(line["date"]) is None:
+            notes.append(f"page: the date of the survey {_scrub(key, roots)!r} is left out, "
+                         "write it as YYYY, YYYY-MM or YYYY-MM-DD")
+            line.pop("date")
+    out = [{"date": str((page["surveys"].get(key) or {}).get("date") or c.get("date") or ""),
+            "label": str(c.get("label") or ""),
             "line": page["surveys"].get(key) or {}}
            for c, key in zip(chunks, keys)]
     return sorted(out, key=lambda s: (not s["date"], s["date"]))
@@ -400,10 +480,28 @@ class _Images:
             return ""
 
 
-def people_on(text: str) -> list[str]:
-    """The names of the people on a page written here, read from its HTML ``text``: what publishing it makes public."""
-    found = re.findall(r'<li class="person">.*?<b>(.*?)</b>', text, re.DOTALL)
-    return [html.unescape(re.sub(r"<[^>]*>", "", name)) for name in found]  # a name is escaped: its tags are a link
+def published(site: Path) -> dict:
+    """What the files of a page in the folder ``site`` make public, read from the files themselves: ``files`` (their
+    names there), ``people`` (names), ``photos`` (how many of people), ``contacts`` (the field, or an e-mail address in
+    any text or link) and ``digest`` (of every file; "" without any)."""
+    def bare(text: str) -> str:
+        return html.unescape(re.sub(r"<[^>]*>", "", text))  # a text typed is escaped: the tags are ours
+
+    pages = [n for n in ("index.html", *(f"{x}.html" for x in LANGUAGES)) if is_page(site / n)]
+    folder = site / FOLDER
+    images = sorted(f.name for f in folder.iterdir() if f.is_file() and not f.is_symlink()) if is_ours(folder) else []
+    people, contacts, digest = [], False, hashlib.sha256()
+    for name in pages:
+        text = _text(site / name)
+        people += [bare(n) for n in re.findall(r'<li class="person">.*?<b>(.*?)</b>', text, re.DOTALL)]
+        contacts = contacts or '<p class="contacts">' in text or 'href="mailto:' in text.lower() or \
+            bool(_EMAIL.search(bare(text)))
+    for name in [*pages, *(f"{FOLDER}/{n}" for n in images)]:
+        digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256((site / name).read_bytes()).digest())
+    files = pages + [n for n in ("map.html", FOLDER) if is_ours(site / n)]
+    return {"files": files, "people": list(dict.fromkeys(people)), "contacts": contacts,
+            "photos": sum(bool(_PERSON.fullmatch(n)) for n in images),
+            "digest": digest.hexdigest() if pages or images else ""}
 
 
 class _Writer:
@@ -424,14 +522,12 @@ class _Writer:
         return "", ""
 
     def date(self, value: str) -> str:
-        """The date ``value`` (``YYYY-MM-DD``) as it is written in the language; any other text as it is."""
-        try:
-            day = date.fromisoformat(value) if re.fullmatch(r"\d{4}-\d\d-\d\d", value, re.ASCII) else None
-        except ValueError:
-            day = None
+        """The date ``value`` (:func:`_day`) as it is written in the language; any other text as it is."""
+        day = _day(value)
         if day is None:
             return html.escape(value)
-        return f'<time datetime="{value}">{day.day} {_MONTHS[self.lang][day.month - 1]} {day.year}</time>'
+        words = [str(day.day), _MONTHS[self.lang][day.month - 1], value[:4]]  # as many as were given
+        return f'<time datetime="{value}">{" ".join(words[-1 - value.count("-"):])}</time>'
 
     def view(self, section: str) -> str:
         view = "3d" if section == "looks" else section
@@ -529,7 +625,8 @@ class _Writer:
         for key in ("citation", "contacts"):
             text, lang = self.text(self.page[key])
             if text:
-                out.append(f"<p>{self.word(key)} <span{lang}>{_linked(text)}</span></p>")
+                mark = ' class="contacts"' if key == "contacts" else ""  # what :func:`published` looks for
+                out.append(f"<p{mark}>{self.word(key)} <span{lang}>{_linked(text)}</span></p>")
         out.append(f"<p>{self.word('made')}</p>")
         return f'<footer><div class="wide">\n{chr(10).join(out)}\n</div></footer>\n'
 
@@ -546,6 +643,7 @@ class _Writer:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="{POLICY}">
 <meta name="referrer" content="no-referrer">
+{_META}
 <title>{html.escape(self.title()[0])}</title>
 <link rel="icon" href="{self.page["logo"] or ICON}">
 <link rel="stylesheet" href="{FOLDER}/colours.css">
@@ -569,20 +667,19 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path, roots=(),
 
     ``manifest``: what ``site.json`` holds (the languages, the first one being ``index.html``; the chunks, for what
     can be explored and for the dates; the title and the licence when the page has none). ``images``: the folder of
-    the images ``page`` names (:func:`image_folder`); ``pictures``: ``{section: path}`` those of the cards without one of
-    their own (:func:`default_pictures`); ``roots``: more folders of this computer no text may name. The viewer is
-    expected at ``map.html``. The files of a page written there before are taken away first."""
+    the images ``page`` names (:func:`image_folder`); ``pictures``: ``{section: path}`` those of the cards without one
+    of their own (:func:`default_pictures`); ``roots``: more folders of this computer no text may name. The viewer is
+    expected at ``map.html``. The files of a page written there before are taken away first, not those of
+    the user's (:func:`is_ours`)."""
     from .site import VIEWER, _names_root
 
     folder, images, notes = Path(folder), Path(images), []
     roots = _roots(images) + list(roots)
     page = _without_paths(normalise(page), roots)
     target = folder / FOLDER
-    if target.is_dir():
-        shutil.rmtree(target)
-    for lang in LANGUAGES:
-        (folder / f"{lang}.html").unlink(missing_ok=True)
-    target.mkdir(parents=True)
+    for name in (FOLDER, *(f"{lang}.html" for lang in LANGUAGES)):
+        remove(folder / name)
+    target.mkdir(parents=True, exist_ok=True)
     (folder / "app").mkdir(exist_ok=True)
     shutil.copyfile(VIEWER / "app" / "page.css", folder / "app" / "page.css")
     (target / "colours.css").write_text(_colours(page), encoding="utf-8")

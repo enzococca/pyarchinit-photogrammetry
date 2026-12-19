@@ -105,8 +105,9 @@ LANGUAGES = ("it", "en")
 MANIFEST = "site.json"
 REPORT = ".ppg-site-report.json"  # what the build did with the paradata and the attachments: never published
 VIEWER_PAGE = "map.html"  # the viewer of a site whose index.html is the page that presents it (:mod:`.site_page`)
-PAGE_OWN = (VIEWER_PAGE, "it.html", "en.html", "page")  # what a site holds only with that page
-OWN = ("index.html", MANIFEST, "app", "data", REPORT, *PAGE_OWN)  # what a site folder holds: rewritten when built again
+# what a site holds only with that page: ours or the user's by their content alone (:func:`.site_page.is_ours`)
+PAGE_OWN = (VIEWER_PAGE, "it.html", "en.html", "page")
+OWN = ("index.html", MANIFEST, "app", "data", REPORT)  # what a site folder holds: rewritten when built again
 WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
 PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
@@ -234,13 +235,26 @@ def _names_root(text: str, roots: list[str]) -> bool:
     return any(r in text and re.search(re.escape(r) + ("" if r[-1] in "/\\" else r"(?![.-]*\w)"), text) for r in roots)
 
 
+_WEB = re.compile(r"""(?i)\bhttps?://[^\s<>"',;|]+""")
+
+
+def _names_neighbour(text: str, roots: list[str]) -> bool:
+    """Whether ``text`` names a folder beside one of ``roots`` whose name goes on from it (``/srv/scavi_2025/a.tif``
+    beside ``/srv/scavi``), at the start of a word and with something in it: a path of this computer too. The web
+    addresses are not looked at: ``https://e.example/tmpl/a`` is none."""
+    if not any(r in text for r in roots):
+        return False
+    text = _WEB.sub(" ", text)
+    return any(re.search(r"(?<![\w/\\.~%-])" + re.escape(r) + r"[^\s/\\]*[/\\]", text) for r in roots)
+
+
 def _scrub(value, roots: list[str]):
     """``value`` (JSON-like) without paths of this computer: a text that names one of ``roots``, or that holds
     a path as computers write them, keeps its last name. The keys of a dictionary are texts as well. A mapping of
     any kind is read as a dictionary, a set as a list (in the order of the texts of its items); what is none of
     these - a ``Path``, a date, an object - goes out as its text, cleaned as every other text."""
     if isinstance(value, str):
-        if _names_root(value, roots) or _PATH.search(value):
+        if _names_root(value, roots) or _names_neighbour(value, roots) or _PATH.search(value):
             return value.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
         return value
     if isinstance(value, Mapping):
@@ -614,28 +628,38 @@ def folder_kind(folder: str | os.PathLike) -> str:
 
 
 def _stopped_build(folder: Path) -> bool:
-    """``folder`` is what a build stopped before its manifest leaves: only names of a site (:data:`OWN`), the
-    temporary folder of a build and the record of the publications, with one of the last two to tell it from a
-    folder of the user's that merely holds a ``data`` folder."""
+    """``folder`` is what a build stopped before its manifest leaves: only names of a site (:data:`OWN`, and those of
+    :data:`PAGE_OWN` that are ours), the temporary folder of a build and the record of the publications, with one of
+    the last two to tell it from a folder of the user's that merely holds a ``data`` folder."""
+    from .site_page import is_ours
+
     names = [f.name for f in folder.iterdir() if not _system_file(f.name)]
     marked = any(n.startswith(WORK) or n == PUBLISH_STATE for n in names)
-    return marked and all(n in OWN or n.startswith(WORK) or n == PUBLISH_STATE for n in names)
+    return marked and all(n in OWN or n.startswith(WORK) or n == PUBLISH_STATE or
+                          (n in PAGE_OWN and is_ours(folder / n)) for n in names)
 
 
-def _not_ours(folder: Path) -> list[str]:
-    """The names of :data:`PAGE_OWN` in the site ``folder`` that the program did not write: its manifest says it was
-    built without a page, so the user put them there (for the hosting, as a ``CNAME``)."""
-    try:
-        manifest = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []  # a build stopped before its manifest: only names of a site are there
-    return [] if "page" in manifest else [n for n in PAGE_OWN if (folder / n).exists()]
+def page_names(languages) -> list[str]:
+    """The names of :data:`PAGE_OWN` a site in ``languages`` with a page that presents it writes."""
+    return [n for n in PAGE_OWN if n in (VIEWER_PAGE, "page", *(f"{x}.html" for x in list(languages)[1:]))]
 
 
-def _prepare(folder: Path, page: bool = False) -> None:
+def page_clash(folder: str | os.PathLike, languages) -> list[str]:
+    """The files of the user's in ``folder`` where a page in ``languages`` would be written: a build with it is
+    refused."""
+    from .site_page import is_ours
+
+    folder = Path(folder).expanduser()
+    return [n for n in page_names(languages) if os.path.lexists(folder / n) and not is_ours(folder / n)]
+
+
+def _prepare(folder: Path, page_languages=None) -> None:
     """``folder`` ready for a site: new, empty, or a site built here before (its own files removed). A folder with
-    anything else is never touched: :class:`FileExistsError`; nor one where ``page`` (the site has a page that presents
-    it) would write over files of the user's."""
+    anything else is never touched: :class:`FileExistsError`; nor one where the page that presents the site, in
+    ``page_languages`` (None: no page), would write over a file of the user's. The files of a page are told from the
+    user's by their content, whatever built the site last."""
+    from . import site_page
+
     kind = folder_kind(folder)
     if kind == "file":
         raise FileExistsError(f"{folder} is a file: choose a folder")
@@ -643,12 +667,14 @@ def _prepare(folder: Path, page: bool = False) -> None:
         raise FileExistsError(f"{folder} holds other files and is not a site built by this program: "
                               "it was left as it is, choose another folder")
     if kind == "site":  # the manifest last: a removal stopped halfway leaves a folder still known as a site
-        kept = _not_ours(folder)
-        if page and kept:
-            raise FileExistsError(f"{folder} holds {', '.join(kept)}, not written by this program, where the page of "
+        clash = page_clash(folder, page_languages) if page_languages is not None else []
+        if clash:
+            raise FileExistsError(f"{folder} holds {', '.join(clash)}, not written by this program, where the page of "
                                   "the site goes: it was left as it is, move them or choose another folder")
+        for name in PAGE_OWN:
+            site_page.remove(folder / name)
         stale = [f.name for f in folder.iterdir() if f.name.startswith(WORK)]  # of a build stopped before
-        for name in stale + sorted((n for n in OWN if n not in kept), key=lambda n: n == MANIFEST):
+        for name in stale + sorted(OWN, key=lambda n: n == MANIFEST):
             target = folder / name
             if target.is_dir():
                 _remove_tree(target)
@@ -1137,7 +1163,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
             notes.append("the paradata and the attachments come with the records of the units: none published")
         paradata_build = _Paradata(paradata, unit_records, people, scrub)
     # from here on the folder is written: everything that can be refused was, above (or is, before a file is touched)
-    _prepare(folder, page=page is not None)
+    _prepare(folder, page_languages=languages if page is not None else None)
     entries = []
     several = len(plan) > 1
     # first what goes as it is: the rasters, the sections, the drawings, what the plugins add
@@ -1844,6 +1870,7 @@ def site_stale(document, record: dict) -> list[str]:
 
 
 __all__ = ["export_site", "build_notes", "chunk_date", "server", "Preview", "folder_kind", "chunk_products",
-           "site_sources", "page_state", "record_site", "site_record", "site_folder", "site_stale", "site_size",
-           "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB", "LANGUAGES", "MANIFEST", "FORMAT", "FORMAT_VERSION",
+           "site_sources", "page_state", "page_clash", "record_site", "site_record", "site_folder", "site_stale",
+           "site_size", "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB", "LANGUAGES", "MANIFEST", "FORMAT",
+           "FORMAT_VERSION",
            "META_KEY"]

@@ -96,6 +96,8 @@ def issue_texts() -> dict[str, str]:
         "true_coordinates": tr("Il sito contiene le coordinate VERE del rilievo: pubblicandolo chiunque saprà dove "
                                "si trova"),
         "build_problem": tr("Problema della costruzione: {0}"),
+        "page_left": tr("{0}: file di una pagina iniziale costruita prima, che site.json non conosce; costruisci di "
+                        "nuovo il sito"),
     }
 
 
@@ -341,8 +343,9 @@ def default_folder(document) -> Path | None:
     return path.parent / f"{path.stem}_sito_web"
 
 
-def folder_problem(folder) -> str:
-    """Why ``folder`` cannot take a site, in the words of the pane; empty when it can."""
+def folder_problem(folder, page_languages=None) -> str:
+    """Why ``folder`` cannot take a site, in the words of the pane; empty when it can. ``page_languages``: the
+    languages of the page that presents it, None without one."""
     if not str(folder or "").strip():
         return tr("Scegli la cartella del sito.")
     kind = site.folder_kind(folder)
@@ -351,6 +354,10 @@ def folder_problem(folder) -> str:
     if kind == "other":
         return tr("La cartella contiene altri file e non è un sito costruito dal programma: non viene toccata, "
                   "scegline un'altra (nuova, vuota o un sito costruito prima).")
+    clash = site.page_clash(folder, page_languages) if kind == "site" and page_languages is not None else []
+    if clash:
+        return tr("La cartella contiene {0}, non scritti dal programma, dove va la pagina iniziale del sito: spostali "
+                  "o scegli un'altra cartella.", ", ".join(clash))
     return ""
 
 
@@ -1077,6 +1084,11 @@ class WebPane(QWidget):
         text = self.folder.text().strip()
         return Path(text).expanduser() if text else None
 
+    def folder_problem(self, folder) -> str:
+        """:func:`folder_problem` with the page that presents the site, when the project has one."""
+        page = site_page.normalise(self.document.meta.get(site_page.KEY)) if self.document is not None else {}
+        return folder_problem(folder, self.options()["languages"] if page.get("enabled") else None)
+
     def problems(self) -> list[str]:
         """What keeps the site from being built with these choices."""
         o = self.options()
@@ -1087,7 +1099,7 @@ class WebPane(QWidget):
             out.append(tr("Spunta almeno un prodotto."))
         if not o["languages"]:
             out.append(tr("Spunta almeno una lingua."))
-        problem = folder_problem(self.folder.text())
+        problem = self.folder_problem(self.folder.text())
         if problem:
             out.append(problem)
         return out
@@ -1259,7 +1271,7 @@ class WebPane(QWidget):
         self.w_usm.setEnabled(self.records.isChecked())
         problems = self.problems()
         folder = self.folder.text().strip()
-        contents = "failed" if folder and folder_problem(folder) else ("todo" if problems else "done")
+        contents = "failed" if folder and self.folder_problem(folder) else ("todo" if problems else "done")
         self.step_states["contents"] = contents
         self._title("contents", contents)
         o = self.options()
@@ -1451,7 +1463,7 @@ class WebPublishing(QObject):
             w._warn(" ".join(problems))
             return False
         folder = pane.folder_path()
-        problem = folder_problem(folder)
+        problem = pane.folder_problem(folder)
         if problem:  # the folder changed on the disk since it was chosen
             w._warn(problem)
             pane.update_states()
@@ -1708,9 +1720,8 @@ class WebPublishing(QObject):
             fresh = site_publish.plan(folder, o["project"], bucket=o["bucket"], data=o["data"],
                                       data_url=o["data_url"])  # what is on the disk now
             if fresh.frame != plan.frame or fresh.records > plan.records or (fresh.people and not plan.people) \
-                    or fresh.paradata_digest != plan.paradata_digest or fresh.page and not plan.page \
-                    or set(fresh.page_people) - set(plan.page_people) or fresh.page_photos > plan.page_photos \
-                    or fresh.page_contacts and not plan.page_contacts:  # any change of what the consent named
+                    or fresh.paradata_digest != plan.paradata_digest \
+                    or fresh.page_digest != plan.page_digest:  # any change of what the consent named
                 raise site_publish.ConsentError(tr("Il sito è cambiato da quando è stato controllato: "
                                                   "controllalo di nuovo"))
             return site_publish.publish(fresh, public=public, coordinates=coordinates, wrangler=wrangler,

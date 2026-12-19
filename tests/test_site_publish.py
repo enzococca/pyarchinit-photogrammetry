@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from pyarchinit_photogrammetry.io import site_publish as sp
 
@@ -961,7 +962,13 @@ def _with_page(folder: Path, **page) -> Path:
     manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
     page = {"enabled": True, "title": {"it": "Torre"}, **page}
     (folder / "index.html").rename(folder / "map.html")
-    site_page.write_page(folder, page, {**manifest, "languages": ["it", "en"]}, folder / "none")
+    images = folder.parent / "immagini"  # the photos named by the page, made here
+    images.mkdir(exist_ok=True)
+    for person in page.get("people") or []:
+        if person.get("photo"):
+            Image.new("RGB", (30, 30), person.pop("colour", "red")).save(images / person["photo"])
+    manifest["languages"] = ["it", "en"]
+    site_page.write_page(folder, page, manifest, images)
     names = site_page.names_public(page)
     manifest["page"] = {"enabled": True, "people": len(names["people"]), "photos": names["photos"],
                         "contacts": names["contacts"]}
@@ -1035,3 +1042,28 @@ def test_a_site_published_before_with_the_viewer_alone_shows_the_page(wr, tmp_pa
     finally:
         shutil.rmtree(root)
     assert sp.publish(p, public=True).address
+
+
+def test_the_digest_of_the_page_changes_with_its_texts_and_its_images(tmp_path):
+    def digest(name, **page):
+        return sp.plan(_with_page(fake.make_site(tmp_path / name), **page), "scavo").page_digest
+
+    assert sp.plan(fake.make_site(tmp_path / "no"), "scavo").page_digest == ""
+    person = {"name": "Nome Cognome", "photo": "x.jpg"}
+    first = digest("a", people=[dict(person)])
+    assert first and digest("b", people=[dict(person)]) == first
+    assert digest("c", people=[dict(person, colour="blue")]) != first
+    assert digest("d", people=[dict(person)], description={"it": "Altro"}) != first
+
+
+@pytest.mark.parametrize("more, contacts", [
+    ({"contacts": {"it": "tel. 000"}}, True), ({"description": {"it": "Scrivere a a@ente.example"}}, True),
+    ({"logos": [{"name": "Ente", "link": "mailto:a@ente.example"}]}, True),
+    ({"description": {"it": "Contatti"}}, False)])
+def test_contacts_are_read_from_the_page(tmp_path, more, contacts):
+    folder = _with_page(fake.make_site(tmp_path / "sito"), **more)
+    manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
+    manifest["page"].update(contacts=not contacts, photos=7)  # whatever the manifest says
+    (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+    p = sp.plan(folder, "scavo")
+    assert p.page_contacts is contacts and p.page_photos == 0 and p.ok

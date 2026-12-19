@@ -1873,6 +1873,28 @@ function firstView() {
   return [view, 'plan', '3d', 'sections'].find((x) => Object.hasOwn(has, x) && has[x]) || 'plan';
 }
 
+// The date to start on (an index of the timeline): the latest one, or the latest whose chunks have the view asked.
+function firstEpoch(site) {
+  const solid = ['tiles', 'points', 'volumes', 'looks'];
+  const some = (chunk, test) => (chunk.layers || []).some((x) => test(x.type));
+  const tests = {
+    plan: (chunk) => some(chunk, (type) => !solid.includes(type)),
+    '3d': (chunk) => some(chunk, (type) => solid.includes(type)),
+    looks: (chunk) => some(chunk, (type) => type === 'looks'),
+    sections: (chunk) => (chunk.sections || []).length > 0,
+  };
+  const latest = site.timeline.length - 1;
+  const view = asked.get('view');
+  for (const name of view === 'looks' ? ['looks', '3d'] : [view]) {
+    if (!Object.hasOwn(tests, name)) break;
+    for (let index = latest; index >= 0; index -= 1) {
+      const ids = site.timeline[index].chunks;
+      if (site.chunks.some((chunk) => ids.includes(chunk.id) && tests[name](chunk))) return index;
+    }
+  }
+  return latest;
+}
+
 // the way back to the page that presents the site (``page`` of site.json), in the language shown
 function homeLink(site) {
   if (!site.page || site.page.enabled !== true) return;
@@ -1916,7 +1938,7 @@ async function start() {
   state.site = site;
   state.language = firstLanguage(site);
   if (site.timeline && site.timeline.length > 1) {
-    state.epoch = site.timeline.length - 1; // the latest survey first
+    state.epoch = firstEpoch(site);
     document.documentElement.dataset.epoch = String(state.epoch);
   }
   document.title = site.title || document.title;

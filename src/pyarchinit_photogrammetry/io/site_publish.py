@@ -337,11 +337,12 @@ class Plan:
     records: int = 0  # unit records in the site (``records.count`` of the chunks of ``site.json``)
     people: bool = False  # the names of people of the records and drawings are in the site
     # the page that presents the site (``page`` of ``site.json``): whether there is one (index.html; the viewer is
-    # map.html), the names on it - read from the page itself, as it goes out -, the photos of people, the contacts
+    # map.html), the names on it, the photos of people, the contacts: read from its files, as they go out
     page: bool = False
     page_people: list = field(default_factory=list)
     page_photos: int = 0
     page_contacts: bool = False
+    page_digest: str = ""  # of the HTML and the images of that page, as ``paradata_digest``
     # what the hidden report of the build (``site.REPORT``) says of the paradata and the attachments; nothing of it
     # without a report. The counts are summed over the chunks (a row published by two chunks counts twice); the
     # lists keep every entry of the report, with its chunk (``n``: the number of the attachment in its chunk).
@@ -503,7 +504,8 @@ class Plan:
                 "limits": [vars(x) for x in self.limits], "problems": list(self.problems),
                 "warnings": list(self.warnings), "public": self.public, "page": self.page,
                 "page_people": list(self.page_people), "page_photos": self.page_photos,
-                "page_contacts": self.page_contacts, "paradata": self.paradata,
+                "page_contacts": self.page_contacts, "page_digest": self.page_digest,
+                "paradata": self.paradata,
                 "attachments": dict(self.attachments), "uncleaned": list(self.uncleaned),
                 "refused": list(self.refused), "excluded": list(self.excluded), "held": list(self.held),
                 "held_sites": list(self.held_sites), "paradata_left_out": list(self.paradata_left_out),
@@ -546,6 +548,7 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
                      "site alone",
     "true_coordinates": "the site holds the TRUE coordinates of the survey: publishing tells anyone where it is",
     "build_problem": "problem of the build: {0}",
+    "page_left": "{0}: files of a first page built before, which site.json does not know; build the site again",
 }
 
 
@@ -582,22 +585,22 @@ def _number(name: str, pattern: str) -> int | None:
 
 
 def _read_page(p: Plan, manifest: dict) -> None:
-    """The page that presents the site: the counts of ``site.json``, the names of the people from its HTML in each
-    language (``site.json`` never holds them)."""
-    from .site import LANGUAGES
-    from .site_page import people_on
+    """The page that presents the site: what its files make public, read from every one that would go out, whatever
+    ``site.json`` says. One ``site.json`` does not know (a page built before, then the site built again by a version
+    without pages) is a problem: the site is to build again."""
+    from .site import page_names
+    from .site_page import published
 
-    page = manifest.get("page")
-    if not isinstance(page, dict) or page.get("enabled") is not True:
-        return
-    p.page, p.page_photos, p.page_contacts = True, _count(page.get("photos")), page.get("contacts") is True
-    names: list[str] = []
-    for name in ("index.html", *(f"{x}.html" for x in LANGUAGES)):
-        try:
-            names += people_on((p.folder / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-    p.page_people = list(dict.fromkeys(names))
+    found = published(p.folder)
+    p.page = bool(found["digest"])
+    p.page_people, p.page_photos, p.page_contacts = found["people"], found["photos"], found["contacts"]
+    p.page_digest = found["digest"]
+    page, languages = manifest.get("page"), manifest.get("languages")
+    known = ["index.html", *page_names(languages if isinstance(languages, list) else [])] \
+        if isinstance(page, dict) and page.get("enabled") is True else []
+    left = [n for n in found["files"] if n not in known]
+    if left:
+        p.add("problem", "page_left", ", ".join(left))
 
 
 def _read_paradata(p: Plan, manifest: dict) -> None:
@@ -1040,8 +1043,9 @@ def stage(p: Plan, data_base: str | None, where: str | os.PathLike | None = None
     it, which reads no data and keeps its policy) rewritten for the data in R2, ``_headers`` with the cache of the data
     (unless the site has its own). Beside the site folder (same disk) unless ``where`` is given."""
     from .site import MANIFEST, VIEWER_PAGE
+    from .site_page import is_page
 
-    viewer = VIEWER_PAGE if p.page else "index.html"
+    viewer = VIEWER_PAGE if is_page(p.folder / "index.html") else "index.html"
     try:
         root = Path(tempfile.mkdtemp(prefix=f".{p.folder.name}.publish-", dir=str(where or p.folder.parent)))
     except OSError:  # a folder that cannot be written beside the site: copies in the temporary folder

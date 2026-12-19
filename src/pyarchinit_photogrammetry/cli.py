@@ -6662,7 +6662,7 @@ def web_build(project: Path,
     typer.echo(f"{path.parent}: {size / 1e6:.1f} MB, frame {frame}")
     for note in site.build_notes(path):
         typer.echo(f"  {note}")
-    if (path.parent / site.VIEWER_PAGE).exists():
+    if "page" in json.loads(path.read_text(encoding="utf-8")):
         typer.echo(f"index.html is the page that presents the site, {site.VIEWER_PAGE} the viewer")
     if source is not None:
         _site_paradata_report(path.parent)

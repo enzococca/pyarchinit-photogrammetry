@@ -719,3 +719,27 @@ def test_the_build_uses_the_page_of_the_project(win, qapp, tmp_path):
         assert not (folder / "map.html").exists() and pane.step_states["build"] == "done"
     finally:
         w.doc.meta.pop("site_page", None)
+
+
+def test_a_file_where_the_page_goes_is_said_before_the_build(win, qapp, tmp_path):
+    from pyarchinit_photogrammetry.gui import i18n
+
+    w = win
+    pane = _front(w, qapp)
+    folder = Path(w.doc.path).parent / "sito_nomi"
+    w.doc.meta.pop("site_page", None)
+    try:
+        _build(w, qapp, pane, folder, products=("orthomosaic",))
+        (folder / "map.html").write_text("mia")
+        pane.update_states()
+        assert pane.b_build.isEnabled()  # no page: the name is not needed
+        w.doc.meta["site_page"] = {"enabled": True}
+        pane.update_states()
+        text = pane.states["contents"].text()
+        assert not pane.b_build.isEnabled() and "map.html" in text and "pagina iniziale" in text
+        i18n.set_current("en")
+        pane.update_states()
+        assert "map.html" in pane.states["contents"].text() and "first page" in pane.states["contents"].text()
+    finally:
+        i18n.set_current("it")
+        w.doc.meta.pop("site_page", None)
