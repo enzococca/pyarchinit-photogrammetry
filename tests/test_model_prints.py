@@ -888,7 +888,7 @@ def test_the_program_lives_through_its_prints_and_ends(qapp, tmp_path, how):
     here = Path(__file__).resolve().parent
     path = os.pathsep.join([str(here), str(here.parent / "src"), os.environ.get("PYTHONPATH", "")])
     done = subprocess.run([sys.executable, str(script), how], env={**os.environ, "PPG_RENDERER": "vtk", "PYTHONPATH": path},
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, text=True, timeout=120, close_fds=False)
     assert done.returncode == 0 and "the end" in done.stdout, done.stderr[-2000:]
 
 

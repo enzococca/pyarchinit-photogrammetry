@@ -427,6 +427,16 @@ def _runs(line):
     return list(zip(np.nonzero(e == 1)[0], np.nonzero(e == -1)[0]))
 
 
+def _capitals(view):
+    """The room of the letters HH at 18 points, bold, in pixels of a screen of 96 dpi, from where the text begins."""
+    from PySide6.QtGui import QFont, QFontMetricsF
+
+    font = QFont(view.font().family())
+    font.setPixelSize(24)
+    font.setWeight(QFont.Weight.Bold)
+    return QFontMetricsF(font).tightBoundingRect("HH")
+
+
 @pytest.mark.parametrize("dpi", [100, 300])
 def test_pens_dots_and_labels_keep_their_size_on_paper(make_view, tmp_path, dpi):
     path = _write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005))
@@ -459,7 +469,9 @@ def test_pens_dots_and_labels_keep_their_size_on_paper(make_view, tmp_path, dpi)
     assert _mm(math.sqrt(dot * 4 / math.pi), dpi) == pytest.approx(8 * px, abs=0.1)
     blue = (img[..., 2] > 128) & (img[..., 0] < 128) & (img[..., 1] < 128)
     r = np.nonzero(blue.any(1))[0]
-    assert 0.65 < _mm(r[-1] - r[0] + 1, dpi) / (18 * 25.4 / 72) < 0.8  # capitals of a font of 18 points
+    # as high as the font of the system makes them at 24 pixels of a screen of 96 dpi, 18 points. On the Windows of the CI
+    # there is no font: squares, of about the whole size
+    assert _mm(r[-1] - r[0] + 1, dpi) == pytest.approx(_capitals(v).height() * px, rel=0.12)
 
 
 @pytest.mark.parametrize("dpi", [100, 300])
@@ -473,8 +485,8 @@ def test_the_label_of_a_point_is_beside_its_dot(make_view, tmp_path, dpi):
     img = _image(v, sheet, dpi).astype(int)
     blue = (img[..., 2] > 128) & (img[..., 0] < 100) & (img[..., 1] < 100)
     first = _mm(np.nonzero(blue.any(0))[0][0] - _at(sheet, dpi, X0 + 1.0, 0)[0], dpi)
-    radius = 5 * 25.4 / 96
-    assert radius + 0.5 < first < radius + 1.4  # 0.5 mm, and the side of the letter
+    px = 25.4 / 96
+    assert first == pytest.approx(5 * px + 0.5 + _capitals(v).left() * px, abs=0.3)  # the radius, 0.5 mm, the side of the H
     assert label.pos() == at and label.transform().isIdentity()  # on the screen as it was
 
 
