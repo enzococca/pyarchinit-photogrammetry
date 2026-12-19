@@ -40,7 +40,8 @@ dependencies = [
     "laspy[lazrs]>=2.4",
     "sqlalchemy>=2.0",
     "typer>=0.9",
-    "fpdf2>=2.8",  # the processing report as PDF (io.pdf_report)
+    "fpdf2>=2.8,<2.10",  # the processing report and the plates as PDF (io.pdf_report, io.print_sheet, which takes the date
+    # out of the file through a private hook: the ceiling is raised once its test has passed with the next version)
     "openpyxl>=3.1",  # the tables as Excel workbooks (io.tables)
     "threadpoolctl>=3.1",  # BLAS on one thread where results must not depend on the threads (engine.ortho)
     "packaging>=22",  # the versions of pycolmap and Open3D this install accepts, in the diagnosis (doctor)

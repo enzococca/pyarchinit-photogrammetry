@@ -140,6 +140,16 @@ def test_the_libraries_of_the_engine_have_a_ceiling():
         assert any(s.operator == "<" for s in found[0].specifier), f"{name} has no ceiling: {found[0]}"
 
 
+def test_fpdf2_has_a_ceiling():
+    """The plates are written through a private hook of fpdf2 (io.print_sheet._save_pdf), tried up to this version."""
+    tomllib = pytest.importorskip("tomllib")
+    from packaging.requirements import Requirement
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    found = next(r for r in map(Requirement, project["dependencies"]) if r.name == "fpdf2")
+    assert any(s.operator == "<" for s in found.specifier), found
+
+
 GPL3 = "GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007"
 APACHE2 = "Apache License\n                           Version 2.0, January 2004"
 
