@@ -10,14 +10,14 @@ rectified photograph:
 
 The map becomes a plate at scale with the legend, tables of areas and lengths, a DXF, GeoPackages for GIS, a QGIS
 project, records in PyArchInit and surface features in an IFC 4.3 model. A second campaign on the same face, months or
-years later, is compared with the first.
+years later, is compared with the first. From two surveys of a wall the plugin also makes [restoration
+elevations](#restoration-elevations): what is original, restored, lost and hypothetical on one drawing.
 
 The plugin never judges for you. Terms come from the standards' glossaries and are chosen by you; the condition and
 urgency classes of EN 16096 are yours, the plugin only shows a *suggestion* with the rule that gives it; what the
 detectors find is a *proposal* until you accept it.
 
-This page describes version 0.3.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.1** (drawings kept
-with the elevations); elevations along a wall traced on the plan need 2.0.0. The README and the code are in the [plugin
+This page describes version 0.5.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.8**; elevations along a wall traced on the plan need 2.0.0. The README and the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/conservation).
 
 ## In short
@@ -35,6 +35,8 @@ repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/
 6. **Classes CC and UC...** (EN 16096) for the face, **Recommendation RC...** for the object on that date.
 7. **Plate...**, **Tables...**, **Drawings...**, **Open in QGIS**, **Save in PyArchInit**, **IFC 4.3...**.
 8. **Compare...** two campaigns of the same face.
+9. **Restoration: propose** and **Restoration elevation**: the parts restored and lost between two surveys, with the
+   original stones and the hypotheses, as a plate, a DXF, a table and a report.
 
 <figure markdown="span">
   ![The window with a campaign on the elevation of a tower and the Conservation pane](../img/plugins/conservation/window.jpg)
@@ -58,6 +60,7 @@ repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/
 | PyArchInit | the program connected to PyArchInit (menu *PyArchInit*) and the project's site chosen |
 | IFC 4.3 | a plane, cylinder or traced-wall elevation (sections are refused); ifcopenshell, present in the app |
 | Comparison | two campaigns of the same face; for a later survey, a second chunk **already aligned** with the first (*Allinea chunk*) |
+| Restoration elevation | a campaign on each of two surveys, in two aligned chunks; for the original stones the *Masonry* plugin, for the hypotheses virtual units ([what you need](#what-you-need)) |
 
 ## The standards and what each one gives
 
@@ -242,6 +245,12 @@ plugin's vocabulary (`scripts/legend_table.py`).
 | `INT.REPLACEMENT` | Replacement | sostituzione | <span style="color:#26a69a">&#9632;</span> `#26a69a` | `--` / `DASH` |
 | `INT.REMOVAL` | Removal of earlier materials | rimozione di materiali precedenti | <span style="color:#4dd0e1">&#9632;</span> `#4dd0e1` | `++` / `CROSS` |
 | `INT.RESTORATION` | Restoration | restauro | <span style="color:#006064">&#9632;</span> `#006064` | `xx` / `SQUARE` |
+
+**Restoration elevations (the plugin's terms)**
+
+| Code | English name | Italian name | Colour | Hatch (matplotlib / DXF) |
+|---|---|---|---|---|
+| `LOSS.MATERIAL` | Material lost since the earlier campaign | Perdita di materiale dopo la campagna precedente | <span style="color:#ff00ff">&#9632;</span> `#ff00ff` | `\\\\` / `ANSI37` |
 <!-- legend:end -->
 
 ## The pane, step by step
@@ -250,7 +259,7 @@ plugin's vocabulary (`scripts/legend_table.py`).
 
 The pane lists the chunk's elevations with their campaigns. A campaign is one survey of one face on a date: the
 chunk's date is proposed. **Show** shows the elevation with the campaign's features drawn in the layers *Degrado*,
-*Lesioni*, *Interventi* and *Note* (and *Proposte*, dashed). When the face belongs to a wall of the *Masonry* plugin,
+*Lesioni*, *Interventi*, *Note* and *Perso* (and *Proposte*, dashed). When the face belongs to a wall of the *Masonry* plugin,
 it is named after the wall.
 
 An elevation along a **wall traced on the plan** (plugin 0.3.0, program 2.0.0) is a face like any other: campaigns,
@@ -279,7 +288,7 @@ used.
 
 Then:
 
-- **Area**: a polygon (decay);
+- **Area**: a polygon (decay, or a lost part);
 - **Line**: a crack or an open joint;
 - **Point**: a note.
 
@@ -385,10 +394,11 @@ folder; `<stem>` is the elevation's and the campaign's names.
 |---|---|
 | **Plate...** | `<stem>_tavola.pdf` and `.svg` (A3, scale chosen among 1:10 ... 1:1000) of the features' area with half a metre around, of an area drawn on the view or of the whole face: orthophoto read at the resolution the scale needs, features with colours and hatches, cracks with their opening (beyond 30 cracks, the 30 widest; the others with their number of the *Cracks* table), the legend of the terms present with the ICOMOS-ISCS and UNI names, the title block (date, surveyor, method, CC, UC, RC, sources), scale bar, the direction the face looks to when the frame allows |
 | **Tables...** | `<stem>_tabelle.xlsx` (sheets *Elementi*, *Aree per termine*, *Aree per famiglia*, *Lesioni*, *Interventi*, *Rapporto EN 16096*), `<stem>_tabelle_elementi.csv`, `<stem>_tabelle_aree.csv` |
-| **Drawings...** | `<stem>.dxf` (a layer per family, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; hatches; a block per term with its code and names), `<stem>_conservazione.gpkg` (unfolded, (u, v) metres, with the `geom_world` column), `<stem>_conservazione_mondo.gpkg` (3D in the survey's CRS, on the plane of the elevation; along a wall traced on the plan, following the trace round the corners), the QGIS styles `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml` |
+| **Drawings...** | `<stem>.dxf` (a layer per family, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; hatches; a block per term with its code and names; `RESTAURO` and `PERSO` when the campaign has parts of a [restoration elevation](#restoration-elevations)), `<stem>_conservazione.gpkg` (unfolded, (u, v) metres, with the `geom_world` column), `<stem>_conservazione_mondo.gpkg` (3D in the survey's CRS, on the plane of the elevation; along a wall traced on the plan, following the trace round the corners), the QGIS styles `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml`; with lost parts also the table `perso` and its style |
 | **Open in QGIS** | the elevation's QGIS project of the program with the plugin's tables styled with the legend |
 | **Save in PyArchInit** | see below |
 | **IFC 4.3...** | see below |
+| **Restoration elevation** | in `restauro/`: A3 plate, DXF, table and A4 report (see [The files](#the-files)) |
 | **Open the folder** | the campaign's folder |
 
 The English interface writes the same files with English names (`_plate`, `_tables`...).
@@ -426,7 +436,7 @@ Nothing is written to PyArchInit until you press **Save in PyArchInit**:
   Masonry's `IfcWall` of the **stretch that holds most of it** (Masonry 0.2.0 makes one per stretch, with the same
   GlobalId); a feature across a corner is said in the log. Without Masonry the host is a stand-in band along the
   trace, faceted round the corners and thinner where it would fold behind one (said in the log);
-- **features**: each one an `IfcSurfaceFeature` (*DEFECT* for decay, cracks and notes; *TREATMENT* for
+- **features**: each one an `IfcSurfaceFeature` (*DEFECT* for decay, cracks, lost parts and notes; *TREATMENT* for
   interventions; `ObjectType` = the term's code) attached to its host with `IfcRelAdheresToElement`. Its shape is an
   open shell of the polygon lifted on the surface through the relief (a crack: a band as wide as its opening, 5 mm at
   least; a note: a 5 cm disc), placed relative to the host;
@@ -508,6 +518,104 @@ A comparison is files, never records: run it again whenever the campaigns change
   third panel shows where the face became darker or lighter.</figcaption>
 </figure>
 
+## Restoration elevations
+
+A restoration elevation shows on one drawing what happened to a wall between two surveys and what is thought to have
+stood there. It is for restorers, archaeologists, architects and clients: a plate to print, a DXF for the studio, the
+areas in a table and the pages for a report. It has four states, each with its own line or hatch:
+
+| State | How it is drawn | Where it comes from |
+|---|---|---|
+| **Original** | the stones one by one, black solid outline | the stones drawn with the *Masonry* plugin on the elevation of the earlier survey |
+| **Restored** | teal outline with vertical hatch | parts proposed by the plugin and accepted, or a *Reintegration* drawn by hand and marked done |
+| **Lost** | magenta, light fill with slanting hatch | parts proposed by the plugin and accepted, or areas drawn by hand with the term *Material lost since the earlier campaign* |
+| **Hypothesis** | dashed outline without fill, over everything, also above the top of the wall | the virtual units of the project, such as the [reconstructions of *Blender and EMtools*](blender-em.md#reconstructions) |
+
+A hypothesis has the colour of its epoch. A colour too close to another one on the plate is changed, and the log says so.
+The orthophoto under the drawing is the one of the later survey.
+
+<figure markdown="span">
+  ![A restoration elevation with the four states](../img/plugins/conservation/restoration-plate.jpg)
+  <figcaption>The plate of a synthetic wall, made for this page. The two courses on top were added and the area on the right
+  fell: the plugin proposed both. The restored area on the left is flush with the old face and was drawn by hand. The two
+  dashed outlines are hypotheses, each with the colour of its epoch.</figcaption>
+</figure>
+
+### What you need
+
+- **Two surveys of the wall in two chunks, already aligned** (see [Comparing two campaigns](#comparing-two-campaigns)).
+  The plugin makes the same check, and refuses when they are not.
+- **A campaign on each**, on two elevations with the same plane, resolution and depth. The easy way is *Same elevation on
+  other chunks...* (program 2.0.0, right click on the elevation in the workspace). If the wall was raised, make the
+  elevation on the later survey first: the comparison covers the limits of the two elevations together, and what is above
+  both is not seen.
+- **For the original**: the *Masonry* plugin and the stones drawn on the elevation of the earlier survey. Without them
+  the plate has no stones, and the other states come out as usual.
+- **For the hypotheses**: virtual units in a chunk with the same reference system; those within the depth of the elevation are
+  drawn. The plugin *Blender and EMtools* 0.5.0 adds their epochs from the em.json. Without it the outlines are blue and have no epoch. Without virtual units there is
+  no hypothesis. Blender does not need to be open.
+
+### Step by step
+
+1. Open the campaign of the **later** survey and press **Restoration: propose**. Choose the earlier and the later campaign
+   and the threshold: how far the face must stand out or lie back to be proposed (3 cm by default).
+2. The plugin puts the two reliefs on one grid and compares them. What stands out, or is there where nothing was, is
+   proposed as restored. What lies further back, or is no longer there, is proposed as lost. Parts under 0.02 m² are left
+   out, and so are strips narrower than 2 cm or three pixels of the elevation.
+3. Check the proposals in the table and on the elevation, then **Accept**, **Accept all** or **Discard**. Discard those
+   where one of the two surveys did not see the wall.
+4. Draw by hand what is missing. A restored part: **Treatment (area)**, technique *Reintegration*, with *Done* ticked.
+   A lost part: the term *Material lost since the earlier campaign* (search "lost"), then **Area**.
+5. Press **Restoration elevation**. If some proposals are not accepted yet, it says how many will be left out. If the
+   stones are drawn on several elevations of the wall, it asks which are the original ones. At the end the folder opens.
+
+You can run **Restoration: propose** again with another threshold. The proposals not yet accepted are replaced, and those
+you discarded come back. The accepted parts stay.
+
+<figure markdown="span">
+  ![The dialog of Restoration: propose](../img/plugins/conservation/restoration-dialog.png)
+  <figcaption>The two campaigns, each with its chunk, and the threshold.</figcaption>
+</figure>
+
+### The files
+
+They are in the folder `restauro` of the later campaign; `<stem>` is the elevation's and the campaign's names.
+
+| File | What it holds |
+|---|---|
+| `<stem>_restoration.pdf` and `.svg` | the A3 plate at a standard scale: the four states, the other features of the campaign, heights, scale bar, title block with the campaigns compared, legend |
+| `<stem>_restoration.dxf` | the drawing in (u, v) metres, with the layers `ORIGINALE_PIETRE`, `RESTAURO`, `PERSO`, `IPOTESI`, `QUOTE` (the heights) and `BORDO` (the edge of the face); the other features on their layers, as in **Drawings...** |
+| `<stem>_restoration.xlsx` | the sheet *States*: for each state the parts, the stones, the area and the campaigns. It has no total |
+| `<stem>_restoration_report.pdf` | A4 pages for a report: the drawing, then the campaigns compared, the method, the areas by state and the list of the hypotheses with their epochs |
+
+The method page states the settings the comparison was made with, how the alignment was checked and its largest gap, how
+many parts were proposed and accepted and how many were drawn by hand.
+
+**Long walls.** When the whole drawing fits an A4 page only at 1:200 or smaller, the first page is an overview and the
+next ones show the wall in strips, at 1:100 or the next scale at which its height fits. Each strip overlaps the next by
+half a metre. The overview marks where each strip begins and ends and on which page it is.
+
+<figure markdown="span">
+  ![The method page of the A4 report](../img/plugins/conservation/restoration-report.png)
+  <figcaption>The second page of the report of the same wall: campaigns, method, areas by state, hypotheses.</figcaption>
+</figure>
+
+### What to watch for
+
+- **Repairs flush with the old face and repointed joints are not found**: the relief does not change. Draw them by hand,
+  as a reintegration marked done or as a loss.
+- **A hole in either survey can look like a loss or a restoration**: a tree, a heap of earth, the end of the photographed
+  strip. The plugin cannot tell. Look at the photos and discard.
+- **Wide repointed joints**: when the joints that changed cover about half of the wall, the small stones between them can
+  be taken in and the whole area proposed as one part. Draw it again by hand.
+- **Reintegrations still to be done are left out**, and a message says how many. The other treatments still to do stay,
+  dashed, as on the ordinary plate.
+- **Proposals not accepted are left out** of every file.
+- **A hypothesis is the outline of its solid seen from the front**: a wall that meets the face at a right angle is drawn as
+  its thickness.
+- **The area of a hypothesis is hypothetical**: it was not measured on the wall and is in no total.
+- **An elevation of yours made before its model was rebuilt** is read with the old relief. Make it again before comparing.
+
 ## Command line
 
 ```
@@ -540,5 +648,6 @@ elevation, from WKT (text or a file) or a GeoPackage table.
 - The **EN 16096 classes** are yours; the suggestion's thresholds are the plugin's defaults, not the standard's.
 - **Comparison**: the plugin checks the alignment, it does not align. Two campaigns drawn by two people differ also by
   how they drew: read gained and lost areas with the plates side by side.
+- **Restoration elevations**: see [What to watch for](#what-to-watch-for).
 - Not done in 0.1.0: structural analysis and crack monitoring, material identification, volumes of loss in 3D,
   moisture and thermal mapping, dating of damages, costs.

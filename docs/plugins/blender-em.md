@@ -10,7 +10,7 @@ written: the em.json of the site, exported by PyArchInit, written by EMStudio an
 plugin itself from the US forms of the PyArchInit database connected. The plugin reads it, gives every proxy the name of its unit in the matrix - the name EMtools pairs a proxy
 with - and writes the files where an EM project keeps them.
 
-This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 2.1.0 or later, and 2.4.0 or later for the
+This page describes version 0.5.0 of the plugin, which needs pyarchinit-photogrammetry 2.1.0 or later, and 2.4.0 or later for the
 [reconstructions on request](#reconstructions).
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em).
@@ -520,6 +520,13 @@ volumes, as before; *With the look* is greyed out while no hypothesis of the chu
 Blender is not needed to see them: the program reads the files the plugin left in the chunk. Apart from those two
 files, the view writes nothing in the project, except that a large survey without a texture may get the coarse preview
 of the model that the views of the model already make.
+
+### On the restoration elevations { #recon-elevations }
+
+With version 0.5.0 the hypotheses of a chunk also appear as dashed outlines on the
+[restoration elevations of the *Conservation* plugin](conservation.md#restoration-elevations) (0.5.0), beside what is
+original, restored and lost. Each outline has the name of its unit, and the name and colour of its epoch when the em.json
+is linked to the chunk. Nothing has to be prepared, and Blender does not need to be open.
 
 ### Privacy { #recon-privacy }
 

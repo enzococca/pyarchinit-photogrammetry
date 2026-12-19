@@ -10,14 +10,14 @@ restauratore su un fotopiano:
 
 La mappatura diventa una tavola in scala con la legenda, tabelle di aree e lunghezze, un DXF, GeoPackage per il GIS,
 un progetto QGIS, record in PyArchInit ed elementi di superficie in un modello IFC 4.3. Una seconda campagna sullo
-stesso paramento, mesi o anni dopo, si confronta con la prima.
+stesso paramento, mesi o anni dopo, si confronta con la prima. Da due rilievi di un muro il plugin fa anche i [prospetti
+di restauro](#prospetti-di-restauro): originale, restaurato, perso e ipotesi in un solo disegno.
 
 Il plugin non giudica al posto tuo. I termini vengono dai glossari delle norme e li scegli tu; le classi di condizione
 e di urgenza della EN 16096 sono tue, il plugin mostra solo un *suggerimento* con la regola che lo dà; quello che
 trovano i rilevatori automatici è una *proposta* finché non la accetti.
 
-Questa pagina descrive la versione 0.3.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.1** (i disegni
-legati ai prospetti); i prospetti lungo un muro tracciato in pianta vogliono la 2.0.0. Il README e il codice sono nel [repository dei
+Questa pagina descrive la versione 0.5.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.8**; i prospetti lungo un muro tracciato in pianta vogliono la 2.0.0. Il README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/conservation).
 
 ## In breve
@@ -37,6 +37,8 @@ plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main
 6. **Classi CC e UC...** (EN 16096) per il paramento, **Raccomandazione RC...** per l'oggetto in quella data.
 7. **Tavola...**, **Tabelle...**, **Disegni...**, **Apri in QGIS**, **Salva in PyArchInit**, **IFC 4.3...**.
 8. **Confronta...** due campagne dello stesso paramento.
+9. **Restauro: proponi** e **Prospetto di restauro**: le parti restaurate e perse fra due rilievi, con le pietre originali
+   e le ipotesi, in una tavola, un DXF, una tabella e una relazione.
 
 <figure markdown="span">
   ![La finestra con una campagna sul prospetto di una torre e il pannello Conservazione](../img/plugins/conservation/window.it.jpg)
@@ -60,6 +62,7 @@ plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main
 | PyArchInit | il programma collegato a PyArchInit (menu *PyArchInit*) e il sito del progetto scelto |
 | IFC 4.3 | un prospetto su piano, su cilindro o lungo un muro tracciato (le sezioni sono rifiutate); ifcopenshell, presente nell'app |
 | Confronto | due campagne dello stesso paramento; per un rilievo successivo, un secondo chunk **già allineato** al primo (*Allinea chunk*) |
+| Prospetto di restauro | una campagna su ciascuno di due rilievi, in due chunk allineati; per le pietre originali il plugin *Murature*, per le ipotesi le unità virtuali ([che cosa serve](#che-cosa-serve)) |
 
 ## Le norme e cosa dà ciascuna
 
@@ -246,6 +249,12 @@ tabella è generata dal vocabolario del plugin (`scripts/legend_table.py`).
 | `INT.REPLACEMENT` | Replacement | sostituzione | <span style="color:#26a69a">&#9632;</span> `#26a69a` | `--` / `DASH` |
 | `INT.REMOVAL` | Removal of earlier materials | rimozione di materiali precedenti | <span style="color:#4dd0e1">&#9632;</span> `#4dd0e1` | `++` / `CROSS` |
 | `INT.RESTORATION` | Restoration | restauro | <span style="color:#006064">&#9632;</span> `#006064` | `xx` / `SQUARE` |
+
+**Prospetti di restauro (termini del plugin)**
+
+| Codice | Nome inglese | Nome italiano | Colore | Retino (matplotlib / DXF) |
+|---|---|---|---|---|
+| `LOSS.MATERIAL` | Material lost since the earlier campaign | Perdita di materiale dopo la campagna precedente | <span style="color:#ff00ff">&#9632;</span> `#ff00ff` | `\\\\` / `ANSI37` |
 <!-- legend:end -->
 
 ## Il pannello, passo per passo
@@ -254,7 +263,7 @@ tabella è generata dal vocabolario del plugin (`scripts/legend_table.py`).
 
 Il pannello elenca i prospetti del chunk con le loro campagne. Una campagna è un rilievo di un paramento in una data:
 viene proposta la data del chunk. **Mostra** mostra il prospetto con gli elementi della campagna nei layer *Degrado*,
-*Lesioni*, *Interventi* e *Note* (e *Proposte*, tratteggiate). Quando il paramento appartiene a un muro del plugin
+*Lesioni*, *Interventi*, *Note* e *Perso* (e *Proposte*, tratteggiate). Quando il paramento appartiene a un muro del plugin
 *Murature*, prende il nome del muro.
 
 Un prospetto lungo un **muro tracciato in pianta** (plugin 0.3.0, programma 2.0.0) è un paramento come gli altri:
@@ -282,7 +291,7 @@ Scegli il termine nell'elenco: per famiglia, con la ricerca nelle tre lingue, i 
 
 Poi:
 
-- **Area**: un poligono (degrado);
+- **Area**: un poligono (degrado, o una parte persa);
 - **Linea**: una lesione o un giunto aperto;
 - **Punto**: una nota.
 
@@ -390,10 +399,11 @@ un'altra cartella; `<nome>` sono i nomi del prospetto e della campagna.
 |---|---|
 | **Tavola...** | `<nome>_tavola.pdf` e `.svg` (A3, scala scelta fra 1:10 ... 1:1000) dell'area degli elementi con mezzo metro intorno, di un'area disegnata sulla vista o di tutta la faccia: ortofoto letta alla risoluzione che la scala chiede, elementi con colori e retini, lesioni con l'apertura (oltre 30 lesioni, le 30 più larghe; le altre con il numero della tabella *Lesioni*), la legenda dei termini presenti con i nomi ICOMOS-ISCS e UNI, il cartiglio (data, rilevatore, metodo, CC, UC, RC, fonti), la barra di scala, la direzione verso cui guarda il paramento quando il piano lo permette |
 | **Tabelle...** | `<nome>_tabelle.xlsx` (fogli *Elementi*, *Aree per termine*, *Aree per famiglia*, *Lesioni*, *Interventi*, *Rapporto EN 16096*), `<nome>_tabelle_elementi.csv`, `<nome>_tabelle_aree.csv` |
-| **Disegni...** | `<nome>.dxf` (un layer per famiglia, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; retini; un blocco per termine con codice e nomi), `<nome>_conservazione.gpkg` (spiegato, metri (u, v), con la colonna `geom_world`), `<nome>_conservazione_mondo.gpkg` (3D nel sistema del rilievo, sul piano del prospetto; lungo un muro tracciato in pianta, seguendo la traccia attorno agli angoli), gli stili QGIS `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml` |
+| **Disegni...** | `<nome>.dxf` (un layer per famiglia, `LESIONI`, `INTERVENTI`, `NOTE`, `BORDO`; retini; un blocco per termine con codice e nomi; `RESTAURO` e `PERSO` quando la campagna ha parti di un [prospetto di restauro](#prospetti-di-restauro)), `<nome>_conservazione.gpkg` (spiegato, metri (u, v), con la colonna `geom_world`), `<nome>_conservazione_mondo.gpkg` (3D nel sistema del rilievo, sul piano del prospetto; lungo un muro tracciato in pianta, seguendo la traccia attorno agli angoli), gli stili QGIS `degrado.qml`, `lesioni.qml`, `interventi.qml`, `note.qml`; con parti perse anche la tabella `perso` e il suo stile |
 | **Apri in QGIS** | il progetto QGIS del prospetto del programma con le tabelle del plugin e gli stili della legenda |
 | **Salva in PyArchInit** | vedi sotto |
 | **IFC 4.3...** | vedi sotto |
+| **Prospetto di restauro** | in `restauro/`: tavola A3, DXF, tabella e relazione A4 (vedi [I file](#i-file)) |
 | **Apri la cartella** | la cartella della campagna |
 
 L'interfaccia inglese scrive gli stessi file con i nomi inglesi (`_plate`, `_tables`...).
@@ -431,7 +441,7 @@ In PyArchInit non si scrive niente finché non premi **Salva in PyArchInit**:
   tratto, con lo stesso GlobalId); un elemento a cavallo di un angolo è detto nel log. Senza Murature il muro di
   appoggio è una fascia sostitutiva lungo la traccia, a facce attorno agli angoli e più sottile dove dietro un angolo
   si ripiegherebbe (detto nel log);
-- **elementi**: ciascuno un `IfcSurfaceFeature` (*DEFECT* per degrado, lesioni e note; *TREATMENT* per gli
+- **elementi**: ciascuno un `IfcSurfaceFeature` (*DEFECT* per degrado, lesioni, parti perse e note; *TREATMENT* per gli
   interventi; `ObjectType` = il codice del termine) attaccato al suo muro con `IfcRelAdheresToElement`. La forma è un
   guscio aperto del poligono portato sulla superficie attraverso il rilievo (una lesione: una striscia larga quanto la
   sua apertura, almeno 5 mm; una nota: un disco di 5 cm), posto rispetto al muro;
@@ -518,6 +528,105 @@ Un confronto è fatto di file, mai di record: rifallo quando le campagne cambian
   chiaro.</figcaption>
 </figure>
 
+## Prospetti di restauro
+
+Un prospetto di restauro mostra in un solo disegno che cosa è successo a un muro fra due rilievi e che cosa si pensa ci
+fosse. Serve a restauratori, archeologi, architetti e committenti: una tavola da stampare, un DXF per lo studio, le aree
+in una tabella e le pagine per una relazione. Ha quattro stati, ognuno con la sua linea o il suo retino:
+
+| Stato | Come è disegnato | Da dove viene |
+|---|---|---|
+| **Originale** | le pietre una per una, contorno nero continuo | le pietre disegnate con il plugin *Murature* sul prospetto del rilievo precedente |
+| **Restaurato** | contorno verde petrolio con retino verticale | le parti proposte dal plugin e accettate, o una *reintegrazione* disegnata a mano e segnata come eseguita |
+| **Perso** | magenta, riempimento leggero con retino obliquo | le parti proposte dal plugin e accettate, o le aree disegnate a mano con il termine *Perdita di materiale dopo la campagna precedente* |
+| **Ipotesi** | contorno tratteggiato senza riempimento, sopra tutto il resto, anche oltre la cima del muro | le unità virtuali del progetto, come le [ricostruzioni di *Blender ed EMtools*](blender-em.md#reconstructions) |
+
+Un'ipotesi ha il colore della sua epoca. Un colore troppo vicino a un altro della tavola viene cambiato, e il log lo dice.
+L'ortofoto sotto il disegno è quella del rilievo successivo.
+
+<figure markdown="span">
+  ![Un prospetto di restauro con i quattro stati](../img/plugins/conservation/restoration-plate.it.jpg)
+  <figcaption>La tavola di un muro sintetico, fatto per questa pagina. I due corsi in alto sono stati aggiunti e l'area a
+  destra è caduta: il plugin li ha proposti entrambi. L'area restaurata a sinistra è a filo della vecchia faccia ed è
+  disegnata a mano. I due contorni tratteggiati sono ipotesi, ognuna con il colore della sua epoca.</figcaption>
+</figure>
+
+### Che cosa serve
+
+- **Due rilievi del muro in due chunk, già allineati** (vedi [Confrontare due campagne](#confrontare-due-campagne)). Il
+  plugin fa la stessa verifica, e rifiuta quando non lo sono.
+- **Una campagna su ciascuno**, su due prospetti con lo stesso piano, la stessa risoluzione e la stessa profondità. La via
+  più semplice è *Stesso prospetto su altri chunk...* (programma 2.0.0, clic destro sul prospetto nell'area di lavoro). Se
+  il muro è stato rialzato, fai prima il prospetto sul rilievo successivo: il confronto copre i limiti dei due prospetti
+  insieme, e ciò che sta sopra entrambi non si vede.
+- **Per l'originale**: il plugin *Murature* e le pietre disegnate sul prospetto del rilievo precedente. Senza, la tavola
+  non ha le pietre, e gli altri stati escono come sempre.
+- **Per le ipotesi**: unità virtuali in un chunk con lo stesso sistema di riferimento; si disegnano quelle che stanno entro la
+  profondità del prospetto. Il plugin *Blender ed EMtools* 0.5.0 aggiunge le loro epoche dall'em.json. Senza, i contorni
+  sono blu e non hanno l'epoca. Senza unità virtuali non c'è
+  nessuna ipotesi. Blender non deve essere aperto.
+
+### Passo per passo
+
+1. Apri la campagna del rilievo **successivo** e premi **Restauro: proponi**. Scegli la campagna precedente, quella
+   successiva e la soglia: di quanto la faccia deve sporgere o rientrare per essere proposta (3 cm se non la cambi).
+2. Il plugin mette i due rilievi sulla stessa griglia e li confronta. Ciò che sporge, o c'è dove prima non c'era niente, è
+   proposto come restaurato. Ciò che rientra, o non c'è più, è proposto come perso. Restano fuori le parti sotto 0,02 m² e
+   le strisce più strette di 2 cm o di tre pixel del prospetto.
+3. Controlla le proposte nella tabella e sul prospetto, poi **Accetta**, **Accetta tutte** o **Scarta**. Scarta quelle dove
+   uno dei due rilievi non vedeva il muro.
+4. Disegna a mano ciò che manca. Una parte restaurata: **Intervento (area)**, tecnica *reintegrazione*, con *Eseguito*
+   spuntato. Una parte persa: il termine *Perdita di materiale dopo la campagna precedente* (cerca «perso»), poi **Area**.
+5. Premi **Prospetto di restauro**. Se ci sono proposte non ancora accettate, dice quante resteranno fuori. Se le pietre
+   sono disegnate su più prospetti del muro, chiede quali sono quelle originali. Alla fine si apre la cartella.
+
+Puoi premere di nuovo **Restauro: proponi** con un'altra soglia. Le proposte non ancora accettate sono sostituite, e quelle
+che avevi scartato tornano. Le parti accettate restano.
+
+<figure markdown="span">
+  ![La finestra di Restauro: proponi](../img/plugins/conservation/restoration-dialog.it.png)
+  <figcaption>Le due campagne, ognuna con il suo chunk, e la soglia.</figcaption>
+</figure>
+
+### I file
+
+Stanno nella cartella `restauro` della campagna successiva; `<nome>` sono i nomi del prospetto e della campagna.
+
+| File | Che cosa contiene |
+|---|---|
+| `<nome>_restauro.pdf` e `.svg` | la tavola A3 a una scala standard: i quattro stati, gli altri elementi della campagna, le quote, la barra di scala, il cartiglio con le campagne confrontate, la legenda |
+| `<nome>_restauro.dxf` | il disegno in metri (u, v), con i layer `ORIGINALE_PIETRE`, `RESTAURO`, `PERSO`, `IPOTESI`, `QUOTE` e `BORDO` (il bordo della faccia); gli altri elementi sui loro layer, come in **Disegni...** |
+| `<nome>_restauro.xlsx` | il foglio *Stati*: per ogni stato le parti, le pietre, l'area e le campagne. Non ha un totale |
+| `<nome>_restauro_relazione.pdf` | pagine A4 per una relazione: il disegno, poi le campagne confrontate, il metodo, le aree per stato e l'elenco delle ipotesi con le loro epoche |
+
+La pagina del metodo riporta i parametri con cui è stato fatto il confronto, come è stato verificato l'allineamento e il suo
+scarto massimo, quante parti sono state proposte e accettate e quante disegnate a mano.
+
+**Muri lunghi.** Quando il disegno intero sta in una pagina A4 solo a 1:200 o più piccolo, la prima pagina è un quadro
+d'insieme e le successive mostrano il muro a tratti, a 1:100 o alla prima scala in cui la sua altezza ci sta. Ogni tratto si
+sovrappone al successivo di mezzo metro. Il quadro d'insieme segna dove comincia e finisce ogni tratto e in che pagina è.
+
+<figure markdown="span">
+  ![La pagina del metodo della relazione A4](../img/plugins/conservation/restoration-report.it.png)
+  <figcaption>La seconda pagina della relazione dello stesso muro: campagne, metodo, aree per stato, ipotesi.</figcaption>
+</figure>
+
+### A che cosa stare attenti
+
+- **I rifacimenti a filo della vecchia faccia e i giunti ristilati non si trovano**: il rilievo non cambia. Disegnali a
+  mano, come reintegrazione eseguita o come perdita.
+- **Un vuoto in uno dei due rilievi può sembrare una perdita o un restauro**: un albero, un cumulo di terra, la fine della
+  striscia fotografata. Il plugin non può saperlo. Guarda le foto e scarta.
+- **Giunti ristilati larghi**: quando i giunti cambiati coprono circa metà del muro, le pietre piccole fra loro possono
+  essere inglobate, e tutta l'area proposta come una parte sola. Ridisegnala a mano.
+- **Le reintegrazioni ancora da eseguire restano fuori**, e un messaggio dice quante sono. Gli altri interventi da eseguire
+  restano, tratteggiati, come sulla tavola normale.
+- **Le proposte non accettate restano fuori** da tutti i file.
+- **Un'ipotesi è il contorno del suo solido visto di fronte**: un muro che incontra la faccia ad angolo retto è disegnato
+  come il suo spessore.
+- **L'area di un'ipotesi è ipotetica**: non è misurata sul muro e non entra in nessun totale.
+- **Un tuo prospetto fatto prima di ricostruire il modello** si legge con il vecchio rilievo. Rifallo prima del confronto.
+
 ## Riga di comando
 
 ```
@@ -550,5 +659,6 @@ prospetto, da WKT (testo o file) o da una tabella di un GeoPackage.
 - Le **classi EN 16096** sono tue; le soglie del suggerimento sono valori predefiniti del plugin, non della norma.
 - **Confronto**: il plugin verifica l'allineamento, non allinea. Due campagne disegnate da due persone differiscono
   anche per come sono state disegnate: leggi aree guadagnate e perse con le tavole affiancate.
+- **Prospetti di restauro**: vedi [A che cosa stare attenti](#a-che-cosa-stare-attenti).
 - Non fatto nella 0.1.0: analisi strutturale e monitoraggio delle lesioni, riconoscimento dei materiali, volumi di
   perdita in 3D, mappe di umidità e termiche, datazione dei danni, costi.
