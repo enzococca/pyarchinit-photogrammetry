@@ -650,7 +650,8 @@ def _remove_tree(path: Path) -> None:
 def _copy_viewer(folder: Path, title: str, language: str) -> None:
     if not (VIEWER / "index.html").exists():
         raise RuntimeError(f"the viewer is missing from this installation ({VIEWER})")
-    shutil.copytree(VIEWER / "app", folder / "app")
+    # page.css is of the page that presents the site: :func:`.site_page.write_page` copies it, when there is one
+    shutil.copytree(VIEWER / "app", folder / "app", ignore=shutil.ignore_patterns("page.css"))
     page = (VIEWER / "index.html").read_text(encoding="utf-8")
     page = page.replace("{{title}}", html.escape(title)).replace("{{language}}", html.escape(language))
     (folder / "index.html").write_text(page, encoding="utf-8")
