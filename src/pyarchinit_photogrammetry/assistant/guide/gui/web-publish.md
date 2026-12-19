@@ -170,7 +170,9 @@ empty does not appear. On the map and in the 3D, the link *Home page* at the top
 
 **The box The site opens on this page**, at the top of the window, turns the page on and off. It turns on by itself the
 first time you write a text or choose an image. If you turn it off yourself it stays off, and what you wrote stays in
-the project. To take the page off a site already online, turn the box off, press OK, then build and publish again.
+the project. To take the page off a site already online, turn the box off, press OK, then build and publish again. The
+copies published before can still be opened, each at its own address, with the names and the photographs they had: see
+[After a change](#after-a-change).
 
 **Languages.** The window has a column for each language ticked in step 1 of the pane. A box left empty in one language
 shows the text of the other. With both languages the address opens the Italian page, and the link *English* leads to
@@ -191,10 +193,12 @@ camera) and keeps it beside the project; your file is not touched. A project nev
   If it shows a reconstruction, tick **It is a reconstruction hypothesis**: the page writes under the image that it is
   not the present state.
 - **The pictures of Explore.** Without one of yours, the map takes the orthophoto and the elevations take the first
-  elevation or section, from the latest survey. The 3D model and the reconstructions have no picture until you give them
-  one. In the preview, the pictures taken from the survey appear only after the site has been built once.
-- **Use the 3D view** takes what the 3D view shows at that moment. Before opening the window, open the **Model** tab,
-  turn the model as you want it and untick *Cameras*, *Marker* and *Region*, or they will be in the picture.
+  elevation or section, from the latest survey: the one with the latest date on the page. The 3D model and the
+  reconstructions have no picture until you give them one. In the preview, the pictures taken from the survey appear
+  only after the site has been built once.
+- **Use the 3D view** takes what the 3D view shows at that moment. Before opening the window, open the **Model** tab
+  and turn the model as you want it. The cameras, the markers, the scale bars and the region are left out of the
+  picture; the view itself does not change.
 - **Two different views**, for instance one for the large image and one for *3D model*: take the first and press OK;
   turn the model; press **First page...** again and take the second.
 
@@ -231,6 +235,12 @@ change after **Check**, the publication stops and asks for a new check.
 
 When you change the page, or the date of a chunk shown on it, step 2 says *to redo*, with *first page* among the
 changes. The site online stays as it was until you build and publish again.
+
+**Names, photographs and contacts taken off the page.** Publishing again changes the main address only. Cloudflare Pages
+keeps every copy published before at an address of its own, and whoever has that address still sees the person you
+removed, or the whole page you turned off. After publishing again, delete the earlier copies (the *deployments*): the
+commands are in [Names of people](#names-of-people). Or use **Remove from the web...**
+([Deleting the site](#deleting-the-site)), which deletes them all, and publish again.
 
 **Files of yours in the folder of the site.** If it holds a file or a folder of your own named `map.html`, `page`,
 `it.html` or `en.html` where the page must go, the program does not touch it and does not build: it says which one. Move

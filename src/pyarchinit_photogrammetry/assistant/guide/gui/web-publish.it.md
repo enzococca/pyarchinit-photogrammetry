@@ -178,7 +178,8 @@ compare. Sulla mappa e nel 3D, il collegamento *Pagina iniziale* in alto riporta
 **La casella Il sito si apre su questa pagina**, in cima alla finestra, accende e spegne la pagina. Si accende da sola la
 prima volta che scrivi un testo o scegli un'immagine. Se la spegni tu resta spenta, e quello che hai scritto resta nel
 progetto. Per togliere la pagina da un sito già in linea, spegni la casella, premi OK, poi costruisci e pubblica di
-nuovo.
+nuovo. Le copie pubblicate prima si aprono ancora, ognuna al suo indirizzo, con i nomi e le fotografie che avevano: vedi
+[Dopo una modifica](#dopo-una-modifica).
 
 **Lingue.** La finestra ha una colonna per ogni lingua spuntata nel passo 1 del pannello. Una casella lasciata vuota in
 una lingua mostra il testo dell'altra. Con tutte e due le lingue l'indirizzo apre la pagina italiana, e il collegamento
@@ -201,11 +202,12 @@ essere salvato.
   figura larga. Se mostra una ricostruzione, spunta **È un'ipotesi ricostruttiva**: la pagina scrive sotto l'immagine
   che non è lo stato attuale.
 - **Le figure di Esplora.** Senza una tua, la mappa prende l'ortofoto e i prospetti prendono il primo prospetto o la
-  prima sezione, dal rilievo più recente. Il modello 3D e le ipotesi ricostruttive restano senza figura finché non ne
-  dai una. Nell'anteprima, le figure prese dal rilievo compaiono solo dopo che il sito è stato costruito una volta.
+  prima sezione, dal rilievo più recente: quello con la data più recente sulla pagina. Il modello 3D e le ipotesi
+  ricostruttive restano senza figura finché non ne dai una. Nell'anteprima, le figure prese dal rilievo compaiono solo
+  dopo che il sito è stato costruito una volta.
 - **Usa la vista 3D** prende quello che la vista 3D mostra in quel momento. Prima di aprire la finestra apri la scheda
-  **Modello**, gira il modello come lo vuoi e togli la spunta a *Camere*, *Marker* e *Regione*, altrimenti finiscono
-  nella figura.
+  **Modello** e gira il modello come lo vuoi. Le camere, i marker, le barre di scala e la regione restano fuori dalla
+  figura; la vista in sé non cambia.
 - **Due vedute diverse**, per esempio una per l'immagine grande e una per *Modello 3D*: prendi la prima e premi OK; gira
   il modello; premi di nuovo **Pagina iniziale...** e prendi la seconda.
 
@@ -243,6 +245,12 @@ cambiamento dopo **Controlla**, la pubblicazione si ferma e chiede un nuovo cont
 
 Quando cambi la pagina, o la data di un chunk che vi compare, il passo 2 dice *da rifare*, con *pagina iniziale* tra i
 cambiamenti. Il sito in linea resta com'era finché non costruisci e pubblichi di nuovo.
+
+**Nomi, fotografie e contatti tolti dalla pagina.** Pubblicare di nuovo cambia solo l'indirizzo principale. Cloudflare
+Pages conserva ogni copia pubblicata prima a un indirizzo suo, e chi ha quell'indirizzo vede ancora la persona che hai
+tolto, o tutta la pagina che hai spento. Dopo aver pubblicato di nuovo, cancella le copie precedenti (i *deployment*): i
+comandi sono in [Nomi delle persone](#nomi-delle-persone). Oppure usa **Rimuovi dal web...**
+([Cancellare il sito](#cancellare-il-sito)), che le cancella tutte, e pubblica di nuovo.
 
 **File tuoi nella cartella del sito.** Se contiene un file o una cartella tua di nome `map.html`, `page`, `it.html` o
 `en.html` dove deve andare la pagina, il programma non la tocca e non costruisce: dice qual è. Spostala, o scegli
