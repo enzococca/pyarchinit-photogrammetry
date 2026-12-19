@@ -30,6 +30,9 @@ The figures carry their scale bar and north arrow; the sections are bookmarks of
 degrees, diameters and accented letters print. *File > Generate HTML report...* writes the same content as one web
 page.
 
+With the tick **Plates** the [plates of the project](print-view.md#in-the-processing-report) follow the last page, each on
+its own paper; the web page shows a reduced image of each.
+
 ## Excel tables
 
 ![The tables in Excel](../img/tutorial/sultan-tables.png)

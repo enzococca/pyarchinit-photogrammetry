@@ -34,6 +34,7 @@ order they appear.
 | **Export** | the products in other formats: [see below](#file-export) |
 | **Import** | projects and data of other programs: [see below](#file-import) |
 | **Append projects...** | other projects - `.ppg`, Metashape `.psx`, WebODM `all.zip` or task folder - into the open one, each of their chunks a new chunk, as Metashape's *File > Append* ([Appending projects](../integrations.md#appending-projects)) |
+| **Print view...** ++ctrl+p++ | what the plan, an elevation or the 3D view shows as a plate to scale, on paper from A4 to A0, as PDF or PNG, and the plates of the project ([details](print-view.md)) |
 | **Generate HTML report...** | the processing report as a web page (the same content as the [PDF report](exports.md#pdf-report)) |
 | **Create and open demo project...** | a synthetic trench with photos, targets and a PyArchInit database, to try the program ([Demo](index.md#the-demo-project)) |
 | **Start page** | back to the [start page](index.md#the-start-page) |

@@ -253,6 +253,8 @@ is installed on first use (PyTorch in a separate environment, see the same page)
   (`ppg web build`, *Pubblica sul web*), since 2.4.0 with the paradata, the attachments of the records, the licence
   and the looks of the reconstructions ([web-publish.md](docs/gui/web-publish.md#reconstructions-paradata-and-attachments)),
   since 2.5.0 with a first page that presents the project ([web-publish.md](docs/gui/web-publish.md#the-first-page-of-the-site)).
+* **Plates to scale** (*File > Print view...*): the plan, an elevation or the 3D view on paper from A4 to A0, with grid, north,
+  scale bar and title block, as PDF or PNG and at the end of the report ([print-view.md](docs/gui/print-view.md)).
 * **Measures**: area in plan and of the surface (DEM and model), slope, aspect and height above the
   ground under the cursor, slope and aspect rasters, the dense cloud coloured by height above the
   ground.

@@ -2885,8 +2885,8 @@ poses (`read_cameras`: `cameras.json`, `odm_report/shots.geojson`) and the GCPs 
 
 | Call | What it does |
 | --- | --- |
-| `io.pdf_report.generate_pdf_report(doc_or_chunk, path, language=None, chunks=None, title=None, description="", index_palette="rdylgn", thermal_palette="iron", progress=None)` | the processing report as an A4 PDF |
-| `io.report.generate_report(doc_or_chunk, path, language="en")` | the same report as one HTML page (figures embedded) |
+| `io.pdf_report.generate_pdf_report(doc_or_chunk, path, language=None, chunks=None, title=None, description="", index_palette="rdylgn", thermal_palette="iron", plates=None, left_out=None, progress=None)` | the processing report as an A4 PDF |
+| `io.report.generate_report(doc_or_chunk, path, language="en", plates=None, left_out=None)` | the same report as one HTML page (figures embedded) |
 | `io.report_content.collect(doc_or_chunk, language=None, chunks=None, ...)` | the content both are drawn from: a `Report` of `Section`s holding `KeyValues`, `Table`, `Figure`, `Paragraph` |
 | `io.tables.write_xlsx(path, {sheet: (headers, rows)})` | tables into an Excel workbook, a sheet each |
 | `io.tables.project_tables(chunk, language=None)`, `io.tables.export_tables(chunk, path, language=None)` | every table of a chunk, as `Sheet`s or written to a workbook |
@@ -2911,6 +2911,12 @@ with their scale bar and north arrow; the text is DejaVu Sans (`report_content.f
 fonts of matplotlib, else of the system, else the core fonts). The legacy `chunk.generate_report`
 stays in English unless `language` is given.
 
+The plates of the project ([Printing a view to scale](gui/print-view.md)) follow the last page of the PDF, each on its own
+paper; in the HTML page they are images of at most 2000 pixels a side. `plates=None` takes them for a `Document` and not
+for a `Chunk`, `True` and `False` decide. A plate that is missing or cannot be read is left out, the report says so, and
+the list given as `left_out` gets it (`number`, `name`, `missing`). On the command line they are there unless
+`--no-plates` is given.
+
 `project_tables` gives the project, cameras (estimated and reference positions, omega/phi/kappa,
 errors, tie points per photo, precision), sensors and their parameters, markers, scale bars,
 processing parameters, products, point classes, versions, multispectral bands, indices and zones,
@@ -2929,6 +2935,7 @@ From the command line:
 ppg report scavo.ppg                                  # scavo_report.pdf, every enabled chunk
 ppg report scavo.ppg --pdf rapporto.pdf --html rapporto.html --lang it --chunk "Saggio 1" \
     --title "Saggio 1, campagna 2026" --description "Rilievo fotogrammetrico"
+ppg report scavo.ppg --no-plates                      # without the plates of the project
 ppg tables scavo.ppg tabelle.xlsx --chunk "Saggio 1" --lang en
 ```
 

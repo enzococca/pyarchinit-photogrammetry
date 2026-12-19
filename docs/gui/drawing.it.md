@@ -3,6 +3,7 @@
 Sull'ortofoto e sul DEM si disegnano le unità stratigrafiche, le tracce di sezione e le quote, si misurano
 distanze, aree e volumi, e SAM disegna unità e pietre al posto tuo. Ciò che disegni si salva con il progetto,
 arriva in QGIS con il collegamento dal vivo e va in PyArchInit con *Pubblica*.
+Per mettere su carta la pianta o un prospetto con i suoi disegni: [Stampare una vista in scala](print-view.it.md).
 
 ## Gli strumenti di disegno
 

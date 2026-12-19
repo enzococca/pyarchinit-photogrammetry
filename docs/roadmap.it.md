@@ -324,6 +324,10 @@ dataset pubblici WorldView-3.
   presenta il progetto - testi, immagini, date dei rilievi, persone, loghi e contatti, in italiano e in inglese - con la
   mappa e il 3D a un clic; spenta finché non si scrive qualcosa nella sua finestra, quello che contiene nominato prima
   di pubblicare ([la pagina iniziale del sito](gui/web-publish.it.md#la-pagina-iniziale-del-sito)).
+* **2.5.0 - Stampe delle viste** (fatto, nel prossimo rilascio): la pianta, i prospetti e la vista 3D come tavole in scala
+  su fogli dall'A4 all'A0, con griglia, nord di griglia, barra di scala, legenda e cartiglio, in PDF o PNG; le coordinate
+  si possono nascondere; le tavole si tengono nel progetto e vanno in fondo al rapporto di elaborazione
+  ([stampare una vista in scala](gui/print-view.it.md)).
 * **Muri tracciati in pianta** (fatto, pubblicato nella 2.0.0; verificato su quattro muri di un sito vero, tracciamento
   automatico migliorato nella 2.1.0): il prospetto di un muro che gira
   gli spigoli o curva, la sua linea cliccata o seguita sulla pianta e agganciata alla faccia, disteso girando gli

@@ -527,7 +527,8 @@ A comparison is files, never records: run it again whenever the campaigns change
 
 A restoration elevation shows on one drawing what happened to a wall between two surveys and what is thought to have
 stood there. It is for restorers, archaeologists, architects and clients: a plate to print, a DXF for the studio, the
-areas in a table and the pages for a report. It has four states, each with its own line or hatch:
+areas in a table and the pages for a report. (Any view of the program goes on paper with
+[Print view](../gui/print-view.md).) It has four states, each with its own line or hatch:
 
 | State | How it is drawn | Where it comes from |
 |---|---|---|

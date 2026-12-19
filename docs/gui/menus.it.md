@@ -34,6 +34,7 @@ descrive i menu uno per uno, nell'ordine in cui compaiono.
 | **Esporta** | i prodotti in altri formati: [vedi sotto](#file-esporta) |
 | **Importa** | progetti e dati di altri programmi: [vedi sotto](#file-importa) |
 | **Aggiungi progetti...** | altri progetti - `.ppg`, Metashape `.psx`, `all.zip` o cartella di un task WebODM - in quello aperto, ogni loro chunk un chunk nuovo, come *File > Append* di Metashape ([Aggiungere progetti](../integrations.md#aggiungere-progetti)) |
+| **Stampa vista...** ++ctrl+p++ | quello che mostra la pianta, un prospetto o la vista 3D come tavola in scala, su fogli dall'A4 all'A0, in PDF o PNG, e le tavole del progetto ([dettagli](print-view.md)) |
 | **Genera report HTML...** | il rapporto di elaborazione come pagina web (lo stesso contenuto del [rapporto PDF](exports.md#rapporto-pdf)) |
 | **Crea e apri progetto demo...** | uno scavo sintetico con foto, target e un database PyArchInit, per provare il programma ([Demo](index.md#il-progetto-demo)) |
 | **Pagina iniziale** | torna alla [pagina iniziale](index.md#la-pagina-iniziale) |

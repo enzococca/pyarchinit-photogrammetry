@@ -44,6 +44,8 @@ stessa dimensione sullo schermo ovunque sia, vicina o lontana. È la proiezione 
 * [Guardare da una foto](#guardare-da-una-foto) è sempre in prospettiva, quella della camera; la proiezione scelta
   torna all'uscita dalla foto. Anche il video di sorvolo è in prospettiva.
 
+Per mettere la vista su carta, in scala quando è ortografica: [Stampare una vista in scala](print-view.it.md#la-vista-3d).
+
 ## Quando si vede la trackball
 
 Il pulsante **Trackball** della barra, o *Vista > Trackball*, ha tre modi, ricordati tra una sessione e l'altra:

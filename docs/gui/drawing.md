@@ -2,7 +2,8 @@
 
 On the orthophoto and the DEM you draw the stratigraphic units, the section traces and the spot heights, you
 measure distances, areas and volumes, and SAM draws units and stones for you. What you draw is saved with the
-project, reaches QGIS through the live link and goes into PyArchInit with *Publish*.
+project, reaches QGIS through the live link and goes into PyArchInit with *Publish*. To put the plan
+or an elevation with its drawings on paper: [Printing a view to scale](print-view.md).
 
 ## The drawing tools
 

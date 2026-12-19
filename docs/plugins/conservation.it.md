@@ -537,7 +537,8 @@ Un confronto è fatto di file, mai di record: rifallo quando le campagne cambian
 
 Un prospetto di restauro mostra in un solo disegno che cosa è successo a un muro fra due rilievi e che cosa si pensa ci
 fosse. Serve a restauratori, archeologi, architetti e committenti: una tavola da stampare, un DXF per lo studio, le aree
-in una tabella e le pagine per una relazione. Ha quattro stati, ognuno con la sua linea o il suo retino:
+in una tabella e le pagine per una relazione. (Ogni vista del programma va su carta con
+[Stampa vista](../gui/print-view.it.md).) Ha quattro stati, ognuno con la sua linea o il suo retino:
 
 | Stato | Come è disegnato | Da dove viene |
 |---|---|---|

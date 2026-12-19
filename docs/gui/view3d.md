@@ -43,6 +43,8 @@ projection *From above* looks exactly down).
 * [Looking through a photo](#looking-through-a-photo) is always in perspective, the one of the camera; the
   projection chosen comes back on leaving the photo. The fly-through video is in perspective too.
 
+To put the view on paper, to scale when it is orthographic: [Printing a view to scale](print-view.md#the-3d-view).
+
 ## When the trackball is shown
 
 The **Trackball** button of the bar, or *View > Trackball*, has three modes, remembered between sessions:

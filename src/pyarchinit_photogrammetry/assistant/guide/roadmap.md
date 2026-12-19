@@ -317,6 +317,10 @@ on the public WorldView-3 datasets.
   project - texts, images, the dates of the surveys, people, logos and contacts, in Italian and English - with the map
   and the 3D one click away; off until something is written in its window, its contents named before publishing
   ([the first page of the site](gui/web-publish.md#the-first-page-of-the-site)).
+* **2.5.0 - Prints of the views** (done, in the next release): the plan, the elevations and the 3D view as plates to scale
+  on paper from A4 to A0, with grid, grid north, scale bar, legend and title block, as PDF or PNG; the coordinates can be
+  hidden; the plates are kept in the project and go at the end of the processing report
+  ([printing a view to scale](gui/print-view.md)).
 * **Walls traced on the plan** (done, released in 2.0.0; checked on four walls of a real site, automatic tracing
   improved in 2.1.0): the elevation of a wall that turns
   corners or curves, its line clicked or followed on the plan and snapped onto the face, unrolled round its corners;

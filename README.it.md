@@ -238,6 +238,8 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
   build`, *Pubblica sul web*), dalla 2.4.0 con i paradati, gli allegati delle schede, la licenza e gli aspetti delle
   ricostruzioni ([web-publish.it.md](docs/gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)), dalla 2.5.0 con una
   pagina iniziale che presenta il progetto ([web-publish.it.md](docs/gui/web-publish.it.md#la-pagina-iniziale-del-sito)).
+* **Tavole in scala** (*File > Stampa vista...*): la pianta, un prospetto o la vista 3D su fogli dall'A4 all'A0, con griglia,
+  nord, barra di scala e cartiglio, in PDF o PNG e in fondo al rapporto ([print-view.it.md](docs/gui/print-view.it.md)).
 * **Misure**: area in pianta e della superficie (DEM e modello), pendenza, esposizione e altezza dal
   suolo sotto il cursore, raster di pendenza ed esposizione, nuvola densa colorata per altezza dal suolo.
 * **Paradati**: provenienza W3C PROV (JSON-LD) di ogni prodotto esportato o pubblicato, dalle foto e

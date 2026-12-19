@@ -30,6 +30,9 @@ Le figure hanno la barra di scala e la freccia del nord; le sezioni sono segnali
 così gradi, diametri e lettere accentate si stampano. *File > Genera report HTML...* scrive lo stesso contenuto come una
 pagina web.
 
+Con la spunta **Tavole** le [tavole del progetto](print-view.it.md#nel-rapporto-di-elaborazione) seguono l'ultima pagina,
+ognuna sul suo foglio; la pagina web ne mostra un'immagine ridotta.
+
 ## Tabelle Excel
 
 ![Le tabelle in Excel](../img/tutorial/sultan-tables.png)
