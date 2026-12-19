@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import os
 import re
 import zlib
 from dataclasses import replace
@@ -219,7 +220,12 @@ def test_a_perspective_has_no_window():
 
 @pytest.mark.parametrize("bad", [dict(kind="map"), dict(paper="B5"), dict(scale=0), dict(scale=float("nan")),
                                  dict(centre=(float("inf"), 0)), dict(north=float("nan")), dict(language="fr"),
-                                 dict(transform=(1, 2, 0, 2, 4, 0))])
+                                 dict(transform=(1, 2, 0, 2, 4, 0)),
+                                 dict(scale=0.5), dict(scale=1_000_001), dict(scale=float("inf")), dict(scale=True),
+                                 dict(north=0.2), dict(north=0.2, grid=False), dict(north=0.2, show_coordinates=False),
+                                 dict(kind="elevation", transform=(3.28, 0, 0, 0, 3.28, 0)),
+                                 dict(kind="elevation", transform=(-1, 0, 0, 0, 1, 0)),
+                                 dict(kind="elevation", transform=(1, 0, 0, 0.01, 1, 0))])
 def test_a_sheet_that_cannot_be_true_is_refused(bad):
     with pytest.raises(ValueError):
         ps.drawing_area(replace(PLAN, **bad))
@@ -243,6 +249,20 @@ def test_the_scale_proposed_without_a_sheet_and_beyond_the_list():
     assert ps.propose_scale(1500, 1000, "A3", True) * 0.4 >= 1500
     with pytest.raises(ValueError):
         ps.propose_scale(0, 0, "A3", True)
+
+
+@pytest.mark.parametrize("scale,text", [(1_000_000, "1:1000000"), (33.3, "1:33,3"), (33.34, "1:33,3"), (50.0, "1:50"),
+                                        (1, "1:1"), (123456.7, "1:123456,7")])
+def test_the_ratio_is_written_whole_and_is_the_one_used(scale, text):
+    s = replace(PLAN, scale=scale)
+    assert f"Scala {text}" in [i.text for i in ps.layout(s).items if isinstance(i, ps.Text)]
+    win, written = ps.window(s), float(text[2:].replace(",", "."))
+    assert (win.x1 - win.x0) * 1000 / ps.drawing_area(s)[2] == pytest.approx(written, rel=1e-9)
+
+
+def test_nothing_is_proposed_beyond_the_smallest_scale():
+    with pytest.raises(ValueError):
+        ps.propose_scale(2_000_000, 10, "A3", True)
 
 
 def test_resolution_of_each_paper():
@@ -411,6 +431,31 @@ def test_a_turned_plan_has_its_grid_and_arrow_turned(tmp_path):
         ps.write([replace(s, north=0.0)], [view(s, 60)], tmp_path / "b.pdf", 60)
 
 
+def _no_overlap(sheet):
+    boxes = []
+    for t in (i for i in ps.layout(sheet).items if isinstance(i, ps.Text)):
+        tw, size = ps.text_width(t.text, t.size, t.bold), t.size * MM
+        boxes.append((t.x - 0.75 * size, t.y - tw, t.x, t.y) if t.upright else (t.x, t.y - 0.75 * size, t.x + tw, t.y))
+    for i, a in enumerate(boxes):
+        for c in boxes[i + 1:]:
+            assert min(a[2], c[2]) - max(a[0], c[0]) < 0.05 or min(a[3], c[3]) - max(a[1], c[1]) < 0.05, (a, c)
+
+
+@pytest.mark.parametrize("degrees", [44.9, 45, 45.1, 90, 135, 225, 315, 30])
+@pytest.mark.parametrize("skew", [0.0, 0.6, -0.6])
+def test_each_axis_has_its_sides_at_any_angle(degrees, skew):
+    t = math.radians(degrees)
+    r, q = math.cos(t), math.sin(t)
+    if degrees == 45:
+        r = q = math.sqrt(0.5)
+    s = replace(PLAN, centre=(0, 0), north=None, transform=(r, -q, 5e5, q + skew * r, r - skew * q, 46e5))
+    texts = [i for i in ps.layout(s).items if isinstance(i, ps.Text)]
+    level = {i.text[-1] for i in texts if not i.upright and i.text.endswith((" E", " N"))}
+    up = {i.text[-1] for i in texts if i.upright}
+    assert len(level) == 1 and len(up) == 1 and level != up
+    _no_overlap(s)
+
+
 def test_without_grid_no_crosses_nor_values(tmp_path):
     s = replace(PLAN, grid=False)
     page = read_pdf(ps.write([s], [view(s, 40)], tmp_path / "a.pdf", 40))[0]
@@ -445,7 +490,9 @@ def _arrow(page):
 
 @pytest.mark.parametrize("north", [0.0, 90.0, 215.0])
 def test_the_arrow_is_turned(tmp_path, north):
-    s = replace(PLAN, north=north, grid=False)
+    a = math.radians(-north)
+    s = replace(PLAN, north=north, grid=False, centre=(0, 0),
+                transform=(math.cos(a), math.sin(a), 0, -math.sin(a), math.cos(a), 0))
     page = read_pdf(ps.write([s], [view(s, 40)], tmp_path / "a.pdf", 40))[0]
     letter = next(t for t in page["texts"] if t[0] == "N")
     pts = np.array(_arrow(page))
@@ -500,10 +547,80 @@ def test_hidden_coordinates_are_nowhere(tmp_path, suffix, sheet):
         assert secret not in data
     if suffix == ".pdf":
         texts = words(read_pdf(out)[0])
-        assert not any(t in texts for t in ("3175", "46498", "32633", "UTM", "EPSG", "livello", "+12", "+13"))
+        assert not any(t in texts for t in ("3175", "46498", "32633", "UTM", "EPSG", "livello", "+11", "+12", "+13"))
         assert _crosses(read_pdf(out)[0], ps.drawing_area(s))  # the crosses stay, without values
         shown = words(read_pdf(ps.write([sheet], [view(sheet, 60)], out, 60))[0])
         assert "UTM" in shown and "livello del mare" in shown
+
+
+def _spacing(page, area):
+    """The centres of the crosses, and the distances of the nearest two along the two directions of the page."""
+    pts = np.array(sorted(_crosses(page, area)))
+    inner = [p for p in pts if area[0] + 4 < p[0] < area[0] + area[2] - 4 and area[1] + 4 < p[1] < area[1] + area[3] - 4]
+    return np.array(inner)
+
+
+@pytest.mark.parametrize("latitude", [0.0, 41.9, 60.0])
+def test_hidden_crosses_do_not_tell_the_latitude(tmp_path, latitude):
+    """In degrees the crosses would be nearer along the parallel the farther from the equator."""
+    k = 1 / 111320
+    s = replace(PLAN, centre=(7.3, 2.1), show_coordinates=False,
+                transform=(k / math.cos(math.radians(latitude)), 0, 12.5, 0, k, latitude))
+    page = read_pdf(ps.write([s], [view(s, 40)], tmp_path / "a.pdf", 40))[0]
+    x, y, w, h = area = ps.drawing_area(s)
+    pts = _spacing(page, area)
+    # 2 m at 1:50 on both axes, one at the centre of the window
+    off = (pts - [x + w / 2, y + h / 2]) / 40
+    assert len(pts) > 20 and np.abs(off - np.round(off)).max() < 0.01
+    assert ps.grid_steps(s) == (2.0, 2.0)
+
+
+def test_hidden_crosses_are_turned_as_the_arrow_and_do_not_move_with_the_coordinates(tmp_path):
+    a = math.radians(30)
+    feet = 1 / 0.3048
+    found = []
+    for east in (0.0, 317503.217):
+        s = replace(PLAN, centre=(1.234, 5.678), north=-30.0, show_coordinates=False, transform=(
+            feet * math.cos(a), feet * math.sin(a), east, -feet * math.sin(a), feet * math.cos(a), 7.7 * east))
+        page = read_pdf(ps.write([s], [view(s, 40)], tmp_path / "a.pdf", 40))[0]
+        x, y, w, h = area = ps.drawing_area(s)
+        found.append(_crosses(page, area))
+    assert found[0] == found[1]
+    for d in (0, 1):
+        t = a + d * math.pi / 2
+        c = (x + w / 2 - 40 * math.sin(t), y + h / 2 - 40 * math.cos(t))
+        assert any(math.dist(c, p) < 0.2 for p in found[0])
+
+
+@pytest.mark.parametrize("language,note", [("it", "altezze relative"), ("en", "relative heights")])
+@pytest.mark.parametrize("base", [12.4, 412.4, -3.17])
+def test_hidden_heights_are_relative_and_distances_stay(tmp_path, language, note, base):
+    s = replace(WALL, show_coordinates=False, centre=(3.1, base), language=language)
+    page = read_pdf(ps.write([s], [view(s, 40)], tmp_path / "a.pdf", 40))[0]
+    x, y, w, h = area = ps.drawing_area(s)
+    sides = sorted(((t[2], t[0]) for t in page["texts"] if t[1] < x and t[2] < y + h + 1), reverse=True)
+    assert [t for _y, t in sides] == ["0", "+1", "+2", "+3", "+4"][:len(sides)] and len(sides) >= 4
+    assert sides[0][0] - sides[1][0] == pytest.approx(50, abs=0.05)  # 1 m at 1:20
+    crosses = {round(c[1]) for c in _crosses(page, area)}
+    assert all(any(abs(v - 0.8 - c) < 1.5 for c in crosses) for v, _t in sides)
+    bottom = {t[0]: t[1] + ps.text_width(t[0], ps.VALUE_SIZE) / 2 for t in page["texts"] if y + h < t[2] < y + h + 5}
+    win = ps.window(s)
+    assert set(bottom) == {"2", "3", "4"}
+    assert bottom["3"] == pytest.approx(x + (3 - win.x0) * 50, abs=0.2)
+    assert note in words(page) and BLOCK.heights not in words(page)
+    # the plate is the same whatever the height
+    other = replace(s, centre=(3.1, base + 0.37))
+    again = read_pdf(ps.write([other], [view(other, 40)], tmp_path / "b.pdf", 40))[0]
+    assert again["texts"] == page["texts"] and again["lines"] == page["lines"]
+
+
+def test_the_unit_is_said_once(tmp_path):
+    for language, note in (("it", "quote e distanze in metri"), ("en", "heights and distances in metres")):
+        s = replace(WALL, language=language)
+        assert words(read_pdf(ps.write([s], [view(s, 40)], tmp_path / "a.pdf", 40))[0]).count(note) == 1
+        for none in (replace(s, grid=False), replace(PLAN, language=language), replace(s, kind="ortho3d")):
+            text = " ".join(t.text for t in ps.layout(none).items if isinstance(t, ps.Text))
+            assert note not in text and "relativ" not in text
 
 
 def test_the_metadata_are_title_and_program(tmp_path):
@@ -569,6 +686,15 @@ def test_the_block_grows_with_its_texts_and_empty_fields_take_no_room():
     assert "Autore" not in text and "Data" not in text and "Sistema" not in text
 
 
+def test_a_field_is_cut_before_the_layout(monkeypatch):
+    seen = []
+    real = ps._wrap
+    monkeypatch.setattr(ps, "_wrap", lambda text, *a: seen.append(len(text)) or real(text, *a))
+    huge = "parola " * 100_000
+    ps.drawing_area(replace(PLAN, block=TitleBlock(huge, huge, huge, huge, huge, huge, huge)))
+    assert seen and max(seen) <= 1000
+
+
 def test_logos_keep_their_proportions_and_a_missing_one_is_left_out(tmp_path):
     files = []
     for name, size in (("a", (400, 100)), ("b", (100, 200))):
@@ -604,6 +730,11 @@ def test_the_view_is_lossless_when_it_has_few_colours_and_jpeg_when_it_is_a_phot
     photo = np.random.default_rng(0).integers(0, 255, (h, w, 3), np.uint8)
     out = ps.write([PLAN], [[(0, photo)]], tmp_path / "b.pdf", 150)
     assert b"/DCTDecode" in out.read_bytes() and _embedded(out).size == (w, h)
+    jpeg = next(d for h_, d in _objects(out.read_bytes()).values() if d and b"/DCTDecode" in h_)
+    with Image.open(io.BytesIO(jpeg)) as im:  # a colour for every pixel: thin coloured lines stay sharp
+        from PIL.JpegImagePlugin import get_sampling
+
+        assert im.size == (w, h) and get_sampling(im) == 0
     small = replace(PLAN, paper="A4")
     w, h = ps.pixels(small, 72)
     out = ps.write([small], [photo[:h, :w]], tmp_path / "c.pdf", 72)
@@ -629,6 +760,27 @@ def test_grey_and_transparent_views(tmp_path):
     row = page[page.shape[0] // 3]
     assert (row == (200, 10, 10)).all(axis=1).sum() > w // 2 - 5 and (row == 255).all(axis=1).sum() > w // 2 - 5
     assert (np.asarray(ps.render(s, np.full((h, w), 77, np.uint8), 50))[60] == 77).all(axis=1).sum() > w - 8
+
+
+@pytest.mark.parametrize("mode", ["P", "P transparent", "1", "LA", "CMYK", "I;16", "HSV", "RGB", "L"])
+def test_images_of_pillow_of_any_mode(mode):
+    s = replace(PLAN, grid=False, paper="A4")
+    size = ps.pixels(s, 50)
+    colour, expected = (200, 10, 10), (200, 10, 10)
+    if mode == "P transparent":
+        im = Image.new("P", size, 1)
+        im.putpalette([0, 0, 0, 200, 10, 10])
+        im.info["transparency"], expected = 1, (255, 255, 255)
+    elif mode == "I;16":
+        im, expected = Image.fromarray(np.full(size[::-1], 100 * 256 + 7, np.uint16)), (100, 100, 100)
+    elif mode in ("1", "LA", "L"):
+        im, expected = Image.new(mode, size, {"1": 1, "LA": (90, 255), "L": 90}[mode]), ((255,) * 3 if mode == "1" else (90,) * 3)
+    else:
+        im = Image.new("RGB", size, colour)
+        im = im.quantize(4) if mode == "P" else im.convert(mode)
+    for strips in (im, [(0, im)]):
+        page = np.asarray(ps.render(s, strips, 50)).astype(int)
+        assert np.abs(page[60, 100] - expected).max() <= 3
 
 
 @pytest.mark.parametrize("wrong", ["wide", "short", "gap", "twice", "outside", "type"])
@@ -711,6 +863,62 @@ def test_a_disk_that_fills(tmp_path, monkeypatch, name):
         ps.write([PLAN], [view(PLAN, 40)], out, 40)
     monkeypatch.setattr(ps.os, "replace", real)
     assert [p.name for p in tmp_path.iterdir()] == [name] and out.read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("name", ["file/a.pdf", "dir.pdf", "n" * 300 + ".pdf", "shut/a.png"])
+def test_an_impossible_target_is_refused_before_any_view(tmp_path, name):
+    (tmp_path / "file").write_bytes(b"x")
+    (tmp_path / "dir.pdf").mkdir()
+    shut = tmp_path / "shut"
+    shut.mkdir()
+    if name.startswith("shut"):
+        shut.chmod(0o500)
+        if os.access(shut, os.W_OK):
+            pytest.skip("this user writes everywhere")
+    rendered = []
+
+    def images():
+        rendered.append(1)
+        yield view(PLAN, 30)
+
+    try:
+        with pytest.raises(OSError):
+            ps.write([PLAN], images(), tmp_path / name, 30)
+    finally:
+        shut.chmod(0o700)
+    assert not rendered
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["dir.pdf", "file", "shut"]
+
+
+def test_a_failed_writing_removes_the_folders_it_made(tmp_path):
+    (tmp_path / "there").mkdir()
+    for folder in ("there/new/deeper", "there", "new"):
+        with pytest.raises(ValueError):
+            ps.write([PLAN], [[(0, np.zeros((3, 3, 3), np.uint8))]], tmp_path / folder / "a.pdf", 30)
+        assert [p.name for p in tmp_path.rglob("*")] == ["there"]
+
+    def other():  # somebody else puts a file there meanwhile
+        (tmp_path / "new" / "mine.txt").write_text("x")
+        yield (0, np.zeros((3, 3, 3), np.uint8))
+
+    with pytest.raises(ValueError):
+        ps.write([PLAN], [other()], tmp_path / "new" / "deeper" / "a.pdf", 30)
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["mine.txt", "new", "there"]
+    assert ps.write([PLAN], [view(PLAN, 30)], tmp_path / "x" / "y" / "a.pdf", 30).exists()
+
+
+def test_a_symbolic_link_is_written_through(tmp_path):
+    real = tmp_path / "far" / "real.pdf"
+    real.parent.mkdir()
+    real.write_bytes(b"old")
+    link = tmp_path / "a.pdf"
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("no symbolic links here")
+    assert ps.write([PLAN], [view(PLAN, 30)], link, 30) == link
+    assert link.is_symlink() and real.read_bytes()[:4] == b"%PDF"
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["a.pdf", "far", "real.pdf"]
 
 
 def test_the_strips_are_closed_when_the_writing_stops(tmp_path):

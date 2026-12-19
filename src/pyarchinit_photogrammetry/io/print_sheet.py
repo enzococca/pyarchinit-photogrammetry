@@ -9,16 +9,19 @@ The page is laid out once, in millimetres (:func:`layout`: lines, rectangles, ou
 two small back ends, fpdf2 for the PDF (vectors and texts; the view is an image) and Pillow for the PNG: the two cannot
 differ.
 
-What a plate never says: a scale on a perspective view, a north on anything but a plan, coordinates (values of the grid,
-heights, the names of the systems) when they are hidden. The files carry the title and the name of the program, nothing
-else.
+What a plate never says: a scale on a perspective view, a north on anything but a plan, coordinates when they are
+hidden. Hidden, the names of the systems and the values of a plan are left out, its crosses are a net of round metres laid
+from the centre of the window (neither their place nor their spacing tells where the survey is), and the heights of an
+elevation start from 0 at the lowest mark. The files carry the title and the name of the program, nothing else.
 """
 from __future__ import annotations
 
+import errno
 import io
 import logging
 import math
 import os
+import stat
 import uuid
 import warnings
 from dataclasses import dataclass, field, replace
@@ -35,6 +38,7 @@ log = logging.getLogger("pyarchinit_photogrammetry")
 PAPERS = {"A4": (210.0, 297.0), "A3": (297.0, 420.0), "A2": (420.0, 594.0), "A1": (594.0, 841.0),
           "A0": (841.0, 1189.0)}  # mm, portrait
 SCALES = (10, 20, 25, 50, 100, 200, 250, 500, 1000)
+SCALE_RANGE = (1, 1_000_000)
 KINDS = ("plan", "elevation", "ortho3d", "perspective")
 
 INK, GREY, WHITE = (25, 25, 25), (110, 110, 110), (255, 255, 255)
@@ -49,6 +53,8 @@ SMALL = 1_000_000  # pixels: an image of the view up to this size is lossless in
 COLOURS = 256  # as is one with no more colours than these, up to
 LOSSLESS_MAX = 40_000_000  # pixels (an A1 at 200 dpi, an A2 at 300): fpdf2 copies it five times to compress it
 MAX_PIXELS = 170_000_000  # an A0 at 300 dpi; over it Pillow takes an image for an attack
+FIELD_LIMIT = 1000  # characters of a text of the title block, more than any paper shows
+NORTH_TOLERANCE = 0.1  # degrees between the arrow and the north of the grid
 BLOCK_LIMIT = 45.0  # mm: how high long texts can make the title block
 
 TEXT = {
@@ -56,6 +62,8 @@ TEXT = {
     "paper": ("formato {}", "{} paper"),
     "perspective": ("vista prospettica, non in scala", "perspective view, not to scale"),
     "oblique": ("in scala sul piano della vista", "to scale on the plane of the view"),
+    "metres": ("quote e distanze in metri", "heights and distances in metres"),
+    "relative": ("altezze relative e distanze in metri", "relative heights and distances in metres"),
     "grid_north": ("N di griglia", "grid N"),
     "author": ("Autore", "Author"),
     "institution": ("Ente", "Institution"),
@@ -100,13 +108,14 @@ class TitleBlock:
 @dataclass(frozen=True)
 class Sheet:
     """A plate. ``kind``: ``plan`` (also the 3D from above), ``elevation`` (also sections and the 3D with a horizontal
-    line of sight: ``x`` along the wall, ``y`` the height), ``ortho3d`` (an oblique orthographic view) or
-    ``perspective``. ``scale``: the denominator of the ratio (50 for 1:50), for metres. ``centre``: of the window, in
+    line of sight: ``x`` along the wall, ``y`` the height, in metres), ``ortho3d`` (an oblique orthographic view) or
+    ``perspective``. ``scale``: the denominator of the ratio (50 for 1:50), for metres, from 1 to
+    1,000,000; it is used as it is written, with one decimal at most. ``centre``: of the window, in
     metres on the plane of the view. ``north``: degrees clockwise from the top of the page, None when it is not known.
 
     ``transform``: from metres of the plane to the values of the grid, ``(a, b, c, d, e, f)`` with
     ``X = a x + b y + c`` and ``Y = d x + e y + f``; None when they are the same. A grid in feet, in degrees, or of a
-    plan that is not north up. ``grid`` draws the crosses and, unless ``show_coordinates`` is False, the values on the
+    plan that is not north up; on an elevation it may only shift. ``grid`` draws the crosses and, unless ``show_coordinates`` is False, the values on the
     frame. ``language``: ``it`` or ``en`` (default: that of the interface)."""
 
     kind: str = "plan"
@@ -149,8 +158,8 @@ def _check(s: Sheet) -> None:
         raise ValueError(f"language: one of {', '.join(LANGUAGES)}, not {s.language!r}")
     if s.kind == "perspective":
         return
-    if not _finite(s.scale) or float(s.scale) <= 0:
-        raise ValueError(f"scale: a positive number, not {s.scale!r}")
+    if isinstance(s.scale, bool) or not _finite(s.scale) or not SCALE_RANGE[0] <= float(s.scale) <= SCALE_RANGE[1]:
+        raise ValueError(f"scale: from {SCALE_RANGE[0]} to {SCALE_RANGE[1]}, not {s.scale!r}")
     if len(s.centre) != 2 or not _finite(*s.centre):
         raise ValueError(f"centre: two numbers, not {s.centre!r}")
     if s.north is not None and not _finite(s.north):
@@ -161,10 +170,17 @@ def _check(s: Sheet) -> None:
         a, b, _c, d, e, _f = _affine(s.transform)
         if abs(a * e - b * d) <= 1e-9 * math.hypot(a, b) * math.hypot(d, e):
             raise ValueError("transform: it cannot be inverted")
-    if s.kind == "plan" and s.north is not None and s.grid and s.block.crs:
+        if s.kind == "elevation" and max(abs(a - 1), abs(b), abs(d), abs(e - 1)) > 1e-9:
+            raise ValueError("transform: an elevation is in metres, it can only be shifted")
+    if _has_grid_north(s):
         off = (float(s.north) - grid_north(s.transform) + 180.0) % 360.0 - 180.0
-        if abs(off) > 1.0:
-            raise ValueError(f"north: {off:+.1f} degrees from that of the grid drawn (its transform)")
+        if abs(off) > NORTH_TOLERANCE:
+            raise ValueError(f"north: {off:+.2f} degrees from that of the grid (the transform)")
+
+
+def _scale(s: Sheet) -> float:
+    """The scale in use: the one written on the plate."""
+    return round(float(s.scale), 1)
 
 
 def _k(s: Sheet) -> float:
@@ -192,7 +208,17 @@ def _has_grid(s: Sheet) -> bool:
 
 
 def _has_values(s: Sheet) -> bool:
-    return _has_grid(s) and s.show_coordinates
+    """Values on the frame: those of a plan are coordinates, an elevation has its distances and relative heights."""
+    return _has_grid(s) and (s.show_coordinates or s.kind == "elevation")
+
+
+def _has_north(s: Sheet) -> bool:
+    return s.kind == "plan" and s.north is not None
+
+
+def _has_grid_north(s: Sheet) -> bool:
+    """The arrow says it is the north of the grid."""
+    return _has_north(s) and bool(_clean(s.block.crs))
 
 
 # ------------------------------------------------------------------------------------------------- the layout, in mm
@@ -302,7 +328,7 @@ def _wrap(text: str, width: float, size: float, bold: bool, lines: int) -> list[
             line = trial
             continue
         if len(out) == lines - 1:  # the last one takes the rest
-            return out + [_fit(" ".join([line] * bool(line) + words[i:])[:1000], width, size, bold)]
+            return out + [_fit(" ".join([line] * bool(line) + words[i:]), width, size, bold)]
         if line:
             out.append(line)
         while text_width(word, size, bold) > width and len(out) < lines - 1:  # a word longer than the line
@@ -311,15 +337,15 @@ def _wrap(text: str, width: float, size: float, bold: bool, lines: int) -> list[
                 n -= 1
             out.append(word[:n])
             word = word[n:]
-        if len(out) == lines - 1 and text_width(" ".join([word] + words[i + 1:])[:1000], size, bold) > width:
-            return out + [_fit(" ".join([word] + words[i + 1:])[:1000], width, size, bold)]
+        if len(out) == lines - 1 and text_width(" ".join([word] + words[i + 1:]), size, bold) > width:
+            return out + [_fit(" ".join([word] + words[i + 1:]), width, size, bold)]
         line = word
     return out + [line] if line else out
 
 
 def _clean(text) -> str:
-    """A field as it is printed: no line breaks nor control characters."""
-    return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())
+    """A field as it is printed: no line breaks nor control characters, of a reasonable length."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")[:FIELD_LIMIT]).split())
 
 
 def _logo(source):
@@ -357,12 +383,8 @@ def _word(s: Sheet, w: Words, key: str, *args) -> str:
 
 
 def _ratio(w: Words, scale: float) -> str:
-    text = f"{float(scale):.10g}"
+    text = f"{scale:.1f}".removesuffix(".0")
     return "1:" + (text.replace(".", ",") if w.language == "it" else text)
-
-
-def _has_north(s: Sheet) -> bool:
-    return s.kind == "plan" and s.north is not None
 
 
 def _left_cell(s: Sheet, w: Words, width: float, lines: tuple) -> tuple[float, list]:
@@ -419,7 +441,7 @@ def _left_cell(s: Sheet, w: Words, width: float, lines: tuple) -> tuple[float, l
 
 def _bar(s: Sheet, w: Words, x: float, y: float) -> list:
     """The scale bar from ``x``: a round length of metres, its values under it."""
-    k, mm = _k(s), 1000.0 / float(s.scale)  # mm on the page of a metre
+    k, mm = _k(s), 1000.0 / _scale(s)  # mm on the page of a metre
     length = nice_length(BAR_MM * k / mm * (1 + 1e-9))
     first = int(f"{length:.0e}"[0])  # 1, 2 or 5
     parts = 5 if first == 5 else 4
@@ -469,7 +491,7 @@ def _metric_cell(s: Sheet, w: Words) -> tuple[float, float, list]:
         return width, y + 3.0 * k, items
     width = BAR_MM * k + 13.0 * k
     x = 4.5 * k
-    ratio, paper = _word(s, w, "scale", _ratio(w, s.scale)), _word(s, w, "paper", s.paper)
+    ratio, paper = _word(s, w, "scale", _ratio(w, _scale(s))), _word(s, w, "paper", s.paper)
     size, small = 13.0 * k, INFO * k
     room = width - x - 3.0 * k - text_width(paper, small) - 2.0 * k
     size *= min(1.0, room / text_width(ratio, size, True))
@@ -480,11 +502,16 @@ def _metric_cell(s: Sheet, w: Words) -> tuple[float, float, list]:
     if s.kind == "ortho3d":
         items.append(Text(x, 20.5 * k, _word(s, w, "oblique"), small))
         height = 23.5 * k
+    elif s.kind == "elevation" and _has_values(s):
+        note = _word(s, w, "metres" if s.show_coordinates else "relative")
+        small *= min(1.0, (width - x - 3.0 * k) / text_width(note, small))
+        items.append(Text(x, 20.5 * k, note, small, False, GREY))
+        height = 23.5 * k
     if _has_north(s):
         arrow = _arrow(s, width + 8.5 * k, 10.8 * k)
         items += arrow
         height = 22.5 * k
-        if s.block.crs:
+        if _has_grid_north(s):
             size = 6.0 * k
             text = _word(s, w, "grid_north")
             low = max([y for i in arrow if isinstance(i, Outline) for _x, y in i.points] + [arrow[-1].y])
@@ -542,7 +569,7 @@ def window(sheet: Sheet) -> Window:
     if sheet.kind == "perspective":
         raise ValueError("a perspective view has no window in metres")
     _x, _y, w, h = drawing_area(sheet)
-    f = float(sheet.scale) / 2000.0
+    f = _scale(sheet) / 2000.0
     cx, cy = (float(v) for v in sheet.centre)
     return Window(cx - w * f, cy - h * f, cx + w * f, cy + h * f, sheet.transform)
 
@@ -568,12 +595,10 @@ def propose_scale(width_m: float, height_m: float, paper: str, landscape: bool =
     for scale in SCALES:
         if scale >= need:
             return scale
-    power = 1000
-    while True:
-        for first in (1, 2, 5):
-            if first * power >= need:
-                return first * power
-        power *= 10
+    for scale in (first * power for power in (1000, 10_000, 100_000, 1_000_000) for first in (1, 2, 5)):
+        if need <= scale <= SCALE_RANGE[1]:
+            return scale
+    raise ValueError(f"the view is too large for a scale of 1:{SCALE_RANGE[1]}")
 
 
 # ----------------------------------------------------------------------------------------------------------- the grid
@@ -585,10 +610,27 @@ def _step(span: float) -> float:
     return grid_step(span / power * (1 - 1e-9), 1) * power
 
 
+def _grid_affine(s: Sheet) -> tuple:
+    """From the plane of the view to the values of the grid drawn. With the coordinates hidden it says nothing of where
+    the survey is: for a plan metres from the centre of the window, turned as the arrow; for an elevation the heights
+    are from the centre too, the distances are the true ones."""
+    if s.show_coordinates:
+        return _affine(s.transform)
+    cx, cy = (float(v) for v in s.centre)
+    if s.kind == "elevation":
+        return 1.0, 0.0, _affine(s.transform)[2], 0.0, 1.0, -cy
+    t = math.radians(float(s.north) if _has_grid_north(s) else grid_north(s.transform))
+    a, b = math.cos(t), math.sin(t)
+    return a, -b, -(a * cx - b * cy), b, a, -(b * cx + a * cy)
+
+
 def grid_steps(sheet: Sheet) -> tuple[float, float]:
-    """Distance of the lines of X and of those of Y, in the units of the grid: 3 to 12 cm on the page."""
+    """Distance of the lines of X and of those of Y, 3 to 12 cm on the page: in the units of the grid, in metres when
+    the coordinates are hidden."""
+    if not sheet.show_coordinates:
+        return (_step(GRID_MM * _k(sheet) * _scale(sheet) / 1000.0),) * 2
     a, b, _c, d, e, _f = _affine(sheet.transform)
-    metres = GRID_MM * _k(sheet) * float(sheet.scale) / 1000.0
+    metres = GRID_MM * _k(sheet) * _scale(sheet) / 1000.0
     return _step(metres * math.hypot(a, b)), _step(metres * math.hypot(d, e))
 
 
@@ -621,10 +663,10 @@ def _grid(s: Sheet, w: Words, area: tuple) -> list:
     right there; the heights of an elevation at both sides, the distances along it below."""
     win = window(s)
     x, y, wide, high = area
-    k, mm = _k(s), 1000.0 / float(s.scale)
-    a, b, c, d, e, f = _affine(s.transform)
+    k, mm = _k(s), 1000.0 / _scale(s)
+    a, b, c, d, e, f = _grid_affine(s)
     det = a * e - b * d
-    xs, ys = zip(*(win.grid(px, py) for px in (win.x0, win.x1) for py in (win.y0, win.y1)))
+    xs, ys = zip(*((a * px + b * py + c, d * px + e * py + f) for px in (win.x0, win.x1) for py in (win.y0, win.y1)))
     sx, sy = grid_steps(s)
     eastings, northings = _multiples(min(xs), max(xs), sx), _multiples(min(ys), max(ys), sy)
 
@@ -653,13 +695,21 @@ def _grid(s: Sheet, w: Words, area: tuple) -> list:
 
     size, tick, gap = VALUE_SIZE * k, 1.2 * k, 0.8 * k
     plan = s.kind == "plan"
-    names = (" E", " N") if s.block.crs else (" X", " Y")
+    names = (" E", " N") if _clean(s.block.crs) else (" X", " Y")
+
+    # once for both axes, at 45 degrees and askew too: which one has its values above and below, the other at the sides
+    upright = 0 if abs(a * e) >= abs(b * d) * (1 - 1e-9) else 1
+    shown = [v for v in northings if win.y0 - 1e-9 <= (v - f) / e <= win.y1 + 1e-9] if not plan else []
+    base = 0.0 if s.show_coordinates or not shown else shown[0]  # hidden: the heights from the lowest mark
 
     def text_of(value: float, step: float, axis: int) -> str:
         if plan:
             return w.coordinate(value, _decimals(step)).replace("-", "−") + names[axis]
         if axis == 0:
             return w.coordinate(value, _decimals(step)).replace("-", "−")
+        if not s.show_coordinates:
+            value -= base
+            return "0" if abs(value) < step * 1e-6 else "+" + w.coordinate(value, _decimals(step))
         text = w.coordinate(abs(value), max(2, _decimals(step)))
         return ("±" if abs(value) < step * 1e-6 else "+" if value > 0 else "−") + text
 
@@ -673,7 +723,7 @@ def _grid(s: Sheet, w: Words, area: tuple) -> list:
         return start
 
     for axis, (values, step, p, q, r) in enumerate(((eastings, sx, a, b, c), (northings, sy, d, e, f))):
-        if plan and abs(p) >= abs(q) or not plan and axis == 0:  # its lines go up the page: above and below
+        if axis == upright:  # its lines go up the page: above and below
             for edge, side in ((win.y1, -1), (win.y0, 1))[0 if plan else 1:]:
                 ends: list = []
                 py = y if side < 0 else y + high
@@ -683,7 +733,7 @@ def _grid(s: Sheet, w: Words, area: tuple) -> list:
                     text = text_of(value, step, axis)
                     start = place(px, text_width(text, size), x, x + wide, ends)
                     if start is not None:
-                        items.append(Line(px, py, px + side * tick * q / p, py + side * tick))  # along its line
+                        items.append(Line(px, py, px + side * tick * max(-1.0, min(1.0, q / p)), py + side * tick))  # along its line
                         items.append(Text(start, py - tick - gap if side < 0 else py + tick + gap + size * PT * 0.73,
                                           text, size))
         else:  # across the page: at the sides
@@ -710,7 +760,7 @@ def _grid(s: Sheet, w: Words, area: tuple) -> list:
                         width = text_width(text, size * small)
                         at = px - tick - gap - width if side < 0 else px + tick + gap
                         items.append(Text(at, start + cap, text, size * small))
-                    items.append(Line(px, py, px + side * tick, py + side * tick * p / q))
+                    items.append(Line(px, py, px + side * tick, py + side * tick * max(-1.0, min(1.0, p / q))))
     return items
 
 
@@ -733,6 +783,16 @@ def _close(source) -> None:
         close()
 
 
+def _pixels_of(image):
+    """An image of Pillow of any mode as RGB, RGBA or L."""
+    if image.mode in ("RGB", "RGBA", "L"):
+        return np.asarray(image)
+    if image.mode.startswith("I;16"):  # 16 bits: their upper 8, where Pillow would clip them
+        return (np.asarray(image).astype(np.uint16) >> 8).astype(np.uint8)
+    alpha = image.mode in ("LA", "La", "PA", "RGBa") or "transparency" in image.info
+    return np.asarray(image.convert("RGBA" if alpha else "RGB"))
+
+
 def _paste(canvas, at: tuple[int, int], size: tuple[int, int], strips, progress) -> None:
     """The strips ``(top, array)`` of a view on ``canvas``, its corner ``at``. ``ValueError`` unless together they are
     an image of ``size``, every row once; a generator is closed whatever happens."""
@@ -745,7 +805,7 @@ def _paste(canvas, at: tuple[int, int], size: tuple[int, int], strips, progress)
     try:
         progress(0.0, "Print: the view")
         for top, strip in strips:
-            strip = np.asarray(strip)
+            strip = _pixels_of(strip) if isinstance(strip, Image.Image) else np.asarray(strip)
             if strip.dtype != np.uint8 or strip.ndim not in (2, 3) or strip.ndim == 3 and strip.shape[2] not in (3, 4):
                 raise ValueError(f"the image of the view: RGB of 8 bits, not {strip.dtype} {strip.shape}")
             n, top = strip.shape[0], int(top)
@@ -979,6 +1039,40 @@ def _save_pdf(pdf, path: Path) -> None:
     pdf.output(str(path), output_producer_class=Producer)
 
 
+def _make_folder(folder: Path, made: list) -> None:
+    """``folder`` and those above it that are missing; the ones made here are added to ``made``."""
+    missing = []
+    while not folder.exists():
+        missing.append(folder)
+        folder = folder.parent
+    for f in reversed(missing):
+        try:
+            f.mkdir()
+        except FileExistsError:  # made by somebody else meanwhile
+            continue
+        made.append(f)
+
+
+def _discard(part: Path, made: list) -> None:
+    """After a failure: the temporary file and the folders made for it, unless something else is there now."""
+    try:
+        part.unlink(missing_ok=True)
+        for folder in reversed(made):
+            folder.rmdir()
+    except OSError:  # it must not hide why the writing failed
+        pass
+
+
+def _check_target(target: Path) -> None:
+    """``OSError`` for a target that can never be written: a folder, a name the disk does not take."""
+    try:
+        mode = os.stat(target).st_mode
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(mode):
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(target))
+
+
 def write(sheets, images, path, dpi=None, progress=None) -> Path:
     """The plates as a file: a PDF with a page for each, on its own paper, or a PNG (``.png``, one plate only).
 
@@ -987,11 +1081,15 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
     a generator, asked for the next one when the page before is done; the generators are closed at the end, also after
     an error. ``dpi``: one for all, or one for each sheet; default that of the paper (:func:`default_dpi`).
 
-    Written beside ``path`` and renamed at the end: a cancelled or failed writing leaves nothing, and a file that was
-    there as it was. Returns the path."""
+    Written beside ``path`` and renamed at the end: a cancelled or failed writing leaves nothing (the folders it made
+    are removed too) and a file that was there as it was. A target that cannot be written is refused before the first
+    image is asked for; a symbolic link is written through. Returns the path."""
     progress = as_progress(progress)
     path, sheets = Path(path), list(sheets)
-    part = path.with_name(f".{uuid.uuid4().hex}.part")
+    target = Path(os.path.realpath(path)) if path.is_symlink() else path
+    part = target.with_name(f".{uuid.uuid4().hex}.part")
+    made: list = []  # the folders made here
+    done = False
     it = iter(images)
     try:
         suffix = path.suffix.lower()
@@ -1009,6 +1107,9 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
             w, h = pixels(s, d)
             if w * h > MAX_PIXELS:
                 raise ValueError(f"{w} x {h} pixels are too many: a lower resolution")
+        _check_target(target)
+        _make_folder(target.parent, made)
+        part.touch(exist_ok=False)  # it can be written there: known before the long work
         title = next((t for t in (_clean(s.block.title) for s in sheets) if t), "")
         pdf = _pdf(title, Words(sheets[0].language).language) if suffix == ".pdf" else None
         page = None
@@ -1025,7 +1126,6 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
         if next(it, None) is not None:
             raise ValueError(f"more images than the {len(sheets)} sheets")
         progress(0.9, "Print: writing the file")
-        path.parent.mkdir(parents=True, exist_ok=True)
         if pdf is not None:
             _save_pdf(pdf, part)
         else:
@@ -1037,10 +1137,14 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
             info.add_text("Software", _program())
             page.save(part, "PNG", dpi=(each[0], each[0]), pnginfo=info)
         progress(0.99)
-        os.replace(part, path)
+        os.replace(part, target)
+        done = True
     finally:
-        _close(it)
-        part.unlink(missing_ok=True)
+        try:
+            _close(it)
+        finally:
+            if not done:
+                _discard(part, made)
     if not progress.cancel_requested:  # the file is there: a late cancellation does not undo it
         progress(1.0, "Print written")
     return path
