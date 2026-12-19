@@ -8,16 +8,18 @@ the 2D view, with the same grid), ``elevation`` (orthographic and level: ``x`` i
 view, ``y`` the height), ``ortho3d`` (any other orthographic view: metres on the plane of the view, from its middle) and
 ``perspective``. A plan or an elevation may be off by a tenth of a degree in the view: it is drawn exactly so.
 
-The view is never touched. The VTK scene is drawn in a window of its own off the screen, by actors of its own on the same
-data: no camera, size, visibility or background to put back, nothing that flickers, and the view may go on being used. The
-whole page has one camera, and each tile takes its part of the projection: the light of a surface is the same on both
-sides of a join. The tiles are drawn twice as fine, with a margin wider than the widest point or line (OpenGL leaves out
-a point whose centre is outside), and cut; they are squares all of one size, because VTK makes a line thicker or thinner
-with the shape of the window. Points, lines and names have on paper the size they have on a screen of 96 dpi.
+The view is never touched. The VTK scene is drawn in a window off the screen, one for the whole process
+(:class:`_Stage`), by actors of its own on the same data: no camera, size, visibility or background to put back, nothing
+that flickers, and the view may go on being used. The whole page has one camera, and each tile takes its part of the
+projection: the light of a surface is the same on both sides of a join. The tiles are drawn twice as fine, with a margin
+wider than the widest point or line (OpenGL leaves out a point whose centre is outside), and cut; they are squares all
+of one size, because VTK makes a line thicker or thinner with the shape of the window. Points, lines and names have on
+paper the size they have on a screen of 96 dpi.
 """
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Iterator
 
@@ -28,6 +30,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPainte
 
 from ..core.progress import as_progress
 from ..io import print_sheet
+from ..io.report_content import Words
 from . import chunk_views, i18n, scene
 from .i18n import decimal_comma, tr
 from .model_measure import is_metric
@@ -36,7 +39,8 @@ from .view_prints import INK, RAMP, SCREEN_DPI, STRIP, Shown, _height_unit, _mat
 
 TOLERANCE = 0.1  # degrees off the vertical or the horizontal that still make a plan or an elevation
 TILE = 1024  # side of the squares the VTK scene is drawn in, pixels of the print, at most
-FINER = 2  # the VTK scene is drawn this many times finer, and averaged
+FINER = 2  # the VTK scene is drawn this many times finer, and averaged (as it is where the points would be too wide)
+PROBE = 512  # pixels of the point drawn to know how wide the graphics card makes them
 SAMPLES = 4  # ... with so many samples each for the edges
 DEPTH_SIDE = 1200  # pixels of the longer side of the depths that tell which markers are hidden
 SPLATS = (350_000, 2_000_000)  # points sampled on a surface for the software canvas: least and most
@@ -375,15 +379,119 @@ def _renderer_copy(renderer):
     return out
 
 
+class _Stage:
+    """The window off the screen where the prints are drawn: one, made at the first print and kept until the program ends.
+
+    A window for each print would be cleaner, but on macOS the Cocoa view of a closed one is freed later, by the event
+    loop, when it still asks things of its vtkRenderWindow: the program dies if that is gone; and without a turn of the
+    loop its OpenGL context stays, with all that was on the card. So it is never closed, nor freed when Python ends (its
+    reference count is raised once): the system takes it back with the process.
+
+    It belongs to the last scene that asked for it (:meth:`take`): two prints may be open at once, each takes it for a
+    tile, and the textures and the meshes of the other leave the card.
+
+    Its context is never left the current one (:meth:`rest`): a 3D view that closes deletes its buffers by number in the
+    context that is current, and would delete those of the prints, which then come out as noise."""
+
+    def __init__(self):
+        self.window, self.owner, self.renderers, self._widest = None, None, [], None
+
+    def take(self, scene_):
+        """The window with the renderers of ``scene_`` and nothing else in it."""
+        if self.window is None:
+            import vtkmodules.vtkRenderingOpenGL2  # noqa: F401 - the window of OpenGL
+            from vtkmodules.vtkRenderingCore import vtkRenderWindow
+
+            self.window = vtkRenderWindow()
+            self.window.Register(None)
+            self.window.SetOffScreenRendering(True)
+            self.window.SetMultiSamples(SAMPLES)
+        if self.owner is not scene_:
+            self._empty()
+            self._fill(scene_, [renderer for renderer, _actors in scene_.copies])
+        return self.window
+
+    def rest(self) -> None:
+        """Between a strip and the next, when the rest of the program runs."""
+        if self.window is not None:
+            self.window.ReleaseCurrent()
+
+    def leave(self, scene_) -> None:
+        """``scene_`` is done: nothing of it stays here nor on the card."""
+        if self.owner is scene_:
+            self._empty()
+            self.window.SetSize(16, 16)  # the buffers of a large tile are not kept
+            self.window.Render()
+        self.rest()
+
+    def widest_point(self) -> float:
+        """How many pixels wide the card draws a point, :data:`PROBE` at most: it makes a larger one so wide and says
+        nothing (64 pixels on some)."""
+        if self._widest is None:
+            from vtkmodules.util.numpy_support import vtk_to_numpy
+            from vtkmodules.vtkCommonCore import vtkPoints, vtkUnsignedCharArray
+            from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+            from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper, vtkRenderer
+
+            points, cells, data = vtkPoints(), vtkCellArray(), vtkPolyData()
+            points.InsertNextPoint(0.0, 0.0, 0.0)
+            cells.InsertNextCell(1, [0])
+            data.SetPoints(points)
+            data.SetVerts(cells)
+            mapper, actor, renderer = vtkPolyDataMapper(), vtkActor(), vtkRenderer()
+            mapper.SetInputData(data)
+            actor.SetMapper(mapper)
+            actor.GetProperty().SetPointSize(PROBE)
+            actor.GetProperty().LightingOff()
+            renderer.AddActor(actor)
+            probe = _Probe([(renderer, [actor])])
+            window = self.take(probe)
+            window.SetSize(PROBE, PROBE)
+            window.Render()
+            seen = vtkUnsignedCharArray()
+            window.GetPixelData(0, 0, PROBE - 1, PROBE - 1, 0, seen, 0)
+            row = vtk_to_numpy(seen).reshape(PROBE, PROBE, 3)[PROBE // 2]
+            self._widest = float(max((row[:, 0] > 127).sum(), 1))
+            self.leave(probe)
+        return self._widest
+
+    def _fill(self, scene_, renderers: list) -> None:
+        self.window.SetNumberOfLayers(max(len(renderers), 1))
+        for renderer in renderers:
+            self.window.AddRenderer(renderer)
+        self.owner, self.renderers = scene_, renderers
+
+    def _empty(self) -> None:
+        if self.renderers:
+            self.window.MakeCurrent()  # or what is freed here would be freed in the context of a view
+        for renderer in self.renderers:
+            self.window.RemoveRenderer(renderer)  # frees what its actors have on the card
+        self.owner, self.renderers = None, []
+
+
+@dataclass(eq=False)
+class _Probe:
+    copies: list
+
+
+_STAGE = _Stage()
+
+
+def _has_points(actor) -> bool:
+    """Whether some of an actor is drawn as points."""
+    data = actor.GetMapper().GetInputDataObject(0, 0)
+    verts = data.GetVerts().GetNumberOfCells() if hasattr(data, "GetVerts") else 1
+    return bool(verts) or actor.GetProperty().GetRepresentation() == 0
+
+
 class _VtkScene:
-    """What the VTK canvas shows, in a window of its own off the screen (opened at the first strip)."""
+    """What the VTK canvas shows, to be drawn in the window off the screen (:class:`_Stage`)."""
 
     painted = False  # the drawings are in the scene
 
     def __init__(self, canvas):
         from .model_view import LINE_WIDTH, SELECTED_WIDTH
 
-        self.window = None
         drawn = {a.GetAddressAsString("") for a in canvas._free_actors}
         layers = [(canvas.plotter.renderer, [
             (a, LINE_WIDTH if a.GetAddressAsString("") in drawn and a.GetProperty().GetLineWidth() == SELECTED_WIDTH else None)
@@ -394,30 +502,26 @@ class _VtkScene:
         self.copies = [(_renderer_copy(ren), [_actor_copy(a, width) for a, width in actors]) for ren, actors in layers]
 
     def open(self, frame: _Frame, k: float) -> None:
-        import vtkmodules.vtkRenderingOpenGL2  # noqa: F401 - the window of OpenGL
-        from vtkmodules.vtkRenderingCore import vtkCamera, vtkRenderWindow
+        from vtkmodules.vtkRenderingCore import vtkCamera
 
         self.frame, self.side, self.cameras, widest = frame, 1, [], 1.0
+        point = max((a.GetProperty().GetPointSize() for _r, actors in self.copies for a in actors if _has_points(a)),
+                    default=0.0) * k
+        self.finer = FINER if not point or point * FINER <= _STAGE.widest_point() else 1
         for renderer, actors in self.copies:
             bounds = [a.GetBounds() for a in actors]
             bounds = np.array([b for b in bounds if b is not None and b[0] <= b[1]])
             for a in actors:
                 prop = a.GetProperty()
                 widest = max(widest, prop.GetPointSize(), prop.GetLineWidth())
-                prop.SetPointSize(prop.GetPointSize() * k * FINER)
-                prop.SetLineWidth(prop.GetLineWidth() * k * FINER)
+                prop.SetPointSize(prop.GetPointSize() * k * self.finer)
+                prop.SetLineWidth(prop.GetLineWidth() * k * self.finer)
                 renderer.AddActor(a)
             camera = vtkCamera()
             renderer.SetActiveCamera(camera)
             box = np.ravel([bounds[:, ::2].min(0), bounds[:, 1::2].max(0)], order="F") if len(bounds) else np.zeros(6)
             self.cameras.append((camera, *self._placed(box)))
         self.margin = math.ceil(widest * k) + 2
-        w = self.window = vtkRenderWindow()
-        w.SetOffScreenRendering(True)
-        w.SetMultiSamples(SAMPLES)
-        w.SetNumberOfLayers(len(self.copies))
-        for renderer, _actors in self.copies:
-            w.AddRenderer(renderer)
 
     def _placed(self, box) -> tuple:
         """The eye for a box of the scene (behind all of it in a parallel projection, where it does not matter), and the
@@ -430,8 +534,9 @@ class _VtkScene:
         far = max(far + pad, 1e-6)
         return self.frame.eye, max(near - pad, far * 1e-3), far
 
-    def _render(self, box, size) -> None:
-        """The part ``box`` of the page (x0, y0, x1, y1, its pixels) on ``size`` pixels of the window."""
+    def _render(self, box, size):
+        """The part ``box`` of the page (x0, y0, x1, y1, its pixels) on ``size`` pixels of the window, which is given
+        back to be read at once: the next tile may be of another print."""
         from vtkmodules.vtkCommonMath import vtkMatrix4x4
 
         f, (w, h) = self.frame, self.frame.size
@@ -458,11 +563,13 @@ class _VtkScene:
             camera.SetClippingRange(near, far)
             camera.SetExplicitProjectionTransformMatrix(matrix)
             camera.UseExplicitProjectionTransformMatrixOn()
-        self.window.SetSize(*size)
-        self.window.Render()
-        if tuple(self.window.GetSize()) != tuple(size):
+        window = _STAGE.take(self)
+        window.SetSize(*size)
+        window.Render()
+        if tuple(window.GetSize()) != tuple(size):
             raise RuntimeError(tr("La scheda grafica non disegna la vista 3D a questa risoluzione: riprova con una più "
                                   "bassa."))
+        return window
 
     def tile(self, x: int, y: int, side: int) -> np.ndarray:
         """The square of the page with its first pixel at (x, y); beyond the page too, so that all are of one size."""
@@ -470,10 +577,10 @@ class _VtkScene:
         from vtkmodules.vtkCommonCore import vtkUnsignedCharArray
 
         m = self.margin
-        n, c = (side + 2 * m) * FINER, m * FINER
-        self._render((x - m, y - m, x + side + m, y + side + m), (n, n))
+        n, c = (side + 2 * m) * self.finer, m * self.finer
+        window = self._render((x - m, y - m, x + side + m, y + side + m), (n, n))
         data = vtkUnsignedCharArray()
-        self.window.GetPixelData(0, 0, n - 1, n - 1, 0, data, 0)
+        window.GetPixelData(0, 0, n - 1, n - 1, 0, data, 0)
         rgb = vtk_to_numpy(data).reshape(n, n, 3)[::-1]
         return cv2.resize(rgb[c:n - c, c:n - c], (side, side), interpolation=cv2.INTER_AREA)
 
@@ -485,6 +592,7 @@ class _VtkScene:
             for x in range(0, w, side):
                 part = out[y:y + side, x:x + side]
                 part[:] = self.tile(x, top + y, side)[:part.shape[0], :part.shape[1]]
+        _STAGE.rest()
         return out
 
     def visible(self, pts) -> np.ndarray:
@@ -495,9 +603,10 @@ class _VtkScene:
         w, h = self.frame.size
         f = min(1.0, DEPTH_SIDE / max(w, h))
         sw, sh = max(1, round(w * f)), max(1, round(h * f))
-        self._render((0, 0, w, h), (sw, sh))
+        window = self._render((0, 0, w, h), (sw, sh))
         data = vtkFloatArray()
-        self.window.GetZbufferData(0, 0, sw - 1, sh - 1, data)
+        window.GetZbufferData(0, 0, sw - 1, sh - 1, data)
+        _STAGE.rest()
         z = vtk_to_numpy(data).reshape(sh, sw)[::-1].astype(float)
         _camera, eye, near, far = self.cameras[0]
         z = near + z * (far - near) if self.frame.ortho else far * near / (far - z * (far - near))
@@ -512,12 +621,7 @@ class _VtkScene:
         return out
 
     def close(self) -> None:
-        if self.window is not None:
-            for renderer, _actors in self.copies:
-                renderer.RemoveAllViewProps()
-                self.window.RemoveRenderer(renderer)
-            self.window.Finalize()
-            self.window = None
+        _STAGE.leave(self)
         self.copies = []
 
 
@@ -602,13 +706,14 @@ class _Over:
     """What is painted over the scene, in pixels of a screen of 96 dpi: in the software canvas the photo looked through,
     the drawings, the cameras when there is nothing else; in both the markers and the scale bars when they are asked for."""
 
-    def __init__(self, canvas, markers: bool, painted: bool):
+    def __init__(self, canvas, markers: bool, painted: bool, language: str):
         sd = canvas.sd
         self.photo = canvas.photo if painted else None
         self.drawings = self._drawings(sd) if painted else ([], [])
         self.cameras = list(sd.cameras) if painted and canvas.show_cameras and canvas._only_cameras() else []
         self.markers = list(sd.markers) if markers else []
-        self.bars = list(sd.scalebars) if markers else []
+        mark = "," if language == "it" else "."  # written by the program in the language of the interface
+        self.bars = [(re.sub(r"(?<=\d)[.,](?=\d)", mark, text), *rest) for text, *rest in sd.scalebars if markers]
         self.font = QFont(canvas.font().family())
         self.font.setPixelSize(12)
 
@@ -716,11 +821,12 @@ def model_source(view, sheet, dpi: float, shown: Shown | None = None, markers: b
     :func:`~..io.print_sheet.write`. What :meth:`grab_clean` of the canvas shows, on white: no cameras, region, trackball
     nor texts of the view; the markers and the scale bars with their names only with ``markers``.
 
-    ``shown``: what :func:`shown_model` gave for this sheet (default: the view as it is now). The scene is that of the
+    ``shown``: what :func:`shown_model` gave for this sheet; needed for an elevation and an oblique view with a ratio (the
+    sheet does not say from which side they are), by default the view as it is now for the others. The scene is that of the
     moment this is called, whatever happens to the view while the strips are asked for, in the thread of the interface.
     Refused here (``ValueError``, in words for the user): nothing shown, a ratio where there is none
     (``Shown.refused``), a sheet of another view, a legend that is not that of the colours. ``progress`` is told after
-    each strip, and can cancel."""
+    each strip, and can cancel. Several may be open at once, a preview and a save: each is drawn as if it were alone."""
     now = shown if shown is not None else shown_model(view)
     if now is None or _empty(view):
         raise ValueError(tr("La vista 3D è vuota: mostra prima una nuvola o un modello."))
@@ -733,6 +839,8 @@ def model_source(view, sheet, dpi: float, shown: Shown | None = None, markers: b
     if scaled:
         if now.refused:
             raise ValueError(now.refused)
+        if shown is None and sheet.kind != "plan":  # nothing in the sheet says from which side it was made
+            raise ValueError(f"shown: a sheet of kind {sheet.kind!r} needs what shown_model gave when it was made")
         ours, theirs = (_matrix(t or (1, 0, 0, 0, 1, 0))[:2, :2] for t in (now.transform, sheet.transform))
         if np.abs(ours - theirs).max() > 1e-6 * np.abs(ours).max():
             raise ValueError(tr("La vista è cambiata durante la stampa: ripeti."))
@@ -742,7 +850,7 @@ def model_source(view, sheet, dpi: float, shown: Shown | None = None, markers: b
             raise ValueError(tr("La legenda della tavola non è quella dei colori della vista: aggiornala."))
     frame = _sheet_frame(sheet, plane, size) if scaled else _screen_frame(plane.cam, plane.size, size)
     drawn = _scene_of(view.canvas)
-    over = _Over(view.canvas, markers, drawn.painted)
+    over = _Over(view.canvas, markers, drawn.painted, Words(sheet.language).language)
     return _strips(drawn, frame, size, float(dpi) / SCREEN_DPI, over, int(strip), as_progress(progress))
 
 

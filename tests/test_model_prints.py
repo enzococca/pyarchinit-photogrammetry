@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import math
 import os
+import subprocess
+import sys
 from dataclasses import replace
 
 import numpy as np
@@ -129,6 +131,8 @@ def _sheet(view, scale=20, paper="A4", **kw):
 def _image(view, sheet, dpi=150, **kw):
     from pyarchinit_photogrammetry.gui import model_prints as mp
 
+    if sheet.kind in ("elevation", "ortho3d") and sheet.scale is not None:
+        kw.setdefault("shown", mp.shown_model(view))
     w, h = ps.pixels(sheet, dpi)
     out, rows = np.zeros((h, w, 3), np.uint8), np.zeros(h, int)
     for top, a in mp.model_source(view, sheet, dpi, **kw):
@@ -475,7 +479,7 @@ def test_the_view_is_as_it_was(view, qapp, how, monkeypatch, tmp_path):
     sheet = _sheet(view, 20)
     before, frame = _state(view, qapp)
     progress = Progress()
-    source = mp.model_source(view, sheet, 100, markers=True, progress=progress)
+    source = mp.model_source(view, sheet, 100, shown=mp.shown_model(view), markers=True, progress=progress)
     if how == "done":
         list(source)
     elif how == "cancel":
@@ -501,7 +505,7 @@ def test_an_elevation_made_into_a_file(view, tmp_path):
     _put(view, _targets())
     _camera(view, (0, 1, 0), half=1.2)
     sheet = _sheet(view, 20)
-    ps.write([sheet], [mp.model_source(view, sheet, 100)], tmp_path / "t.pdf", 100)
+    ps.write([sheet], [mp.model_source(view, sheet, 100, shown=mp.shown_model(view))], tmp_path / "t.pdf", 100)
     assert (tmp_path / "t.pdf").read_bytes().startswith(b"%PDF")
 
 
@@ -726,3 +730,163 @@ def test_the_deviations_from_another_chunk(view):
             assert legend.labels == (view.chunk.label, "2023") and legend.colours[1] == "#4363d8"
         else:
             assert legend is None
+
+
+# ------------------------------------------------------------------------------------------------ several prints
+def test_a_sheet_of_a_side_needs_what_it_was_made_from(view):
+    from pyarchinit_photogrammetry.gui import model_prints as mp
+
+    _put(view, _targets())
+    for forward in ((0, 1, 0), (0.4, 0.6, -0.5)):
+        _camera(view, forward)
+        shown, sheet = mp.shown_model(view), _sheet(view)
+        _camera(view, (-forward[0], -forward[1], forward[2]))  # the other side, the same kind
+        with pytest.raises(ValueError, match="shown"):
+            mp.model_source(view, sheet, 50)
+        assert _colour(_image(view, sheet, 50, shown=shown), RED).any()
+
+
+def test_two_prints_at_once_do_not_mix(view):
+    from pyarchinit_photogrammetry.gui import model_prints as mp
+
+    sd = _targets()
+    sd.free = [("1", "line", np.array([(0, 1, 2.0), (3, 1, 2.0)]), "#0000ff", False)]
+    _put(view, sd)
+    _above(view)
+    plan, above = _sheet(view), mp.shown_model(view)
+    _camera(view, (0.4, 0.6, -0.5), half=1.4)
+    side, oblique = _sheet(view, 10), mp.shown_model(view)
+    jobs = ((plan, above, 90), (side, oblique, 130))
+    alone = [_image(view, s, dpi, shown=sh, strip=64) for s, sh, dpi in jobs]
+    open_ = [mp.model_source(view, s, dpi, shown=sh, strip=64) for s, sh, dpi in jobs]
+    parts = ([], [])
+    for _ in range(3):  # a strip each, then one is left unfinished
+        for source, got in zip(open_, parts):
+            got.append(next(source)[1])
+    open_[0].close()
+    parts[1].extend(a for _t, a in open_[1])
+    assert (np.vstack(parts[0]) == alone[0][:3 * 64]).all()
+    assert (np.vstack(parts[1]) == alone[1]).all()
+    assert (_image(view, plan, 90, shown=above, strip=64) == alone[0]).all()
+
+
+def test_a_view_closed_while_printing_takes_nothing_from_the_print(view, qapp, monkeypatch):
+    """OpenGL objects are numbers in the current context: a view that closes must not delete those of the prints, nor a
+    print those of a view."""
+    from PySide6.QtCore import QEvent, Qt
+
+    from pyarchinit_photogrammetry.gui import model_prints as mp
+    from pyarchinit_photogrammetry.gui.model_view import ModelView
+
+    _put(view, _targets())
+    _above(view)
+    sheet, other = _sheet(view), ModelView()
+    other.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    other.resize(400, 300)
+    other.show()
+    _put(other, _targets())
+    qapp.processEvents()
+    before, frame = _image(view, sheet, 80), view.canvas.grab_array()
+    source = mp.model_source(view, sheet, 80, strip=100)
+    rows = [next(source)[1]]
+    other.close()
+    other.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    rows += [a for _t, a in source]
+    assert (np.vstack(rows) == before).all()
+    assert (_image(view, sheet, 80) == before).all()
+    assert (np.abs(view.canvas.grab_array().astype(int) - frame) <= 2).all()
+
+
+def test_large_points_at_a_high_resolution(view):
+    sd = SceneData(OFF.copy(), points=np.array([(0, 0, 0), (1, 0, 0), (1, 1, 0)], np.float32),
+                   colors=np.zeros((3, 3), np.uint8), kind="point_cloud")
+    _put(view, sd)
+    view.canvas.set_point_size(8)  # the largest of the view: 50 pixels at 600 dpi, 100 where it is drawn finer
+    _above(view, target=(0.5, 0.5, 0))
+    img = _image(view, _sheet(view, 10), 600)
+    side = math.sqrt((255 - img[..., 0].astype(float)).sum() / 255 / 3)
+    assert side == pytest.approx(50, abs=1.5)
+
+
+@pytest.mark.parametrize("language, text", [("it", "3,200 m  (+1,5 mm)"), ("en", "3.200 m  (+1.5 mm)")])
+def test_a_scale_bar_is_in_the_language_of_the_sheet(view, language, text):
+    """The program writes it in the language of the interface: the same plate from either text."""
+    sheet, images = None, []
+    for written in ("3,200 m  (+1,5 mm)", "3.200 m  (+1.5 mm)"):
+        sd = _targets()
+        sd.scalebars = [(written, np.array([0.2, 1.0, 1]), np.array([2.8, 1.0, 1]), False)]
+        _put(view, sd)
+        _above(view)
+        sheet = sheet or _sheet(view, language=language)
+        images.append(_image(view, sheet, 150, markers=True))
+    assert (images[0] == images[1]).all()
+    other = _image(view, replace(sheet, language="en" if language == "it" else "it"), 150, markers=True)
+    assert (images[0] != other).any()
+    from pyarchinit_photogrammetry.gui import model_prints as mp
+
+    assert mp._Over(view.canvas, True, False, language).bars[0][0] == text
+
+
+LOOP = """
+import os, sys
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+import test_model_prints as t
+from pyarchinit_photogrammetry.gui import model_prints as mp
+from pyarchinit_photogrammetry.gui.model_view import ModelView
+how = sys.argv[1]
+v = ModelView()
+v.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+v.resize(400, 300)
+v.show()
+v.set_ortho(True, save=False)
+t._put(v, t._targets())
+t._above(v)
+sheet, kept, left = t._sheet(v), [], [3]
+
+def step():
+    source = mp.model_source(v, sheet, 60, strip=64)
+    if how == "never":
+        left[0] = 1
+    elif how == "open":  # left halfway, still there when the program ends
+        next(source)
+        kept.append(source)
+    elif how == "failed":
+        next(source)
+        try:
+            source.throw(OSError("disk full"))
+        except OSError:
+            pass
+    else:
+        assert sum(len(a) for _t, a in source) == mp.print_sheet.pixels(sheet, 60)[1]
+    left[0] -= 1
+    QTimer.singleShot(100, step if left[0] else end)
+
+def end():
+    v.close()
+    if how == "deleted":
+        v.deleteLater()
+    QTimer.singleShot(300, app.quit)
+
+QTimer.singleShot(100, step)
+app.exec()
+print("the end")
+"""
+
+
+@pytest.mark.parametrize("how", ["done", "deleted", "open", "failed", "never"])
+def test_the_program_lives_through_its_prints_and_ends(qapp, tmp_path, how):
+    """With the event loop of a real program: on macOS what is left of a window is freed there, not in processEvents."""
+    if os.environ.get("PPG_TEST_VTK") != "1" or qapp.platformName() == "offscreen":
+        pytest.skip("VTK canvas: opt-in with PPG_TEST_VTK=1 and a platform with OpenGL (QT_QPA_PLATFORM=cocoa)")
+    from pathlib import Path
+
+    script = tmp_path / "loop.py"
+    script.write_text(LOOP, encoding="utf-8")
+    here = Path(__file__).resolve().parent
+    path = os.pathsep.join([str(here), str(here.parent / "src"), os.environ.get("PYTHONPATH", "")])
+    done = subprocess.run([sys.executable, str(script), how], env={**os.environ, "PPG_RENDERER": "vtk", "PYTHONPATH": path},
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0 and "the end" in done.stdout, done.stderr[-2000:]
