@@ -1,0 +1,295 @@
+"""The plates of the project at the end of the processing report (io.report_plates): the PDF, the HTML page, the window
+and the command. Every name is invented."""
+from __future__ import annotations
+
+import re
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import pyarchinit_photogrammetry as ppg
+from pyarchinit_photogrammetry.core.progress import Cancelled, Progress
+from pyarchinit_photogrammetry.io import print_plates as pp
+from pyarchinit_photogrammetry.io import print_sheet as ps
+from pyarchinit_photogrammetry.io.pdf_report import generate_pdf_report
+from pyarchinit_photogrammetry.io.report import generate_report
+
+pytest.importorskip("fpdf")
+pypdf = pytest.importorskip("pypdf")
+
+DPI = 50
+
+
+@pytest.fixture
+def doc(tmp_path):
+    d = ppg.Document()
+    d.add_chunk("Saggio 1")
+    (tmp_path / "progetto").mkdir()
+    d.save(tmp_path / "progetto" / "scavo.ppg")
+    return d
+
+
+def _add(doc, name, paper="A4", landscape=False, **kw):
+    block = ps.TitleBlock(f"Titolo di {name}", "Pianta", "Autrice Inventata", "", "19/12/2026", "EPSG:32633 inventato", "mare")
+    sheet = ps.Sheet(**{"paper": paper, "landscape": landscape, "scale": 50, "centre": (400010.0, 4500020.0), "block": block,
+                        "north": 0.0, "language": "it", **kw})
+    w, h = ps.pixels(sheet, DPI)
+    return pp.add(doc, sheet, np.random.default_rng(len(name)).integers(0, 256, (h, w, 3), np.uint8), DPI, name)
+
+
+def _three(doc):
+    return [_add(doc, "Alfa"), _add(doc, "Beta", "A3", True), _add(doc, "Gamma", "A1", True)]
+
+
+def _read(path):
+    return pypdf.PdfReader(str(path))
+
+
+def _sizes(pdf):
+    return [tuple(round(float(v) / 72 * 25.4) for v in (p.mediabox.width, p.mediabox.height)) for p in pdf.pages]
+
+
+def _text(page) -> str:
+    return " ".join(page.extract_text().split())
+
+
+def _marks(outline, level=0):
+    for m in outline:
+        if isinstance(m, list):
+            yield from _marks(m, level + 1)
+        else:
+            yield level, m
+
+
+def test_the_plates_follow_the_last_page_each_on_its_paper(doc, tmp_path):
+    plain = _read(generate_pdf_report(doc, tmp_path / "senza.pdf", language="it"))
+    _three(doc)
+    pdf = _read(generate_pdf_report(doc, tmp_path / "con.pdf", language="it"))
+    n = len(plain.pages)
+    assert _sizes(pdf) == [(210, 297)] * n + [(210, 297), (420, 297), (841, 594)]
+    for page, name in zip(pdf.pages[n:], ("Alfa", "Beta", "Gamma")):
+        text = _text(page)
+        assert f"Titolo di {name}" in text and "Scala 1:50" in text
+        assert "Pagina" not in text and "Rapporto di elaborazione" not in text  # nothing of the report over a plate
+    contents = _text(pdf.pages[0])
+    assert re.search(rf"Tavole {n + 1}\b", contents) and "Tavole" not in _text(plain.pages[0])
+    for old, new in zip(plain.pages[1:], pdf.pages[1:n]):  # the other pages as they were
+        numbered = [re.search(r"Pagina (\d+) di", _text(p)).group(1) for p in (old, new)]
+        assert numbered[0] == numbered[1]
+        cut = [re.sub(r"Pagina \d+ di \d+", "", _text(p)) for p in (old, new)]
+        assert cut[0] == cut[1]
+    marks = [(level, m.title, pdf.get_destination_page_number(m) + 1) for level, m in _marks(pdf.outline)]
+    assert marks[-4:] == [(0, "Tavole", n + 1), (1, "Alfa", n + 1), (1, "Beta", n + 2), (1, "Gamma", n + 3)]
+    for _level, m in list(_marks(pdf.outline))[-3:]:  # at the top of their page
+        page = pdf.pages[pdf.get_destination_page_number(m)]
+        assert float(m.top) == pytest.approx(float(page.mediabox.height), abs=0.1)
+
+
+def test_the_image_is_the_one_kept_and_the_length_true(doc, tmp_path):
+    entry = _add(doc, "Beta", "A3", True)
+    page = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="en")).pages[-1]
+    sheet = pp.sheet_of(doc, entry)
+    im = page.images[0].image
+    assert im.size == ps.pixels(sheet, DPI)
+    back = np.abs(np.asarray(im.convert("RGB"), int) - np.asarray(pp.image_of(doc, entry), int)).mean()
+    assert back < 12  # noise
+    found = [m for m in re.findall(r"([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm\s*/I\d+ Do", page.get_contents().get_data().decode("latin-1"))]
+    width = float(found[0][0]) / 72 * 25.4
+    assert width == pytest.approx(ps.drawing_area(sheet)[2], abs=0.1)
+    assert width / 1000 * 50 == pytest.approx(ps.window(sheet).x1 - ps.window(sheet).x0, rel=1e-3)
+
+
+def test_the_order_is_that_of_the_list(doc, tmp_path):
+    _three(doc)
+    doc.meta[pp.KEY] = doc.meta[pp.KEY][::-1]
+    assert _sizes(_read(generate_pdf_report(doc, tmp_path / "r.pdf")))[-3:] == [(841, 594), (420, 297), (210, 297)]
+
+
+def test_a_missing_and_a_broken_plate_are_left_out_and_said(doc, tmp_path):
+    first, second, third = _three(doc)
+    (pp.folder(doc) / first["image"]).unlink()
+    broken = pp.folder(doc) / second["image"]
+    broken.write_bytes(broken.read_bytes()[:3000])  # its header can still be read
+    out = []
+    pdf = _read(generate_pdf_report(doc, tmp_path / "it.pdf", language="it", left_out=out))
+    assert [p for p in _sizes(pdf) if p != (210, 297)] == [(841, 594)]
+    text = _text(pdf.pages[0])
+    assert "«Alfa»: il file della sua immagine non c'è" in text and "«Beta»: il file della sua immagine non si può leggere" in text
+    assert "Gamma" not in text and [(p.name, p.missing) for p in out] == [("Alfa", True), ("Beta", False)]
+    text = _text(_read(generate_pdf_report(doc, tmp_path / "en.pdf", language="en")).pages[0])
+    assert "“Alfa”: the file of its image is missing" in text and "“Beta”: the file of its image cannot be read" in text
+    (pp.folder(doc) / third["image"]).unlink()
+    pdf = _read(generate_pdf_report(doc, tmp_path / "none.pdf", language="it"))
+    assert set(_sizes(pdf)) == {(210, 297)} and "«Gamma»" in _text(pdf.pages[0])
+    assert "Tavole" not in [m.title for _l, m in _marks(pdf.outline)]
+
+
+def test_a_plate_of_another_version_does_not_stop_the_report(doc, tmp_path):
+    _three(doc)
+    doc.meta[pp.KEY][0]["sheet"]["paper"] = "B1"
+    out = []
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out))
+    assert _sizes(pdf)[-2:] == [(420, 297), (841, 594)] and [p.name for p in out] == ["Alfa"]
+
+
+def test_without_the_plates_the_report_is_as_before(doc, tmp_path):
+    plain = _read(generate_pdf_report(doc, tmp_path / "a.pdf", language="it"))
+    assert "print_scaling" not in str(plain.trailer["/Root"]) and "/ViewerPreferences" not in plain.trailer["/Root"]
+    entry = _three(doc)[0]
+    (pp.folder(doc) / entry["image"]).unlink()
+    pdf = _read(generate_pdf_report(doc, tmp_path / "b.pdf", language="it", plates=False))
+    assert [_text(p) for p in pdf.pages] == [_text(p) for p in plain.pages]
+    # the report of a chunk alone has none unless asked: they belong to the project
+    chunk = doc.chunks[0]
+    assert len(_read(chunk.generate_pdf_report(tmp_path / "c.pdf", language="it")).pages) == len(plain.pages)
+    assert len(_read(chunk.generate_pdf_report(tmp_path / "d.pdf", language="it", plates=True)).pages) == len(plain.pages) + 2
+
+
+def test_with_plates_it_is_printed_as_large_as_it_is(doc, tmp_path):
+    _add(doc, "Alfa")
+    root = _read(generate_pdf_report(doc, tmp_path / "a.pdf")).trailer["/Root"]
+    assert root["/ViewerPreferences"]["/PrintScaling"] == "/None"
+
+
+def test_hidden_coordinates_stay_hidden(doc, tmp_path):
+    _add(doc, "Alfa", show_coordinates=False, centre=(413579.0, 4587654.0))
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it"))
+    everything = " ".join(_text(p) for p in pdf.pages) + str([m.title for _l, m in _marks(pdf.outline)]) + str(pdf.metadata)
+    page = generate_report(doc, tmp_path / "r.html", language="it").read_text("utf-8")
+    for text in (everything, re.sub(r"base64,[^']+", "", page)):
+        assert "Alfa" in text
+        for hidden in ("32633", "4135", "413.5", "45876", "4.587", "4 587"):
+            at = text.find(hidden)
+            assert at < 0, text[max(at - 30, 0):at + 30]
+
+
+def test_cancelled_in_the_plates_nothing_is_written(doc, tmp_path):
+    _three(doc)
+    target = tmp_path / "r.pdf"
+    target.write_bytes(b"di prima")
+    seen = []
+
+    def stop(_fraction, text):
+        seen.append(text)
+        if "Gamma" in text:
+            progress.cancel()
+
+    progress = Progress(stop)
+    with pytest.raises(Cancelled):
+        generate_pdf_report(doc, target, progress=progress)
+    assert target.read_bytes() == b"di prima" and not list(tmp_path.glob("*.tmp"))
+    assert any("Alfa" in t for t in seen)
+
+
+def test_the_html_page_shows_each_plate_with_its_name(doc, tmp_path):
+    import base64
+    import io
+
+    _three(doc)
+    (pp.folder(doc) / pp.entries(doc)[0]["image"]).unlink()
+    out = []
+    page = generate_report(doc, tmp_path / "r.html", language="it", left_out=out).read_text("utf-8")
+    plates = page[page.rindex("<h2"):]
+    assert re.match(r"<h2 id='s\d+'>Tavole</h2>", plates) and "'>Tavole</a>" in page
+    figures = re.findall(r"<figure><img alt='([^']*)' src='data:([^;]*);base64,([^']*)'>.*?<figcaption>(.*?)</figcaption>", plates)
+    assert [f[0] for f in figures] == ["Beta - A3, 1:50", "Gamma - A1, 1:50"] == [f[3] for f in figures]
+    for (_alt, _mime, data, _cap), (w, h) in zip(figures, ((420, 297), (841, 594))):
+        im = Image.open(io.BytesIO(base64.b64decode(data)))
+        assert max(im.size) <= 2000 and im.width / im.height == pytest.approx(w / h, rel=0.01) and len(data) < 3_000_000
+    assert "la scala vale" in plates and "«Alfa»: il file della sua immagine non c&#x27;è" in plates
+    assert [p.name for p in out] == ["Alfa"]
+    assert "Tavole" not in generate_report(doc, tmp_path / "n.html", language="it", plates=False).read_text("utf-8")
+    chunk = doc.chunks[0]
+    assert "Tavole" not in chunk.generate_report(tmp_path / "c.html", language="it").read_text("utf-8")
+    assert "Tavole" in chunk.generate_report(tmp_path / "d.html", language="it", plates=True).read_text("utf-8")
+
+
+def test_the_command_takes_them_unless_told(doc, tmp_path):
+    from typer.testing import CliRunner
+
+    from pyarchinit_photogrammetry.cli import app
+
+    _three(doc)
+    (pp.folder(doc) / pp.entries(doc)[0]["image"]).unlink()
+    doc.save()
+    pdf, html = tmp_path / "r.pdf", tmp_path / "r.html"
+    args = ["report", str(doc.path), "--lang", "it", "--chunk", "Saggio 1", "--pdf", str(pdf), "--html", str(html)]
+    res = CliRunner().invoke(app, args)
+    assert res.exit_code == 0, res.output
+    assert "Alfa" in res.output and _sizes(_read(pdf))[-1] == (841, 594) and "Tavole" in html.read_text("utf-8")
+    res = CliRunner().invoke(app, [*args, "--no-plates"])
+    assert res.exit_code == 0, res.output
+    assert "Alfa" not in res.output and _sizes(_read(pdf))[-1] == (210, 297) and "Tavole" not in html.read_text("utf-8")
+
+
+# ---------------------------------------------------------------------------------------- the window
+@pytest.fixture
+def window(doc, tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from pyarchinit_photogrammetry.gui import main_window as mwmod
+
+    app = QApplication.instance() or QApplication([])
+    w = mwmod.MainWindow(doc, autoconnect=False)
+    w.runner.show_dialog = False
+    w.opened, w.told, w.path = [], [], tmp_path / "rapporto.pdf"
+    monkeypatch.setattr(mwmod.QFileDialog, "getSaveFileName", lambda *a, **k: (str(w.path), ""))
+    monkeypatch.setattr(mwmod.QDesktopServices, "openUrl", lambda url: w.opened.append(url.toLocalFile()))
+    monkeypatch.setattr(mwmod.MainWindow, "_warn", lambda self, text, *a: w.told.append(text))
+    yield w
+    w.setWindowModified(False)
+    w.close()
+    app.processEvents()
+
+
+def _field(monkeypatch, plates=None):
+    """The dialog answered as it opens, but for ``plates``; the field of the plates it had."""
+    from pyarchinit_photogrammetry.gui import main_window as mwmod
+
+    seen = []
+
+    def ask(parent, title, fields, intro=""):
+        values = mwmod.ParamDialog(title, fields, parent, intro).values()
+        seen.append(next(f for f in fields if f.name == "plates"))
+        return values if plates is None else {**values, "plates": plates}
+
+    monkeypatch.setattr(mwmod.ParamDialog, "ask", ask)
+    return seen
+
+
+def test_the_tick_is_off_with_its_reason_without_plates(window, monkeypatch):
+    seen = _field(monkeypatch)
+    window.generate_pdf_report()
+    window.runner.wait()
+    assert not seen[0].enabled and seen[0].default is False and "Stampa vista" in seen[0].tip
+    assert set(_sizes(_read(window.path))) == {(210, 297)} and not window.told
+
+
+def test_the_tick_is_on_with_plates_and_the_message_names_those_left_out(window, doc, monkeypatch):
+    first, *_ = _three(doc)
+    seen = _field(monkeypatch)
+    window.generate_pdf_report()
+    window.runner.wait()
+    assert seen[0].enabled and seen[0].default is True and "3" in seen[0].label
+    assert _sizes(_read(window.path))[-3:] == [(210, 297), (420, 297), (841, 594)] and not window.told
+    (pp.folder(doc) / first["image"]).unlink()
+    window.generate_pdf_report()
+    window.runner.wait()
+    assert len(window.told) == 1 and "Alfa" in window.told[0] and len(window.opened) == 2
+    _field(monkeypatch, plates=False)
+    window.generate_pdf_report()
+    window.runner.wait()
+    assert set(_sizes(_read(window.path))) == {(210, 297)} and len(window.told) == 1
+
+
+def test_the_window_says_that_the_report_has_coordinates_a_plate_hides(window, doc, monkeypatch):
+    _add(doc, "Alfa")
+    seen = _field(monkeypatch)
+    window.generate_pdf_report()
+    window.runner.wait()
+    _add(doc, "Beta", show_coordinates=False)
+    window.generate_pdf_report()
+    window.runner.wait()
+    assert "coordinate" not in seen[0].tip and "coordinate" in seen[1].tip

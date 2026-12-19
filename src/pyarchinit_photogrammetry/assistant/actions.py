@@ -947,8 +947,8 @@ def _export_stones(chunk, p, fmt, progress):
 
 def _export_report(chunk, p, fmt, progress):
     if fmt == "pdf":
-        return chunk.generate_pdf_report(p, progress=progress)
-    return chunk.generate_report(p, language=None)
+        return chunk.generate_pdf_report(p, progress=progress, plates=True)
+    return chunk.generate_report(p, language=None, plates=True)
 
 
 def _export_ifc(chunk, p, fmt, progress):

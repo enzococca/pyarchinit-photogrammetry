@@ -2410,9 +2410,11 @@ def report(project: Path,
                                                          "system)"),
            chunk: Optional[str] = typer.Option(None, help="only this chunk (label or key); default: every enabled chunk"),
            title: Optional[str] = typer.Option(None, help="title on the first page"),
-           description: str = typer.Option("", help="text on the first page")):
+           description: str = typer.Option("", help="text on the first page"),
+           plates: bool = typer.Option(True, help="the plates of the project (Stampa vista) at the end: in the PDF each on "
+                                                  "its own paper, in the HTML page as images")):
     """The processing report: survey, calibration, accuracy of the references, processing parameters,
-    products with their figures, multispectral and thermal products, measuring points."""
+    products with their figures, multispectral and thermal products, measuring points, and the plates of the project."""
     from .io.pdf_report import generate_pdf_report
     from .io.report import generate_report
 
@@ -2428,12 +2430,15 @@ def report(project: Path,
         chunks = [found]
     if pdf is None and html is None:
         pdf = project.with_name(project.stem + "_report.pdf")
+    out: list = []
     if pdf is not None:
         typer.echo(str(generate_pdf_report(doc, pdf, language=language, chunks=chunks, title=title,
-                                           description=description, progress=print_progress)))
+                                           description=description, progress=print_progress, plates=plates, left_out=out)))
     if html is not None:
         target = chunks[0] if chunks else doc
-        typer.echo(str(generate_report(target, html, language=language)))
+        typer.echo(str(generate_report(target, html, language=language, plates=plates, left_out=out)))
+    for p in dict.fromkeys(out):
+        typer.echo(f"plate left out: {p.name} ({'its image is missing' if p.missing else 'its image cannot be read'})", err=True)
 
 
 @app.command()

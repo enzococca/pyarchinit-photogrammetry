@@ -3708,9 +3708,35 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         path, _ = QFileDialog.getSaveFileName(self, "Report", self._last_dir() + "/report.html", "HTML (*.html)")
         if path:
-            language = i18n.current()
-            self.run_task("Report", lambda p: self.chunk.generate_report(path, language=language),
-                          lambda r: QDesktopServices.openUrl(QUrl.fromLocalFile(str(r))), refresh=False, save=False)
+            ch, language, out = self.chunk, i18n.current(), []
+
+            def done(written):
+                self._tell_plates_left_out(out)
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(written)))
+
+            self.run_task("Report", lambda p: ch.generate_report(path, language=language, progress=p, plates=True,
+                                                                 left_out=out), done, refresh=False, save=False)
+
+    def _plates_field(self) -> Field:
+        """The tick *Tavole* of the report: on when the project has some, else off with its reason."""
+        from ..io import print_plates
+
+        plates = print_plates.entries(self.doc)
+        if not plates:
+            return Field("plates", tr("Tavole"), False, enabled=False,
+                         tip=tr("Il progetto non ha tavole: si aggiungono con File > Stampa vista..., «Aggiungi alle tavole»."))
+        tip = tr("Le tavole del progetto dopo l'ultima pagina, nell'ordine della lista, ognuna sul suo foglio")
+        if any(e["sheet"].get("show_coordinates") is False for e in plates):
+            tip += ". " + tr("Attenzione: una tavola nasconde le coordinate, ma le altre pagine del rapporto scrivono il "
+                             "sistema di riferimento e le coordinate del rilievo.")
+        return Field("plates", tr("Tavole ({0})", len(plates)), True, tip=tip)
+
+    def _tell_plates_left_out(self, plates: list) -> None:
+        """The message for the plates a report could not take."""
+        if plates:
+            names = "\n".join("- " + (tr("{0}: il file non c'è", p.name) if p.missing else
+                                      tr("{0}: il file non si può leggere", p.name)) for p in plates)
+            self._warn(tr("Il rapporto è scritto, senza queste tavole:") + "\n" + names)
 
     def generate_pdf_report(self) -> None:
         """File > Esporta > Rapporto PDF: the processing report of the active chunk or of every
@@ -3728,6 +3754,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 ("active", tr("Solo il chunk attivo ({0})", ch.label)),
                 ("all", tr("Tutti i chunk attivi ({0})", len(enabled) or len(doc.chunks)))]))
         fields.append(Field("language", "Lingua", i18n.current(), choices=[("it", "Italiano"), ("en", "English")]))
+        fields.append(self._plates_field())
         v = ParamDialog.ask(self, "Rapporto PDF", fields,
                             intro="Il rapporto si apre alla fine. Contiene i dati del rilievo, la calibrazione delle "
                                   "camere, i riferimenti con i loro errori, i parametri usati, i prodotti con le loro "
@@ -3750,14 +3777,17 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         title = v["title"].strip()
         if title == tr("Rapporto di elaborazione"):
             title = ""  # the report's own title, in the language chosen for it
+        left_out = []
 
         def job(p):
             return generate_pdf_report(doc, path, language=v["language"], chunks=chunks, progress=p,
                                        title=title or None, description=v["description"].strip(),
-                                       index_palette=palettes[0], thermal_palette=palettes[1])
+                                       index_palette=palettes[0], thermal_palette=palettes[1],
+                                       plates=bool(v.get("plates")), left_out=left_out)
 
         def done(out):
             self.log_pane.info(tr("Rapporto scritto in {0}", out))
+            self._tell_plates_left_out(left_out)
             self.statusBar().showMessage(tr("Rapporto scritto in {0}", out), 10000)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(out)))
 

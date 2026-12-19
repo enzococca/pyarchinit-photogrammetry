@@ -2,7 +2,8 @@
 
 The content is the one of the PDF report (:mod:`io.report_content`): survey, calibration,
 references and their errors, processing parameters, products, multispectral and thermal products,
-measuring points; :mod:`io.pdf_report` lays the same content out for printing.
+measuring points; :mod:`io.pdf_report` lays the same content out for printing. The plates of
+the project (:mod:`.report_plates`) are images at the end.
 """
 from __future__ import annotations
 
@@ -33,12 +34,21 @@ transform:translateX(-50%)}.legend{font-size:12px;margin:.3em 0}.legend span{dis
 
 
 def generate_report(chunk, path, language: str | None = "en", progress=None, index_palette: str = "rdylgn",
-                    thermal_palette: str = "iron") -> Path:
+                    thermal_palette: str = "iron", plates: bool | None = None, left_out: list | None = None) -> Path:
     """The HTML report of ``chunk`` at ``path`` (a :class:`Document` gives every enabled chunk).
     ``language``: ``en`` (the default, as the report always was), ``it``, or None for the language
-    of the interface or of the system."""
+    of the interface or of the system. ``plates`` and ``left_out``: as in :func:`.pdf_report.generate_pdf_report`."""
+    from ..core.progress import as_progress
+    from . import report_plates
+
+    progress = as_progress(progress)
     report = collect(chunk, language=language, index_palette=index_palette, thermal_palette=thermal_palette,
-                     progress=progress)
+                     progress=progress.sub(0.0, 0.85))
+    chosen = report_plates.choose(chunk, plates, progress.sub(0.85, 0.05))
+    if chosen is not None:
+        report.sections.append(report_plates.section(chosen, report.words, progress.sub(0.9, 0.1)))
+        if left_out is not None:
+            left_out += chosen.left_out
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render_html(report), encoding="utf-8")

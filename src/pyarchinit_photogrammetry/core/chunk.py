@@ -1340,17 +1340,19 @@ class Chunk:
             cut = crop_raster(src, Path(tmp) / "cut.tif", region)
             return export_cog(cut, path, compression, quality)
 
-    def generate_report(self, path: str | os.PathLike, language: str | None = "en") -> Path:
+    def generate_report(self, path: str | os.PathLike, language: str | None = "en",
+                        progress: ProgressCallback | None = None, **options) -> Path:
         """The processing report as an HTML page (``language``: ``en``, ``it``, None for the
-        language of the interface or of the system)."""
+        language of the interface or of the system); ``options``: those of :func:`io.report.generate_report`
+        (``plates=True`` adds the plates of the project)."""
         from ..io import report
 
-        return report.generate_report(self, path, language=language)
+        return report.generate_report(self, path, language=language, progress=progress, **options)
 
     def generate_pdf_report(self, path: str | os.PathLike, language: str | None = None,
                             progress: ProgressCallback | None = None, **options) -> Path:
         """The processing report of this chunk as a printable PDF (:func:`io.pdf_report.generate_pdf_report`:
-        ``title``, ``description``, ``index_palette``, ``thermal_palette``)."""
+        ``title``, ``description``, ``index_palette``, ``thermal_palette``, ``plates``)."""
         from ..io.pdf_report import generate_pdf_report
 
         return generate_pdf_report(self, path, language=language, progress=progress, **options)

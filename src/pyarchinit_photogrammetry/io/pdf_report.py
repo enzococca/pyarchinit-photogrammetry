@@ -11,6 +11,8 @@ scale bar and north arrow drawn as vector graphics.
 The pages of the contents are known only once the document is laid out: it is laid out twice,
 the second time with the pages found the first time (the contents keep one line per entry, so
 both layouts are the same).
+
+The plates of the project (:mod:`.report_plates`) follow the last page, each on its own paper, without header and footer.
 """
 from __future__ import annotations
 
@@ -36,29 +38,38 @@ TOC_LINE = 5.4  # mm
 
 def generate_pdf_report(target, path, language: str | None = None, chunks=None, progress=None,
                         title: str | None = None, description: str = "", index_palette: str = "rdylgn",
-                        thermal_palette: str = "iron") -> Path:
+                        thermal_palette: str = "iron", plates: bool | None = None, left_out: list | None = None) -> Path:
     """The processing report of a :class:`Document` (its enabled chunks, or ``chunks``: objects,
     keys or labels) or of a :class:`Chunk` as a PDF at ``path``. ``language``: ``it`` or ``en``
     (default: the language of the interface, else of the system); ``title`` and
     ``description`` go on the title page; ``index_palette`` (``rdylgn``, ``grey``, ``viridis``,
     ``turbo``) colours the multispectral indices and ``thermal_palette`` (``iron``, ``inferno``,
-    ``rainbow``, ``grey``) the temperatures. Returns the path written."""
+    ``rainbow``, ``grey``) the temperatures. ``plates``: the plates of the project after the last page (default: for a
+    document, not for a chunk); the list ``left_out`` gets those that could not be drawn (:class:`.report_plates.LeftOut`).
+    Returns the path written."""
     from ..core.progress import as_progress
+    from . import report_plates
 
     progress = as_progress(progress)
     report = collect(target, language=language, chunks=chunks, title=title, description=description,
-                     index_palette=index_palette, thermal_palette=thermal_palette, progress=progress.sub(0.0, 0.85))
-    progress(0.88, "Writing the PDF")
-    out = write_pdf(report, path)
+                     index_palette=index_palette, thermal_palette=thermal_palette, progress=progress.sub(0.0, 0.75))
+    chosen = report_plates.choose(target, plates, progress.sub(0.75, 0.05))
+    if chosen is not None and left_out is not None:
+        left_out += chosen.left_out
+    progress(0.8, "Writing the PDF")
+    out = write_pdf(report, path, chosen, progress.sub(0.8, 0.15))
     progress(1.0, f"Report written: {out}")
     return out
 
 
-def write_pdf(report: Report, path) -> Path:
-    """``report`` laid out as a PDF at ``path`` (written to a temporary file, then moved)."""
+def write_pdf(report: Report, path, plates=None, progress=None) -> Path:
+    """``report`` laid out as a PDF at ``path`` (written to a temporary file, then moved), with ``plates``
+    (:class:`.report_plates.Plates`) at the end."""
     fonts = font_files()
-    first = _render(report, fonts, None)
-    pdf = _render(report, fonts, first.toc_pages)
+    first = _render(report, fonts, None, plates)
+    pdf = _render(report, fonts, first.toc_pages, plates)
+    if plates is not None and plates.entries:
+        pdf.draw_plates(progress)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -70,11 +81,14 @@ def write_pdf(report: Report, path) -> Path:
     return path
 
 
-def _render(report: Report, fonts: dict, toc_pages: list[int] | None):
-    pdf = _ReportPDF(report, fonts, toc_pages)
+def _render(report: Report, fonts: dict, toc_pages: list[int] | None, plates=None):
+    """The report without its plates, that the contents and the first page name."""
+    pdf = _ReportPDF(report, fonts, toc_pages, plates)
     pdf.title_page()
     for top in report.sections:
         pdf.section(top)
+    if plates is not None and plates.entries:
+        pdf.toc_pages.append(pdf.page_no() + 1)
     return pdf
 
 
@@ -84,10 +98,12 @@ def _make_class():
     class ReportPDF(FPDF):
         """The layout of a :class:`Report` (see the module docstring)."""
 
-        def __init__(self, report: Report, fonts: dict, toc_pages: list[int] | None):
+        def __init__(self, report: Report, fonts: dict, toc_pages: list[int] | None, plates=None):
             super().__init__(orientation="P", unit="mm", format="A4")
             self.report = report
             self.w_ = report.words
+            self.plates = plates
+            self.last_page = None  # of the report, before the plates
             self.toc_given = toc_pages  # pages of the entries of the contents (second layout)
             self.toc_pages: list[int] = []  # pages found while laying out
             self.chunk_label = ""
@@ -121,7 +137,7 @@ def _make_class():
             self.set_text_color(*colour)
 
         def header(self) -> None:
-            if self.page_no() == 1:
+            if self.page_no() == 1 or self._on_plate():
                 return
             self.use_font(SMALL, "", GREY)
             self.set_xy(MARGIN, 9)
@@ -134,7 +150,22 @@ def _make_class():
             self.set_xy(MARGIN, 20)
             self.use_font(BODY)
 
+        def _on_plate(self) -> bool:
+            return self.last_page is not None and self.page_no() > self.last_page
+
+        def draw_plates(self, progress=None) -> None:
+            from fpdf import ViewerPreferences
+
+            from . import report_plates
+
+            self.last_page = self.page_no()
+            self.ppg_family = self.text_family
+            self.viewer_preferences = ViewerPreferences(print_scaling="None")  # a plate reduced "to fit" has no scale
+            report_plates.draw(self, self.plates, progress)
+
         def footer(self) -> None:
+            if self._on_plate():
+                return
             self.set_y(-12)
             self.use_font(SMALL, "", GREY)
             self.cell(self.epw / 2, 5, self.t(f"pyarchinit-photogrammetry {self.report.version}"))
@@ -175,6 +206,9 @@ def _make_class():
             self.draw_table(r.chunks)
             self.ln(4)
             self.contents()
+            for text in self.plates.notes(w) if self.plates is not None else ():
+                self.ln(1.5)
+                self.paragraph(Paragraph(text, note=True))
 
         def subtitle(self, text: str) -> None:
             self.use_font(11, "B", ACCENT)
@@ -188,6 +222,12 @@ def _make_class():
             """The entries of the contents (chunks and their sections), one line each, with their
             pages (unknown in the first layout: the same lines without numbers)."""
             entries = [s for s in walk(self.report.sections) if s.level <= 1]
+            tall = None  # mm, the page of the first plate
+            if self.plates is not None and self.plates.entries:
+                from . import report_plates
+
+                entries.append(Section(self.w_("plates"), level=0))
+                tall = report_plates.first_height(self.plates)
             if not entries:
                 return
             room = self.page_break_trigger - self.y - 9
@@ -205,7 +245,8 @@ def _make_class():
                 indent = 0.0 if s.level == 0 else 6.0
                 self.use_font(9.5 if s.level == 0 else 9, "B" if s.level == 0 else "", TEXT_COLOUR)
                 y = self.y
-                link = self.add_link(page=page) if page else ""
+                top = self.h - tall if tall is not None and i == len(entries) - 1 else 0  # measured on this page
+                link = self.add_link(page=page, y=top) if page else ""
                 room = self.epw - indent - 16
                 name = self._fit(s.title, room)
                 self.set_x(MARGIN + indent)
@@ -528,11 +569,11 @@ def _make_class():
 _CLASS = None
 
 
-def _ReportPDF(report: Report, fonts: dict, toc_pages):  # noqa: N802 - a class made on first use
+def _ReportPDF(report: Report, fonts: dict, toc_pages, plates=None):  # noqa: N802 - a class made on first use
     global _CLASS
     if _CLASS is None:
         _CLASS = _make_class()
-    return _CLASS(report, fonts, toc_pages)
+    return _CLASS(report, fonts, toc_pages, plates)
 
 
 def sample_pdf(path) -> Path:

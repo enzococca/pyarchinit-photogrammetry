@@ -1224,7 +1224,8 @@ def test_menu_actions_write_the_report_and_the_tables(qapp, tmp_path, monkeypatc
         monkeypatch.setattr(mwmod.QDesktopServices, "openUrl", lambda url: opened.append(url.toLocalFile()))
         w.generate_pdf_report()
         w.runner.wait()
-        assert asked["title"] == "Rapporto PDF" and asked["fields"] == ["title", "description", "chunks", "language"]
+        assert asked["title"] == "Rapporto PDF" and asked["fields"] == ["title", "description", "chunks", "language",
+                                                                         "plates"]
         out = pdf.with_suffix(".pdf")
         assert [Path(p) for p in opened] == [out] and out.read_bytes().startswith(b"%PDF")
         marks = outline(out.read_bytes())
