@@ -678,6 +678,8 @@
   "Costruisci prima l'ortofoto o il DEM.": "Build the orthophoto or the DEM first.",
   "Coordinate in gradi fuori dalla Terra: la vista non si può stampare in scala.": "Coordinates in degrees off the Earth: the view cannot be printed to scale.",
   "Il file del raster è cambiato da quando è mostrato: mostralo di nuovo e ripeti.": "The file of the raster has changed since it was shown: show it again and repeat.",
+  "piedi": "feet",
+  "metri che non sono quelli del terreno": "metres that are not those of the ground",
   "La vista è cambiata durante la stampa: ripeti.": "The view changed while printing: repeat.",
   "Costruisci prima l'ortofoto termica.": "Build the thermal orthomosaic first.",
   "Costruisci prima l'ortofoto.": "Build the orthophoto first.",
@@ -4416,6 +4418,7 @@
   "Diventano pubbliche le date di {0} rilievi, sulla pagina iniziale.": "The dates of {0} surveys become public, on the first page."
  },
  "formats": {
+  "Il prospetto non si può stampare in scala: il sistema del chunk, {0}, è in {1}. Porta il chunk in un sistema metrico (per esempio UTM) e rifai il prospetto.": "The elevation cannot be printed to scale: the system of the chunk, {0}, is in {1}. Take the chunk to a metric system (UTM, for example) and make the elevation again.",
   "Con coordinate in gradi (o in una proiezione non in misura vera) una tavola così estesa non è in scala ovunque: usa 1:{0} o più grande, o un foglio più piccolo.": "With coordinates in degrees (or in a projection not in true measure) a plate this wide is not to scale everywhere: use 1:{0} or larger, or a smaller sheet.",
   "Il file del raster mostrato non si legge: {0}": "The file of the raster shown cannot be read: {0}",
   "circa {0}": "about {0}",

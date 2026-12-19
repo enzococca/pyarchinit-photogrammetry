@@ -21,8 +21,8 @@ from typing import Iterator
 import cv2
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QFontInfo, QImage, QPainter, QPainterPath, QPainterPathStroker, QPen, QTransform
+from PySide6.QtCore import QLineF, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QFontInfo, QImage, QPainter, QPainterPath, QPainterPathStroker, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import (QAbstractGraphicsShapeItem, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem,
                                QGraphicsPathItem, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsSimpleTextItem, QGraphicsTextItem,
                                QGraphicsView, QStyleOptionGraphicsItem)
@@ -31,7 +31,7 @@ from ..core import crs as crs_mod
 from ..core.progress import as_progress
 from ..io import print_sheet
 from .i18n import tr
-from .image_views import NOT_PRINTED, polyline_path
+from .image_views import NOT_PRINTED, SegmentsItem, polyline_path
 
 SCREEN_DPI = 96.0  # the screen the pens and the labels are measured on: a line of 2 pixels is 0.53 mm on paper
 STRIP = 512  # rows of a strip
@@ -41,8 +41,11 @@ DISTORTED = 0.01  # a projected system whose metres differ this much from those 
 CLASSES = ("zones", "coverage", "aspect")  # colours that mean a class: never blended
 THINNEST = 1.01  # pixels: the thinnest line asked of Qt
 PALE = 200  # a label as light as this is outlined where the paper is white
+MASK = 2048  # pixels of the longer side of the mask that tells
 COVERED = 0.98  # ... unless this much of its box is on the raster
 INK = "#202020"
+MANY = 500  # vertices: a path of more is cut to the strip
+DASHES = 4000  # repetitions of a dash in one part
 
 
 # ------------------------------------------------------------------------------------------------ the plane of the sheet
@@ -114,7 +117,7 @@ class _System:
 
 
 def _system(view, crs, elevation: bool) -> _System:
-    if elevation or view.kind == "frame":  # metres on a wall; the frame of a plugin may be no place of the world
+    if elevation:  # metres on a wall (_refused says when they are not)
         return _System()
     own = None
     if view.path is not None:
@@ -127,6 +130,25 @@ def _system(view, crs, elevation: bool) -> _System:
             own = None
     found = _System(own)
     return found if found.known else _System(crs)
+
+
+def _refused(crs, entry: dict | None) -> str:
+    """Why an elevation cannot be in scale, for the user: its coordinates are in the unit of the system of its chunk
+    (``crs``; the entry's own when it has one). "" when they are metres, or of a local frame."""
+    entry = entry or {}
+    system = _System(entry.get("crs") or crs)
+    if not system.known:
+        return ""
+    name = crs_mod.horizontal(entry.get("crs") or crs)
+    units = {a.unit_name for a in system.crs.axis_info[:2]} - {"metre", "meter"}
+    frame = entry.get("frame") or {}
+    place = frame.get("origin") or frame.get("centre") or next(iter(frame.get("vertices") or ()), None)
+    if not units and not (place is not None and system.metres(float(place[0]), float(place[1]))[2]):
+        return ""
+    unit = tr("gradi") if system.geographic else tr("piedi") if any("foot" in u for u in units) else ", ".join(sorted(units)) \
+        or tr("metri che non sono quelli del terreno")
+    return tr("Il prospetto non si può stampare in scala: il sistema del chunk, {0}, è in {1}. Porta il chunk in un sistema "
+              "metrico (per esempio UTM) e rifai il prospetto.", system.name if len(str(name)) > 40 else str(name), unit)
 
 
 def _turn(linear: np.ndarray) -> float:
@@ -155,7 +177,8 @@ class Shown:
     coordinates of the view (None when they are the same). ``north``: degrees from the top of the page, None when it
     is not known or on an elevation. ``crs``: the name of the system ("" when there is none). ``title``: the name of the
     raster. ``resolution``: metres of a pixel of the file, None without a raster. ``heights``: whether the ``y`` of an
-    elevation is the height (False: metres upwards on a wall whose heights were not kept)."""
+    elevation is the height (False: metres upwards on a wall whose heights were not kept). ``refused``: why it cannot be
+    printed in scale, in words for the user; "" when it can."""
 
     kind: str
     window: print_sheet.Window
@@ -167,6 +190,7 @@ class Shown:
     title: str
     resolution: float | None
     heights: bool = True
+    refused: str = ""
     _view: object = field(default=None, repr=False, compare=False)
     _system: object = field(default=None, repr=False, compare=False)
 
@@ -221,7 +245,8 @@ def _visible_rect(view) -> QRectF:
 
 def shown(view, crs: str | None = None, elevation: dict | None = None) -> Shown | None:
     """What ``view`` shows now, for the window of the prints; None when it shows nothing. ``crs``: the system of the
-    chunk, for a raster whose file has none. ``elevation``: the entry of the elevation or section shown
+    chunk, for a raster whose file has none, for an empty frame (None when its coordinates are no place of the world: the
+    frame of a section of soil), for the units of an elevation. ``elevation``: the entry of the elevation or section shown
     (``chunk.meta["elevations"]``), None on the plan."""
     if view.tr is None:
         return None
@@ -236,7 +261,8 @@ def shown(view, crs: str | None = None, elevation: dict | None = None) -> Shown 
         ground = np.linalg.inv(m)[:2, :2] @ _to_file(view)[0][:2, :2]
         resolution = float(np.hypot(*ground).max())
     base = Shown("plan" if elevation is None else "elevation", None, None, None, None, system.name, system.known,
-                 view.raster_title, resolution, elevation is None or bool(elevation.get("v_is_height")), view, system)
+                 view.raster_title, resolution, elevation is None or bool(elevation.get("v_is_height")),
+                 "" if elevation is None else _refused(crs, elevation), view, system)
     back = np.linalg.inv(m)
     return _shown(base, m, [_apply(back, *w) for w in world], (0.0, 0.0) if local else None)
 
@@ -306,7 +332,7 @@ class _Raster:
         """``to_world``: pixels of the print -> coordinates of the view."""
         import rasterio
 
-        self.view = view
+        self.view, self.to_world, self.mask = view, to_world, None
         georef, size = _to_file(view)
         try:
             with rasterio.open(view.path) as src:
@@ -351,11 +377,21 @@ class _Raster:
         rgba = self.view.read_raster((c0 * b, r0 * b, (c1 - c0) * b, (r1 - r0) * b), (r1 - r0, c1 - c0), self.overview)
         return _sample(_premultiplied(rgba), self.to_blocks, box, self.size, (c0, r0), self.nearest)
 
-    def covered(self, box) -> float:
-        """How much of ``box`` (pixels of the print) has the raster under it, 0 to 1."""
-        x0, y0, x1, y1 = box
-        tile = self._tile((x0, y0, max(x1, x0 + 1), max(y1, y0 + 1)))
-        return 0.0 if tile is None else float((tile[..., 3] > 127).mean())
+    def covered(self, box, size: tuple[int, int]) -> float:
+        """How much of the part of ``box`` on the print (``size``, pixels) has the raster under it, 0 to 1. Read from a
+        reduced mask of the whole window made the first time: there can be thousands of labels."""
+        if self.mask is None:
+            f = max(1.0, max(size) / MASK)
+            w, h = max(1, round(size[0] / f)), max(1, round(size[1] / f))
+            small = _Raster(self.view, self.to_world @ np.diag([size[0] / w, size[1] / h, 1.0]))
+            on = small.strip(0, w, h)[..., 3] > 127
+            self.mask = np.pad(on.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        h, w = (n - 1 for n in self.mask.shape)
+        fx, fy = w / size[0], h / size[1]
+        x0, y0 = min(max(math.floor(box[0] * fx), 0), w - 1), min(max(math.floor(box[1] * fy), 0), h - 1)
+        x1, y1 = min(max(math.ceil(box[2] * fx), x0 + 1), w), min(max(math.ceil(box[3] * fy), y0 + 1), h)
+        m = self.mask
+        return float(m[y1, x1] - m[y0, x1] - m[y1, x0] + m[y0, x0]) / ((x1 - x0) * (y1 - y0))
 
     def strip(self, top: int, width: int, rows: int) -> np.ndarray:
         out = np.zeros((rows, width, 4), np.uint8)
@@ -400,16 +436,73 @@ def _text_factor() -> float:
     return SCREEN_DPI / max(QFontInfo(font).pixelSize(), 1)
 
 
+def _polygon(points: np.ndarray) -> QPolygonF:
+    return QPolygonF([QPointF(x, y) for x, y in points.tolist()])
+
+
+class _Line:
+    """A polyline in pixels of the print, with the length run at each vertex."""
+
+    def __init__(self, points: np.ndarray):
+        self.points = points
+        self.lengths = np.concatenate([[0.0], np.hypot(*np.diff(points, axis=0).T).cumsum()])
+
+    def inside(self, x0: float, y0: float, x1: float, y1: float, dash: float, pen: QPen) -> list[tuple[np.ndarray, float]]:
+        """The parts of it in a rectangle: their points, and the length run where each begins. ``dash``: the width of a
+        dashed pen: a part is then cut at every DASHES repetitions too (over 10,000 Qt draws a line solid)."""
+        a, d = self.points[:-1], np.diff(self.points, axis=0)
+        if not len(a):
+            return []
+        t0, t1 = np.zeros(len(a)), np.ones(len(a))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for axis, lo, hi in ((0, x0, x1), (1, y0, y1)):
+                still = d[:, axis] == 0
+                u, v = (lo - a[:, axis]) / d[:, axis], (hi - a[:, axis]) / d[:, axis]
+                within = (a[:, axis] >= lo) & (a[:, axis] <= hi)
+                t0 = np.maximum(t0, np.where(still, np.where(within, 0.0, 2.0), np.fmin(u, v)))
+                t1 = np.minimum(t1, np.where(still, 1.0, np.fmax(u, v)))
+        keep = np.nonzero(t0 < t1)[0]
+        if not len(keep):
+            return []
+        # a part goes on from a segment to the next when the first is kept to its end and the next from its start
+        ends = (np.diff(keep) > 1) | (t1[keep[:-1]] < 1) | (t0[keep[1:]] > 0)
+        out = []
+        for ids in np.split(keep, np.nonzero(ends)[0] + 1):
+            i, j = ids[0], ids[-1]
+            end = self.points[j + 1] if t1[j] == 1 else a[j] + t1[j] * d[j]  # the very vertex: Qt joins a closed line there
+            points = np.vstack([a[i] + t0[i] * d[i], self.points[i + 1:j + 1], end])
+            out.append((points, float(self.lengths[i] + t0[i] * (self.lengths[i + 1] - self.lengths[i]))))
+        if not dash and len(out) > 1 and (out[0][0][0] == out[-1][0][-1]).all():  # a closed line seen across its start
+            points, start = out.pop()
+            out[0] = np.vstack([points, out[0][0][1:]]), start
+        if dash:
+            most = DASHES * dash * sum(pen.dashPattern())
+            out = [piece for points, start in out for piece in _pieces(points, start, most)]
+        return out
+
+
+def _pieces(points: np.ndarray, start: float, most: float) -> list[tuple[np.ndarray, float]]:
+    """A polyline cut at every ``most`` of its length, each piece with the length run where it begins."""
+    run = np.concatenate([[0.0], np.hypot(*np.diff(points, axis=0).T).cumsum()])
+    if run[-1] <= most:
+        return [(points, start)]
+    out, marks = [], np.append(np.arange(0.0, run[-1], most), run[-1])
+    for a, b in zip(marks[:-1], marks[1:]):
+        ends = np.column_stack([np.interp([a, b], run, points[:, k]) for k in (0, 1)])
+        out.append((np.vstack([ends[:1], points[(run > a) & (run < b)], ends[1:]]), start + a))
+    return out
+
+
 class _Drawn:
     """An item of the scene as it goes on the print: in which place, how opaque, over which rows."""
 
-    def __init__(self, item, to_paper: QTransform, k: float, text: float, raster):
-        self.item, self.k, self.opacity = item, k, item.effectiveOpacity()
+    def __init__(self, item, to_paper: QTransform, k: float, text: float, raster, size: tuple[int, int]):
+        self.item, self.k, self.opacity, self.size = item, k, item.effectiveOpacity(), size
         m = item.deviceTransform(to_paper)  # on a screen of 96 dpi, where marks and labels have their size
         if isinstance(item, (QGraphicsSimpleTextItem, QGraphicsTextItem)) and item.font().pointSizeF() > 0:
             m = QTransform.fromScale(text, text) * m
         self.matrix = m * QTransform.fromScale(k, k)
-        self.image = self.dashes = self.outline = None
+        self.image = self.lines = self.outline = None
         rect = self.matrix.mapRect(item.boundingRect())
         pen = item.pen() if isinstance(item, QAbstractGraphicsShapeItem) else None
         margin = k * (2.0 * max(pen.widthF(), 1.0) + 2.0 if pen is not None else 24.0)
@@ -428,7 +521,7 @@ class _Drawn:
         """A pale label with a dark edge, when it is on the paper: the view has a grey behind it, the paper is white."""
         if self.pale:
             self.pale = False  # decided once, the same in every strip
-            if self.raster is None or self.raster.covered(self.box) < COVERED:
+            if self.raster is None or self.raster.covered(self.box, self.size) < COVERED:
                 copy = QGraphicsSimpleTextItem(self.item.text())
                 copy.setFont(self.item.font())
                 copy.setBrush(self.item.brush())
@@ -449,26 +542,66 @@ class _Drawn:
             path.addEllipse(self.item.rect())
         return path
 
-    def _shape(self, p: _PaperPainter, move: QTransform) -> None:
-        """A path, a rectangle, a line, an ellipse. A dashed line is turned into its dashes once for the whole print: Qt would
-        begin them again at the edge of each strip."""
+    def _shape(self, p: _PaperPainter, move: QTransform, top: int, rows: int) -> None:
+        """A path, a rectangle, a line, an ellipse. A dashed line, or one of many vertices, is cut to the strip first:
+        Qt would begin the dashes again at its edge, draw a very long line solid, go through all of it for each strip."""
         pen, path = _paper_pen(self.item.pen(), self.k), self._path()
-        dashed = pen.style() not in (Qt.PenStyle.NoPen, Qt.PenStyle.SolidLine) and pen.isCosmetic()
-        p.setBrush(self.item.brush() if isinstance(self.item, QAbstractGraphicsShapeItem) else QBrush())
-        QPainter.setPen(p, QPen(Qt.PenStyle.NoPen) if dashed else pen)
-        p.drawPath(path)
-        if dashed:
-            if self.dashes is None:
-                s = QPainterPathStroker()
-                s.setWidth(pen.widthF())
-                s.setCapStyle(pen.capStyle())
-                s.setJoinStyle(pen.joinStyle())
-                s.setMiterLimit(pen.miterLimit())
-                s.setDashPattern(pen.dashPattern())
-                s.setDashOffset(pen.dashOffset())
-                self.dashes = s.createStroke(self.matrix.map(path))
-            p.setWorldTransform(move)
-            p.fillPath(self.dashes, pen.brush())
+        drawn, dashed = pen.style() != Qt.PenStyle.NoPen, pen.style() not in (Qt.PenStyle.NoPen, Qt.PenStyle.SolidLine)
+        cut = drawn and pen.isCosmetic() and (dashed or path.elementCount() > MANY)
+        brush = self.item.brush() if isinstance(self.item, QAbstractGraphicsShapeItem) else QBrush()
+        if not cut or brush.style() != Qt.BrushStyle.NoBrush:
+            p.setBrush(brush)
+            QPainter.setPen(p, QPen(Qt.PenStyle.NoPen) if cut else pen)
+            p.drawPath(path)
+        if not cut:
+            return
+        if self.lines is None:
+            self.lines = [_Line(np.array([(q.x(), q.y()) for q in polygon])) for polygon in path.toSubpathPolygons(self.matrix)]
+        margin = 4.0 * pen.widthF() + 4.0
+        runs = [run for line in self.lines for run in line.inside(-margin, top - margin, self.size[0] + margin,
+                                                                 top + rows + margin, pen.widthF() if dashed else 0.0, pen)]
+        if not runs:
+            return
+        p.setWorldTransform(move)
+        out = QPainterPath()
+        out.setFillRule(Qt.FillRule.WindingFill)
+        if not dashed:
+            for points, _start in runs:
+                out.addPolygon(_polygon(points))
+            p.setBrush(QBrush())
+            QPainter.setPen(p, pen)
+            p.drawPath(out)
+            return
+        stroker = QPainterPathStroker()
+        stroker.setWidth(pen.widthF())
+        stroker.setCapStyle(pen.capStyle())
+        stroker.setJoinStyle(pen.joinStyle())
+        stroker.setMiterLimit(pen.miterLimit())
+        stroker.setDashPattern(pen.dashPattern())
+        for points, start in runs:
+            stroker.setDashOffset(pen.dashOffset() + start / pen.widthF())
+            out.addPath(stroker.createStroke(polyline_path(points.tolist())))
+        p.fillPath(out, pen.brush())
+
+    def _segments(self, p: _PaperPainter, move: QTransform, top: int, rows: int) -> None:
+        """The segments and the dots of the strip: a TIN has hundreds of thousands elsewhere."""
+        item, q = self.item, self.matrix
+        if self.lines is None:
+            linear, shift = np.array([[q.m11(), q.m12()], [q.m21(), q.m22()]]), np.array([q.dx(), q.dy()])
+            self.lines = item.segments @ linear + shift, item.dots @ linear + shift
+        segments, dots = self.lines
+        p.setWorldTransform(move)
+        for xy, pen in ((segments, item.pen()), (dots[:, None, :], item.dot_pen())):
+            m = 2.0 * max(pen.widthF(), 1.0) * self.k + 4.0
+            lo, hi = xy.min(1), xy.max(1)
+            xy = xy[(hi[:, 0] > -m) & (lo[:, 0] < self.size[0] + m) & (hi[:, 1] > top - m) & (lo[:, 1] < top + rows + m)]
+            if not len(xy):
+                continue
+            p.setPen(pen)
+            if xy.shape[1] == 2:
+                p.drawLines([QLineF(*a, *b) for a, b in xy.tolist()])
+            else:
+                p.drawPoints(_polygon(xy[:, 0]))
 
     def _pixmap(self, p: _PaperPainter, top: int, width: int, rows: int) -> None:
         item = self.item
@@ -477,11 +610,19 @@ class _Drawn:
         if box[2] <= box[0] or box[3] <= box[1]:
             return
         if self.image is None:
-            self.image = _pixmap_rgba(item.pixmap())
             q, ratio, at = self.matrix, item.pixmap().devicePixelRatio(), item.offset()
             place = np.array([[q.m11(), q.m21(), q.dx()], [q.m12(), q.m22(), q.dy()], [0.0, 0.0, 1.0]])
             place = place @ np.array([[1 / ratio, 0, at.x()], [0, 1 / ratio, at.y()], [0, 0, 1.0]])
             self.to_image = np.linalg.inv(place)
+            pixmap, (w, h) = item.pixmap(), self.size
+            cols, rows_ = _apply(self.to_image, np.array([0, w, 0, w], float), np.array([0, 0, h, h], float))
+            x0, y0 = max(math.floor(cols.min()) - 8, 0), max(math.floor(rows_.min()) - 8, 0)
+            x1, y1 = min(math.ceil(cols.max()) + 8, pixmap.width()), min(math.ceil(rows_.max()) + 8, pixmap.height())
+            if x1 <= x0 or y1 <= y0:
+                self.right = -1.0  # none of it is on the page
+                return
+            self.image = _pixmap_rgba(pixmap, QRect(x0, y0, x1 - x0, y1 - y0))  # the part on the page alone
+            self.to_image = np.array([[1, 0, -x0], [0, 1, -y0], [0, 0, 1.0]]) @ self.to_image
             while min(self.image.shape[:2]) >= 2 and np.hypot(self.to_image[:2, 0], self.to_image[:2, 1]).min() > 4:
                 h, w = self.image.shape[:2]  # much finer than the print: halved, the samples then see all of it
                 self.image = cv2.resize(self.image, (max(w // 2, 1), max(h // 2, 1)), interpolation=cv2.INTER_AREA)
@@ -504,7 +645,10 @@ class _Drawn:
             p.setWorldTransform(self.matrix * move)
             if isinstance(item, (QGraphicsPathItem, QGraphicsRectItem, QGraphicsLineItem, QGraphicsEllipseItem)) and (
                     not isinstance(item, QGraphicsEllipseItem) or item.spanAngle() % 5760 == 0):
-                self._shape(p, move)
+                self._shape(p, move, top, rows)
+                return
+            if type(item) is SegmentsItem:
+                self._segments(p, move, top, rows)
                 return
             option = QStyleOptionGraphicsItem()
             option.exposedRect = item.boundingRect()
@@ -516,8 +660,9 @@ class _Drawn:
             p.restore()
 
 
-def _pixmap_rgba(pixmap) -> np.ndarray:
-    image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
+def _pixmap_rgba(pixmap, part: QRect) -> np.ndarray:
+    image = pixmap.toImage()
+    image = (image if part == image.rect() else image.copy(part)).convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
     rows = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), image.bytesPerLine())
     return rows[:, :image.width() * 4].reshape(image.height(), image.width(), 4).copy()
 
@@ -531,32 +676,37 @@ def _draw_rgba(p: QPainter, rgba: np.ndarray, x: int, y: int) -> None:
     p.drawImage(QPointF(x, y), image)
 
 
-def _items(view, to_paper: QTransform, k: float, raster) -> list[_Drawn]:
+def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int]) -> list[_Drawn]:
     """The items of the scene that go on the print, from the lowest."""
     text = _text_factor()
     tools = {id(it) for it in view.editing_items()}
     if view._detail_item is not None:  # the raster is read again where its reduced copy is
         tools.add(id(view._detail_item))
     under = raster if view.raster_opacity >= 1.0 else None
-    return [_Drawn(it, to_paper, k, text, under)
+    return [_Drawn(it, to_paper, k, text, under, size)
             for it in view.scene().items(Qt.SortOrder.AscendingOrder)
             if it.isVisible() and id(it) not in tools and not it.data(NOT_PRINTED)]
 
 
 # ------------------------------------------------------------------------------------------------ the strips
-def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, strip: int = STRIP) -> Iterator:
+def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, strip: int = STRIP,
+                elevation: dict | None = None) -> Iterator:
     """The image of ``sheet`` drawn from what ``view`` shows now: ``(top, array)``, RGB, ``strip`` rows at a time, for
     :func:`~..io.print_sheet.write`. For a plan and for an elevation (``sheet`` made with :meth:`Shown.sheet_fields`);
-    ``crs`` as in :func:`shown`.
+    ``crs`` and ``elevation`` as in :func:`shown`.
 
     Refused here, before any drawing (``ValueError``, in words for the user): nothing shown, a file of the raster that is
-    gone or changed, a window too wide for a true scale in degrees. The strips are drawn as they are asked for, in the
+    gone or changed, a window too wide for a true scale in degrees, an elevation whose system is not in metres. The strips are drawn as they are asked for, in the
     thread of the interface; ``progress`` is told after each, and can cancel. ``RuntimeError`` when the view shows
     something else meanwhile."""
     if view.tr is None:
         raise ValueError(tr("Costruisci prima l'ortofoto o il DEM."))
     if sheet.kind not in ("plan", "elevation"):
         raise ValueError(f"kind: plan or elevation, not {sheet.kind!r}")
+    if sheet.kind == "elevation":
+        why = _refused(crs, elevation)
+        if why:
+            raise ValueError(why)
     if int(strip) < 1:
         raise ValueError("strip: one row at least")
     w, h = print_sheet.pixels(sheet, dpi)
@@ -573,7 +723,7 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
 def _strips(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], rows: int, progress) -> Iterator:
     w, h = size
     shown_tr, base = view.tr, view.pixmap_item
-    drawn = _items(view, to_paper, k, raster)
+    drawn = _items(view, to_paper, k, raster, size)
     for top in range(0, h, rows):
         progress(top / h)
         if view.tr is not shown_tr or not all(d.alive() for d in drawn):

@@ -403,9 +403,10 @@ class SegmentsItem(QGraphicsItem):
 
     def __init__(self, segments, pen: QPen, dots=None, dot_pen: QPen | None = None, parent=None):
         super().__init__(parent)
-        seg = np.asarray(segments, float).reshape(-1, 2, 2)
+        seg = self.segments = np.asarray(segments, float).reshape(-1, 2, 2)
         self._lines = [QLineF(a, b, c, d) for (a, b), (c, d) in seg.tolist()]
         dots = np.asarray(dots if dots is not None else np.zeros((0, 2)), float).reshape(-1, 2)
+        self.dots = dots
         self._dots = QPolygonF([QPointF(x, y) for x, y in dots.tolist()]) if len(dots) else None
         self._pen, self._dot_pen = QPen(pen), QPen(dot_pen) if dot_pen is not None else None
         allp = np.vstack([seg.reshape(-1, 2), dots]) if len(seg) or len(dots) else np.zeros((1, 2))
@@ -419,6 +420,9 @@ class SegmentsItem(QGraphicsItem):
 
     def pen(self) -> QPen:
         return QPen(self._pen)
+
+    def dot_pen(self) -> QPen:
+        return QPen(self._dot_pen or self._pen)
 
     def setPen(self, pen: QPen) -> None:
         self._pen = QPen(pen)

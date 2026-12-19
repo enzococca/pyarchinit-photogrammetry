@@ -648,7 +648,7 @@ def test_nothing_shown_and_an_empty_frame(make_view):
     assert vp.shown(v) is None
     v.show_frame((0, 0, 10, 8), 0.05, "un avviso")
     v.add_line([(1, 4), (9, 4)], "#ff0000")
-    s = vp.shown(v, crs=UTM)
+    s = vp.shown(v)
     assert s.north is None and s.resolution is None and s.title == ""
     img = _image(v, _sheet(v, 50), 100)
     assert ((img[..., 1] < 100) & (img[..., 0] > 200)).any()
@@ -717,3 +717,160 @@ def test_a_dead_file_and_a_changed_one_are_said(make_view, tmp_path):
     path.unlink()
     with pytest.raises(ValueError):
         vp.plan_source(v, sheet, 100)
+
+
+@pytest.mark.parametrize("crs, bounds, metres", [("EPSG:2263", (2_000_000.0, 700_000.0, 2_000_020.0, 700_010.0), 10 * 1200 / 3937),
+                                                 ("EPSG:4326", (12.0, 43.0, 12.0 + 2e-4, 43.0 + 1e-4), None), (UTM, (X0, Y0, X0 + 20, Y0 + 10), 10)])
+def test_an_empty_frame_takes_the_units_of_its_system(make_view, crs, bounds, metres):
+    from pyproj import Geod
+
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    x0, y0, x1, y1 = bounds
+    v = make_view()
+    v.show_frame(bounds, (x1 - x0) / 400)
+    y = (y0 + y1) / 2
+    v.add_line([(x0 + 0.25 * (x1 - x0), y), (x0 + 0.75 * (x1 - x0), y)], "#000000", width=2.0)
+    s = vp.shown(v, crs=crs)
+    assert s.north == 0 and s.crs_known and crs[5:] in s.crs
+    sheet = _sheet(v, 100, crs=crs)
+    img = _image(v, sheet, 400, crs=crs)
+    if metres is None:
+        metres = Geod(ellps="WGS84").inv(x0, y, (x0 + x1) / 2, y)[2]
+    wide = _mm((img < 128).all(-1).any(0).sum(), 400) - 2 * 25.4 / 96  # the line has square ends
+    assert wide == pytest.approx(metres * 10, abs=0.2)
+
+
+@pytest.mark.parametrize("crs", ["EPSG:2263", "EPSG:4326", "EPSG:3857"])
+def test_an_elevation_not_in_metres_is_refused(make_view, tmp_path, crs):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = make_view(_write(tmp_path / "e.tif", _grey(1000, 300), from_origin(-1.0, 103.0, 0.005, 0.005), crs=None))
+    place = [1_400_000.0, 5_300_000.0, 100.0]
+    entry = {"id": "e1", "v_is_height": True, "crs": crs, "frame": {"kind": "plane", "origin": place}}
+    s = vp.shown(v, elevation=entry)
+    assert crs[5:] in s.refused and ("metri" in s.refused or "metres" in s.refused)
+    sheet = _sheet(v, 20, elevation=entry)
+    with pytest.raises(ValueError) as e:
+        vp.plan_source(v, sheet, 50, elevation=entry)
+    assert str(e.value) == s.refused
+    if crs != "EPSG:3857":  # its unit is enough, without the entry
+        with pytest.raises(ValueError):
+            vp.plan_source(v, sheet, 50, crs=crs)
+    for fine in (None, "LOCAL", UTM):
+        assert vp.shown(v, elevation={**entry, "crs": fine, "frame": {"origin": [X0, Y0, 0]}}).refused == ""
+    assert vp.shown(v, crs="EPSG:2263", elevation={"id": "e1"}).refused  # an entry of an old project: the chunk's
+
+
+def test_many_labels_read_the_raster_once(make_view, tmp_path, monkeypatch):
+    rgba = np.dstack([_grey(400, 300, 90), np.full((300, 400), 255, np.uint8)])
+    rgba[:, 200:, 3] = 0
+    v = make_view(_write(tmp_path / "o.tif", rgba, from_origin(X0, Y0, 0.005, 0.005)))
+    reads = []
+    real = v.read_raster
+    monkeypatch.setattr(v, "read_raster", lambda w, *a, **k: reads.append(w) or real(w, *a, **k))
+    sheet = _sheet(v, 10)
+    _image(v, sheet, 100)
+    alone = len(reads)
+    for k in range(60):
+        v.add_point(X0 + 0.3 + (k % 2) * 1.2, Y0 - 0.02 * k, "#ffffff", "US", layer="L")
+    del reads[:]
+    img = _image(v, sheet, 100)
+    assert len(reads) <= alone + 8
+    half = int(_at(sheet, 100, X0 + 1.0, 0)[0])
+    assert img[:, :half].min() >= 85 and img[:, half + 2:].min() < 80  # outlined on the hole, as it is on the raster
+
+
+def _gaps(row):
+    return np.diff(np.nonzero(np.diff((row > 128).astype(int)) == 1)[0])
+
+
+def test_a_very_long_dashed_line_stays_dashed_at_its_phase(make_view, tmp_path):
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    period = 6 * 2 * 25.4 / 96 / 1000 * 10  # metres on the ground at 1:10
+    far, near = round(60_000 / period) * period, 100 * period
+    y = Y0 - 0.7
+    v.add_line([(X0 + 0.1, y), (X0 + 3, y)], "#000000", width=2, dash=True)
+    v.add_line([(X0 + 0.1 - near, y - 0.1), (X0 + far, y - 0.1)], "#000000", width=2, dash=True)
+    v.add_line([(X0 + 0.1 - far, y - 0.2), (X0 + 0.1 - far / 2, y + 9.0), (X0 + 0.1 - far / 2, y - 0.2), (X0 + 9, y - 0.2)], "#000000",
+               width=2, dash=True)
+    sheet = _sheet(v, 10, centre=(X0 + 1.0, Y0 - 0.75))
+    img = _image(v, sheet, 300)[..., 0]
+    rows = [img[int(_at(sheet, 300, 0, y - d)[1])] for d in (0, 0.1, 0.2)]
+    c = int(_at(sheet, 300, X0 + 0.15, 0)[0])
+    want = 6 * 2 * 300 / 96
+    for row in rows:
+        assert np.abs(_gaps(row[c:]) - want).max() <= 1.5
+    assert (np.abs(rows[0][c:].astype(int) - rows[1][c:]) > 128).mean() < 0.05  # it began whole periods before
+    assert (np.abs(_image(v, sheet, 300, strip=97)[..., 0].astype(int) - img) <= 12).all()
+
+
+def test_a_long_zigzag_of_dashes_inside_the_page(make_view, tmp_path):
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    t = np.linspace(0, 1, 4001)
+    v.add_line(np.column_stack([X0 + 1 + 0.9 * np.where(np.arange(4001) % 2, 1, -1), Y0 - 0.05 - 1.3 * t]), "#000000", width=1, dash=True)
+    dashed = (_image(v, _sheet(v, 10), 200)[..., 0] < 200).mean()
+    assert 0.1 < dashed < 0.9  # 450,000 dashes: drawn in one go they came out as a solid line
+
+
+@pytest.mark.parametrize("what", ["line", "unit", "segments"])
+def test_geometry_outside_the_page_costs_nothing(make_view, tmp_path, what):
+    import time
+
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    rng = np.random.default_rng(0)
+    xy = rng.random((200_000, 2)) * 500 + [X0 + 50, Y0 + 50]
+    sheet = _sheet(v, 10)
+    empty = _image(v, sheet, 200, strip=64)
+    xy[0] = X0 + 0.5, Y0 - 0.5
+    xy[-1] = X0 + 1.5, Y0 - 0.5
+    xy[1], xy[-2] = (X0 + 0.5, Y0 - 1.0), (X0 + 1.5, Y0 - 1.0)  # a part on the page
+    if what == "line":
+        v.add_line(xy, "#ff0000")
+    elif what == "unit":
+        v.add_polygon(xy, "", "#ff0000", fill_alpha=0)
+    else:
+        v.add_segments(np.stack([xy[::2], xy[1::2]], 1), "#ff0000", width=2.0)
+    t = time.perf_counter()
+    img = _image(v, sheet, 200, strip=64)
+    assert time.perf_counter() - t < 6.0
+    x, y = _at(sheet, 200, X0 + 0.5, Y0 - 0.75)
+    assert _near(img[int(y), int(x)], (255, 0, 0), 60) and (img != empty).any()
+
+
+def test_a_cut_line_is_the_line(make_view, tmp_path):
+    """The stroke of a path of many vertices, cut to each strip, is the one Qt makes of it whole."""
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    a = np.linspace(0, 40, 3000)
+    xy = np.column_stack([X0 + 1 + a / 30 * np.cos(a), Y0 - 0.75 + a / 30 * np.sin(a)])
+    v.add_line(xy, "#ff0000")
+    v.add_polygon(xy[::3] + [0.01, 0.0], "", "#0000ff", fill_alpha=40)
+    sheet = _sheet(v, 10)
+    cut = _image(v, sheet, 200, strip=90).astype(int)
+    many, vp.MANY = vp.MANY, 10**9
+    try:
+        whole = _image(v, sheet, 200, strip=3000).astype(int)
+    finally:
+        vp.MANY = many
+    diff = np.abs(cut - whole).max(-1)
+    assert diff.max() <= 40 and (diff > 12).mean() < 1e-4
+
+
+def test_a_large_overlay_is_cut_to_the_page(make_view, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    yy, xx = np.mgrid[0:3000, 0:3000]
+    rgba = np.dstack([xx % 251, yy % 241, (xx + yy) % 256, np.full_like(xx, 255)]).astype(np.uint8)
+    v.set_chunk_overlay(1, rgba, from_origin(X0 - 10, Y0 + 10, 0.01, 0.01), opacity=1.0)
+    sizes = []
+    real = vp._pixmap_rgba
+    monkeypatch.setattr(vp, "_pixmap_rgba", lambda *a: sizes.append(real(*a)) or sizes[-1])
+    sheet = _sheet(v, 5, centre=(X0 + 1, Y0 - 0.75))
+    img = _image(v, sheet, 127)  # two pixels of the overlay... a centimetre is 10 pixels
+    assert len(sizes) == 1 and sizes[0].size < rgba.size / 50
+    for x, y in ((0.505, 0.505), (1.205, 0.905)):
+        c, r = _at(sheet, 127, X0 + x, Y0 - y)
+        assert _near(img[int(r), int(c)], rgba[int((y + 10) / 0.01), int((x + 10) / 0.01), :3], 12)
