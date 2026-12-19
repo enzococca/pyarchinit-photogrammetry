@@ -119,6 +119,10 @@ def _data(sheet: Sheet) -> dict:
 def sheet_of(document, entry: dict) -> Sheet:
     """The sheet of a plate, with its logos (one that is missing is left out of the page)."""
     data = _known(Sheet, entry["sheet"])
+    if not isinstance(data.get("block") or {}, dict):
+        raise ValueError("block: its texts")
+    if "show_coordinates" not in data:
+        raise ValueError("show_coordinates: not said")  # they may have been hidden
     texts = _known(TitleBlock, data.get("block") or {})
     where = folder(document)
     texts["logos"] = tuple(str(where / n) for n in _names(texts.get("logos")))
@@ -264,6 +268,14 @@ def lost_logos(document, entry: dict) -> int:
     return sum(print_sheet._logo(path) is None for path in sheet_of(document, entry).block.logos)
 
 
+def check_texts(entry: dict) -> None:
+    """``ValueError`` when the texts of the sheet of a plate hold half a character (a lone surrogate): no file can have it."""
+    try:
+        json.dumps(entry["sheet"], ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(f"the texts of the plate {entry.get('name')!r} have a character that cannot be written") from None
+
+
 def problems(document, plates, progress=None) -> dict[int, str]:
     """Which of ``plates`` cannot be printed, and why: index -> message. Every image is read."""
     plates, out = list(plates), {}
@@ -271,6 +283,7 @@ def problems(document, plates, progress=None) -> dict[int, str]:
     for n, entry in enumerate(plates):
         progress(n / len(plates), "Print: reading the plates")
         try:
+            check_texts(entry)
             image_of(document, entry)
         except ValueError as exc:
             out[n] = str(exc)
@@ -281,6 +294,8 @@ def write(document, plates, path, progress=None) -> Path:
     """``plates`` (entries of the project) as one PDF, a page each on its own paper, in their order; see
     :func:`~.print_sheet.write`."""
     plates = list(plates)
+    for entry in plates:
+        check_texts(entry)
     sheets = [sheet_of(document, e) for e in plates]
     return print_sheet.write(sheets, (image_of(document, e) for e in plates), path,
                              [resolution_of(document, e) for e in plates], progress)
@@ -325,5 +340,5 @@ def remove_unused(document) -> None:
 
 
 __all__ = ["KEY", "BLOCK", "FOLDER", "folder", "entries", "unreadable", "number_of", "named", "block", "add_logo", "add",
-           "sheet_of", "size_on_disk", "resolution_of", "image_of", "lost_logos", "problems", "write",
+           "sheet_of", "size_on_disk", "resolution_of", "image_of", "lost_logos", "check_texts", "problems", "write",
            "copy_logos", "remove_unused"]

@@ -126,6 +126,26 @@ def test_a_missing_and_a_broken_plate_are_left_out_and_said(doc, tmp_path):
     assert "Tavole" not in [m.title for _l, m in _marks(pdf.outline)]
 
 
+def test_a_plate_without_a_logo_that_is_gone_is_said(doc, tmp_path):
+    Image.new("RGB", (60, 30), (10, 90, 160)).save(tmp_path / "l.png")
+    pp.folder(doc).mkdir(parents=True, exist_ok=True)
+    names = [pp.add_logo(tmp_path / "l.png", pp.folder(doc)) for _ in range(3)]
+    _three(doc)
+    for n, logos in ((0, names[:1]), (1, names[1:])):
+        doc.meta[pp.KEY][n]["sheet"]["block"]["logos"] = logos
+    for name in names:
+        (pp.folder(doc) / name).unlink()
+    out = []
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out))
+    assert _sizes(pdf)[-3:] == [(210, 297), (420, 297), (841, 594)] and not out
+    text = _text(pdf.pages[0])
+    assert "Tavola 1, «Alfa»: senza un logo, il suo file non c'è più" in text
+    assert "Tavola 2, «Beta»: senza 2 loghi, i loro file non ci sono più" in text and "Tavola 3" not in text
+    page = generate_report(doc, tmp_path / "r.html", language="en").read_text("utf-8")
+    assert "Plate 1, “Alfa”: without a logo, its file is gone" in page
+    assert "Plate 2, “Beta”: without 2 logos, their files are gone" in page
+
+
 def test_without_the_plates_the_report_is_as_before(doc, tmp_path):
     plain = _read(generate_pdf_report(doc, tmp_path / "a.pdf", language="it"))
     assert "print_scaling" not in str(plain.trailer["/Root"]) and "/ViewerPreferences" not in plain.trailer["/Root"]

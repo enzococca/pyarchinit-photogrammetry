@@ -9,9 +9,8 @@ ever written, nor the words of an error about it."""
 from __future__ import annotations
 
 import io
-import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..core.progress import as_progress
 from . import print_plates, print_sheet
@@ -35,15 +34,22 @@ class LeftOut:
 
 @dataclass
 class Plates:
-    """The plates of a report: the entries that can be drawn, in the order of the list, and those left out."""
+    """The plates of a report: the entries that can be drawn, in the order of the list, and those left out; ``bare``:
+    ``(number, name, how many)`` of those drawn without logos whose files are gone."""
 
     document: object
     entries: list
     left_out: list[LeftOut]
+    bare: list[tuple[int, str, int]] = field(default_factory=list)
 
     def notes(self, w: Words) -> list[str]:
-        return [w("plate_left_out", p.number, w("plate_named", p.name) if p.name else "",
-                  w("plate_missing" if p.missing else "plate_broken")) for p in self.left_out]
+        def named(name: str) -> str:
+            return w("plate_named", name) if name else ""
+
+        return [w("plate_left_out", p.number, named(p.name), w("plate_missing" if p.missing else "plate_broken"))
+                for p in self.left_out] + [
+            w("plate_no_logo", n, named(name)) if lost == 1 else w("plate_no_logos", n, named(name), lost)
+            for n, name, lost in self.bare]
 
 
 def _name(entry) -> str:
@@ -59,11 +65,7 @@ def hides_coordinates(document) -> bool:
 
 def _open(document, entry: dict) -> tuple:
     """The sheet of a plate, its image and their resolution; ``ValueError`` or the like when it cannot be drawn."""
-    if not isinstance(entry["sheet"].get("block") or {}, dict):
-        raise ValueError("block")
-    if not isinstance(entry["sheet"].get("show_coordinates"), bool):  # whether they are hidden is not known
-        raise ValueError("show_coordinates")
-    json.dumps(entry["sheet"], ensure_ascii=False).encode("utf-8")  # half a character cannot be written in a PDF
+    print_plates.check_texts(entry)
     sheet = print_plates.sheet_of(document, entry)
     return sheet, print_plates.image_of(document, entry), print_plates.resolution_of(document, entry)
 
@@ -93,6 +95,8 @@ def choose(target, plates: bool | None = None, progress=None) -> Plates | None:
             out.left_out.append(LeftOut(n + 1, _name(entry), missing))
         else:
             out.entries.append(entry)
+            if lost := print_plates.lost_logos(document, entry):
+                out.bare.append((n + 1, _name(entry), lost))
     return out if listed else None
 
 

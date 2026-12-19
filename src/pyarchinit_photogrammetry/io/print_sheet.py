@@ -195,6 +195,9 @@ def _check(s: Sheet) -> None:
         raise ValueError(f"paper: one of {', '.join(PAPERS)}, not {s.paper!r}")
     if s.language is not None and s.language not in LANGUAGES:
         raise ValueError(f"language: one of {', '.join(LANGUAGES)}, not {s.language!r}")
+    for name in ("landscape", "grid", "show_coordinates"):
+        if not isinstance(getattr(s, name), bool):  # "no" would be yes
+            raise ValueError(f"{name}: True or False, not {getattr(s, name)!r}")
     if _has_legend(s):
         lg = s.legend
         if not lg.colours or not all(isinstance(c, str) and re.fullmatch("#[0-9a-fA-F]{6}", c) for c in lg.colours):

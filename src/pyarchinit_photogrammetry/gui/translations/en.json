@@ -6456,6 +6456,7 @@
   "Stampa scritta": "Print written",
   "l'immagine della tavola {0} non c'è più: {1}": "the image of the plate {0} is missing: {1}",
   "l'immagine della tavola {0} non corrisponde al suo foglio: la scala non sarebbe quella vera": "the image of the plate {0} does not agree with its sheet: its scale would not be true",
+  "i testi della tavola {0} hanno un carattere che non si può scrivere": "the texts of the plate {0} have a character that cannot be written",
   "l'immagine della tavola {0} non si legge: {1}": "the image of the plate {0} cannot be read: {1}",
   "{0} x {1} pixel sono troppi: usa meno punti per pollice o un foglio più piccolo": "{0} x {1} pixels are too many: a lower resolution",
   "Stampa: lettura delle tavole": "Print: reading the plates",

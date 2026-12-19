@@ -453,3 +453,39 @@ def test_a_logo_that_is_gone_is_counted(doc):
     assert pp.lost_logos(doc, entry) == 1
     (pp.folder(doc) / name).unlink()
     assert pp.lost_logos(doc, entry) == 1 and pp.lost_logos(doc, _add(doc)) == 0
+
+
+@pytest.mark.parametrize("key, value", [(k, v) for k in ("show_coordinates", "landscape", "grid") for v in ("no", 1, None, [])])
+def test_the_switches_of_a_sheet_are_true_or_false(doc, key, value):
+    good, bad = _add(doc), _add(doc)
+    bad["sheet"][key] = value
+    assert pp.entries(doc) == [good] and pp.unreadable(doc) == 1
+    with pytest.raises(ValueError, match=key):
+        ps.drawing_area(dataclasses.replace(_sheet(), **{key: value}))
+
+
+def test_a_sheet_that_does_not_say_of_the_coordinates_is_not_read(doc):
+    entry = _add(doc)
+    del entry["sheet"]["show_coordinates"]  # whether they are to be hidden is not known
+    assert pp.entries(doc) == []
+
+
+def test_a_character_that_cannot_be_written_is_found_before(doc, tmp_path):
+    good, name, title = _add(doc, "Buona"), _add(doc, "Nome"), _add(doc, "Titolo")
+    name["name"] = "Nome\ud800"
+    title["sheet"]["block"]["title"] = "Titolo\udfff"
+    found = pp.problems(doc, [good, name, title])
+    assert list(found) == [2] and "character" in found[2]  # the name is of the list, it is not written
+    found[2].encode("utf-8")
+    with pytest.raises(ValueError, match="character"):
+        pp.write(doc, [good, title], tmp_path / "a.pdf")
+    assert pp.write(doc, [good, name], tmp_path / "b.pdf").exists()
+
+
+def test_the_pdf_does_not_say_when_it_was_made(doc, tmp_path):
+    """The hook of fpdf2 that takes the date away is a private one: it may go with a new version."""
+    pypdf = pytest.importorskip("pypdf")
+    out = pp.write(doc, [_add(doc), _add(doc)], tmp_path / "a.pdf")
+    data, pdf = out.read_bytes(), pypdf.PdfReader(out)
+    assert not {"/CreationDate", "/ModDate"} & set(pdf.metadata) and pdf.xmp_metadata is None
+    assert b"CreationDate" not in data and b"ModDate" not in data
