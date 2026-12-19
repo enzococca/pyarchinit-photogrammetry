@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -82,6 +83,17 @@ def set_current(code: str | None) -> None:
     """The language of this session (``None``: decided again); tests switch it this way."""
     global _current
     _current = code if code in LANGUAGES else None
+
+
+@contextmanager
+def speaking(code: str):
+    """``tr`` in the language ``code`` inside a ``with``: the texts of a document that has one of its own."""
+    global _current
+    before, _current = _current, code if code in LANGUAGES else _current
+    try:
+        yield
+    finally:
+        _current = before
 
 
 @lru_cache(maxsize=1)

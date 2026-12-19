@@ -57,6 +57,9 @@ class SceneData:
     # the survey under the looks of the hypotheses (view proxies_looks): the chunk's model as a SceneData of its own
     # (textured or coloured, same offset), faded by ``others_opacity``; None: nothing under them
     context: "SceneData | None" = None
+    # what the colours by value stand for: ("elevation" | "hag", lowest, highest) in the coordinates of the chunk; None:
+    # the colours are no values
+    value_range: tuple | None = None
 
     def to_display(self, pts) -> np.ndarray:
         """Scene coordinates -> the coordinates shown (heights exaggerated)."""
@@ -197,9 +200,15 @@ def class_name(code: int, labels: dict | None = None) -> str:
     return tr("Classe {0}", code) if not name or name == f"Class {code}" else name  # unnamed in a trained model
 
 
-def elevation_colors(z: np.ndarray) -> np.ndarray:
-    """Hypsometric colours (blue-green-yellow-brown-white) for heights, 2-98 percentile stretch."""
+def elevation_limits(z: np.ndarray) -> tuple[float, float]:
+    """The heights at the ends of :func:`elevation_colors`: the 2nd and 98th percentiles."""
     lo, hi = np.percentile(z, [2, 98]) if len(z) else (0.0, 1.0)
+    return float(lo), float(hi)
+
+
+def elevation_colors(z: np.ndarray, limits: tuple[float, float] | None = None) -> np.ndarray:
+    """Hypsometric colours (blue-green-yellow-brown-white) for heights, between ``limits`` (default those of ``z``)."""
+    lo, hi = limits or elevation_limits(z)
     t = np.clip((z - lo) / max(hi - lo, 1e-9), 0, 1)
     stops = np.array([[30, 90, 200], [40, 170, 120], [230, 220, 90], [150, 100, 50], [250, 250, 250]], float)
     pos = t * (len(stops) - 1)
@@ -208,10 +217,15 @@ def elevation_colors(z: np.ndarray) -> np.ndarray:
     return (stops[i] * (1 - f) + stops[i + 1] * f).astype(np.uint8)
 
 
-def hag_colors(h: np.ndarray) -> np.ndarray:
+def hag_limit(h: np.ndarray) -> float:
+    """The height at the red end of :func:`hag_colors`."""
+    return max(float(np.percentile(h, 98)), 0.5) if len(h) else 1.0
+
+
+def hag_colors(h: np.ndarray, lim: float | None = None) -> np.ndarray:
     """Height above the ground: blue at the ground, green, yellow, orange, red at the 98th
-    percentile (at least half a metre); below the ground dark blue."""
-    lim = max(float(np.percentile(h, 98)), 0.5) if len(h) else 1.0
+    percentile (at least half a metre) or at ``lim``; below the ground dark blue."""
+    lim = hag_limit(h) if lim is None else lim
     t = np.clip(h / lim, 0, 1)
     stops = np.array([[0.0, 70, 110, 200], [0.08, 60, 170, 110], [0.35, 240, 220, 90], [0.7, 240, 130, 50],
                       [1.0, 200, 30, 40]])
@@ -393,7 +407,10 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
             if color_mode == "class":
                 sd.colors = class_palette()[sd.point_codes]
             elif color_mode == "elevation":
-                sd.colors = elevation_colors(sd.points.astype(float) @ sd.up if len(idx) else np.zeros(0))
+                z = sd.points.astype(float) @ sd.up if len(idx) else np.zeros(0)
+                sd.colors = elevation_colors(z)
+                if len(z):
+                    sd.value_range = ("elevation", *(v + float(off @ sd.up) for v in elevation_limits(z)))
             elif color_mode == "hag":
                 hag = height_above_ground(chunk, pc)
                 if hag is None:
@@ -401,6 +418,7 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
                     sd.colors = np.full((len(idx), 3), 160, np.uint8)
                 else:
                     sd.colors = hag_colors(hag[idx])
+                    sd.value_range = ("hag", 0.0, hag_limit(hag[idx]))
             elif color_mode == "confidence" and bins is not None:
                 sd.colors = CONFIDENCE_COLORS[bins[idx]]
             else:
@@ -457,6 +475,7 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
             sd.mesh_vertices = (tin.world_xyz - off).astype(np.float32)
             sd.mesh_faces = faces
             sd.mesh_colors = elevation_colors(np.asarray(tin.z, float))
+            sd.value_range = ("elevation", *elevation_limits(np.asarray(tin.z, float)))
     elif kind in ("model", "model_textured"):  # a texture too large to show: the coloured model
         mesh = display_model(chunk, max_faces, paths.get("model"))
         if mesh is not None:

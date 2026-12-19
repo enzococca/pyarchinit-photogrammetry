@@ -256,6 +256,7 @@ SNAP_DEPTH_SHARE = 0.02  # (2 % of the distance on a cloud, no model edges)
 SNAP_DEPTH_M = 0.01  # and at least 1 cm
 RUBBER_HEAVY_POINTS = 1_000_000  # VTK showing more points than this: the rubber end on the cloud picked ...
 RUBBER_HEAVY_FACTOR = 4  # ... this many times less often
+LINE_WIDTH, SELECTED_WIDTH = 3, 5  # pixels of a drawing in the VTK canvas, and of the selected one
 SELECT_PX = 6  # a click this close to a line, a polygon's edge or a point of a free drawing selects it
 HANDLE_PX = 8  # a press this close to a vertex of the selected drawing takes that vertex
 DRAPE_PX = 20  # draping: a point picked on the surface every this many screen pixels between two vertices
@@ -1287,7 +1288,7 @@ class VtkCanvas(_TrackballCanvas, QWidget):
             poly = pv.PolyData(np.vstack(pts), lines=np.asarray(cells, np.int64))
             poly.cell_data["rgb"] = np.asarray(rgb, np.uint8)
             actors.append(pl.add_mesh(poly, scalars="rgb", rgb=True, preference="cell",
-                                      line_width=5 if chosen else 3, lighting=False,
+                                      line_width=SELECTED_WIDTH if chosen else LINE_WIDTH, lighting=False,
                                       show_scalar_bar=False, reset_camera=False))
         if dots:
             cloud = pv.PolyData(np.asarray([d[0] for d in dots], np.float64))
@@ -1367,6 +1368,15 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                 actor.SetVisibility(shown)
             self.trackball.hidden = before
             self.plotter.render()
+
+    def survey_actors(self) -> list:
+        """The actors of the scene that :meth:`grab_clean` shows, in the order they are drawn: no cameras (unless there
+        is nothing else), no markers, nor texts and flat things over the view."""
+        out = self._mark_actors + self._over_actors() + ([] if self._only_cameras() else self._camera_actors)
+        left = {a.GetAddressAsString("") for a in out}
+        props = self.plotter.renderer.GetActors()
+        return [a for a in (props.GetItemAsObject(i) for i in range(props.GetNumberOfItems()))
+                if a.GetVisibility() and a.GetMapper() is not None and a.GetAddressAsString("") not in left]
 
     def _over_actors(self) -> list:
         """What the program writes and draws over the scene."""
