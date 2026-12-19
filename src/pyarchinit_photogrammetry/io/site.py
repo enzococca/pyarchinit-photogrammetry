@@ -742,7 +742,7 @@ def _copy_viewer(folder: Path, title: str, language: str, name: str = "index.htm
 
 def _page_roots(document, roots: list[str]) -> list[str]:
     """``roots`` and the files folder of the project: in no other root when the project is saved in ``/``."""
-    return roots + ([str(document.files_dir)] if document.path is not None else [])
+    return roots + ([str(document.files_path)] if document.path is not None else [])
 
 
 def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict], entries: list[dict],
@@ -750,14 +750,16 @@ def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict
     """The page that presents the site (:func:`.site_page.write_page`) in ``folder``, from the ``entries`` of the
     chunks of ``plan`` while the model and the cloud are still to write; ``facts``: title, languages, licence. The
     chunks carry their ``key`` here and only here (``site.json`` never does), none for a chunk of another project:
-    its key says nothing in this one. The pictures no one chose are made in a temporary folder. Return the notes."""
+    its key says nothing in this one; their date too, when the site is not by date. The pictures no one
+    chose are made in a temporary folder. Return the notes."""
     from . import site_page
 
     chunks = []
     for item, entry in zip(plan, entries):
         ch = item["chunk"]
         later = [{"id": k, "type": t} for k, t in (("model", "tiles"), ("cloud", "points")) if item[k] is not None]
-        chunks.append({**{k: entry[k] for k in ("label", "date", "sections") if k in entry},
+        chunks.append({**{k: entry[k] for k in ("label", "sections") if k in entry},
+                       "date": entry.get("date") or chunk_date(ch),
                        "key": str(ch.key) if getattr(ch, "document", None) is document else "",
                        "layers": list(entry["layers"].values()) + later})
     facts = {**facts, "chunks": chunks}
@@ -770,7 +772,9 @@ def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict
 def survey_names(document, notes: list[str]) -> list[str]:
     """``notes`` of a page, to show to the user, with the labels of the chunks of ``document`` where they name a survey
     by its key. Never for ``site.json``: a chunk that is not published has no name there."""
-    labels = {repr(str(ch.key)): repr(str(ch.label)) for ch in document.chunks}
+    from .site_page import removed_chunks
+
+    labels = {repr(str(ch.key)): repr(str(ch.label)) for ch in [*removed_chunks(document), *document.chunks]}
     return [re.sub(r"(?<=the survey )'\d+'", lambda m: labels.get(m.group(), m.group()), n) for n in notes]
 
 
@@ -785,7 +789,7 @@ _PREVIEW_VIEW = {  # what the buttons of the page open when it is looked at alon
 def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, options: dict, built=None) -> list[str]:
     """Write in ``folder`` the page ``page`` alone (:func:`.site_page.write_page`), to look at it before the site is
     built: as a build with ``options`` (those of ``record_site``: ``chunks`` as keys, ``products``, ``rasters``,
-    ``languages``, ``title``, ``timeline``) would write it. ``images``: the folder of its images; ``built``: the folder
+    ``languages``, ``title``) would write it. ``images``: the folder of its images; ``built``: the folder
     of the site built last, for the pictures of the cards no one chose. Its buttons lead to a short page that says the
     viewer comes with the site. Return the notes."""
     from . import site_page
@@ -805,7 +809,7 @@ def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, 
             continue
         have = [p for p in chunk_products(ch) if p in products]
         chunks.append({"key": str(ch.key), "label": _scrub(str(ch.label), roots),
-                       "date": chunk_date(ch) if options.get("timeline") else None,
+                       "date": chunk_date(ch),
                        "layers": [dict(zip(("id", "type"), layers[p])) for p in have if p in layers],
                        "sections": [{}] if "sections" in have else []})
     if options.get("rasters") and chunks:
@@ -1875,9 +1879,11 @@ def site_sources(document, chunks=None, products=None, rasters=None) -> dict:
     return out
 
 
-def page_state(document) -> list | None:
+def page_state(document, chunks) -> list | None:
     """What tells the page that presents the site (``document.meta["site_page"]``) from the same one changed later: a
-    digest of its content, the names and the times of change of its images. None without one, or not enabled."""
+    digest of its content, the names and the times of change of its images. ``chunks``: the keys of those in the site
+    (:func:`site_sources` has them); only their surveys count, each with the date the page shows, the one typed
+    or that of the chunk. None without one, or not enabled."""
     import hashlib
 
     from . import site_page
@@ -1888,6 +1894,9 @@ def page_state(document) -> list | None:
     names = [page["hero"], page["logo"], *page["cards"].values(), *(p["photo"] for p in page["people"]),
              *(x["image"] for x in page["logos"])]
     folder = site_page.image_folder(document)
+    wanted = {str(k) for k in chunks}
+    page["surveys"] = {str(ch.key): {"date": chunk_date(ch) or "", **page["surveys"].get(str(ch.key), {})}
+                       for ch in document.chunks if str(ch.key) in wanted}
     digest = hashlib.sha1(json.dumps(page, sort_keys=True).encode("utf-8")).hexdigest()
     return [digest] + [_file_state(folder / n) for n in names if n]
 
@@ -1909,7 +1918,7 @@ def record_site(document, manifest: str | os.PathLike, options: dict, sources: d
     """The site just built (``manifest``, its ``site.json``) kept with the project in ``document.meta``: its folder
     (:func:`_stored_folder`), the ``options`` it was built with, when, its size, the chunks and the products it holds
     and their ``sources`` (:func:`site_sources`, taken before the build); ``page``: the state of the page that presents
-    it (:func:`page_state`, taken before the build too), when it has one. Returned."""
+    it (:func:`page_state` of the chunks of ``sources``, taken before the build too), when it has one. Returned."""
     from datetime import datetime
 
     folder = Path(manifest).parent
@@ -1954,7 +1963,7 @@ def site_folder(document, record: dict) -> Path:
 def site_stale(document, record: dict) -> list[str]:
     """What changed since the site of ``record`` was built, as ``"<chunk>: <product>"`` (or the chunk alone when it
     was removed or placed elsewhere): a product built again, changed or removed; ``"page"``: the page that presents
-    it, changed, switched on or off. Empty: the site is current."""
+    it, changed (the date of a chunk it shows too), switched on or off. Empty: the site is current."""
     from ..core.stamps import same_transform
 
     chunks = {str(c.key): c for c in document.chunks}
@@ -1970,12 +1979,12 @@ def site_stale(document, record: dict) -> list[str]:
             if json.loads(json.dumps(product_state(ch, product))) != state:
                 out.append(f"{label}: raster {product[len(RASTER_PREFIX):]}" if product.startswith(RASTER_PREFIX)
                            else f"{label}: {product}")
-    if json.loads(json.dumps(page_state(document))) != record.get("page"):
+    if json.loads(json.dumps(page_state(document, record.get("sources") or ()))) != record.get("page"):
         out.append("page")
     return out
 
 
 __all__ = ["export_site", "build_notes", "chunk_date", "server", "Preview", "folder_kind", "chunk_products",
            "site_sources", "page_state", "page_clash", "build_leftovers", "preview_page", "survey_names", "record_site",
-           "site_record", "site_folder", "site_stale", "site_size", "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB",
-           "LANGUAGES", "MANIFEST", "FORMAT", "FORMAT_VERSION", "META_KEY"]
+           "site_record", "site_folder", "site_stale", "site_size", "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS",
+           "BUDGET_MB", "LANGUAGES", "MANIFEST", "FORMAT", "FORMAT_VERSION", "META_KEY"]

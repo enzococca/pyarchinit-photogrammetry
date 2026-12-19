@@ -301,7 +301,7 @@ def test_texts_of_the_page_hold_no_folder_of_the_project(doc, tmp_path):
 def test_the_folder_of_a_project_in_the_root_is_cut(doc, tmp_path, monkeypatch):
     """Nothing of ``_PATH`` nor of the private roots names ``/progetto.ppg.files``: the page is told it."""
     monkeypatch.setattr(site, "_private_roots", lambda *a: [])
-    monkeypatch.setattr(type(doc), "files_dir", property(lambda self: Path("/progetto.ppg.files")))
+    monkeypatch.setattr(type(doc), "files_path", property(lambda self: Path("/progetto.ppg.files")))
     notes = site_page.write_page(tmp_path / "s", _page(description=_both("In /progetto.ppg.files/a.txt")),
                                  {"languages": ["it"], "chunks": []}, tmp_path, roots=site._page_roots(doc, []))
     assert notes == [] and "/progetto.ppg.files" not in (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
@@ -321,7 +321,8 @@ def test_the_budget_counts_the_page(doc, tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------------------------- the record
 def _record(doc, tmp_path, page):
     doc.meta[site_page.KEY] = page
-    sources, state = site.site_sources(doc), site.page_state(doc)
+    sources = site.site_sources(doc)
+    state = site.page_state(doc, sources)
     path = doc.export_site(tmp_path / "s", page=page)
     return site.record_site(doc, path, {}, sources, page=state)
 
@@ -342,6 +343,48 @@ def test_stale_when_the_page_or_its_images_change(doc, tmp_path):
     assert site.site_stale(doc, record) == ["page"]
     doc.meta[site_page.KEY] = {**page, "enabled": False}
     assert site.site_stale(doc, record) == ["page"]
+
+
+def test_stale_when_a_date_the_page_shows_changes(doc, tmp_path):
+    ch, other = doc.chunks[0], doc.add_chunk("Saggio non pubblicato")
+    ch.meta["date"] = "2024-05-12"
+    record = json.loads(json.dumps(_record(doc, tmp_path, _page())))
+    assert "2024" in (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
+    assert site.site_stale(doc, record) == []
+    other.meta["date"] = "2020-01-01"  # not on the page
+    doc.meta[site_page.KEY] = _page(surveys={str(other.key): {"it": "Non pubblicato"}})
+    assert site.site_stale(doc, record) == []
+    ch.meta["date"] = "2024-06-01"
+    assert site.site_stale(doc, record) == ["page"]
+    ch.meta["date"] = "2024-05-12"
+    doc.meta[site_page.KEY] = page = _page(surveys={"0": {"date": "2019"}})
+    assert site.site_stale(doc, record) == ["page"]
+    shutil.rmtree(tmp_path / "s")
+    record = _record(doc, tmp_path, page)
+    ch.meta["date"] = "2024-06-01"  # the page shows the one typed
+    assert site.site_stale(doc, record) == []
+    doc.meta[site_page.KEY] = {**page, "enabled": False, "turned_off": True}
+    assert site.site_stale(doc, record) == ["page"]
+
+
+@pytest.mark.parametrize("timeline", [False, True])
+def test_the_date_of_the_chunk_is_on_the_page(doc, tmp_path, timeline):
+    """With *Una data alla volta* on or off; in ``site.json`` only when it is on."""
+    doc.chunks[0].meta["date"] = "2024-05-12"
+    built, manifest = _build(doc, tmp_path / "s", page=_page(), timeline=timeline)
+    text = (built / "index.html").read_text(encoding="utf-8")
+    assert 'class="surveys"' in text and "2024" in text.partition('class="surveys"')[2]
+    assert ("2024-05-12" in json.dumps(manifest)) is timeline
+    products = ["orthomosaic", "units", "proxies", "sections"]
+    site.preview_page(doc, tmp_path / "a", _page(), tmp_path, {"chunks": ["0"], "products": products,
+                                                               "timeline": timeline}, built=built)
+    alone = (tmp_path / "a" / "index.html").read_text(encoding="utf-8")
+    assert alone.replace("map-it.html", "map.html") == text
+
+
+def test_turned_off_is_never_published(doc, tmp_path):
+    built, manifest = _build(doc, tmp_path / "s", page=_page(turned_off=True))
+    assert not [f for f in built.rglob("*") if f.is_file() and b"turned_off" in f.read_bytes()]
 
 
 def test_no_page_is_not_stale(doc, tmp_path):
@@ -563,4 +606,8 @@ def test_the_text_of_a_survey_not_in_the_site_is_told_by_its_name(doc, tmp_path)
     assert len(notes) == 1 and "'Saggio lontano'" in notes[0]
     folder, manifest = _build(doc, tmp_path / "s", chunks=["0"], page=page)
     assert "lontano" not in json.dumps(manifest)  # it is not published: no name of it in site.json
+    assert notes[0] in site.survey_names(doc, manifest["build"]["notes"])
+    from pyarchinit_photogrammetry.core.removal import ChunkRemoval
+
+    ChunkRemoval(doc, [doc.chunk_by_label("Saggio lontano")]).apply()  # its text waits for an undo
     assert notes[0] in site.survey_names(doc, manifest["build"]["notes"])

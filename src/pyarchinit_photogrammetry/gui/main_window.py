@@ -3060,17 +3060,21 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _save_step(self) -> bool:
         """The project written at the end of a step; when it cannot be, the window says there is something to save."""
+        return self._save_problem() is None
+
+    def _save_problem(self) -> Exception | None:
+        """:meth:`_save_step`, for who tells the user why it failed: what went wrong, None when it is written."""
         try:
             self._store_drawings()
             self.doc.save()
             if self._step_marked:
                 self._step_marked = False
                 self.setWindowModified(False)
-            return True
+            return None
         except Exception as exc:  # noqa: BLE001 - the step is made: the project stays to be saved
             log.error("Salvataggio non riuscito: %s\n%s", exc, traceback.format_exc())
             self.setWindowModified(True)
-            return False
+            return exc
 
     def _save_after_step(self) -> None:
         """What the ``on_done`` of the step just ended wrote in the project (the proxies built, the media they were

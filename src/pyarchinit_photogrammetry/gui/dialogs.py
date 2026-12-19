@@ -910,11 +910,11 @@ def _message_box(parent, kind: str, title: str, text: str, details: str = "", bu
     return box.standardButton(box.clickedButton())
 
 
-def choice(parent, kind: str, title: str, text: str, options: list[str], default: int = 0,
+def choice(parent, kind: str, title: str, text: str, options: list[str], default: int | None = 0,
            cancel: str | None = "Annulla") -> int | None:
     """Non-native message box with buttons named ``options``: the index of the one pressed, or
-    ``None`` for ``cancel`` (Esc) or a closed box. From another thread (a script run in the worker) the box is
-    shown by the interface thread and this one waits for the answer."""
+    ``None`` for ``cancel`` (Esc) or a closed box. ``default``: the one of Enter, None for ``cancel``. From
+    another thread (a script run in the worker) the box is shown by the interface thread and this one waits for the answer."""
     from . import gui_thread
 
     if not gui_thread.in_gui_thread():
@@ -922,7 +922,7 @@ def choice(parent, kind: str, title: str, text: str, options: list[str], default
     return _choice_box(gui_thread.unwrap(parent), kind, title, text, options, default, cancel)
 
 
-def _choice_box(parent, kind: str, title: str, text: str, options: list[str], default: int = 0,
+def _choice_box(parent, kind: str, title: str, text: str, options: list[str], default: int | None = 0,
                 cancel: str | None = "Annulla") -> int | None:
     from PySide6.QtWidgets import QMessageBox
 
@@ -936,7 +936,9 @@ def _choice_box(parent, kind: str, title: str, text: str, options: list[str], de
     esc = box.addButton(cancel, QMessageBox.ButtonRole.RejectRole) if cancel else None
     if esc is not None:
         box.setEscapeButton(esc)
-    if 0 <= default < len(buttons):
+    if default is None and esc is not None:
+        box.setDefaultButton(esc)
+    elif default is not None and 0 <= default < len(buttons):
         box.setDefaultButton(buttons[default])
     box.exec()
     clicked = box.clickedButton()

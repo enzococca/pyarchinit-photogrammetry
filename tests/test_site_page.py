@@ -665,6 +665,13 @@ def test_the_date_typed_for_a_survey(tmp_path):
     assert "I rilievi 2018 S1" in page.text and notes == []
 
 
+def test_normalise_keeps_that_the_user_turned_it_off():
+    assert normalise(None)["turned_off"] is False and normalise({"turned_off": "x"})["turned_off"] is False
+    data = normalise({"enabled": False, "turned_off": True})
+    assert data["turned_off"] is True and normalise(json.loads(json.dumps(data))) == data
+    assert normalise({"enabled": True, "turned_off": True})["turned_off"] is False
+
+
 def test_normalise_keeps_the_date_of_a_survey_only_when_typed():
     data = normalise({"surveys": {"1": {"it": "a", "date": "2018-05"}, "2": {"it": "b"}, "3": {"date": 2018},
                                   "4": {"date": None}}})
@@ -698,3 +705,18 @@ def test_unused_images_go_only_those_of_the_page(tmp_path):
     page = normalise({"enabled": False, "cards": {"plan": used}, "people": [{"name": "", "photo": person}]})
     remove_unused(doc, page)
     assert {f.name for f in folder.iterdir()} == {used, person, "appunti.txt", "foto.jpg"} and gone
+
+
+def test_an_image_that_cannot_be_deleted_does_not_stop_the_others(tmp_path, monkeypatch, caplog):
+    doc = _document(tmp_path)
+    names = sorted(add_image(doc, _gps(tmp_path / "a.jpg")) for _ in range(3))
+    real = Path.unlink
+
+    def unlink(self, *a, **k):
+        if self.name == names[0]:
+            raise PermissionError(13, "in use", str(self))
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    site_page.remove_unused(doc, normalise({}))
+    assert [f.name for f in image_folder(doc).iterdir()] == names[:1] and names[0] in caplog.text

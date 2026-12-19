@@ -288,12 +288,12 @@ class _Items(QWidget):
 
 
 class _Survey:
-    """The line of a chunk in *Rilievi*: its date and its text. The date of the chunk is proposed when nothing was ever
-    stored for it; an empty one is then kept as the choice of showing none."""
+    """The line of a chunk in *Rilievi*: its date and its text. Until the user types another date, or clears it (the
+    choice of showing none), it is that of the chunk as it is now, and nothing is stored: the page does the same."""
 
     def __init__(self, dialog: "SitePageDialog", chunk, stored: dict | None):
         self.key, self.stored = str(chunk.key), stored
-        self.proposed = (site.chunk_date(chunk) or "") if stored is None else ""
+        self.proposed = site.chunk_date(chunk) or ""
         self.date = QLineEdit((stored or {}).get("date", self.proposed))
         self.date.setPlaceholderText(tr("AAAA-MM-GG"))
         self.date.setFixedWidth(110)
@@ -304,7 +304,7 @@ class _Survey:
     def value(self) -> dict | None:
         """What to store: None when there is nothing, and nothing was."""
         date, line = self.date.text().strip(), self.line.value()
-        if date or self.proposed or "date" in (self.stored or {}):
+        if date != self.proposed or date == (self.stored or {}).get("date"):
             return {**line, "date": date}
         return line if self.stored is not None or any(v.strip() for v in line.values()) else None
 
@@ -327,10 +327,8 @@ class SitePageDialog(QDialog):
         self.languages = [x for x in options.get("languages") or () if x in site_page.LANGUAGES] or \
             list(site_page.LANGUAGES)
         meta = document.meta or {}
-        stored = meta.get(site_page.KEY)
-        page = self.stored = site_page.normalise(stored)
-        self._touched = False
-        self._off = stored is not None and not page["enabled"]  # turned off by the user, then or now
+        page = self.stored = site_page.normalise(meta.get(site_page.KEY))
+        self._off = page["turned_off"]  # by the user, then or now
         self._tmp = tempfile.TemporaryDirectory(prefix="ppg_page_", ignore_cleanup_errors=True)
         self.work = Path(self._tmp.name)
         self._images = self.work / "images"
@@ -376,6 +374,7 @@ class SitePageDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         self.resize(980, 690)
+        self._opened, self._closed = self.page(), False
 
     # -------------------------------------------------------------- the tabs
     def _header(self, grid: QGridLayout, row: int, column: int) -> None:
@@ -486,8 +485,9 @@ class SitePageDialog(QDialog):
     def _surveys_tab(self, page: dict) -> QWidget:
         tab = QWidget()
         lay = QVBoxLayout(tab)
-        lay.addWidget(_note(tr("La data e una riga di testo per ogni rilievo. La data è proposta da quella del chunk o "
-                               "delle sue foto: si può cambiare (bastano l'anno, o l'anno e il mese) o cancellare.")))
+        lay.addWidget(_note(tr("La data e una riga di testo per ogni rilievo. La data è quella del chunk o delle "
+                               "sue foto, e la segue finché non ne scrivi un'altra (bastano l'anno, o l'anno e il "
+                               "mese) o la cancelli.")))
         area = QScrollArea()
         area.setWidgetResizable(True)
         area.setFrameShape(QFrame.Shape.NoFrame)
@@ -546,13 +546,11 @@ class SitePageDialog(QDialog):
 
     # -------------------------------------------------------------- what the user does
     def _enabled_clicked(self, on: bool) -> None:
-        self._touched = True
         self._off = not on
 
     def typed(self, content: str) -> None:
         """Something changed; the first ``content`` (a text, an image) turns the page on, unless the user turned it
         off."""
-        self._touched = True
         if content.strip() and not self._off and not self.enabled.isChecked():
             self.enabled.setChecked(True)
 
@@ -599,8 +597,13 @@ class SitePageDialog(QDialog):
                       tr("Il progetto non è ancora salvato. Le immagini della pagina si tengono accanto al progetto: "
                          "salvalo prima di sceglierle."), [tr("Salva il progetto")]) is None:
                 return False
-            if self.save is not None:
-                self.save()
+            try:
+                if self.save is not None:
+                    self.save()
+            except Exception as exc:  # noqa: BLE001 - said: the window and what was typed stay
+                log.error("Salvataggio non riuscito: %s", exc)
+                message(self, "critical", tr("Pagina iniziale"), tr("Il progetto non è stato salvato: {0}", exc))
+                return False
         return self.document.path is not None
 
     def choose_image(self, image: _Image) -> None:
@@ -643,18 +646,30 @@ class SitePageDialog(QDialog):
     def page(self) -> dict:
         """The content of the page as the window has it."""
         surveys = {s.key: s.value() for s in self.surveys}
+        for ch in site_page.removed_chunks(self.document):  # kept: they can come back with Modifica > Annulla
+            surveys.setdefault(str(ch.key), self.stored["surveys"].get(str(ch.key)))
         return site_page.normalise({
-            "enabled": self.enabled.isChecked(), **{k: t.value() for k, t in self.texts.items()},
+            "enabled": self.enabled.isChecked(), "turned_off": self._off,
+            **{k: t.value() for k, t in self.texts.items()},
             "hero": self.hero.name, "hero_is_reconstruction": self.hero_reconstruction.isChecked(),
             "logo": self.logo.name, "accent": self.accent, "theme": self._theme(), "people": self.people.value(),
             "logos": self.logos.value(), "cards": {k: c.name for k, c in self.cards.items()},
             "surveys": {k: v for k, v in surveys.items() if v is not None}})
 
+    def reject(self) -> None:
+        """Cancel, Esc and the cross of the window: what was changed is thrown away only when the user says so."""
+        if not self._closed and self.page() != self._opened and \
+                choice(self, "question", tr("Pagina iniziale"),
+                       tr("Buttare le modifiche? Quello che hai cambiato in questa finestra si perde."),
+                       [tr("Butta le modifiche")], default=None, cancel=tr("Resta")) is None:
+            return
+        super().reject()
+
     def accept(self) -> None:
         """The content in the project, the images chosen here copied beside it. A window opened and closed without a
         change leaves a project without a page as it was."""
         page = self.page()
-        if not self._touched and (site_page.KEY not in self.document.meta or page == self.stored):
+        if page == self._opened and (site_page.KEY not in self.document.meta or page == self.stored):
             super().accept()
             return
         names, done = site_page.image_names(page) & self._new, []
@@ -663,6 +678,8 @@ class SitePageDialog(QDialog):
                 folder = site_page.image_folder(self.document)
                 folder.mkdir(parents=True, exist_ok=True)
                 for name in names:
+                    if (folder / name).exists():  # OK pressed twice: copied by the first
+                        continue
                     done.append(folder / name)
                     shutil.copyfile(self._images / name, folder / name)
         except OSError as exc:
@@ -714,6 +731,7 @@ class SitePageDialog(QDialog):
 
     def done(self, result: int) -> None:
         """Closed, whatever the way: the server stopped, the temporary folder gone."""
+        self._closed = True
         server, self.server = self.server, None
         if server is not None:
             server.stop()

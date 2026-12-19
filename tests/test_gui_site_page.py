@@ -52,6 +52,25 @@ def said(monkeypatch):
 
 
 @pytest.fixture
+def asked(monkeypatch):
+    """The questions of the window, as they are asked; each takes the next of ``asked.answers`` (none left: stay)."""
+    from pyarchinit_photogrammetry.gui import site_page_dialog as D
+
+    class Asked(list):
+        answers: list = []
+
+    out = Asked()
+    out.answers = []
+
+    def choice(parent, kind, title, text, options, default=0, cancel="Annulla"):
+        out.append((text, options, default, cancel))
+        return out.answers.pop(0) if out.answers else None
+
+    monkeypatch.setattr(D, "choice", choice)
+    return out
+
+
+@pytest.fixture
 def make(qapp, said):
     """Dialogs, closed and deleted at the end."""
     from PySide6.QtCore import QEvent
@@ -69,7 +88,7 @@ def make(qapp, said):
 
     yield build
     for dlg in made:
-        dlg.reject()
+        dlg.done(0)  # nothing asked
         dlg.deleteLater()
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
@@ -129,7 +148,7 @@ def test_what_is_typed_goes_in_the_project_with_ok(make, doc, tmp_path):
     assert page["hero_is_reconstruction"] and (site_page.image_folder(doc) / page["hero"]).is_file()
 
 
-def test_cancel_changes_nothing(make, doc, tmp_path):
+def test_cancel_changes_nothing(make, doc, tmp_path, asked):
     doc.meta[KEY] = _full(doc, tmp_path)
     doc.save()
     before, meta = _tree(Path(doc.path).parent), site_page.normalise(doc.meta[KEY])
@@ -138,8 +157,58 @@ def test_cancel_changes_nothing(make, doc, tmp_path):
     dlg.take(dlg.hero, _png(tmp_path / "a.png"))
     dlg.people.add()
     dlg.preview()
+    asked.answers = [0]
     dlg.reject()
-    assert doc.meta[KEY] == meta and _tree(Path(doc.path).parent) == before
+    assert not dlg.isVisible() and doc.meta[KEY] == meta and _tree(Path(doc.path).parent) == before
+
+
+def test_what_was_changed_is_not_thrown_away_without_asking(make, doc, asked, qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    dlg = make(doc)
+    title = dlg.texts["title"].edits["it"]
+    title.setText("Torre")
+    cancel = dlg.buttons.button(QDialogButtonBox.StandardButton.Cancel)
+    for close in (cancel.click, lambda: QTest.keyClick(title, Qt.Key.Key_Escape), dlg.close):
+        asked.clear()
+        close()
+        qapp.processEvents()
+        assert dlg.isVisible() and dlg.work.exists() and title.text() == "Torre"
+        (text, options, default, stay), = asked
+        assert "Buttare le modifiche?" in text and len(options) == 1 and default is None and stay == "Resta"
+    asked.answers = [0]
+    dlg.close()
+    assert not dlg.isVisible() and not dlg.work.exists() and KEY not in doc.meta
+    asked.clear()
+    dlg.reject()  # closed already
+    assert not asked
+
+
+def test_nothing_changed_closes_at_once(make, doc, asked, tmp_path):
+    doc.meta[KEY] = _full(doc, tmp_path)
+    for close in ("reject", "close"):
+        dlg = make(doc)
+        title = dlg.texts["title"].edits["it"]
+        title.setText("Altro")
+        title.setText("title it")  # back as it was
+        dlg.people.list.setCurrentRow(1)
+        getattr(dlg, close)()
+        assert not dlg.isVisible() and not asked
+
+
+def test_the_question_stays_unless_told(qapp, monkeypatch):
+    """The button that keeps the window is the one of Enter and of Esc."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from pyarchinit_photogrammetry.gui.dialogs import choice
+
+    seen = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: seen.append(
+        (box.defaultButton().text(), box.escapeButton().text())))
+    assert choice(None, "question", "T", "t", ["Butta"], default=None, cancel="Resta") is None
+    assert seen == [("Resta", "Resta")]
 
 
 def test_ok_without_a_change_makes_no_page(make, doc):
@@ -177,6 +246,30 @@ def test_the_page_is_turned_on_by_the_first_text_only(make, doc):
     again = make(doc)  # off in the project: it was the choice of the user
     again.texts["title"].edits["it"].setText("Torre di prova")
     assert not again.enabled.isChecked()
+    again.enabled.click()
+    again.accept()
+    assert doc.meta[KEY]["enabled"] and not doc.meta[KEY]["turned_off"]  # on again: the choice is over
+
+
+@pytest.mark.parametrize("what", ["text", "image", "person", "logo", "survey"])
+def test_a_page_never_turned_off_is_turned_on_by_what_it_gets(make, doc, tmp_path, what):
+    first = make(doc)
+    first.theme_light.click()  # a colour is no content
+    first.accept()
+    assert doc.meta[KEY]["enabled"] is False
+    dlg = make(doc)
+    assert not dlg.enabled.isChecked()
+    if what == "text":
+        dlg.texts["title"].edits["it"].setText("Torre")
+    elif what == "image":
+        dlg.take(dlg.hero, _png(tmp_path / "a.png"))
+    elif what == "survey":
+        dlg.surveys[0].line.edits["it"].setText("Una riga")
+    else:
+        items = dlg.people if what == "person" else dlg.logos
+        items.add()
+        items.fields["name"].setText("Nome Cognome")
+    assert dlg.enabled.isChecked()
 
 
 # ---------------------------------------------------------------------------------------------- images
@@ -207,6 +300,113 @@ def test_every_message_on_an_image_is_in_italian(doc, tmp_path):
             site_page.add_image(doc, tmp_path / name)
         text = i18n.engine(str(e.value))
         assert text != str(e.value) and name in text and "image" not in text.replace("immagine", ""), text
+
+
+@pytest.mark.parametrize("lang, words", [("it", ("troppo grande", "1 megapixel", "riducila")),
+                                         ("en", ("too large", "1 megapixel", "reduce it"))])
+@pytest.mark.parametrize("width", [1500, 2500])  # Pillow warns over its limit, and refuses over twice as much
+def test_an_image_over_the_limit_says_so(make, doc, said, tmp_path, monkeypatch, lang, words, width):
+    big = _png(tmp_path / "grande.png", size=(width, 1000))
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1_000_000)
+    try:
+        i18n.set_current(lang)
+        dlg = make(doc)
+        dlg.take(dlg.hero, big)
+        assert dlg.hero.name == "" and "grande.png" in said[-1] and all(w in said[-1] for w in words), said
+        assert "Decompression" not in said[-1]
+    finally:
+        i18n.set_current("it")
+
+
+def test_ok_twice_keeps_the_images(make, doc, said, tmp_path):
+    dlg = make(doc)
+    dlg.take(dlg.hero, _png(tmp_path / "a.png"))
+    dlg.accept()
+    copied = site_page.image_folder(doc) / doc.meta[KEY]["hero"]
+    assert copied.is_file()
+    dlg.accept()
+    assert copied.is_file() and not said
+
+
+def test_a_copy_that_fails_leaves_nothing_behind(make, doc, said, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.gui import site_page_dialog as D
+
+    dlg = make(doc)
+    dlg.take(dlg.hero, _png(tmp_path / "a.png"))
+    dlg.take(dlg.logo, _png(tmp_path / "b.png"))
+    real, done = D.shutil.copyfile, []
+
+    def copy(src, dst):
+        if done:
+            raise OSError(28, "No space left on device")
+        done.append(real(src, dst))
+
+    monkeypatch.setattr(D.shutil, "copyfile", copy)
+    dlg.accept()
+    assert dlg.isVisible() and "No space left" in said[-1] and KEY not in doc.meta
+    assert not list(site_page.image_folder(doc).iterdir())
+
+
+@pytest.mark.parametrize("how", ["gone", "not writable"])
+def test_a_project_folder_that_is_not_there(make, doc, tmp_path, asked, how):
+    import shutil
+
+    doc.meta[KEY] = _full(doc, tmp_path)
+    folder = Path(doc.path).parent
+    shutil.rmtree(folder / "scavo.ppg.files")
+    if how == "gone":
+        shutil.rmtree(folder)
+    else:
+        folder.chmod(0o555)
+    try:
+        dlg = make(doc)
+        assert "non trovat" in dlg.hero.picture.text() and "non trovat" in dlg.cards["plan"].picture.text()
+        dlg.preview()
+        dlg.reject()
+        assert not dlg.isVisible() and not asked
+        assert not folder.exists() if how == "gone" else [p.name for p in folder.iterdir()] == ["scavo.ppg"]
+    finally:
+        if folder.exists():
+            folder.chmod(0o755)
+
+
+def test_a_project_that_cannot_be_saved_for_an_image(make, tmp_path, monkeypatch, asked, said):
+    from pyarchinit_photogrammetry.gui import site_page_dialog as D
+
+    d = ppg.Document()
+    picked = []
+    monkeypatch.setattr(D.QFileDialog, "getOpenFileName",
+                        lambda *a, **k: picked.append(1) or (str(_png(tmp_path / "a.png")), ""))
+    (tmp_path / "ok").mkdir()
+    where = [tmp_path / "assente" / "nuovo.ppg", tmp_path / "ok" / "nuovo.ppg"]
+    (tmp_path / "assente").write_text("a file where the folder should be")
+
+    def save():
+        d.save(where.pop(0))
+        return True
+
+    asked.answers = [0, 0]
+    dlg = make(d, save=save)
+    dlg.texts["title"].edits["it"].setText("Torre")
+    dlg.hero.b_choose.click()
+    assert len(said) == 1 and "non è stato salvato" in said[0] and not picked
+    assert dlg.isVisible() and dlg.texts["title"].edits["it"].text() == "Torre" and dlg.hero.name == ""
+    dlg.hero.b_choose.click()  # offered again
+    assert len(asked) == 2 and picked and dlg.hero.name
+    dlg.accept()
+    assert Path(d.path) == tmp_path / "ok" / "nuovo.ppg" and d.meta[KEY]["title"]["it"] == "Torre"
+
+
+def test_a_project_not_saved_in_a_wrong_place_is_saved_in_another(tmp_path):
+    (tmp_path / "assente").write_text("a file where the folder should be")
+    for before in (None, tmp_path / "prima.ppg"):
+        d = ppg.Document()
+        if before is not None:
+            d.save(before)
+        with pytest.raises(OSError):
+            d.save(tmp_path / "assente" / "a.ppg")
+        assert d.path == before
+        assert d.save(tmp_path / "dopo.ppg").is_file()
 
 
 def test_an_unsaved_project_offers_to_save_before_an_image(make, tmp_path, monkeypatch):
@@ -293,14 +493,37 @@ def test_dates_are_proposed_once_changed_and_cleared(make, doc):
     assert doc.meta[KEY]["surveys"]["0"]["date"] == "2023"
 
 
-def test_a_survey_stored_without_a_date_is_left_to_the_one_of_the_site(make, doc, tmp_path):
+def test_a_date_not_typed_follows_the_chunk(make, doc, tmp_path):
     stored = {"0": {"it": "Una riga", "en": ""}}
     doc.meta[KEY] = {**_full(doc, tmp_path), "surveys": stored}
     dlg = make(doc)
-    assert dlg.surveys[0].date.text() == ""
+    assert dlg.surveys[0].date.text() == "2024-05-12"  # what the page shows
+    dlg.theme_light.click()
     dlg.theme_warm.click()
     dlg.accept()
     assert doc.meta[KEY]["surveys"] == stored
+    doc.chunks[0].meta["date"] = "2025-01-02"
+    again = make(doc)
+    assert again.surveys[0].date.text() == "2025-01-02"
+    again.surveys[0].date.setText("2019")
+    again.accept()
+    assert doc.meta[KEY]["surveys"]["0"]["date"] == "2019"
+    back = make(doc)
+    back.surveys[0].date.setText("2025-01-02")  # the date of the chunk again: followed again
+    back.accept()
+    assert doc.meta[KEY]["surveys"] == stored
+
+
+def test_a_date_cleared_stays_so_when_the_chunk_has_none(make, doc, tmp_path):
+    """The chunk gets a date later: the choice of showing none is still there."""
+    surveys = {"1": {"it": "x", "en": "", "date": ""}}
+    doc.meta[KEY] = {**_full(doc, tmp_path), "surveys": surveys}
+    dlg = make(doc)
+    dlg.texts["title"].edits["it"].setText("Torre")
+    dlg.accept()
+    assert doc.meta[KEY]["surveys"] == surveys
+    doc.chunks[1].meta["date"] = "2025-01-02"
+    assert make(doc).surveys[1].date.text() == ""
 
 
 def test_a_wrong_date_is_marked_while_typing(make, doc):
@@ -317,8 +540,43 @@ def test_a_chunk_added_later_gets_its_date(make, doc, tmp_path):
     dlg = make(doc)
     assert dlg.surveys[0].date.text() == "2024-05-12"
     dlg.accept()
-    # the survey of a chunk no longer in the project goes: its key may be given to another one
-    assert doc.meta[KEY]["surveys"] == {"0": {"it": "", "en": "", "date": "2024-05-12"}, "1": {"it": "x", "en": ""}}
+    # the survey of a chunk that cannot come back goes: its key may be given to another one
+    assert doc.meta[KEY]["surveys"] == {"1": {"it": "x", "en": ""}}
+
+
+def test_the_text_of_a_removed_chunk_comes_back_with_it(make, doc, tmp_path):
+    from pyarchinit_photogrammetry.core.removal import ChunkRemoval
+
+    surveys = {"0": {"it": "Prima", "en": ""}, "1": {"it": "Seconda", "en": "", "date": "2020"}}
+    doc.meta[KEY] = {**_full(doc, tmp_path), "surveys": surveys}
+    removal = ChunkRemoval(doc, [doc.chunks[1]])
+    removal.apply()
+    dlg = make(doc)
+    assert [s.key for s in dlg.surveys] == ["0"]
+    dlg.texts["title"].edits["it"].setText("Torre")
+    dlg.accept()
+    assert doc.meta[KEY]["surveys"] == surveys
+    removal.undo()
+    again = make(doc)
+    assert again.surveys[1].date.text() == "2020" and again.surveys[1].line.edits["it"].text() == "Seconda"
+    again.accept()
+    removal.redo()
+    removal.make_final()  # it cannot come back any more
+    make(doc).accept()
+    assert doc.meta[KEY]["surveys"] == {"0": surveys["0"]}
+
+
+def test_a_chunk_made_in_a_later_session_has_no_text_of_a_removed_one(doc, tmp_path):
+    from pyarchinit_photogrammetry.core.removal import ChunkRemoval
+
+    doc.meta[KEY] = {**_full(doc, tmp_path), "surveys": {"0": {"it": "Prima", "en": ""}, "1": {"it": "Seconda",
+                                                                                               "en": ""}}}
+    ChunkRemoval(doc, [doc.chunks[1]]).apply()
+    doc.save()
+    doc.settle_removals()
+    later = ppg.Document.open(doc.path)
+    assert later.add_chunk("Altro").key == 1
+    assert later.meta[KEY]["surveys"] == {"0": {"it": "Prima", "en": ""}}
 
 
 # ---------------------------------------------------------------------------------------------- people, logos
@@ -363,7 +621,7 @@ def _get(url: str, path: str):
         conn.close()
 
 
-def test_the_preview_shows_what_is_in_the_window(make, doc, said, tmp_path):
+def test_the_preview_shows_what_is_in_the_window(make, doc, said, tmp_path, asked):
     doc.meta[KEY] = _full(doc, tmp_path)
     before = _tree(Path(doc.path).parent)
     dlg = make(doc)
@@ -381,6 +639,7 @@ def test_the_preview_shows_what_is_in_the_window(make, doc, said, tmp_path):
     assert said[-1] == url and "Titolo cambiato" in _get(url, "/")[1]
     assert _tree(Path(doc.path).parent) == before
     folder = dlg.work
+    asked.answers = [0]
     dlg.close()  # the cross of the window
     assert not folder.exists() and not [t for t in threading.enumerate() if t.name == "ppg-site-preview"]
     with pytest.raises(OSError):
@@ -461,17 +720,27 @@ def test_the_pane_opens_the_window_and_says_what_the_page_has(win, qapp, doc, mo
     assert "nessuna persona" in pane.page_line.text() and "senza immagine" in pane.page_line.text()
 
 
-def test_images_stay_until_the_project_is_saved(win, doc, monkeypatch, tmp_path):
+def test_images_stay_until_the_project_is_saved(win, doc, monkeypatch, tmp_path, said):
     """Taken off in the window while the project cannot be written: the file on the disk still names them."""
     page = doc.meta[KEY] = _full(doc, tmp_path)
     doc.save()
     _answer(monkeypatch, lambda dlg: dlg.hero.b_remove.click() or True)
-    monkeypatch.setattr(win, "_save_step", lambda: False)
+    from pyarchinit_photogrammetry.gui import web_pane as W
+
+    monkeypatch.setattr(W, "message", lambda parent, kind, title, text, *a, **k: said.append(text))
+
+    def full(*a):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(doc, "save", full)
     win.web_pane.b_page.click()
+    assert len(said) == 1 and "No space left on device" in said[0] and "non ancora sul disco" in said[0]
+    assert win.isWindowModified()
     assert doc.meta[KEY]["hero"] == "" and (site_page.image_folder(doc) / page["hero"]).exists()
 
 
-def test_cancel_in_the_pane(win, doc, monkeypatch):
+def test_cancel_in_the_pane(win, doc, monkeypatch, asked):
+    asked.answers = [0]
     _answer(monkeypatch, lambda dlg: dlg.texts["title"].edits["it"].setText("Torre") or False)
     win.web_pane.b_page.click()
     assert KEY not in doc.meta and "si apre sulla mappa" in win.web_pane.page_line.text()

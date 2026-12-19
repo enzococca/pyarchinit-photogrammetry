@@ -1503,8 +1503,8 @@ class WebPublishing(QObject):
 
     def edit_page(self) -> None:
         """*Pagina iniziale...*: its window; with OK the project is saved, as at the end of a step, so that the file and
-        the images beside it agree, and the images the page no longer uses go. While a step works on the project they
-        stay, and it is left to save."""
+        the images beside it agree, and the images the page no longer uses go. They stay when it cannot be saved, which a
+        message says, and while a step works on the project: it is left to save."""
         from .site_page_dialog import SitePageDialog
 
         w, pane, doc = self.window, self.pane, self.window.doc
@@ -1518,10 +1518,14 @@ class WebPublishing(QObject):
         finally:
             dialog.deleteLater()
         if accepted and doc.meta.get(site_page.KEY) is not before:
-            if doc.path is None or w.runner.busy or not w._save_step():
+            if doc.path is None or w.runner.busy:
                 w.setWindowModified(True)
-            else:
+            elif (problem := w._save_problem()) is None:
                 site_page.remove_unused(doc, doc.meta[site_page.KEY])
+            else:
+                message(w, "critical", tr("Pagina iniziale"),
+                        tr("La pagina è nel progetto ma non ancora sul disco: il salvataggio non è riuscito ({0}). "
+                           "Salva di nuovo il progetto prima di chiuderlo.", problem))
         pane.read_record()
 
     # --------------------------------------------------------------- build
@@ -1552,7 +1556,7 @@ class WebPublishing(QObject):
             w._warn(str(exc))
             return False
         # the page that presents the site, as it is now: it may be changed in the window while the site is built
-        page, page_state = site_page.normalise(doc.meta.get(site_page.KEY)), site.page_state(doc)
+        page, page_state = site_page.normalise(doc.meta.get(site_page.KEY)), site.page_state(doc, sources)
         rows = None  # the records read here, in the thread of the window
         if o.get("records"):
             if pane.pa is None:

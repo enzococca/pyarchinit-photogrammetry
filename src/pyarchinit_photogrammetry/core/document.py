@@ -63,9 +63,14 @@ class Document:
         return self._path
 
     @property
+    def files_path(self) -> Path:
+        """Where the files folder of the project is, or would be: asking makes no folder beside a saved project."""
+        return self._path.with_name(self._path.name + ".files") if self._path is not None else self.files_dir
+
+    @property
     def files_dir(self) -> Path:
         if self._path is not None:
-            d = self._path.with_name(self._path.name + ".files")
+            d = self.files_path
         else:
             if self._tmp is None:
                 self._tmp = tempfile.TemporaryDirectory(prefix="ppg_")
@@ -247,11 +252,15 @@ class Document:
                 new = new.with_suffix(".ppg")
             if new != self._path:
                 old_files = self.files_dir
-                self._path = new
-                new_files = self.files_dir
-                if old_files.exists() and old_files.resolve() != new_files.resolve():
-                    shutil.copytree(old_files, new_files, dirs_exist_ok=True)
-                    self._repoint(old_files.resolve(), new_files)
+                before, self._path = self._path, new
+                try:
+                    new_files = self.files_dir
+                    if old_files.exists() and old_files.resolve() != new_files.resolve():
+                        shutil.copytree(old_files, new_files, dirs_exist_ok=True)
+                        self._repoint(old_files.resolve(), new_files)
+                except Exception:  # no place for its files there: the project stays where it was, to save elsewhere
+                    self._path = before
+                    raise
         if self._path is None:
             raise ValueError("save() needs a path for a new document")
         self._settle_ties()
@@ -299,6 +308,10 @@ class Document:
         self.chunks = [Chunk.from_dict(c, document=self) for c in data.get("chunks", [])]
         self._drop_missing_versions()
         self._settle_ties()
+        if self.meta.get("site_page"):  # the texts of chunks gone dropped too, for the same reason
+            from ..io.site_page import prune as prune_page
+
+            prune_page(self)
         if self.meta.get("chunk_groups"):  # keys of chunks gone dropped (a later chunk with the key joins no group)
             from .groups import prune
 

@@ -24,12 +24,16 @@ from __future__ import annotations
 
 import hashlib
 import html
+import logging
 import re
 import shutil
 import uuid
+import warnings
 from datetime import date
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+log = logging.getLogger("pyarchinit_photogrammetry")
 
 KEY = "site_page"  # ``document.meta[KEY]``: the content of the page; the name of the folder of its images as well
 THEMES = ("light", "warm")
@@ -180,7 +184,8 @@ def _file(value) -> str:
 
 
 def normalise(data: dict | None) -> dict:
-    """The content of the page with every key present and nothing else: a value of the wrong type is dropped."""
+    """The content of the page with every key present and nothing else: a value of the wrong type is dropped.
+    ``turned_off``: the user turned the page off by hand, for the window that fills it in; never published."""
     data = data if isinstance(data, dict) else {}
     accent = _string(data.get("accent")).lower()
     people = [p for p in data.get("people") or [] if isinstance(p, dict)] \
@@ -191,6 +196,7 @@ def normalise(data: dict | None) -> dict:
     surveys = data.get("surveys") if isinstance(data.get("surveys"), dict) else {}
     return {
         "enabled": data.get("enabled") is True,
+        "turned_off": data.get("turned_off") is True and data.get("enabled") is not True,
         **{key: _languages(data.get(key)) for key in TEXTS},
         "hero": _file(data.get("hero")), "hero_is_reconstruction": data.get("hero_is_reconstruction") is True,
         "logo": _file(data.get("logo")),
@@ -228,8 +234,9 @@ def names_public(page: dict | None) -> dict:
 
 # ---------------------------------------------------------------------------------------------- the images
 def image_folder(document) -> Path:
-    """Where the images of the page are kept, in the project's files folder (made by the first :func:`add_image`)."""
-    return document.files_dir / KEY
+    """Where the images of the page are kept, in the project's files folder (made by the first :func:`add_image`,
+    never by asking where it is)."""
+    return document.files_path / KEY
 
 
 def _clean(src: Path, stem: Path, side: int) -> Path:
@@ -244,8 +251,13 @@ def _clean(src: Path, stem: Path, side: int) -> Path:
     if src.suffix.lower() in (".svg", ".svgz") or looks_active(src):
         raise ValueError(f"{src.name}: an SVG can hold scripts and is never published; save it as PNG and use that")
     try:
-        with Image.open(src) as im:
-            kind = im.format
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(src) as im:
+                kind = im.format
+    except (Image.DecompressionBombWarning, Image.DecompressionBombError) as e:
+        raise ValueError(f"{src.name}: the image is too large, the limit is {Image.MAX_IMAGE_PIXELS // 1_000_000} "
+                         "megapixels; reduce it and choose it again") from e
     except Exception as e:  # noqa: BLE001 - whatever Pillow raises on a file it cannot open
         raise ValueError(f"{src.name}: image not readable ({type(e).__name__}); use a JPEG, PNG or WebP") from e
     if kind not in FORMATS:
@@ -273,11 +285,30 @@ def image_names(page: dict) -> set[str]:
 
 
 def remove_unused(document, page: dict) -> None:
-    """The images made by :func:`add_image` that ``page`` no longer names taken out of the project: no other file."""
+    """The images made by :func:`add_image` that ``page`` no longer names taken out of the project: no other file. One
+    that cannot be deleted stays, said in the log."""
     folder, used = image_folder(document), image_names(page)
-    for f in folder.iterdir() if folder.is_dir() else ():
+    for f in list(folder.iterdir()) if folder.is_dir() else ():
         if _ADDED.fullmatch(f.name) and f.name not in used and not f.is_dir():
-            f.unlink(missing_ok=True)
+            try:
+                f.unlink(missing_ok=True)
+            except OSError as exc:
+                log.warning("image of the page not deleted: %s (%s)", f.name, exc)
+
+
+def removed_chunks(document) -> list:
+    """The chunks removed in this session that can still come back with Modifica > Annulla."""
+    return [c for r in document.removals if getattr(r, "kind", "") == "chunks" and r.state == "removed"
+            for c in r.chunks]
+
+
+def prune(document) -> None:
+    """On open, the surveys of chunks no longer in the project dropped from the page: a chunk made later can have the
+    key of one of them."""
+    page, keys = document.meta.get(KEY), {str(c.key) for c in document.chunks}
+    surveys = page.get("surveys") if isinstance(page, dict) else None
+    if isinstance(surveys, dict) and set(surveys) - keys:
+        document.meta[KEY] = {**page, "surveys": {k: v for k, v in surveys.items() if k in keys}}
 
 
 def add_image(document, src) -> str:
@@ -445,7 +476,7 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
     chunks = list(manifest.get("chunks") or [])
     keys = [str(c["key"] if "key" in c else c.get("label", "")) for c in chunks]
     for key, line in page["surveys"].items():
-        if key not in keys and any(line[lang].strip() for lang in LANGUAGES):  # a date alone, proposed, is no loss
+        if key not in keys and any(line[lang].strip() for lang in LANGUAGES):  # a date alone is no loss
             notes.append(f"page: the text of the survey {_scrub(key, roots)!r} is left out, "
                          "the site has no such survey")
     for key in dict.fromkeys(keys):
