@@ -619,7 +619,7 @@ def _grid_affine(s: Sheet) -> tuple:
     cx, cy = (float(v) for v in s.centre)
     if s.kind == "elevation":
         return 1.0, 0.0, _affine(s.transform)[2], 0.0, 1.0, -cy
-    t = math.radians(float(s.north) if _has_grid_north(s) else grid_north(s.transform))
+    t = math.radians(float(s.north) if _has_north(s) else grid_north(s.transform))
     a, b = math.cos(t), math.sin(t)
     return a, -b, -(a * cx - b * cy), b, a, -(b * cx + a * cy)
 
@@ -1044,6 +1044,8 @@ def _make_folder(folder: Path, made: list) -> None:
     missing = []
     while not folder.exists():
         missing.append(folder)
+        if folder.parent == folder:  # a drive or a share that is not there: mkdir says so
+            break
         folder = folder.parent
     for f in reversed(missing):
         try:

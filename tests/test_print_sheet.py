@@ -592,6 +592,22 @@ def test_hidden_crosses_are_turned_as_the_arrow_and_do_not_move_with_the_coordin
         assert any(math.dist(c, p) < 0.2 for p in found[0])
 
 
+@pytest.mark.parametrize("crs", ["", BLOCK.crs])
+def test_hidden_crosses_follow_any_arrow_drawn(crs):
+    """A local frame with a known north too: its axes are not told apart from it."""
+    a = math.radians(20)
+    turn = (math.cos(a), -math.sin(a), 0, math.sin(a), math.cos(a), 0) if crs else None
+    s = replace(PLAN, centre=(1.2, 3.4), north=20.0, show_coordinates=False, transform=turn, block=replace(BLOCK, crs=crs))
+    plan = ps.layout(s)
+    x, y, w, h = plan.area
+    lines = [i for i in plan.items if isinstance(i, ps.Line)
+             and math.dist(((i.x1 + i.x2) / 2, (i.y1 + i.y2) / 2), (x + w / 2, y + h / 2)) < 0.01]
+    angles = sorted({round(math.degrees(math.atan2(i.x2 - i.x1, i.y1 - i.y2)) % 180, 3) for i in lines})
+    assert angles == [20.0, 110.0]
+    free = replace(s, north=None, transform=None)  # no arrow: the axes of the frame
+    assert ps._grid_affine(free)[:2] == pytest.approx((1, 0))
+
+
 @pytest.mark.parametrize("language,note", [("it", "altezze relative"), ("en", "relative heights")])
 @pytest.mark.parametrize("base", [12.4, 412.4, -3.17])
 def test_hidden_heights_are_relative_and_distances_stay(tmp_path, language, note, base):
@@ -905,6 +921,28 @@ def test_a_failed_writing_removes_the_folders_it_made(tmp_path):
         ps.write([PLAN], [other()], tmp_path / "new" / "deeper" / "a.pdf", 30)
     assert sorted(p.name for p in tmp_path.rglob("*")) == ["mine.txt", "new", "there"]
     assert ps.write([PLAN], [view(PLAN, 30)], tmp_path / "x" / "y" / "a.pdf", 30).exists()
+
+
+@pytest.mark.parametrize("folder", ["Z:\\tavole\\nuove", "Z:\\", "\\\\server\\share\\tavole"])
+def test_a_drive_that_is_not_there(folder):
+    """The folder above the root of a drive is the root itself."""
+    from pathlib import PureWindowsPath
+
+    asked = []
+
+    class Gone(PureWindowsPath):
+        def exists(self):
+            asked.append(self)
+            assert len(asked) < 20, "it never ends"
+            return False
+
+        def mkdir(self):
+            raise FileNotFoundError(2, "no such drive", str(self))
+
+    made = []
+    with pytest.raises(FileNotFoundError):
+        ps._make_folder(Gone(folder), made)
+    assert not made
 
 
 def test_a_symbolic_link_is_written_through(tmp_path):
