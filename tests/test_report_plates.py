@@ -115,22 +115,15 @@ def test_a_missing_and_a_broken_plate_are_left_out_and_said(doc, tmp_path):
     pdf = _read(generate_pdf_report(doc, tmp_path / "it.pdf", language="it", left_out=out))
     assert [p for p in _sizes(pdf) if p != (210, 297)] == [(841, 594)]
     text = _text(pdf.pages[0])
-    assert "«Alfa»: il file della sua immagine non c'è" in text and "«Beta»: il file della sua immagine non si può leggere" in text
+    assert "Tavola 1 non inserita, «Alfa»: il file della sua immagine non c'è" in text
+    assert "Tavola 2 non inserita, «Beta»: non si può leggere" in text
     assert "Gamma" not in text and [(p.name, p.missing) for p in out] == [("Alfa", True), ("Beta", False)]
     text = _text(_read(generate_pdf_report(doc, tmp_path / "en.pdf", language="en")).pages[0])
-    assert "“Alfa”: the file of its image is missing" in text and "“Beta”: the file of its image cannot be read" in text
+    assert "Plate 1 left out, “Alfa”: the file of its image is missing" in text and "“Beta”: it cannot be read" in text
     (pp.folder(doc) / third["image"]).unlink()
     pdf = _read(generate_pdf_report(doc, tmp_path / "none.pdf", language="it"))
     assert set(_sizes(pdf)) == {(210, 297)} and "«Gamma»" in _text(pdf.pages[0])
     assert "Tavole" not in [m.title for _l, m in _marks(pdf.outline)]
-
-
-def test_a_plate_of_another_version_does_not_stop_the_report(doc, tmp_path):
-    _three(doc)
-    doc.meta[pp.KEY][0]["sheet"]["paper"] = "B1"
-    out = []
-    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out))
-    assert _sizes(pdf)[-2:] == [(420, 297), (841, 594)] and [p.name for p in out] == ["Alfa"]
 
 
 def test_without_the_plates_the_report_is_as_before(doc, tmp_path):
@@ -153,15 +146,65 @@ def test_with_plates_it_is_printed_as_large_as_it_is(doc, tmp_path):
 
 
 def test_hidden_coordinates_stay_hidden(doc, tmp_path):
-    _add(doc, "Alfa", show_coordinates=False, centre=(413579.0, 4587654.0))
-    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it"))
-    everything = " ".join(_text(p) for p in pdf.pages) + str([m.title for _l, m in _marks(pdf.outline)]) + str(pdf.metadata)
+    """The kept sheet has the true centre and system also when the plate hides them: nothing of it is written, not even
+    for a plate that cannot be drawn."""
+    import base64
+
+    place = {"show_coordinates": False, "centre": (413579.0, 4587654.0)}
+    _add(doc, "Alfa", **place)
+    lost = _add(doc, "Beta", "A3", **place)
+    (pp.folder(doc) / lost["image"]).unlink()
+    assert "413579" in str(pp.entries(doc)[0]["sheet"]) and "32633" in str(pp.entries(doc)[0]["sheet"])
+    out = []
+    raw = generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out).read_bytes()
+    pdf = _read(tmp_path / "r.pdf")
+    streams = [o.get_object() for o in (pypdf.generic.IndirectObject(n, 0, pdf) for n in range(1, pdf.trailer["/Size"]))]
+    drawn = b"".join(o.get_data() for o in streams if isinstance(o, pypdf.generic.StreamObject) and o.get("/Subtype") != "/Image")
     page = generate_report(doc, tmp_path / "r.html", language="it").read_text("utf-8")
-    for text in (everything, re.sub(r"base64,[^']+", "", page)):
-        assert "Alfa" in text
-        for hidden in ("32633", "4135", "413.5", "45876", "4.587", "4 587"):
+    pictures = [base64.b64decode(b) for b in re.findall(r"base64,([^']+)", page)]
+    texts = (" ".join(_text(p) for p in pdf.pages) + str([m.title for _l, m in _marks(pdf.outline)]) + str(pdf.metadata),
+             raw.decode("latin-1"), drawn.decode("latin-1"), re.sub(r"base64,[^']+", "", page), str(out),
+             "".join(b.decode("latin-1") for b in pictures))
+    assert "Alfa" in texts[0] and "Beta" in texts[0] and "Alfa" in texts[3] and "Beta" in texts[3]
+    for text in texts:
+        for hidden in ("32633", "413579", "413.579", "413 579", "4587654", "4.587.654", "4 587 654", lost["image"]):
             at = text.find(hidden)
             assert at < 0, text[max(at - 30, 0):at + 30]
+
+
+BROKEN = {"un testo": lambda e: "un testo", "niente": lambda e: None, "senza foglio": lambda e: {**e, "sheet": 5},
+          "dpi": lambda e: {**e, "dpi": "tanti"}, "dpi infiniti": lambda e: {**e, "dpi": float("inf")},
+          "dpi zero": lambda e: {**e, "dpi": -3}, "immagine": lambda e: {**e, "image": "../../foto.jpg"},
+          **{f"{k}={v!r}": (lambda e, k=k, v=v: {**e, "sheet": {**e["sheet"], k: v}}) for k, v in (
+              ("paper", "B1"), ("paper", ["A4"]), ("scale", "x"), ("scale", None), ("centre", "qui"), ("block", [1]),
+              ("legend", {"colours": 3}), ("kind", {}), ("transform", "abc"), ("show_coordinates", "no"))}}
+
+
+@pytest.mark.parametrize("what", list(BROKEN))
+def test_broken_values_leave_out_that_plate_with_its_number(doc, tmp_path, what):
+    _three(doc)
+    plates = doc.meta[pp.KEY]
+    plates[1] = BROKEN[what](plates[1])
+    out = []
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out))
+    assert _sizes(pdf)[-1] == (841, 594) and (420, 297) not in _sizes(pdf)
+    assert [p.number for p in out] == [2] and "Tavola 2 non inserita" in _text(pdf.pages[0])
+    page = generate_report(doc, tmp_path / "r.html", language="en").read_text("utf-8")
+    assert "Plate 2 left out" in page and "Gamma - A1, 1:50" in page
+
+
+def test_a_list_of_plates_that_is_none(doc, tmp_path):
+    for value in ("testo", 7, {"a": 1}, [None]):
+        doc.meta[pp.KEY] = value
+        assert set(_sizes(_read(generate_pdf_report(doc, tmp_path / "r.pdf")))) == {(210, 297)}
+
+
+def test_a_name_that_is_no_text(doc, tmp_path):
+    _three(doc)
+    doc.meta[pp.KEY][0]["name"] = {"a": 1}
+    doc.meta[pp.KEY][1]["name"] = "due\nrighe"
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf"))
+    assert [m.title for _l, m in _marks(pdf.outline)][-3:] == ["1", "due righe", "Gamma"]
 
 
 def test_cancelled_in_the_plates_nothing_is_written(doc, tmp_path):
@@ -217,7 +260,7 @@ def test_the_command_takes_them_unless_told(doc, tmp_path):
     args = ["report", str(doc.path), "--lang", "it", "--chunk", "Saggio 1", "--pdf", str(pdf), "--html", str(html)]
     res = CliRunner().invoke(app, args)
     assert res.exit_code == 0, res.output
-    assert "Alfa" in res.output and _sizes(_read(pdf))[-1] == (841, 594) and "Tavole" in html.read_text("utf-8")
+    assert "plate 1 left out: Alfa" in res.output and _sizes(_read(pdf))[-1] == (841, 594) and "Tavole" in html.read_text("utf-8")
     res = CliRunner().invoke(app, [*args, "--no-plates"])
     assert res.exit_code == 0, res.output
     assert "Alfa" not in res.output and _sizes(_read(pdf))[-1] == (210, 297) and "Tavole" not in html.read_text("utf-8")
@@ -277,7 +320,7 @@ def test_the_tick_is_on_with_plates_and_the_message_names_those_left_out(window,
     (pp.folder(doc) / first["image"]).unlink()
     window.generate_pdf_report()
     window.runner.wait()
-    assert len(window.told) == 1 and "Alfa" in window.told[0] and len(window.opened) == 2
+    assert len(window.told) == 1 and "1. Alfa: il file non c'è" in window.told[0] and len(window.opened) == 2
     _field(monkeypatch, plates=False)
     window.generate_pdf_report()
     window.runner.wait()

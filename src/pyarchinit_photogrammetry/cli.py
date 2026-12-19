@@ -2438,7 +2438,7 @@ def report(project: Path,
         target = chunks[0] if chunks else doc
         typer.echo(str(generate_report(target, html, language=language, plates=plates, left_out=out)))
     for p in dict.fromkeys(out):
-        typer.echo(f"plate left out: {p.name} ({'its image is missing' if p.missing else 'its image cannot be read'})", err=True)
+        typer.echo(f"plate {p.number} left out: {p.name} ({'its image is missing' if p.missing else 'it cannot be read'})", err=True)
 
 
 @app.command()

@@ -3,8 +3,9 @@ own paper, drawn as *Stampa vista* draws it, in the HTML page an image of it wit
 
 They belong to the project, not to a chunk: the report of a project has them unless told otherwise, that of a chunk alone
 only when asked. A plate whose image is missing or cannot be read is left out, the report says so in its own language and
-the caller is told; the rest of the report is made. A report adds nothing to what a plate says: its name, its paper, its
-scale, never where it is."""
+the caller is told; the rest of the report is made. A report adds nothing to what a plate says but its name, its paper
+and its scale: the sheet kept in the project has the true place also when the plate hides it, so no other value of it is
+ever written, nor the words of an error about it."""
 from __future__ import annotations
 
 import io
@@ -23,8 +24,10 @@ QUALITY = 85
 
 @dataclass(frozen=True)
 class LeftOut:
-    """A plate that is not in the report: ``missing`` when its file is not there, else it cannot be read."""
+    """A plate that is not in the report: its ``number`` in the list of the project, from 1, its name (it may have none);
+    ``missing`` when its file is not there, else it cannot be read."""
 
+    number: int
     name: str
     missing: bool
 
@@ -38,17 +41,26 @@ class Plates:
     left_out: list[LeftOut]
 
     def notes(self, w: Words) -> list[str]:
-        return [w("plate_missing" if p.missing else "plate_broken", p.name) for p in self.left_out]
+        return [w("plate_left_out", p.number, w("plate_named", p.name) if p.name else "",
+                  w("plate_missing" if p.missing else "plate_broken")) for p in self.left_out]
 
 
-def _name(entry: dict) -> str:
-    return str(entry.get("name") or "")
+def _name(entry) -> str:
+    """The name of a plate on one line; "" when it has none that is a text."""
+    name = entry.get("name") if isinstance(entry, dict) else None
+    return " ".join(name.split()) if isinstance(name, str) else ""
 
 
 def _open(document, entry: dict) -> tuple:
     """The sheet of a plate, its image and their resolution; ``ValueError`` or the like when it cannot be drawn."""
+    if not isinstance(entry["sheet"].get("block") or {}, dict):
+        raise ValueError("block")
     sheet = print_plates.sheet_of(document, entry)
+    if not isinstance(sheet.show_coordinates, bool):  # whether they are hidden is not known
+        raise ValueError("show_coordinates")
     dpi = float(entry.get("dpi") or print_sheet.default_dpi(sheet.paper))
+    if not 1 <= dpi <= 2400:
+        raise ValueError("dpi")
     w, h = print_sheet.pixels(sheet, dpi)
     if w * h > print_sheet.MAX_PIXELS:
         raise ValueError(f"{w} x {h} pixels are too many")
@@ -65,17 +77,22 @@ def choose(target, plates: bool | None = None, progress=None) -> Plates | None:
     if document is None or not (not chunk if plates is None else plates):
         return None
     progress = as_progress(progress)
-    out, entries = Plates(document, [], []), print_plates.entries(document)
-    for n, entry in enumerate(entries):
-        progress(n / len(entries), f"Report: plate {_name(entry)}")
+    known, listed = print_plates.entries(document), document.meta.get(print_plates.KEY)
+    listed = listed if isinstance(listed, list) else []
+    out = Plates(document, [], [])
+    for n, entry in enumerate(listed):
+        progress(n / len(listed), f"Report: plate {_name(entry) or n + 1}")
         try:
+            if entry not in known:
+                raise TypeError("not a plate")
             print_sheet.layout(_open(document, entry)[0])
         except Exception as exc:  # noqa: BLE001 - the report goes on without it
-            log.warning("report: plate %r left out: %s", _name(entry), exc)
-            out.left_out.append(LeftOut(_name(entry), print_plates.size_on_disk(document, entry) is None))
+            log.warning("report: plate %d left out (%s)", n + 1, type(exc).__name__)
+            missing = entry in known and print_plates.size_on_disk(document, entry) is None
+            out.left_out.append(LeftOut(n + 1, _name(entry), missing))
         else:
             out.entries.append(entry)
-    return out if entries else None
+    return out if listed else None
 
 
 def draw(pdf, plates: Plates, progress=None) -> None:
@@ -106,7 +123,7 @@ def _figure(document, entry: dict, w: Words) -> Figure:
     data = io.BytesIO()
     page.save(data, "JPEG", quality=QUALITY)
     scale = "" if print_sheet._unscaled(sheet) else ", " + print_sheet._ratio(w, print_sheet._scale(sheet))
-    return Figure(data.getvalue(), "image/jpeg", page.width, page.height, f"{_name(entry)} - {sheet.paper}{scale}")
+    return Figure(data.getvalue(), "image/jpeg", page.width, page.height, f"{_name(entry) or w('plate')} - {sheet.paper}{scale}")
 
 
 def section(plates: Plates, w: Words, progress=None) -> Section:

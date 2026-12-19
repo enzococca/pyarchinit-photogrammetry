@@ -3734,8 +3734,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
     def _tell_plates_left_out(self, plates: list) -> None:
         """The message for the plates a report could not take."""
         if plates:
-            names = "\n".join("- " + (tr("{0}: il file non c'è", p.name) if p.missing else
-                                      tr("{0}: il file non si può leggere", p.name)) for p in plates)
+            names = "\n".join(tr("{0}. {1}: il file non c'è", p.number, p.name) if p.missing else
+                              tr("{0}. {1}: non si può leggere", p.number, p.name) for p in plates)
             self._warn(tr("Il rapporto è scritto, senza queste tavole:") + "\n" + names)
 
     def generate_pdf_report(self) -> None:
