@@ -1,6 +1,7 @@
 """The plan and the elevations drawn at print resolution for a plate (gui.view_prints)."""
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -874,3 +875,110 @@ def test_a_large_overlay_is_cut_to_the_page(make_view, tmp_path, monkeypatch):
     for x, y in ((0.505, 0.505), (1.205, 0.905)):
         c, r = _at(sheet, 127, X0 + x, Y0 - y)
         assert _near(img[int(r), int(c)], rgba[int((y + 10) / 0.01), int((x + 10) / 0.01), :3], 12)
+
+
+@pytest.mark.parametrize("crs, it, en", [
+    ("EPSG:32633+3855", "EGM2008 (EPSG:3855)", "EGM2008 (EPSG:3855)"), ("EPSG:32633", "", ""), (None, "", ""), ("LOCAL", "", ""),
+    ("EPSG:4979", "sopra l'ellissoide WGS 84", "above the ellipsoid WGS 84"), ("not a system", "", "")])
+def test_heights_are_named_only_when_they_are_known(make_view, crs, it, en):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = make_view()
+    v.show_frame((12.0, 43.0, 12.001, 43.001) if crs == "EPSG:4979" else (X0, Y0, X0 + 20, Y0 + 10), 1e-5 if crs == "EPSG:4979" else 0.05)
+    s = vp.shown(v, crs=crs)
+    assert (s.heights_text("it"), s.heights_text("en")) == (it, en)
+    if crs != "EPSG:4979":
+        assert vp.shown(v, crs=crs, elevation={"id": "e", "v_is_height": True}).heights_text("it") == it
+        assert vp.shown(v, crs=crs, elevation={"id": "e", "v_is_height": False}).heights_text("it") == ""
+
+
+def _values(make_view, tmp_path, kind, z=None, crs=UTM, **attrs):
+    if z is None:
+        z = np.add.outer(np.zeros(60), np.linspace(100.0, 104.0, 80))
+    path = tmp_path / f"{kind}.tif"
+    with rasterio.open(path, "w", driver="GTiff", height=z.shape[0], width=z.shape[1], count=1, dtype="float32", crs=crs,
+                       transform=from_origin(X0, Y0, 0.05, 0.05), nodata=float("nan")) as dst:
+        dst.write(z.astype(np.float32), 1)
+    v = make_view()
+    for k, a in attrs.items():
+        setattr(v, k, a)
+    v.load(path, kind)
+    return v
+
+
+RAMPS = [("dem", "Quota", "Elevation", "m"), ("diff", "Differenza di quota", "Height difference", "m"),
+         ("sigma", "Precisione del DEM (σ)", "Precision of the DEM (σ)", "m"), ("slope", "Pendenza", "Slope", "°"),
+         ("index", "Indice «index»", "Index «index»", ""), ("calc", "Calcolatore raster «calc»", "Raster calculator «calc»", ""),
+         ("thermal", "Temperatura", "Temperature", "°C"),
+         ("thermal_anomaly", "Scarto di temperatura", "Temperature deviation", "°C"), ("svf", "Sky-view factor", "Sky-view factor", ""),
+         ("openness_pos", "Openness positiva", "Positive openness", "°"), ("slrm", "Rilievo locale (SLRM)", "Local relief (SLRM)", "m")]
+
+
+@pytest.mark.parametrize("kind, it, en, unit", RAMPS)
+def test_a_raster_of_values_has_the_legend_of_the_view(make_view, tmp_path, kind, it, en, unit):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    z = np.add.outer(np.zeros(60), np.linspace(*{"svf": (0.2, 0.9), "openness_pos": (60, 110), "index": (-0.2, 0.8)}.get(kind, (0, 40)), 80))
+    v = _values(make_view, tmp_path, kind, z)
+    sheet = _sheet(v, 20)
+    lg = sheet.legend
+    assert lg == vp.shown(v).legend and sheet.show_legend
+    assert lg.name == (it, en) and lg.unit == unit and lg.low < lg.high and lg.heights == (kind == "dem") and not lg.labels
+    # the colours are those of the image, at the values they stand for
+    img = _image(v, sheet, 120)
+    cols = np.array([[int(c[k:k + 2], 16) for k in (1, 3, 5)] for c in lg.colours])
+    for c in (20, 40, 60):
+        x, y = _at(sheet, 120, X0 + (c + 0.5) * 0.05, Y0 - 1.5)
+        t = (z[0, c] - lg.low) / (lg.high - lg.low) * (len(cols) - 1)
+        want = [np.interp(t, np.arange(len(cols)), cols[:, k]) for k in range(3)]
+        if kind != "dem":  # shaded there
+            assert _near(img[int(y), int(x)], want, 8)
+
+
+def test_classes_have_their_patches(make_view, tmp_path):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+    from pyarchinit_photogrammetry.gui.image_views import ZONE_COLORS
+
+    v = _values(make_view, tmp_path, "zones", np.repeat(np.arange(0, 4), 20)[None].repeat(60, 0).astype(float))
+    lg = vp.shown(v).legend
+    assert lg.name == ("Zone «zones»", "Zones «zones»") and lg.labels == (("Zona 1", "Zone 1"), ("Zona 2", "Zone 2"), ("Zona 3", "Zone 3"))
+    assert lg.colours == tuple("#%02x%02x%02x" % c for c in ZONE_COLORS[:3])
+    assert vp.shown(v, classes=["basso", "medio", "alto"]).legend.labels == ("basso", "medio", "alto")
+    lg = vp.shown(_values(make_view, tmp_path, "aspect", np.full((60, 80), 45.0))).legend
+    assert [a for a, _b in lg.labels] == ["N", "NE", "E", "SE", "S", "SO", "O", "NO", "piano"] and lg.labels[5][1] == "SW"
+    lg = vp.shown(_values(make_view, tmp_path, "coverage", np.full((60, 80), 4.0))).legend
+    assert lg.labels == ("0", "1", "2", "3–4", "5–8", "≥ 9")
+
+
+def test_no_legend_without_values(make_view, tmp_path):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300), from_origin(X0, Y0, 0.005, 0.005)))
+    assert vp.shown(v).legend is None
+    assert vp.shown(_values(make_view, tmp_path, "multi_hillshade", np.random.default_rng(0).random((60, 80)))).legend is None
+    v = _values(make_view, tmp_path, "dem")
+    v.set_raster_opacity(0.5)  # paler on the paper, and in the legend
+    full = vp.shown(_values(make_view, tmp_path, "dem")).legend
+    assert int(vp.shown(v).legend.colours[0][1:3], 16) == pytest.approx((int(full.colours[0][1:3], 16) + 255) / 2, abs=1)
+    v.set_raster_visible(False)
+    assert vp.shown(v).legend is None
+
+
+def test_heights_in_feet_say_so(make_view, tmp_path):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    assert vp.shown(_values(make_view, tmp_path, "dem", crs="EPSG:2263")).legend.unit == "ft"
+    assert vp.shown(_values(make_view, tmp_path, "slope", crs="EPSG:2263")).legend.unit == "°"
+
+
+def test_a_legend_of_other_colours_is_refused(make_view, tmp_path):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = _values(make_view, tmp_path, "index", np.add.outer(np.zeros(60), np.linspace(-0.2, 0.8, 80)))
+    sheet = _sheet(v, 20)
+    v.palette = "viridis" if v.palette != "viridis" else "magma"
+    v.load(v.path, "index")
+    with pytest.raises(ValueError):
+        vp.plan_source(v, sheet, 50)
+    _image(v, dataclasses.replace(sheet, show_legend=False), 50)
+    _image(v, dataclasses.replace(sheet, legend=dataclasses.replace(vp.shown(v).legend, name="NDVI")), 50)  # a name is free

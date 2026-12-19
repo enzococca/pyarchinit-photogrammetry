@@ -3,6 +3,7 @@ hidden coordinates, long texts, an interrupted writing."""
 from __future__ import annotations
 
 import io
+import json
 import math
 import os
 import re
@@ -984,3 +985,112 @@ def test_the_arrays_are_not_changed_and_progress_goes_up(tmp_path):
     ps.write([PLAN], [strips], tmp_path / "a.pdf", 40, lambda f, m: seen.append(f))
     assert seen == sorted(seen) and seen[-1] == 1.0
     assert all(np.array_equal(a, b) for (_t, a), b in zip(strips, copies))
+
+
+# ---------------------------------------------------------------------------------------------------- the legend
+RAMP = ps.Legend(name=("Quota", "Elevation"), unit="m", colours=tuple("#%02x%02x%02x" % (i * 2, 100, 255 - i * 2) for i in range(96)),
+                 low=2481.37, high=2489.12, heights=True)
+ZONES = ps.Legend(name="Zone «NDVI»", colours=("#d6604d", "#f7cb78", "#b2df8a"), labels=("Zona 1: 0,1 - 0,3", "Zona 2: 0,3 - 0,5", "Zona 3"))
+
+
+def _block_boxes(s):
+    """The boxes of the texts of the title block."""
+    _x, y, _w, h = ps.drawing_area(s)
+    return [(t.x, t.y - 0.73 * t.size * MM, t.x + ps.text_width(t.text, t.size, t.bold), t.y + 0.1 * t.size * MM, t.text)
+            for t in ps.layout(s).items if isinstance(t, ps.Text) and t.y > y + h + 5.5]
+
+
+@pytest.mark.parametrize("paper, landscape", [("A4", False), ("A4", True), ("A3", True), ("A1", True)])
+@pytest.mark.parametrize("language, name, text", [("it", "Quota (m)", "2482"), ("en", "Elevation (m)", "2482")])
+def test_the_bar_of_a_legend(tmp_path, paper, landscape, language, name, text):
+    s = replace(PLAN, paper=paper, landscape=landscape, language=language, legend=RAMP)
+    page = read_pdf(ps.write([s], [view(s, 30)], tmp_path / "a.pdf", 30))[0]
+    shown = [t[0] for t in page["texts"]]
+    assert name in shown
+    ticks = {t[0] for t in page["texts"] if re.fullmatch(r"248\d", t[0])}
+    assert text in ticks and 3 <= len(ticks) <= 5
+    items = ps.layout(s).items
+    bars = [i for i in items if isinstance(i, ps.Rect) and i.fill and i.stroke is None]
+    assert [("#%02x%02x%02x" % i.fill) for i in bars] == list(RAMP.colours)
+    x0, x1 = bars[0].x, bars[0].x + bars[0].w
+    assert all(abs(i.x + i.w - x1) < 1e-6 for i in bars)  # each under the next: no hairline between them
+    for value in ticks:  # centred under its place on the bar
+        t = next(i for i in items if isinstance(i, ps.Text) and i.text == value)
+        mark = x0 + (float(value) - RAMP.low) / (RAMP.high - RAMP.low) * (x1 - x0)
+        assert abs(t.x + ps.text_width(t.text, t.size) / 2 - mark) < 0.05
+        assert any(isinstance(i, ps.Line) and abs(i.x1 - mark) < 0.01 and i.y1 > bars[0].y for i in items)
+    boxes = _block_boxes(s)
+    for i, a in enumerate(boxes):
+        assert a[2] <= ps.page_size(s)[0] - ps._margin(s) and a[3] <= ps.page_size(s)[1] - ps._margin(s)
+        for b in boxes[i + 1:]:
+            assert min(a[2], b[2]) - max(a[0], b[0]) < 0.05 or min(a[3], b[3]) - max(a[1], b[1]) < 0.05, (a, b)
+    off = replace(s, show_legend=False)
+    assert ps.layout(off) == ps.layout(replace(s, legend=None))
+
+
+@pytest.mark.parametrize("lo, hi", [(0, 10), (-0.27, 0.27), (0.2, 0.203), (-1e-3, 1e-3), (100, 100), (12.5, 998), (2481.37, 2489.12), (-90, 1e6)])
+def test_round_values_of_a_legend(lo, hi):
+    s = replace(PLAN, legend=replace(RAMP, low=lo, high=hi, heights=False, name="q"))
+    items = ps.layout(s).items
+    bars = [i for i in items if isinstance(i, ps.Rect) and i.fill and i.stroke is None]
+    ticks = [i for i in items if isinstance(i, ps.Line) and bars and abs(i.y1 - bars[0].y - bars[0].h) < 1e-6]
+    assert 3 <= len(ticks) <= 5 if hi > lo else len(ticks) == 1
+
+
+def test_the_legend_on_the_png(tmp_path):
+    s = replace(PLAN, paper="A4", legend=RAMP)
+    rgb, _info = rgb_of(ps.write([s], [view(s, 200)], tmp_path / "a.png", 200))
+    bars = [i for i in ps.layout(s).items if isinstance(i, ps.Rect) and i.fill and i.stroke is None]
+    f = 200 / 25.4
+    row = rgb[round((bars[0].y + bars[0].h / 2) * f)]
+    for i, j in zip(bars[2:-2:9], bars[3:-1:9]):
+        assert np.abs(row[int((i.x + j.x) / 2 * f)].astype(int) - i.fill).max() <= 4
+
+
+def test_hidden_heights_start_at_the_low_end_of_the_legend(tmp_path):
+    s = replace(PLAN, legend=RAMP, show_coordinates=False)
+    page = read_pdf(ps.write([s], [view(s, 30)], tmp_path / "a.pdf", 30))[0]
+    assert "248" not in words(page)
+    shown = [t[0] for t in page["texts"]]
+    assert "Quota dal limite inferiore (m)" in shown
+    assert [t for t in shown if re.fullmatch(r"0|\+\d", t)][:3] == ["0", "+2", "+4"]
+    again = ps.layout(replace(s, legend=replace(RAMP, low=RAMP.low + 0.4, high=RAMP.high + 0.4)))
+    assert again.items == ps.layout(s).items
+    other = replace(s, legend=replace(RAMP, heights=False, low=0.0, high=30.0, name="Pendenza", unit="°"))
+    assert "Pendenza (°)" in [i.text for i in ps.layout(other).items if isinstance(i, ps.Text)]
+
+
+@pytest.mark.parametrize("paper, landscape", [("A4", False), ("A4", True), ("A0", True)])
+def test_the_patches_of_a_legend(paper, landscape):
+    s = replace(PLAN, paper=paper, landscape=landscape, legend=ZONES)
+    items = ps.layout(s).items
+    texts = [i.text for i in items if isinstance(i, ps.Text)]
+    assert all(t in texts for t in (*ZONES.labels, ZONES.name))
+    fills = ["#%02x%02x%02x" % i.fill for i in items if isinstance(i, ps.Rect) and i.fill]
+    assert all(c in fills for c in ZONES.colours)
+    many = replace(s, legend=replace(ZONES, colours=("#d6604d",) * 90, labels=tuple(f"Zona {i} di un nome lungo" for i in range(90))))
+    items = ps.layout(many).items
+    texts = [i.text for i in items if isinstance(i, ps.Text)]
+    assert "…" in texts and "Zona 0 di un nome lungo" in texts and 4 <= sum(t.startswith("Zona") for t in texts) < 90
+    boxes = _block_boxes(many)
+    for i, a in enumerate(boxes):
+        assert a[2] <= ps.page_size(s)[0] - ps._margin(s) and a[3] <= ps.page_size(s)[1] - ps._margin(s)
+        for b in boxes[i + 1:]:
+            assert min(a[2], b[2]) - max(a[0], b[0]) < 0.05 or min(a[3], b[3]) - max(a[1], b[1]) < 0.05, (a, b)
+    assert ps.drawing_area(many)[3] > 0.5 * ps.page_size(many)[1]
+
+
+def test_a_legend_saved_as_plain_data():
+    from dataclasses import asdict
+
+    for lg in (RAMP, ZONES):
+        s = replace(PLAN, legend=lg)
+        d = json.loads(json.dumps(asdict(s)))
+        back = Sheet(**{**d, "block": TitleBlock(**d["block"])})
+        assert back.legend == lg and ps.layout(back).items == ps.layout(s).items
+
+
+@pytest.mark.parametrize("bad", [dict(colours=()), dict(low=float("nan")), dict(colours=("red",)), dict(high=0.0), dict(labels=("a",))])
+def test_a_legend_that_says_nothing_is_refused(bad):
+    with pytest.raises(ValueError):
+        ps.layout(replace(PLAN, legend=replace(RAMP, **bad)))

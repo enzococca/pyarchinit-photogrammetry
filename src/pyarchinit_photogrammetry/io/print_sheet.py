@@ -12,7 +12,7 @@ differ.
 What a plate never says: a scale on a perspective view, a north on anything but a plan, coordinates when they are
 hidden. Hidden, the names of the systems and the values of a plan are left out, its crosses are a net of round metres laid
 from the centre of the window (neither their place nor their spacing tells where the survey is), and the heights of an
-elevation start from 0 at the lowest mark. The files carry the title and the name of the program, nothing else.
+elevation start from 0 at the lowest mark, those of the legend of a DEM from 0 at the low end of its bar. The files carry the title and the name of the program, nothing else.
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import io
 import logging
 import math
 import os
+import re
 import stat
 import uuid
 import warnings
@@ -55,6 +56,7 @@ LOSSLESS_MAX = 40_000_000  # pixels (an A1 at 200 dpi, an A2 at 300): fpdf2 copi
 MAX_PIXELS = 170_000_000  # an A0 at 300 dpi; over it Pillow takes an image for an attack
 FIELD_LIMIT = 1000  # characters of a text of the title block, more than any paper shows
 NORTH_TOLERANCE = 0.1  # degrees between the arrow and the north of the grid
+LEGEND_MM = 62.0  # the legend of the colours in the title block
 BLOCK_LIMIT = 45.0  # mm: how high long texts can make the title block
 
 TEXT = {
@@ -70,6 +72,7 @@ TEXT = {
     "date": ("Data", "Date"),
     "crs": ("Sistema di riferimento", "Coordinate system"),
     "heights": ("Quote", "Heights"),
+    "from_low": ("Quota dal limite inferiore", "Height above the lower limit"),
 }
 
 
@@ -106,6 +109,29 @@ class TitleBlock:
 
 
 @dataclass(frozen=True)
+class Legend:
+    """What the colours of a raster of values stand for. ``name``: the quantity (or the pair of its names in Italian and
+    in English: the plate takes the one of its language). ``colours``: ``"#rrggbb"``, evenly spaced along the bar from
+    ``low`` to ``high``, in ``unit``; with ``labels`` (as many, each a text or a pair) the patches of classes instead.
+    ``heights``: the values are heights; when the coordinates are hidden they are written from ``low``."""
+
+    name: str | tuple = ""
+    unit: str = ""
+    colours: tuple = ()
+    low: float = 0.0
+    high: float = 1.0
+    labels: tuple = ()
+    heights: bool = False
+
+    def __post_init__(self):  # lists when read back from a project
+        def frozen(value):
+            return tuple(frozen(v) for v in value) if isinstance(value, (list, tuple)) else value
+
+        for key in ("name", "colours", "labels"):
+            object.__setattr__(self, key, frozen(getattr(self, key)))
+
+
+@dataclass(frozen=True)
 class Sheet:
     """A plate. ``kind``: ``plan`` (also the 3D from above), ``elevation`` (also sections and the 3D with a horizontal
     line of sight: ``x`` along the wall, ``y`` the height, in metres), ``ortho3d`` (an oblique orthographic view) or
@@ -116,7 +142,8 @@ class Sheet:
     ``transform``: from metres of the plane to the values of the grid, ``(a, b, c, d, e, f)`` with
     ``X = a x + b y + c`` and ``Y = d x + e y + f``; None when they are the same. A grid in feet, in degrees, or of a
     plan that is not north up; on an elevation it may only shift. ``grid`` draws the crosses and, unless ``show_coordinates`` is False, the values on the
-    frame. ``language``: ``it`` or ``en`` (default: that of the interface)."""
+    frame. ``language``: ``it`` or ``en`` (default: that of the interface). ``legend``: of a raster of values, in the
+    title block unless ``show_legend`` is False; a dictionary of its fields will do."""
 
     kind: str = "plan"
     paper: str = "A3"
@@ -129,6 +156,12 @@ class Sheet:
     show_coordinates: bool = True
     language: str | None = None
     transform: tuple | None = None
+    legend: Legend | None = None
+    show_legend: bool = True
+
+    def __post_init__(self):
+        if isinstance(self.legend, dict):
+            object.__setattr__(self, "legend", Legend(**self.legend))
 
 
 def _affine(transform) -> tuple:
@@ -156,6 +189,14 @@ def _check(s: Sheet) -> None:
         raise ValueError(f"paper: one of {', '.join(PAPERS)}, not {s.paper!r}")
     if s.language is not None and s.language not in LANGUAGES:
         raise ValueError(f"language: one of {', '.join(LANGUAGES)}, not {s.language!r}")
+    if _has_legend(s):
+        lg = s.legend
+        if not lg.colours or not all(isinstance(c, str) and re.fullmatch("#[0-9a-fA-F]{6}", c) for c in lg.colours):
+            raise ValueError("legend: its colours, as #rrggbb")
+        if lg.labels and len(lg.labels) != len(lg.colours):
+            raise ValueError("legend: a label for each colour")
+        if not lg.labels and not (_finite(lg.low, lg.high) and lg.low <= lg.high):
+            raise ValueError(f"legend: from a value to a higher one, not {lg.low!r}, {lg.high!r}")
     if s.kind == "perspective":
         return
     if isinstance(s.scale, bool) or not _finite(s.scale) or not SCALE_RANGE[0] <= float(s.scale) <= SCALE_RANGE[1]:
@@ -214,6 +255,10 @@ def _has_values(s: Sheet) -> bool:
 
 def _has_north(s: Sheet) -> bool:
     return s.kind == "plan" and s.north is not None
+
+
+def _has_legend(s: Sheet) -> bool:
+    return s.show_legend and s.legend is not None
 
 
 def _has_grid_north(s: Sheet) -> bool:
@@ -521,6 +566,87 @@ def _metric_cell(s: Sheet, w: Words) -> tuple[float, float, list]:
     return width, height, items
 
 
+def _said(w: Words, text) -> str:
+    """A text of the legend, or the one of its pair in the language of the plate."""
+    return _clean(text[0 if w.language == "it" else -1] if isinstance(text, tuple) and text else text or "")
+
+
+def _rgb(colour: str) -> tuple:
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _round_values(lo: float, hi: float) -> list[tuple[float, list[float]]]:
+    """Three to five round values between two, finer and finer: ``(step, values)``; one when the two are the same."""
+    if hi - lo <= 1e-9 * max(abs(lo), abs(hi), 1e-9):
+        return [(10.0 ** math.floor(math.log10(max(abs(lo), 1e-9)) - 2), [lo])]
+    power = math.floor(math.log10(hi - lo))
+    steps = [f * 10.0 ** p for p in (power, power - 1) for f in (5, 2.5, 2, 1)]
+    return [(step, values) for step in steps for values in (_multiples(lo, hi, step),) if 3 <= len(values) <= 5]
+
+
+def _legend_cell(s: Sheet, w: Words, width: float, wide: bool) -> tuple[float, list]:
+    """The legend of the colours, from its top left corner: the name above the bar, or the patches; ``wide``: the name
+    at their left, in a row across the page. ``(height, items)``."""
+    k, lg = _k(s), s.legend
+    size, small, pad = INFO * k, VALUE_SIZE * k, 4.0 * k
+    relative = lg.heights and not s.show_coordinates
+    name = _word(s, w, "from_low") if relative else _said(w, lg.name)
+    unit = _clean(lg.unit)
+    if unit and not lg.labels:
+        name = f"{name} ({unit})" if name else unit
+    items, y = [], 2.6 * k
+    name_w = 46.0 * k if wide else width - 2 * pad
+    for part in _wrap(name, name_w, size, False, 2):
+        items.append(Text(pad, y + size * PT, part, size))
+        y += size * PT * 1.3
+    x, under = (pad + name_w + 4.0 * k if wide else pad), y
+    y = 2.6 * k if wide else y + 1.0 * k
+    room = width - pad - x
+
+    if lg.labels:
+        labels = [_said(w, t) for t in lg.labels]
+        box, gap, step = 3.4 * k, 1.4 * k, 4.4 * k
+        rows = 2 if wide else 5
+        widest = min(max(text_width(t, small) for t in labels) + box + gap + 4.0 * k, room + 4.0 * k)
+        columns = max(1, math.floor((room + 4.0 * k) / widest + 1e-6))
+        most = rows * columns
+        rows = min(rows, math.ceil(len(labels) / columns))
+        for i, (colour, text) in enumerate(zip(lg.colours, labels)):
+            px, py = x + (i % columns) * widest, y + (i // columns) * step
+            if i == most - 1 and len(labels) > most:  # the rest does not fit
+                items.append(Text(px, py + box - 0.6 * k, "…", small))
+                break
+            items.append(Rect(px, py, box, box, _rgb(colour), INK, THIN))
+            items.append(Text(px + box + gap, py + box - 0.6 * k, _fit(text, widest - box - gap - 4.0 * k + 1e-6, small), small))
+        return max(under, y + rows * step) + 1.8 * k, items
+
+    high, n = 4.0 * k, len(lg.colours)
+    x, room = x + 3.0 * k, min(room - 6.0 * k, 100.0 * k)  # half of a value may stick out of the bar
+    for i, colour in enumerate(lg.colours):  # each goes on under the next: no hairline between two
+        items.append(Rect(x + room * i / n, y, room * (n - i) / n, high, _rgb(colour), None))
+    items.append(Rect(x, y, room, high, None, INK, THIN))
+    lo, hi = (0.0, float(lg.high) - float(lg.low)) if relative else (float(lg.low), float(lg.high))
+    best = None
+    for step, values in _round_values(lo, hi):
+        marks = []
+        for v in values:
+            text = w.coordinate(v, _decimals(step)).replace("-", "−")
+            at = x + room * ((v - lo) / (hi - lo) if hi > lo else 0.5)
+            marks.append((at, "0" if relative and v == 0 else ("+" if relative else "") + text))
+        need = max([(text_width(a, small) + text_width(b, small)) / 2 / (q - p - 1.2 * k)
+                    for (p, a), (q, b) in zip(marks, marks[1:]) if q - p > 1.2 * k] + [0.0])
+        if best is None or need <= 1.0:
+            best = marks, min(1.0, 1.0 / need if need else 1.0)
+        if need > 1.0:
+            break
+    marks, smaller = best
+    for at, text in marks:
+        tw = text_width(text, small * smaller)
+        items.append(Line(at, y + high, at, y + high + 1.0 * k))
+        items.append(Text(min(max(at - tw / 2, pad * 0.5), width - tw - pad * 0.5), y + high + 1.4 * k + small * PT * 0.8, text, small * smaller))
+    return max(under, y + high + 1.4 * k + small * PT) + 2.2 * k, items
+
+
 def _moved(item, dx: float, dy: float, bottom: float):
     """``item`` of a cell at its place on the page; an endless line stops at ``bottom``."""
     if isinstance(item, Line):
@@ -542,16 +668,31 @@ def _block(s: Sheet, w: Words) -> tuple[tuple, list]:
     """The title block along the bottom of the page: its top and the view above it ``(x, y, w, h)``, and its items."""
     (W, H), m, k = page_size(s), _margin(s), _k(s)
     metric_w, metric_h, metric = _metric_cell(s, w)
-    left_w = W - 2 * m - metric_w
+    left_w, legend_w, legend_h, row_h, legend = W - 2 * m - metric_w, 0.0, 0.0, 0.0, []
+    if _has_legend(s):  # between the texts and the scale, or where these would be left too narrow a row above them
+        if left_w - LEGEND_MM * k >= 100.0 * k:
+            legend_w = LEGEND_MM * k
+            legend_h, legend = _legend_cell(s, w, legend_w, False)
+            left_w -= legend_w
+        else:
+            row_h, legend = _legend_cell(s, w, W - 2 * m, True)
     for lines in ((3, 3, 3), (3, 2, 2), (2, 2, 2), (2, 2, 1), (2, 1, 1), (1, 1, 1)):
         left_h, left = _left_cell(s, w, left_w, lines)
         if left_h <= BLOCK_LIMIT * k:
             break
-    high = max(left_h, metric_h)
-    top, bottom = H - m - high, H - m
-    items = [Rect(m, top, W - 2 * m, high, None, INK, FRAME), Line(m + left_w, top, m + left_w, bottom)]
-    items += [_moved(i, m, top, bottom) for i in left]
-    items += [_moved(i, m + left_w, top, bottom) for i in metric]
+    high = max(left_h, metric_h, legend_h)
+    top, bottom = H - m - high - row_h, H - m
+    cells = top + row_h
+    items = [Rect(m, top, W - 2 * m, high + row_h, None, INK, FRAME)]
+    if row_h:
+        items.append(Line(m, cells, W - m, cells))
+        items += [_moved(i, m, top, cells) for i in legend]
+    elif legend:
+        items.append(Line(m + left_w, cells, m + left_w, bottom))
+        items += [_moved(i, m + left_w, cells, bottom) for i in legend]
+    items.append(Line(W - m - metric_w, cells, W - m - metric_w, bottom))
+    items += [_moved(i, m, cells, bottom) for i in left]
+    items += [_moved(i, W - m - metric_w, cells, bottom) for i in metric]
     l, t, r, b = _rooms(s)
     return (m + l, m + t, W - 2 * m - l - r, top - 2.0 * k - b - m - t), items
 
@@ -1152,5 +1293,5 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
     return path
 
 
-__all__ = ["PAPERS", "SCALES", "KINDS", "Window", "TitleBlock", "Sheet", "drawing_area", "window", "pixels",
+__all__ = ["PAPERS", "SCALES", "KINDS", "Window", "TitleBlock", "Legend", "Sheet", "drawing_area", "window", "pixels",
            "propose_scale", "default_dpi", "page_size", "grid_north", "grid_steps", "layout", "render", "write"]

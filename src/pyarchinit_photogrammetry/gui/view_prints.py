@@ -15,6 +15,7 @@ its coordinates are those of the system. ``Sheet.transform`` leads from it to th
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field, replace
 from typing import Iterator
 
@@ -44,6 +45,7 @@ PALE = 200  # a label as light as this is outlined where the paper is white
 MASK = 2048  # pixels of the longer side of the mask that tells
 COVERED = 0.98  # ... unless this much of its box is on the raster
 INK = "#202020"
+RAMP = 96  # colours of the bar of a legend
 MANY = 500  # vertices: a path of more is cut to the strip
 DASHES = 4000  # repetitions of a dash in one part
 
@@ -151,6 +153,112 @@ def _refused(crs, entry: dict | None) -> str:
               "metrico (per esempio UTM) e rifai il prospetto.", system.name if len(str(name)) > 40 else str(name), unit)
 
 
+def _heights_text(crs, language: str) -> str:
+    """What the heights of ``crs`` are above, for the title block; "" when the system does not say it."""
+    from ..gnss import heights
+
+    try:
+        kind = heights.height_kind(crs)
+        if kind == heights.ORTHOMETRIC:
+            code = crs_mod.vertical_part(crs) or ""
+            name = heights._heights_name(crs).removesuffix(" height")
+            return f"{name} ({code})" if code.startswith("EPSG:") else name
+        if kind == heights.ELLIPSOIDAL:
+            name = crs_mod.to_pyproj(crs).ellipsoid.name
+            return f"sopra l'ellissoide {name}" if language == "it" else f"above the ellipsoid {name}"
+    except Exception:  # noqa: BLE001 - a system PROJ cannot read: nothing is known of its heights
+        return ""
+    return ""
+
+
+def _height_unit(system: "_System", crs) -> str:
+    """The unit of the heights: of the vertical part of the system, else (a projection) of its plan."""
+    for text in (crs, system.crs):
+        try:
+            found = crs_mod.to_pyproj(text) if isinstance(text, str) else text
+            parts = list(found.sub_crs_list) if found.is_compound else [found]
+            upright = [a for part in parts if part.is_vertical for a in part.axis_info] or list(found.axis_info[2:])
+        except Exception:  # noqa: BLE001 - a local frame, a system PROJ cannot read
+            continue
+        if upright:
+            unit = upright[0].unit_name
+            return "m" if unit in ("metre", "meter") else "ft" if "foot" in unit else unit
+    if not system.known or system.geographic or abs(system.unit - 1) < 1e-9:
+        return "m"
+    return "ft" if abs(system.unit - 0.3048) < 1e-4 else system.crs.axis_info[0].unit_name
+
+
+# the quantity of a raster of values, in Italian and in English, and its unit ("z": that of the heights)
+QUANTITIES = {
+    "dem": ("Quota", "Elevation", "z"), "diff": ("Differenza di quota", "Height difference", "z"),
+    "sigma": ("Precisione del DEM (σ)", "Precision of the DEM (σ)", "z"), "slope": ("Pendenza", "Slope", "°"),
+    "aspect": ("Esposizione", "Aspect", ""), "coverage": ("Foto che inquadrano il punto", "Photos framing the point", ""),
+    "index": ("Indice", "Index", ""), "calc": ("Calcolatore raster", "Raster calculator", ""), "zones": ("Zone", "Zones", ""),
+    "thermal": ("Temperatura", "Temperature", "°C"), "thermal_anomaly": ("Scarto di temperatura", "Temperature deviation", "°C"),
+    "svf": ("Sky-view factor", "Sky-view factor", ""), "openness_pos": ("Openness positiva", "Positive openness", "°"),
+    "openness_neg": ("Openness negativa", "Negative openness", "°"), "slrm": ("Rilievo locale (SLRM)", "Local relief (SLRM)", "z"),
+    "msrm": ("Rilievo multiscala (MSRM)", "Multiscale relief (MSRM)", "z")}
+COMPASS = (("N", "N"), ("NE", "NE"), ("E", "E"), ("SE", "SE"), ("S", "S"), ("SO", "SW"), ("O", "W"), ("NO", "NW"))
+
+
+def _values_rgba(view, z: np.ndarray) -> np.ndarray:
+    """Values in the colours of the view, as :func:`~.image_views.read_window_rgba` gives them."""
+    from . import image_views as iv
+
+    kind = view.kind
+    if kind == "dem":  # each on flat ground: the shading of a level place
+        return np.concatenate([iv.dem_colors(np.full((2, 2), v), 1.0, view._dem_range)[:1, :1] for v in z.ravel()], 1)
+    if kind in ("index", "calc"):
+        return iv.index_colors(z, view._dem_range, view.palette)
+    if kind == "thermal":
+        from ..engine.thermal import colours
+
+        return colours(z, view._dem_range, view.thermal_palette)
+    if kind in iv.RELIEF_KINDS:
+        return iv.relief_colors(z, kind, view._dem_range)
+    if kind in ("diff", "thermal_anomaly", "sigma", "slope"):
+        return {"sigma": iv.sigma_colors, "slope": iv.slope_colors}.get(kind, iv.diff_colors)(z, view.diff_limit)[0]
+    return {"aspect": iv.aspect_colors, "coverage": iv.coverage_colors, "zones": iv.zone_colors}[kind](z)
+
+
+def _legend(view, system: "_System", crs, classes=None, heights: bool = True) -> print_sheet.Legend | None:
+    """The legend of the raster shown; None when its colours are no values (an orthomosaic, a shading) or it is hidden.
+    ``heights``: a DEM is one of heights (not the relief of an elevation)."""
+    kind = view.kind
+    if kind not in QUANTITIES or not view.has_raster() or not view.raster_visible:
+        return None
+    from .image_views import COVERAGE_COLORS
+
+    it, en, unit = QUANTITIES[kind]
+    named = re.search("«(.+)»", view.raster_title or "")
+    if kind in ("index", "calc", "zones"):  # which one
+        which = named.group(1) if named else view.path.stem
+        it, en = f"{it} «{which}»", f"{en} «{which}»"
+    low, high, labels = 0.0, 1.0, ()
+    if kind == "aspect":
+        values, labels = [*np.arange(0.0, 360.0, 45.0), -1.0], (*COMPASS, ("piano", "flat"))
+    elif kind == "coverage":
+        values = [float(lo) for lo, _rgb in COVERAGE_COLORS]
+        ends = [int(v) - 1 for v in values[1:]]
+        labels = tuple(f"{int(a)}" if a == b else f"{int(a)}–{b}" for a, b in zip(values, ends)) + (f"≥ {int(values[-1])}",)
+    elif kind == "zones":
+        most = int(round(np.nanmax(view.z))) if np.isfinite(view.z).any() else 0
+        if most < 1:
+            return None
+        names = list(classes or ())[:most]
+        labels = tuple(names) + tuple((f"Zona {i}", f"Zone {i}") for i in range(len(names) + 1, most + 1))
+        values = range(1, most + 1)
+    else:
+        low, high = (-view.diff_limit, view.diff_limit) if kind in ("diff", "thermal_anomaly") else (0.0, view.diff_limit) \
+            if kind in ("sigma", "slope") else view._dem_range
+        values = np.linspace(low, high, RAMP)
+    rgb = _values_rgba(view, np.array([list(values)], float))[0, :, :3].astype(float)
+    rgb = 255.0 + (rgb - 255.0) * view.raster_opacity  # faded on the paper
+    return print_sheet.Legend((it, en), _height_unit(system, crs) if unit == "z" else unit,
+                              tuple("#%02x%02x%02x" % tuple(int(round(c)) for c in row) for row in rgb), float(low), float(high),
+                              labels, kind == "dem" and heights)
+
+
 def _turn(linear: np.ndarray) -> float:
     """The direction of the rows of a raster (its affine in metres), radians from the east; 0 when it is north up."""
     angle = math.atan2(linear[1, 0], linear[0, 0])
@@ -178,7 +286,7 @@ class Shown:
     is not known or on an elevation. ``crs``: the name of the system ("" when there is none). ``title``: the name of the
     raster. ``resolution``: metres of a pixel of the file, None without a raster. ``heights``: whether the ``y`` of an
     elevation is the height (False: metres upwards on a wall whose heights were not kept). ``refused``: why it cannot be
-    printed in scale, in words for the user; "" when it can."""
+    printed in scale, in words for the user; "" when it can. ``legend``: of a raster of values, None for another."""
 
     kind: str
     window: print_sheet.Window
@@ -191,6 +299,8 @@ class Shown:
     resolution: float | None
     heights: bool = True
     refused: str = ""
+    legend: print_sheet.Legend | None = None
+    _crs: str | None = field(default=None, repr=False, compare=False)
     _view: object = field(default=None, repr=False, compare=False)
     _system: object = field(default=None, repr=False, compare=False)
 
@@ -207,10 +317,15 @@ class Shown:
         return _shown(self, m, corners, (0.0, 0.0))
 
     def sheet_fields(self, centre=None) -> dict:
-        """``kind``, ``centre``, ``transform`` and ``north`` of a :class:`~..io.print_sheet.Sheet` of this view, around
+        """``kind``, ``centre``, ``transform``, ``north`` and ``legend`` of a :class:`~..io.print_sheet.Sheet` of this view, around
         its centre or ``centre`` (metres on this plane)."""
         s = self if centre is None else self.at(centre)
-        return {"kind": s.kind, "centre": s.centre, "transform": s.transform, "north": s.north}
+        return {"kind": s.kind, "centre": s.centre, "transform": s.transform, "north": s.north, "legend": s.legend}
+
+    def heights_text(self, language: str) -> str:
+        """What the heights are above, to propose in the title block: the vertical part of the system of the chunk, or
+        the ellipsoid of one with such heights. "" when it is not known, and where heights are not shown."""
+        return _heights_text(self._crs, language) if self.heights else ""
 
     def paper_dpi(self, scale: float) -> float | None:
         """The pixels of the raster in an inch of a plate 1:``scale``; None without a raster. Under the resolution of the
@@ -243,11 +358,12 @@ def _visible_rect(view) -> QRectF:
     return full if rect.isEmpty() else rect
 
 
-def shown(view, crs: str | None = None, elevation: dict | None = None) -> Shown | None:
+def shown(view, crs: str | None = None, elevation: dict | None = None, classes=None) -> Shown | None:
     """What ``view`` shows now, for the window of the prints; None when it shows nothing. ``crs``: the system of the
     chunk, for a raster whose file has none, for an empty frame (None when its coordinates are no place of the world: the
     frame of a section of soil), for the units of an elevation. ``elevation``: the entry of the elevation or section shown
-    (``chunk.meta["elevations"]``), None on the plan."""
+    (``chunk.meta["elevations"]``), None on the plan. ``classes``: the names of the classes of a zoning, from the lowest
+    (the view knows only their numbers)."""
     if view.tr is None:
         return None
     system = _system(view, crs, elevation is not None)
@@ -262,7 +378,8 @@ def shown(view, crs: str | None = None, elevation: dict | None = None) -> Shown 
         resolution = float(np.hypot(*ground).max())
     base = Shown("plan" if elevation is None else "elevation", None, None, None, None, system.name, system.known,
                  view.raster_title, resolution, elevation is None or bool(elevation.get("v_is_height")),
-                 "" if elevation is None else _refused(crs, elevation), view, system)
+                 "" if elevation is None else _refused(crs, elevation),
+                 _legend(view, system, crs, classes, elevation is None), (elevation or {}).get("crs") or crs, view, system)
     back = np.linalg.inv(m)
     return _shown(base, m, [_apply(back, *w) for w in world], (0.0, 0.0) if local else None)
 
@@ -707,6 +824,10 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
         why = _refused(crs, elevation)
         if why:
             raise ValueError(why)
+    if sheet.show_legend and sheet.legend is not None:
+        now = _legend(view, _system(view, crs, sheet.kind == "elevation"), crs)
+        if now is None or (now.colours, now.low, now.high) != (sheet.legend.colours, sheet.legend.low, sheet.legend.high):
+            raise ValueError(tr("La legenda della tavola non è quella dei colori della vista: aggiornala."))
     if int(strip) < 1:
         raise ValueError("strip: one row at least")
     w, h = print_sheet.pixels(sheet, dpi)
