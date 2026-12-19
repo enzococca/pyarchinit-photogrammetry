@@ -14,6 +14,7 @@ import shutil
 import tempfile
 import threading
 import weakref
+from functools import partial
 from pathlib import Path
 
 from .chunk import Chunk
@@ -246,21 +247,31 @@ class Document:
                            model_texture=model_texture, model_faces=model_faces, progress=progress, **options)
 
     def save(self, path: str | Path | None = None) -> Path:
+        """The project written in its file, or in ``path`` from now on. When it cannot be written in a new place, for
+        any reason, the project stays where it was (one never saved in its temporary folder), to be saved again there
+        or elsewhere; what was copied to the new place is left there."""
+        before, paths = self._path, []
+        try:
+            return self._save(path, paths)
+        except BaseException:  # Ctrl+C in a script too
+            self._path = before
+            for put_back in reversed(paths):
+                put_back()
+            raise
+
+    def _save(self, path: str | Path | None, paths: list) -> Path:
+        """:meth:`save`; ``paths`` gets what puts back each path it changes."""
         if path is not None:
             new = Path(path).resolve()
             if new.suffix != ".ppg":
                 new = new.with_suffix(".ppg")
             if new != self._path:
                 old_files = self.files_dir
-                before, self._path = self._path, new
-                try:
-                    new_files = self.files_dir
-                    if old_files.exists() and old_files.resolve() != new_files.resolve():
-                        shutil.copytree(old_files, new_files, dirs_exist_ok=True)
-                        self._repoint(old_files.resolve(), new_files)
-                except Exception:  # no place for its files there: the project stays where it was, to save elsewhere
-                    self._path = before
-                    raise
+                self._path = new
+                new_files = self.files_dir
+                if old_files.exists() and old_files.resolve() != new_files.resolve():
+                    shutil.copytree(old_files, new_files, dirs_exist_ok=True)
+                    self._repoint(old_files.resolve(), new_files, paths)
         if self._path is None:
             raise ValueError("save() needs a path for a new document")
         self._settle_ties()
@@ -284,9 +295,10 @@ class Document:
         """Whether the project has changed since it was last saved in this session (True when it was not)."""
         return self._written != hashlib.sha256(self._text().encode()).hexdigest()
 
-    def _repoint(self, old: Path, new: Path) -> None:
+    def _repoint(self, old: Path, new: Path, changed: list) -> None:
         """After *save as*: the photos kept inside the project folder (developed raw files, reference bands) are
-        read from the new folder, not from the one the project had before."""
+        read from the new folder, not from the one the project had before. ``changed`` gets, for each path, the call
+        that puts the old value back."""
         def moved(value):
             try:
                 return str(new / Path(value).resolve().relative_to(old))
@@ -295,9 +307,11 @@ class Document:
 
         for chunk in self.chunks:
             for cam in chunk.cameras:
+                changed.append(partial(setattr, cam, "path", cam.path))
                 cam.path = moved(cam.path)
             root = (chunk.meta.get("sfm") or {}).get("image_root")
             if root:
+                changed.append(partial(chunk.meta["sfm"].__setitem__, "image_root", root))
                 chunk.meta["sfm"]["image_root"] = moved(root)
 
     def _read(self) -> None:
