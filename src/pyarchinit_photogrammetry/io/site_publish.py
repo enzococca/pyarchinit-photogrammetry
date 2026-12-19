@@ -336,6 +336,15 @@ class Plan:
     title: str = ""
     records: int = 0  # unit records in the site (``records.count`` of the chunks of ``site.json``)
     people: bool = False  # the names of people of the records and drawings are in the site
+    # the page that presents the site (``page`` of ``site.json``): whether there is one (index.html; the viewer is
+    # map.html), the names on it, the photos of people, the contacts, how many surveys with their date: read from
+    # its files, as they go out
+    page: bool = False
+    page_people: list = field(default_factory=list)
+    page_photos: int = 0
+    page_contacts: bool = False
+    page_dates: int = 0
+    page_digest: str = ""  # of the HTML and the images of that page, as ``paradata_digest``
     # what the hidden report of the build (``site.REPORT``) says of the paradata and the attachments; nothing of it
     # without a report. The counts are summed over the chunks (a row published by two chunks counts twice); the
     # lists keep every entry of the report, with its chunk (``n``: the number of the attachment in its chunk).
@@ -415,6 +424,18 @@ class Plan:
                        "text are not looked for")
         if self.people:
             out.append("the names of people of the records and drawings (who recorded, directed, drew)")
+        if self.page:
+            out.append("the first page of the site: its texts go out as they were written, a name or a place typed in "
+                       "them included")
+            if self.page_people:
+                out.append(f"the people on the first page: {', '.join(self.page_people)}")
+            if self.page_photos:
+                out.append(f"{self.page_photos} photo{'s' if self.page_photos > 1 else ''} of people on the first page")
+            if self.page_contacts:
+                out.append("the contacts written on the first page")
+            if self.page_dates:
+                out.append("the date of 1 survey on the first page" if self.page_dates == 1 else
+                           f"the dates of {self.page_dates} surveys on the first page")
         return out + self._paradata_public()
 
     def _paradata_public(self) -> list[str]:
@@ -486,7 +507,11 @@ class Plan:
                 "r2_files": len(self.r2_files), "r2_bytes": self.r2_bytes, "upload": len(self.upload),
                 "upload_bytes": self.upload_bytes, "remove": len(self.remove),
                 "limits": [vars(x) for x in self.limits], "problems": list(self.problems),
-                "warnings": list(self.warnings), "public": self.public, "paradata": self.paradata,
+                "warnings": list(self.warnings), "public": self.public, "page": self.page,
+                "page_people": list(self.page_people), "page_photos": self.page_photos,
+                "page_contacts": self.page_contacts, "page_dates": self.page_dates,
+                "page_digest": self.page_digest,
+                "paradata": self.paradata,
                 "attachments": dict(self.attachments), "uncleaned": list(self.uncleaned),
                 "refused": list(self.refused), "excluded": list(self.excluded), "held": list(self.held),
                 "held_sites": list(self.held_sites), "paradata_left_out": list(self.paradata_left_out),
@@ -529,6 +554,7 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
                      "site alone",
     "true_coordinates": "the site holds the TRUE coordinates of the survey: publishing tells anyone where it is",
     "build_problem": "problem of the build: {0}",
+    "page_left": "{0}: files of a first page built before, which site.json does not know; build the site again",
 }
 
 
@@ -562,6 +588,25 @@ def _texts(value) -> list[str]:
 def _number(name: str, pattern: str) -> int | None:
     m = re.search(pattern, name)
     return int(m.group(1)) if m else None
+
+
+def _read_page(p: Plan, manifest: dict) -> None:
+    """The page that presents the site: what its files make public, read from every one that would go out, whatever
+    ``site.json`` says. One ``site.json`` does not know (a page built before, then the site built again by a version
+    without pages) is a problem: the site is to build again."""
+    from .site import page_names
+    from .site_page import published
+
+    found = published(p.folder)
+    p.page = bool(found["digest"])
+    p.page_people, p.page_photos, p.page_contacts = found["people"], found["photos"], found["contacts"]
+    p.page_dates, p.page_digest = found["dates"], found["digest"]
+    page, languages = manifest.get("page"), manifest.get("languages")
+    known = ["index.html", *page_names(languages if isinstance(languages, list) else [])] \
+        if isinstance(page, dict) and page.get("enabled") is True else []
+    left = [n for n in found["files"] if n not in known]
+    if left:
+        p.add("problem", "page_left", ", ".join(left))
 
 
 def _read_paradata(p: Plan, manifest: dict) -> None:
@@ -647,6 +692,7 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
              records=_records(manifest), people=manifest.get("people") is True)
     if manifest:
         _read_paradata(p, manifest)
+        _read_page(p, manifest)
     if data not in DATA_MODES:
         p.add("problem", "data_mode", ", ".join(DATA_MODES))
         data = "auto"
@@ -999,10 +1045,13 @@ HEADERS = (f"/data/*\n  Cache-Control: {CACHE_DATA}\n"
 
 def stage(p: Plan, data_base: str | None, where: str | os.PathLike | None = None) -> Path:
     """The folder ``wrangler pages deploy`` sends: links to the files of :attr:`Plan.pages_files` (copies across
-    disks), ``site.json`` and ``index.html`` rewritten for the data in R2, ``_headers`` with the cache of the data
+    disks), ``site.json`` and the page of the viewer (``index.html``, ``map.html`` in a site with a page that presents
+    it, which reads no data and keeps its policy) rewritten for the data in R2, ``_headers`` with the cache of the data
     (unless the site has its own). Beside the site folder (same disk) unless ``where`` is given."""
-    from .site import MANIFEST
+    from .site import MANIFEST, VIEWER_PAGE
+    from .site_page import is_page
 
+    viewer = VIEWER_PAGE if is_page(p.folder / "index.html") else "index.html"
     try:
         root = Path(tempfile.mkdtemp(prefix=f".{p.folder.name}.publish-", dir=str(where or p.folder.parent)))
     except OSError:  # a folder that cannot be written beside the site: copies in the temporary folder
@@ -1011,7 +1060,7 @@ def stage(p: Plan, data_base: str | None, where: str | os.PathLike | None = None
     for e in p.pages_files:
         src, dst = p.folder / e.path, root / e.path
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if data_base and e.path in (MANIFEST, "index.html"):
+        if data_base and e.path in (MANIFEST, viewer):
             text = src.read_text(encoding="utf-8")
             if e.path == MANIFEST:
                 text = json.dumps(_with_data_base(json.loads(text), data_base, local), ensure_ascii=False)

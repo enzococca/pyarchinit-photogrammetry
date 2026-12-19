@@ -313,6 +313,10 @@ on the public WorldView-3 datasets.
   volumes). The paradata and the attachments are off unless asked for (box **Paradata and attachments** [*Paradati e
   allegati*], `ppg web build --pyarchinit --paradata`), everything named before publishing
   ([reconstructions, paradata and attachments](gui/web-publish.md#reconstructions-paradata-and-attachments)).
+* **2.5.0 - A first page for the published site** (done, in the next release): the site opens on a page that presents the
+  project - texts, images, the dates of the surveys, people, logos and contacts, in Italian and English - with the map
+  and the 3D one click away; off until something is written in its window, its contents named before publishing
+  ([the first page of the site](gui/web-publish.md#the-first-page-of-the-site)).
 * **Walls traced on the plan** (done, released in 2.0.0; checked on four walls of a real site, automatic tracing
   improved in 2.1.0): the elevation of a wall that turns
   corners or curves, its line clicked or followed on the plan and snapped onto the face, unrolled round its corners;

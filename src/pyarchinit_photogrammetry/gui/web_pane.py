@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
                                QPushButton, QRadioButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ..io import site
+from ..io import site_page
 from ..io import site_publish
 from ..io import site_rasters
 from ..io import site_records
@@ -95,6 +96,8 @@ def issue_texts() -> dict[str, str]:
         "true_coordinates": tr("Il sito contiene le coordinate VERE del rilievo: pubblicandolo chiunque saprà dove "
                                "si trova"),
         "build_problem": tr("Problema della costruzione: {0}"),
+        "page_left": tr("{0}: file di una pagina iniziale costruita prima, che site.json non conosce; costruisci di "
+                        "nuovo il sito"),
     }
 
 
@@ -205,6 +208,26 @@ def paradata_texts(plan) -> list[str]:
     return out
 
 
+def page_texts(plan) -> list[str]:
+    """What the plan says of the page that presents the site (:attr:`..io.site_publish.Plan.page` and the fields after
+    it), one plain sentence each: for the plan of the pane and the consent. Empty without one."""
+    if not getattr(plan, "page", False):
+        return []
+    out = [tr("I testi della pagina iniziale vanno online così come sono scritti, compresi i nomi e i luoghi scritti "
+              "dentro.")]
+    if plan.page_people:
+        out.append(tr("Persone sulla pagina iniziale: {0}.", ", ".join(plan.page_people)))
+    if plan.page_photos:
+        out.append(_amount(plan.page_photos, tr("1 fotografia di persone sulla pagina iniziale."),
+                           tr("{0} fotografie di persone sulla pagina iniziale.")))
+    if plan.page_contacts:
+        out.append(tr("Diventano pubblici i contatti scritti sulla pagina iniziale."))
+    if plan.page_dates:
+        out.append(_amount(plan.page_dates, tr("Diventa pubblica la data di 1 rilievo, sulla pagina iniziale."),
+                           tr("Diventano pubbliche le date di {0} rilievi, sulla pagina iniziale.")))
+    return out
+
+
 def build_problem_texts(plan) -> list[str]:
     """The problems of the sources met by the build (warnings: local, never published), in the words of the pane."""
     return [tr("Problema della costruzione: {0}", x) for x in getattr(plan, "build_problems", [])]
@@ -279,7 +302,7 @@ def plan_text(plan) -> str:
     if getattr(plan, "people", False):
         public += " " + tr("Anche i nomi delle persone (chi ha schedato, diretto, disegnato).")
     rows.append(public)
-    rows += [esc(line, quote=False) for line in paradata_texts(plan)]  # text, not attributes
+    rows += [esc(line, quote=False) for line in page_texts(plan) + paradata_texts(plan)]  # text, not attributes
     texts = issue_texts()
     for kind, code, values in plan.codes:
         line = esc(texts[code].format(*values)) if code in texts else esc(code)
@@ -323,16 +346,39 @@ def default_folder(document) -> Path | None:
     return path.parent / f"{path.stem}_sito_web"
 
 
-def folder_problem(folder) -> str:
-    """Why ``folder`` cannot take a site, in the words of the pane; empty when it can."""
+def page_text(document) -> str:
+    """What the page that presents the site has, for the line beside its button."""
+    page = site_page.normalise((document.meta or {}).get(site_page.KEY) if document is not None else None)
+    if not page["enabled"]:
+        return tr("Spenta: il sito si apre sulla mappa.")
+    n = len(site_page.names_public(page)["people"])
+    people = tr("nessuna persona") if not n else _amount(n, tr("1 persona"), tr("{0} persone"))
+    return tr("Accesa: il sito si apre su questa pagina; {0}, {1}.", people,
+              tr("con un'immagine grande") if page["hero"] else tr("senza immagine grande"))
+
+
+def folder_problem(folder, page_languages=None) -> str:
+    """Why ``folder`` cannot take a site, in the words of the pane; empty when it can. ``page_languages``: the
+    languages of the page that presents it, None without one."""
     if not str(folder or "").strip():
         return tr("Scegli la cartella del sito.")
     kind = site.folder_kind(folder)
     if kind == "file":
         return tr("È un file, non una cartella: scegli una cartella.")
+    left = site.build_leftovers(folder) if kind == "other" else []
+    if left:
+        names, more = ", ".join(left[:site.LEFTOVERS]), len(left) - site.LEFTOVERS
+        if more > 0:
+            names += " " + _amount(more, tr("e un altro"), tr("e altri {0}"))
+        return tr("In questa cartella una costruzione del sito è stata interrotta, e ci sono file che il programma non "
+                  "ha scritto: {0}. Spostali in un'altra cartella e costruisci di nuovo il sito.", names)
     if kind == "other":
         return tr("La cartella contiene altri file e non è un sito costruito dal programma: non viene toccata, "
                   "scegline un'altra (nuova, vuota o un sito costruito prima).")
+    clash = site.page_clash(folder, page_languages) if kind == "site" and page_languages is not None else []
+    if clash:
+        return tr("La cartella contiene {0}, non scritti dal programma, dove va la pagina iniziale del sito: spostali "
+                  "o scegli un'altra cartella.", ", ".join(clash))
     return ""
 
 
@@ -490,6 +536,7 @@ class WebPane(QWidget):
     cancel_requested = Signal()  # the publication (or the login) running
     login_requested = Signal()  # wrangler login run by the program (since 1.10.1)
     unpublish_requested = Signal()  # the site published removed from Cloudflare (since 1.10.2)
+    page_requested = Signal()  # the window of the page that presents the site
     address_typed = Signal(str)  # the address of the site typed by the user (wrangler did not say it)
 
     def __init__(self, parent=None):
@@ -627,6 +674,16 @@ class WebPane(QWidget):
         langs.setToolTip(tr("Le lingue della pagina: l'italiano, quando c'è, si vede per primo"))
         fields.addRow(tr("Lingue"), langs)
         form.addLayout(fields)
+        prow = QHBoxLayout()
+        self.b_page = QPushButton(icon("web"), tr("Pagina iniziale..."))
+        self.b_page.setToolTip(tr("Una pagina che presenta il progetto prima della mappa: testi, immagini, persone, "
+                                  "loghi e contatti"))
+        self.b_page.clicked.connect(self.page_requested)
+        prow.addWidget(self.b_page)
+        self.page_line = QLabel("")
+        self.page_line.setWordWrap(True)
+        prow.addWidget(self.page_line, 1)
+        form.addLayout(prow)
         form.addWidget(QLabel(tr("Coordinate:")))
         self.frame_local = QRadioButton(tr("Sistema locale (consigliato)"))
         self.frame_local.setToolTip(tr("Le coordinate spostate al centro del rilievo, senza sistema di riferimento: "
@@ -1059,6 +1116,11 @@ class WebPane(QWidget):
         text = self.folder.text().strip()
         return Path(text).expanduser() if text else None
 
+    def folder_problem(self, folder) -> str:
+        """:func:`folder_problem` with the page that presents the site, when the project has one."""
+        page = site_page.normalise(self.document.meta.get(site_page.KEY)) if self.document is not None else {}
+        return folder_problem(folder, self.options()["languages"] if page.get("enabled") else None)
+
     def problems(self) -> list[str]:
         """What keeps the site from being built with these choices."""
         o = self.options()
@@ -1069,7 +1131,7 @@ class WebPane(QWidget):
             out.append(tr("Spunta almeno un prodotto."))
         if not o["languages"]:
             out.append(tr("Spunta almeno una lingua."))
-        problem = folder_problem(self.folder.text())
+        problem = self.folder_problem(self.folder.text())
         if problem:
             out.append(problem)
         return out
@@ -1227,8 +1289,14 @@ class WebPane(QWidget):
         name = f"<span style='color:{colour}'>{name}</span>" if colour else name
         label.setText(f"<b>{title}</b>  -  {name}")
 
+    def stale_text(self) -> str:
+        """What changed since the site was built, the page that presents it in the words of the pane."""
+        return ", ".join(tr("pagina iniziale") if x == "page" else x for x in self.stale)
+
     def update_states(self) -> None:
         """Every step's state, commands and line from the choices, the last site and the preview."""
+        self.b_page.setEnabled(self.document is not None)
+        self.page_line.setText(page_text(self.document))
         have = self._available()
         names = product_names()
         for key, c in self.products.items():
@@ -1241,7 +1309,7 @@ class WebPane(QWidget):
         self.w_usm.setEnabled(self.records.isChecked())
         problems = self.problems()
         folder = self.folder.text().strip()
-        contents = "failed" if folder and folder_problem(folder) else ("todo" if problems else "done")
+        contents = "failed" if folder and self.folder_problem(folder) else ("todo" if problems else "done")
         self.step_states["contents"] = contents
         self._title("contents", contents)
         o = self.options()
@@ -1280,7 +1348,7 @@ class WebPane(QWidget):
             if held:
                 text += ". " + ". ".join(held) + "."
             if build == "stale":
-                text = tr("Da rifare: cambiati dopo il sito {0}.", ", ".join(self.stale)) + " " + text
+                text = tr("Da rifare: cambiati dopo il sito {0}.", self.stale_text()) + " " + text
             built_with = record.get("options") or {}
             if any(not same_choice(k, built_with.get(k, OPTION_DEFAULTS.get(k)), v) for k, v in o.items()):
                 text += " " + tr("Le scelte del passo 1 sono cambiate da allora: costruisci di nuovo per applicarle.")
@@ -1420,9 +1488,48 @@ class WebPublishing(QObject):
         self.pane.login_requested.connect(self.login_cloudflare)
         self.pane.unpublish_requested.connect(self.unpublish)
         self.pane.address_typed.connect(self.set_address)
+        self.pane.page_requested.connect(self.edit_page)
         self._publishing = False
         self._logging_in = False
         self._removing = False
+
+    # --------------------------------------------------------------- the page that presents the site
+    def view_3d(self) -> tuple:
+        """What gives the frame of the 3D view, the survey alone, and "", or None and why there is none."""
+        w = self.window
+        view = w.model_view
+        if w.stack.currentWidget() is not w.tabs or w.tabs.currentWidget() is not view:
+            return None, tr("Apri la scheda Modello, poi riapri questa finestra.")
+        if view.chunk is None or view.kind is None or (view.kind == "cameras" and not view.chunk.cameras):
+            return None, tr("La vista 3D è vuota: il chunk non ha ancora un modello o una nuvola.")
+        return view.canvas.grab_clean, ""
+
+    def edit_page(self) -> None:
+        """*Pagina iniziale...*: its window; with OK the project is saved, as at the end of a step, so that the file and
+        the images beside it agree, and the images the page no longer uses go. They stay when it cannot be saved, which a
+        message says, and while a step works on the project: it is left to save."""
+        from .site_page_dialog import SitePageDialog
+
+        w, pane, doc = self.window, self.pane, self.window.doc
+        before = doc.meta.get(site_page.KEY)
+        grab, why = self.view_3d()
+        built = site.site_folder(doc, pane.record) if pane.record is not None else None
+        dialog = SitePageDialog(doc, pane.options(), grab=grab, grab_why=why, save=w.save_document, built=built,
+                                parent=w)
+        try:
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        finally:
+            dialog.deleteLater()
+        if accepted and doc.meta.get(site_page.KEY) is not before:
+            if doc.path is None or w.runner.busy:
+                w.setWindowModified(True)
+            elif (problem := w._save_problem()) is None:
+                site_page.remove_unused(doc, doc.meta[site_page.KEY])
+            else:
+                message(w, "critical", tr("Pagina iniziale"),
+                        tr("La pagina è nel progetto ma non ancora sul disco: il salvataggio non è riuscito ({0}). "
+                           "Salva di nuovo il progetto prima di chiuderlo.", problem))
+        pane.read_record()
 
     # --------------------------------------------------------------- build
     def build(self) -> bool:
@@ -1433,7 +1540,7 @@ class WebPublishing(QObject):
             w._warn(" ".join(problems))
             return False
         folder = pane.folder_path()
-        problem = folder_problem(folder)
+        problem = pane.folder_problem(folder)
         if problem:  # the folder changed on the disk since it was chosen
             w._warn(problem)
             pane.update_states()
@@ -1451,6 +1558,8 @@ class WebPublishing(QObject):
         except ValueError as exc:
             w._warn(str(exc))
             return False
+        # the page that presents the site, as it is now: it may be changed in the window while the site is built
+        page, page_state = site_page.normalise(doc.meta.get(site_page.KEY)), site.page_state(doc, sources)
         rows = None  # the records read here, in the thread of the window
         if o.get("records"):
             if pane.pa is None:
@@ -1481,7 +1590,7 @@ class WebPublishing(QObject):
                                     cloud_points=o.get("cloud_points") or site.CLOUD_POINTS,
                                     timeline=bool(o.get("timeline")), unit_records=rows,
                                     people=bool(o.get("people")), usm_heights=o.get("usm_heights") or "none",
-                                    rasters=o.get("rasters") or None, paradata=source)
+                                    rasters=o.get("rasters") or None, paradata=source, page=page)
             return path, site.site_size(path.parent), source is not None, problem
 
         def done(result):
@@ -1491,12 +1600,13 @@ class WebPublishing(QObject):
                 log.warning(tr("Sito senza paradati: PyArchInit non leggibile ({0})", problem))
             # the records asked but not read (no bridge, a database not readable): recorded as not there, so the pane
             # says the choices changed once PyArchInit is back
-            site.record_site(doc, path, dict(o, records=rows is not None, paradata=sourced), sources)
+            site.record_site(doc, path, dict(o, records=rows is not None, paradata=sourced), sources,
+                             page=page_state)
             pane.failure = ""
             attached, held = built_paradata_texts(built_report(path.parent))
             log.info(tr("Sito web: {0}, {1}", path.parent, size_text(size)) +
                      (" (" + tr("di cui allegati {0}", size_text(attached)) + ")" if attached else ""))
-            for note in site.build_notes(path):  # what the build reduced or left out
+            for note in site.survey_names(doc, site.build_notes(path)):  # what the build reduced or left out
                 log.warning(note)
             for note in held:
                 log.warning(note)
@@ -1650,6 +1760,9 @@ class WebPublishing(QObject):
         if plan.people:
             text += "\n\n" + tr("Diventano pubblici i nomi delle persone delle schede e dei disegni (chi ha "
                                  "schedato, diretto, disegnato).")
+        lines = page_texts(plan)
+        if lines:
+            text += "\n\n" + "\n".join(lines)
         lines = paradata_texts(plan) + build_problem_texts(plan)
         if lines:
             text += "\n\n" + "\n".join(lines)
@@ -1684,7 +1797,8 @@ class WebPublishing(QObject):
             fresh = site_publish.plan(folder, o["project"], bucket=o["bucket"], data=o["data"],
                                       data_url=o["data_url"])  # what is on the disk now
             if fresh.frame != plan.frame or fresh.records > plan.records or (fresh.people and not plan.people) \
-                    or fresh.paradata_digest != plan.paradata_digest:  # any change of what the consent named
+                    or fresh.paradata_digest != plan.paradata_digest \
+                    or fresh.page_digest != plan.page_digest:  # any change of what the consent named
                 raise site_publish.ConsentError(tr("Il sito è cambiato da quando è stato controllato: "
                                                   "controllalo di nuovo"))
             return site_publish.publish(fresh, public=public, coordinates=coordinates, wrangler=wrangler,
@@ -1890,4 +2004,5 @@ class WebPublishing(QObject):
 
 __all__ = ["WebPane", "WebPublishing", "UnpublishDialog", "ask_removal", "removal_items", "not_found_text",
            "state_names", "product_names", "default_folder", "folder_problem", "plan_text", "paradata_texts",
+           "page_texts", "page_text",
            "attachment_reasons", "build_problem_texts", "date_text", "issue_texts", "data_modes"]

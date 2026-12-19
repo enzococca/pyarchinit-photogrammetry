@@ -1448,6 +1448,10 @@ function showWords() {
     if (entry.layer instanceof ol.layer.Vector) entry.layer.changed();
   }
   $('language').textContent = word('language');
+  if ($('home')) {
+    $('home').textContent = word('firstPage');
+    $('home').href = state.language === (site.languages || [])[0] ? 'index.html' : `${state.language}.html`;
+  }
   const foot = $('foot');
   foot.replaceChildren(el('p', site.frame === 'local' ? word('local') : `${word('crs')}: ${site.crs || ''}`));
   const generator = site.generator || {};
@@ -1858,13 +1862,54 @@ function extentOf(site) {
     Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
 }
 
+// What the address asks (``?view=3d&lang=en``: the links of the page that presents the site); anything else is ignored.
+const asked = new URLSearchParams(window.location.search);
+
+// the view to open on: the one asked when the site has it, else the plan, else what there is
+function firstView() {
+  const onPlan = state.entries.length || state.dems.length;
+  const has = {plan: onPlan, '3d': state.models.length, sections: state.sections.length};
+  const view = asked.get('view') === 'looks' ? '3d' : asked.get('view');
+  return [view, 'plan', '3d', 'sections'].find((x) => Object.hasOwn(has, x) && has[x]) || 'plan';
+}
+
+// The date to start on (an index of the timeline): the latest one, or the latest whose chunks have the view asked.
+function firstEpoch(site) {
+  const solid = ['tiles', 'points', 'volumes', 'looks'];
+  const some = (chunk, test) => (chunk.layers || []).some((x) => test(x.type));
+  const tests = {
+    plan: (chunk) => some(chunk, (type) => !solid.includes(type)),
+    '3d': (chunk) => some(chunk, (type) => solid.includes(type)),
+    looks: (chunk) => some(chunk, (type) => type === 'looks'),
+    sections: (chunk) => (chunk.sections || []).length > 0,
+  };
+  const latest = site.timeline.length - 1;
+  const view = asked.get('view');
+  for (const name of view === 'looks' ? ['looks', '3d'] : [view]) {
+    if (!Object.hasOwn(tests, name)) break;
+    for (let index = latest; index >= 0; index -= 1) {
+      const ids = site.timeline[index].chunks;
+      if (site.chunks.some((chunk) => ids.includes(chunk.id) && tests[name](chunk))) return index;
+    }
+  }
+  return latest;
+}
+
+// the way back to the page that presents the site (``page`` of site.json), in the language shown
+function homeLink(site) {
+  if (!site.page || site.page.enabled !== true) return;
+  const link = el('a');
+  link.id = 'home';
+  document.querySelector('header').prepend(link);
+}
+
 function firstLanguage(site) {
   const offered = (site.languages || ['it']).filter((x) => WORDS[x]);
-  let asked = null;
+  let kept = null;
   try {
-    asked = window.localStorage.getItem('ppg-site-language');
+    kept = window.localStorage.getItem('ppg-site-language');
   } catch (error) { /* no storage: the language of the browser */ }
-  const wanted = [asked, (navigator.language || '').slice(0, 2)];
+  const wanted = [asked.get('lang'), kept, (navigator.language || '').slice(0, 2)];
   return wanted.find((x) => offered.includes(x)) || offered[0] || 'it';
 }
 
@@ -1893,11 +1938,12 @@ async function start() {
   state.site = site;
   state.language = firstLanguage(site);
   if (site.timeline && site.timeline.length > 1) {
-    state.epoch = site.timeline.length - 1; // the latest survey first
+    state.epoch = firstEpoch(site);
     document.documentElement.dataset.epoch = String(state.epoch);
   }
   document.title = site.title || document.title;
   $('title').textContent = site.title || '';
+  homeLink(site);
   collect(site);
   loadLooks(site);
   window.addEventListener('pagehide', () => {
@@ -2016,14 +2062,16 @@ async function start() {
   window.ppgSite = {map: state.map, site, state, heightAt, measured, setTab, openModel, openSection, setEpoch,
     showOnPlan, selectRecord, dataUrl, showInfo, loadParadata, loadMedia, setMode, setPhase};
   const nothingOnPlan = !state.entries.length && !state.dems.length;
-  if (nothingOnPlan && (state.models.length || state.sections.length)) {
-    await setTab(state.models.length ? '3d' : 'sections'); // a survey without a plan opens on what it has
+  const view = firstView();
+  const opened = setTab(view).catch((error) => console.error(error)); // the plan, open already: nothing to do
+  if (nothingOnPlan && view !== 'plan') { // a survey without a plan opens on what it has
+    await opened;
     document.documentElement.dataset.state = 'ready';
     return;
   }
   // the plan is usable now; the page is ready (``data-state``) when its drawings are read too and drawn
   document.documentElement.dataset.state = 'shown';
-  await readVectors(projection);
+  await Promise.all([readVectors(projection), opened]);
   if (state.tab !== 'plan') { // the plan hidden (another tab chosen meanwhile) renders nothing to wait for
     document.documentElement.dataset.state = 'ready';
     return;

@@ -15,7 +15,7 @@ export const WORDS = {
     noRangesLeft: 'Troppo grandi per essere scaricati per intero, questi livelli non sono mostrati. '
       + 'Serve un server che risponda alle richieste Range:',
     made: 'Fatto con', language: 'English', fit: 'Tutto il rilievo',
-    clear: 'Cancella', plan: 'Pianta', model3d: 'Modello 3D', home: 'Vista iniziale', model: 'Modello',
+    clear: 'Cancella', plan: 'Pianta', model3d: 'Modello 3D', home: 'Vista iniziale', firstPage: 'Pagina iniziale', model: 'Modello',
     hint3d: 'Un clic sul modello o sulla nuvola: coordinate e quota del punto. Trascinare per ruotare, tasto destro o due dita '
       + 'per spostare, rotella per avvicinarsi.',
     measureHint3d: 'Clic sul modello per ogni vertice, doppio clic o Fine per chiudere, Esc per annullare.',
@@ -56,7 +56,7 @@ export const WORDS = {
     noRangesLeft: 'Too large to be downloaded whole, these layers are not shown. '
       + 'A host that answers range requests is needed:',
     made: 'Made with', language: 'Italiano', fit: 'Whole survey',
-    clear: 'Clear', plan: 'Plan', model3d: '3D model', home: 'Home view', model: 'Model',
+    clear: 'Clear', plan: 'Plan', model3d: '3D model', home: 'Home view', firstPage: 'Home page', model: 'Model',
     hint3d: 'Click the model or the cloud: coordinates and height of the point. Drag to rotate, right button or two fingers '
       + 'to pan, wheel to zoom.',
     measureHint3d: 'Click the model for each vertex, double click or Done to end, Esc to cancel.',

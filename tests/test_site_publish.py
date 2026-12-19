@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from pyarchinit_photogrammetry.io import site_publish as sp
 
@@ -950,3 +952,136 @@ def test_plan_imports_with_defaults(tmp_path):
     a.uncleaned.append(1), a.refused.append(1), a.held.append(1)
     a.attachments["image"] = 1
     assert b.uncleaned == [] and b.refused == [] and b.held == [] and b.attachments == {}
+
+
+# --------------------------------------------------------------------------------- the page that presents the site
+def _with_page(folder: Path, **page) -> Path:
+    """The synthetic site ``folder`` as a build with a page leaves it: the viewer moved to map.html, the page."""
+    from pyarchinit_photogrammetry.io import site_page
+
+    manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
+    page = {"enabled": True, "title": {"it": "Torre"}, **page}
+    (folder / "index.html").rename(folder / "map.html")
+    images = folder.parent / "immagini"  # the photos named by the page, made here
+    images.mkdir(exist_ok=True)
+    for person in page.get("people") or []:
+        if person.get("photo"):
+            Image.new("RGB", (30, 30), person.pop("colour", "red")).save(images / person["photo"])
+    manifest["languages"] = ["it", "en"]
+    site_page.write_page(folder, page, manifest, images)
+    names = site_page.names_public(page)
+    manifest["page"] = {"enabled": True, "people": len(names["people"]), "photos": names["photos"],
+                        "contacts": names["contacts"]}
+    (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return folder
+
+
+def test_the_plan_names_the_people_of_the_page(tmp_path):
+    folder = fake.make_site(tmp_path / "sito")
+    plain = sp.plan(folder, "scavo")
+    assert plain.page is False and plain.page_people == [] and not any("first page" in x for x in plain.public)
+    _with_page(folder, people=[
+        {"name": 'Nome "N." <Cognome> & C.', "photo": "x.jpg", "link": "https://ente.example/a", "role": {"it": "Dir."}},
+        {"name": "Altra Persona", "institution": "<b>Ente</b>"}], contacts={"it": "info@ente.example"})
+    p = sp.plan(folder, "scavo")
+    assert p.page is True and p.page_people == ['Nome "N." <Cognome> & C.', "Altra Persona"]
+    assert p.page_photos == 1 and p.page_contacts is True
+    said = "\n".join(p.public)
+    assert "Altra Persona" in said and "1 photo" in said and "contacts" in said and "as they were written" in said
+    d = p.as_dict()
+    assert d["page_people"] == p.page_people and d["page_photos"] == 1 and d["page_contacts"] is True
+    assert "Altra" not in (folder / "site.json").read_text(encoding="utf-8")
+    assert "Altra Persona" in "\n".join(p.lines())
+
+
+def test_the_plan_says_how_many_dates_the_page_shows(tmp_path):
+    folder = fake.make_site(tmp_path / "sito")
+    manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
+    manifest["chunks"] = [{**manifest["chunks"][0], "label": f"Saggio {n}", "key": str(n)} for n in range(3)]
+    for c in manifest["chunks"]:
+        c.pop("date", None)
+    (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+    _with_page(folder, description={"it": "Dal 2019, <time datetime='2019'>"}, surveys={
+        "0": {"date": "2024-05-12"}, "1": {"date": "2024-05-12"}, "2": {"date": "", "it": "Senza data"}})
+    p = sp.plan(folder, "scavo")
+    assert p.page_dates == 2 and p.as_dict()["page_dates"] == 2
+    assert "the dates of 2 surveys on the first page" in p.public and "2 surveys" in "\n".join(p.lines())
+    none = sp.plan(_with_page(fake.make_site(tmp_path / "altro"), surveys={"0": {"date": "", "it": "x"}}), "scavo")
+    one = sp.Plan(tmp_path, "p", None, "pages", None, "local", page=True, page_dates=1)
+    assert none.page and none.page_dates == 0 and not any("dates" in x or "date of" in x for x in none.public)
+    assert "the date of 1 survey on the first page" in one.public
+
+
+def test_a_page_without_people_still_says_its_texts_go_out(tmp_path):
+    p = sp.plan(_with_page(fake.make_site(tmp_path / "sito")), "scavo")
+    said = [x for x in p.public if "first page" in x]
+    assert p.page and p.page_people == [] and p.page_photos == 0 and p.page_contacts is False
+    assert len(said) == 1 and "as they were written" in said[0]
+
+
+@pytest.mark.parametrize("value", [True, "x", {"enabled": "yes"}, {"enabled": True, "people": "x", "photos": -1,
+                                                                  "contacts": "no"}])
+def test_a_broken_entry_of_the_page(tmp_path, value):
+    folder = fake.make_site(tmp_path / "sito")
+    manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
+    (folder / "site.json").write_text(json.dumps({**manifest, "page": value}), encoding="utf-8")
+    p = sp.plan(folder, "scavo")
+    assert p.ok and p.page_people == [] and p.page_photos == 0 and p.page_contacts is False
+
+
+def test_with_r2_the_policy_of_the_viewer_is_opened_and_not_that_of_the_page(tmp_path):
+    folder = _with_page(fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 26 * MiB}))
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    root = sp.stage(p, "https://dati.example.org/a", where=tmp_path)
+    try:
+        for name in ("index.html", "en.html"):
+            assert (root / name).read_bytes() == (folder / name).read_bytes()
+        viewer = (root / "map.html").read_text(encoding="utf-8")
+        assert "default-src 'self' https://dati.example.org;" in viewer
+        assert "img-src 'self' https://dati.example.org " in viewer
+        assert json.loads((root / "site.json").read_text(encoding="utf-8"))["data_base"] == "https://dati.example.org/a"
+    finally:
+        shutil.rmtree(root)
+
+
+def test_a_site_published_before_with_the_viewer_alone_shows_the_page(wr, tmp_path):
+    """The address already shared, ``/``: its file is sent again as the page, under headers that keep only the data
+    in the caches."""
+    folder = fake.make_site(tmp_path / "sito")
+    sp.publish(sp.plan(folder, "scavo"), public=True)
+    _with_page(folder)
+    p = sp.plan(folder, "scavo")
+    assert {"index.html", "map.html", "en.html", "app/page.css", "page/colours.css"} <= {e.path for e in p.pages_files}
+    root = sp.stage(p, None, where=tmp_path)
+    try:
+        assert "map.html" in (root / "index.html").read_text(encoding="utf-8")
+        rules = (root / "_headers").read_text(encoding="utf-8").split("\n/*\n")
+        assert "Cache-Control" in rules[0] and rules[0].startswith("/data/*") and "Cache-Control" not in rules[1]
+    finally:
+        shutil.rmtree(root)
+    assert sp.publish(p, public=True).address
+
+
+def test_the_digest_of_the_page_changes_with_its_texts_and_its_images(tmp_path):
+    def digest(name, **page):
+        return sp.plan(_with_page(fake.make_site(tmp_path / name), **page), "scavo").page_digest
+
+    assert sp.plan(fake.make_site(tmp_path / "no"), "scavo").page_digest == ""
+    person = {"name": "Nome Cognome", "photo": "x.jpg"}
+    first = digest("a", people=[dict(person)])
+    assert first and digest("b", people=[dict(person)]) == first
+    assert digest("c", people=[dict(person, colour="blue")]) != first
+    assert digest("d", people=[dict(person)], description={"it": "Altro"}) != first
+
+
+@pytest.mark.parametrize("more, contacts", [
+    ({"contacts": {"it": "tel. 000"}}, True), ({"description": {"it": "Scrivere a a@ente.example"}}, True),
+    ({"logos": [{"name": "Ente", "link": "mailto:a@ente.example"}]}, True),
+    ({"description": {"it": "Contatti"}}, False)])
+def test_contacts_are_read_from_the_page(tmp_path, more, contacts):
+    folder = _with_page(fake.make_site(tmp_path / "sito"), **more)
+    manifest = json.loads((folder / "site.json").read_text(encoding="utf-8"))
+    manifest["page"].update(contacts=not contacts, photos=7)  # whatever the manifest says
+    (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+    p = sp.plan(folder, "scavo")
+    assert p.page_contacts is contacts and p.page_photos == 0 and p.ok

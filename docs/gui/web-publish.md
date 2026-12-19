@@ -38,7 +38,8 @@ times smaller); the 3D model and the DEM keep their detail.
 
 **Where the files go.** With **Automatic** (the default) the whole site goes to Pages when every file is within
 25 MiB and there are at most 20,000 files - a normal trench with the default size of 500 MB usually is. Otherwise the
-page (`index.html`, `site.json`, `app/`) goes to Pages and the folder `data/` (orthophoto, DEM, model, cloud) to an
+page (`index.html`, `site.json`, `app/`, and the files of the [first page](#the-first-page-of-the-site)) goes to Pages
+and the folder `data/` (orthophoto, DEM, model, cloud) to an
 **R2 bucket**, which serves files by parts: the viewer reads large rasters a piece at a time. On Pages alone the
 viewer takes each raster whole (up to 50 MB a file, the viewer's own limit): it works, it is only slower to open.
 
@@ -124,6 +125,131 @@ Pages is deleted from the bucket at the next publication.
 The page itself does not wait for the drawings: the plan, the rasters and the list of the layers come first, and a
 layer whose drawings are still on their way says *Loading…* in its row until they arrive. A layer whose file cannot
 be read is named in the notice above the list; the rest of the page works.
+
+## The first page of the site
+
+Since 2.5.0 the site can open on a page that presents the project: what the site is, who is responsible for it and what
+can be seen. The map and the 3D are one click away. Without this page the site opens on the map, as before.
+
+**What the visitor sees.** The address of the site opens the page. From top to bottom: the logo, the links to the
+sections and to the other language; a large image; the title, the subtitle and the description, with the buttons *Open
+the map* and *Open the 3D*; **Explore**, with the map, the 3D model, the elevations and sections, and the
+reconstructions; **The surveys**, with their dates; **People**; at the bottom the logos of the institutions, the
+licence, how to cite the site and the contacts. Only what the site has and what you filled in is there: a section left
+empty does not appear. On the map and in the 3D, the link *Home page* at the top goes back to the page.
+
+![The first page of a published site: large image, title and buttons, Explore, the surveys with their dates, people, logos and contacts](../img/gui/web-site-page.png){ width=640 }
+
+### Making the page
+
+1. In the pane **Publish on the web**, step 1, press **First page...**. The line beside the button says whether the
+   page is on and how many people are on it.
+2. **Texts**: title, subtitle, description, licence and how to cite. In the description an empty line starts a new
+   paragraph. With no title the page takes that of the site.
+
+    ![The window First page of the site, tab Texts: title, subtitle, description, licence and how to cite in Italian and English](../img/gui/web-page-texts.png){ width=640 }
+
+3. **Images and colours**: the large image, the logo, the background (*Light* or *Warm*), one colour for the buttons and
+   the titles, and the pictures of *Explore* ([below](#the-images)). The sample beside the colour shows how a button will
+   look; a colour too light to be read is darkened.
+
+    ![The tab Images and colours: large image, logo, background and colour, the four pictures of Explore](../img/gui/web-page-images.png){ width=640 }
+
+4. **Surveys**: the date of each survey and a line of text ([below](#the-dates-of-the-surveys)).
+5. **People**: press **Add**, then write name, role, institution and, if you want, a link and a photograph. Without a
+   photograph the page shows the initials. *Up* and *Down* change the order. A person without a name does not appear.
+6. **Logos and contacts**: the logos of institutions and funders, with name and link, and the text of the contacts. An
+   e-mail address or an `https://` address written in the contacts, in the licence or in how to cite becomes a link.
+7. Press **Preview**: the page opens in the browser as it will be. Only your computer sees it, until you close the
+   window. The buttons to the map and the 3D work only in the site itself. What had to be left out is said at the bottom
+   of the window.
+8. Press **OK**. The page is kept in the project, and the project is saved, with any other change not saved yet.
+   Nothing is online yet.
+9. Press **Build the site** (step 2), look at the whole site with **Start the preview** (step 3), then **Check** and
+   **Publish...** (step 4), as [for any site](#the-first-time-step-by-step).
+
+**The box The site opens on this page**, at the top of the window, turns the page on and off. It turns on by itself the
+first time you write a text or choose an image. If you turn it off yourself it stays off, and what you wrote stays in
+the project. To take the page off a site already online, turn the box off, press OK, then build and publish again. The
+copies published before can still be opened, each at its own address, with the names and the photographs they had: see
+[After a change](#after-a-change).
+
+**Languages.** The window has a column for each language ticked in step 1 of the pane. A box left empty in one language
+shows the text of the other. With both languages the address opens the Italian page, and the link *English* leads to
+the other one. The names of the chunks, of the people and of the institutions are the same in both.
+
+**Links** of people and logos must start with `https://` or `mailto:`. Any other is marked in red and left out of the
+page.
+
+**Cancel** (or Esc) asks before throwing away what you changed. **If the project cannot be saved**, a message says why:
+the page is in the open project but not on the disk, so save the project again before closing it.
+
+### The images
+
+Use JPEG, PNG or WebP files. The program makes a copy for the page without the hidden data of the photograph (position,
+camera) and keeps it beside the project; your file is not touched. A project never saved asks to be saved first.
+
+- **The large image** is a wide band across the whole window, so its top and bottom may be cut: choose a wide picture.
+  If it shows a reconstruction, tick **It is a reconstruction hypothesis**: the page writes under the image that it is
+  not the present state.
+- **The pictures of Explore.** Without one of yours, the map takes the orthophoto and the elevations take the first
+  elevation or section, from the latest survey: the one with the latest date on the page. The 3D model and the
+  reconstructions have no picture until you give them one. In the preview, the pictures taken from the survey appear
+  only after the site has been built once.
+- **Use the 3D view** takes what the 3D view shows at that moment. Before opening the window, open the **Model** tab
+  and turn the model as you want it. The cameras, the markers, the scale bars and the region are left out of the
+  picture; the view itself does not change.
+- **Two different views**, for instance one for the large image and one for *3D model*: take the first and press OK;
+  turn the model; press **First page...** again and take the second.
+
+**Images refused.** An **SVG** is never published, because it can hold programs: save it as PNG and use that. An image
+that is **too large** (over 89 megapixels) must be reduced first. The message says which file and why. If an image is
+missing when the site is built, the page goes out without it and the Log pane says so.
+
+### The dates of the surveys
+
+Each line of the tab **Surveys** is a chunk of the project. Its date is the one set on the chunk, otherwise the earliest
+of its photographs. It follows the chunk until you type another: the year, or the year and the month, are enough
+(`2025`, `2025-06`, `2025-06-12`). A date in red is not valid: until you correct it the page shows no date for that
+survey, not even that of the chunk. The preview and the build say so.
+
+![The tab Surveys: a date and a line of text for each survey](../img/gui/web-page-surveys.png){ width=640 }
+
+**The dates you see there become public**, even if you typed none of them and even if *One date at a time* is off. To
+keep one off the page, **clear it**. The page shows only the surveys ticked in step 1 of the pane, in order of date.
+
+### What becomes public with the page
+
+The names, the photographs, the contacts and the dates on the page, and the texts exactly as you wrote them. Two things
+to remember:
+
+- a place named in a text is public too, even when the site is built in the **Local frame**;
+- the box **Names of people** has nothing to do with this page: it is for the records and the drawings. The people you
+  write here are always published. Ask them first.
+
+**Check** lists all this: the names one by one, how many photographs of people, whether there are contacts, how many
+surveys with their date. **Publish...** says it again before asking you to confirm. If the page is built again with any
+change after **Check**, the publication stops and asks for a new check.
+
+### After a change
+
+When you change the page, or the date of a chunk shown on it, step 2 says *to redo*, with *first page* among the
+changes. The site online stays as it was until you build and publish again.
+
+**Names, photographs and contacts taken off the page.** Publishing again changes the main address only. Cloudflare Pages
+keeps every copy published before at an address of its own, and whoever has that address still sees the person you
+removed, or the whole page you turned off. After publishing again, delete the earlier copies (the *deployments*): the
+commands are in [Names of people](#names-of-people). Or use **Remove from the web...**
+([Deleting the site](#deleting-the-site)), which deletes them all, and publish again.
+
+**Files of yours in the folder of the site.** If it holds a file or a folder of your own named `map.html`, `page`,
+`it.html` or `en.html` where the page must go, the program does not touch it and does not build: it says which one. Move
+it, or choose another folder.
+
+**From the command line** `ppg web build` uses the page the project has; `--no-page` builds the site without it:
+
+    ppg web build PROJECT.ppg SITE_FOLDER             # with the first page, when it is on
+    ppg web build PROJECT.ppg SITE_FOLDER --no-page   # the site opens on the map
 
 ## Unit records and volumes
 
@@ -557,6 +683,7 @@ The site itself is built by `ppg web build` ([A survey as a web site](../api.md#
     ppg web build PROJECT.ppg SITE_FOLDER --pyarchinit --usm-heights relative  # none (default), relative, absolute
     ppg web build PROJECT.ppg SITE_FOLDER --people                             # the names of people too
     ppg web build PROJECT.ppg SITE_FOLDER --pyarchinit --paradata              # since 2.4.0: paradata, attachments, licence
+    ppg web build PROJECT.ppg SITE_FOLDER --no-page                            # since 2.5.0: without the first page
 
 `--pyarchinit` reads the rows of `us_table` of the sites of the units (the database of PyArchInit's `config.cfg`,
 or `--url`), prints `records: N of M units` and, for each unit without a record, its chunk and the reason (`no

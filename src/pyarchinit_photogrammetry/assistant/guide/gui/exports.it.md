@@ -106,7 +106,9 @@ con il suo stato accanto al titolo (*da fare*, *fatto*, *da rifare*, *in corso*,
    **Nuvola di punti** è un prodotto da spuntare (non spuntata in partenza: pesa), **Sezioni e prospetti** vanno con le
    loro ortofoto e i loro disegni in una scheda a sé. Dalla 2.1.0 i **Volumi delle US** vanno nella vista 3D, e le
    caselle **Schede US da PyArchInit** e **Nomi delle persone** con la scelta **Quote delle USM** aggiungono le
-   schede delle unità e i nomi ([Schede e volumi delle US](web-publish.it.md#schede-e-volumi-delle-us)). La cartella
+   schede delle unità e i nomi ([Schede e volumi delle US](web-publish.it.md#schede-e-volumi-delle-us)). Dalla 2.5.0
+   **Pagina iniziale...** prepara una pagina che presenta il progetto prima della mappa
+   ([La pagina iniziale del sito](web-publish.it.md#la-pagina-iniziale-del-sito)). La cartella
    del sito (in
    partenza `<progetto>_sito_web` accanto al file del progetto) dev'essere nuova, vuota o un sito costruito prima: una
    cartella con altri file viene rifiutata e non viene mai toccata.

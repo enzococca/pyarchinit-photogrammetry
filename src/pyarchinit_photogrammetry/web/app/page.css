@@ -1,0 +1,87 @@
+/* The page that presents the site (io/site_page.py). The colours --accent, --on-accent, --paper and --line are in
+   page/colours.css, written for each site. */
+:root { --ink: #22262a; --soft: #5f666c; --serif: Charter, "Iowan Old Style", Georgia, serif; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink); overflow-wrap: anywhere;
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: inherit; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+p, dl, dd, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+.wide { max-width: 1120px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
+
+.top { display: flex; align-items: center; gap: 18px; min-height: 80px; padding-top: 18px; padding-bottom: 18px; }
+.top .logo { height: 44px; max-width: 45%; object-fit: contain; object-position: left; }
+.top nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 18px; margin-left: auto; }
+.top a { color: var(--soft); font-size: 15px; text-decoration: none; }
+.top a:hover { color: var(--accent); }
+
+.hero { display: block; width: 100%; height: 500px; object-fit: cover; object-position: 50% 42%; }
+.intro {
+  display: grid; grid-template: "name text" auto "name caption" 1fr / minmax(0, 1.25fr) minmax(0, 1fr);
+  column-gap: 56px; padding-top: 40px; padding-bottom: 52px;
+}
+.name { grid-area: name; }
+.text { grid-area: text; margin-bottom: 24px; }
+.text p + p { margin-top: 1em; }
+.caption { grid-area: caption; color: var(--soft); font-size: 14px; }
+h1 { margin: 0; font: 600 52px/1.08 var(--serif); text-wrap: balance; }
+.subtitle { margin-top: 14px; color: var(--soft); font-size: 20px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.button {
+  padding: 12px 22px; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-weight: 600;
+  text-decoration: none; box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.button + .button { background: none; color: var(--accent); }
+
+section { padding: 46px 0; border-top: 1px solid var(--line); }
+h2 { margin: 0 0 22px; font: 600 30px/1.2 var(--serif); }
+
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.cards.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { text-decoration: none; }
+.card img, .card .blank {
+  display: block; width: 100%; height: 210px; margin-bottom: 12px; border-radius: 4px; object-fit: cover;
+}
+.card .blank { background: var(--line); }
+.four .card img, .four .card .blank { height: 170px; }
+.card b { display: block; color: var(--accent); font-size: 19px; }
+.card:hover b { text-decoration: underline; }
+.card span { color: var(--soft); font-size: 16px; }
+
+.surveys { display: flex; flex-wrap: wrap; gap: 24px 40px; }
+.surveys div { max-width: 320px; padding-left: 14px; border-left: 3px solid var(--accent); }
+.surveys dt { font-size: 20px; font-weight: 600; }
+.surveys dd { color: var(--soft); font-size: 16px; }
+
+.people { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 24px; }
+.person b, .person span { display: block; }
+.person span { color: var(--soft); font-size: 15px; line-height: 1.45; }
+.person .face { display: block; width: 84px; height: 84px; margin-bottom: 12px; border-radius: 50%; object-fit: cover; }
+.person .initials { display: grid; place-items: center; background: var(--line); font-size: 24px; font-weight: 600; }
+
+footer { padding: 30px 0 44px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
+footer p + p { margin-top: 4px; }
+.logos { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; margin-bottom: 18px; }
+.logos img { display: block; height: 44px; max-width: 200px; object-fit: contain; }
+
+@media (max-width: 1000px) {
+  .cards.four, .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .four .card img, .four .card .blank { height: 210px; }
+}
+@media (max-width: 760px) {
+  .wide { padding-left: 20px; padding-right: 20px; }
+  .top { min-height: 0; }
+  .top .jump { display: none; }
+  .hero { height: 300px; }
+  .intro { display: flex; flex-direction: column; gap: 20px; padding-top: 24px; padding-bottom: 36px; }
+  .text { margin-bottom: 0; }
+  h1 { font-size: 36px; }
+  section { padding: 36px 0; }
+  .cards, .cards.four { grid-template-columns: minmax(0, 1fr); }
+  .cards .card .blank { display: none; }
+  .surveys { flex-direction: column; gap: 16px; }
+  .surveys div { max-width: none; }
+}

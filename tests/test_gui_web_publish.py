@@ -715,3 +715,83 @@ def test_the_consent_without_paradata_says_nothing_of_them(make_window, home, mo
     _settle(w, qapp)
     assert "paradati" not in w.asked[0][1] and "allegati" not in w.asked[0][1] and "paradati" not in \
         pane.cf_plan.text()
+
+
+def _page_site(w, **page):
+    from test_site_publish import _with_page
+
+    return _with_page(w.doc.path.parent / "scavo_sito_web", **page)
+
+
+def test_the_consent_names_the_people_of_the_first_page(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    _page_site(w, people=[{"name": "Nome <Cognome>", "photo": "x.jpg"}, {"name": "Altra Persona"}],
+               contacts={"it": "info@ente.example"})
+    pane = _check(w, qapp)
+    assert "Altra Persona" in pane.cf_plan.text() and "Nome &lt;Cognome&gt;" in pane.cf_plan.text()
+    pane.b_publish.click()
+    _settle(w, qapp)
+    text = w.asked[0][1]
+    assert "Nome <Cognome>, Altra Persona" in text and "1 fotografia" in text and "contatti" in text
+    assert "così come sono scritti" in text and text.index("Altra Persona") < text.index("Pubblicare?")
+    assert not any(c[:2] == ["pages", "deploy"] for c in fake.calls(home))
+
+
+@pytest.mark.parametrize("lang, one, many", [("it", "la data di 1 rilievo", "le date di 2 rilievi"),
+                                             ("en", "the date of 1 survey", "the dates of 2 surveys")])
+def test_the_consent_names_the_dates_of_the_surveys(lang, one, many):
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.gui import i18n
+    from pyarchinit_photogrammetry.gui.web_pane import page_texts
+
+    plan = SimpleNamespace(page=True, page_people=[], page_photos=0, page_contacts=False, page_dates=0)
+    try:
+        i18n.set_current(lang)
+        assert len(page_texts(plan)) == 1
+        for plan.page_dates, words in ((1, one), (2, many)):
+            assert words in page_texts(plan)[-1].lower()
+    finally:
+        i18n.set_current("it")
+
+
+def test_the_dates_of_the_page_are_in_the_plan_and_in_the_consent(make_window, home, monkeypatch, qapp):
+    """Those of the page that goes out: the project has none."""
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    _page_site(w, surveys={"0": {"date": "2024-05"}})
+    pane = _check(w, qapp)
+    assert "la data di 1 rilievo" in pane.cf_plan.text()
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert "la data di 1 rilievo" in w.asked[0][1]
+
+
+def test_the_consent_without_a_first_page_says_nothing_of_it(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    pane = _check(w, qapp)
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert "agina iniziale" not in w.asked[0][1] + pane.cf_plan.text()
+
+
+@pytest.mark.parametrize("more", [{"people": [{"name": "Nome Cognome"}, {"name": "Aggiunta Dopo"}]},
+                                  {"people": [{"name": "Nome Cognome", "photo": "x.jpg"}]},
+                                  {"people": [{"name": "Nome Cognome"}], "contacts": {"it": "info@ente.example"}},
+                                  {"people": [{"name": "Nome Cognome"}], "description": {"it": "Un luogo"}}])
+def test_people_added_to_the_page_after_the_consent_are_not_sent(make_window, home, monkeypatch, qapp, more):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    folder = _page_site(w, people=[{"name": "Nome Cognome"}])
+    pane = _check(w, qapp)
+    (folder / "map.html").replace(folder / "index.html")  # built again before publishing
+    _page_site(w, **more)
+    w.answers.append(_yes())
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert len(w.asked) == 1
+    assert not any(c[:2] == ["pages", "deploy"] for c in fake.calls(home))
+    errors = [s for s in w.said if s[0] == "error"]
+    assert errors and "Il sito è cambiato da quando è stato controllato" in errors[-1][1], errors

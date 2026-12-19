@@ -320,6 +320,10 @@ dataset pubblici WorldView-3.
   US). I paradati e gli allegati sono spenti se non li si chiede (casella *Paradati e allegati*, `ppg web build
   --pyarchinit --paradata`), tutto nominato prima di pubblicare
   ([ricostruzioni, paradati e allegati](gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)).
+* **2.5.0 - Una pagina iniziale per il sito pubblicato** (fatto, nel prossimo rilascio): il sito si apre su una pagina che
+  presenta il progetto - testi, immagini, date dei rilievi, persone, loghi e contatti, in italiano e in inglese - con la
+  mappa e il 3D a un clic; spenta finché non si scrive qualcosa nella sua finestra, quello che contiene nominato prima
+  di pubblicare ([la pagina iniziale del sito](gui/web-publish.it.md#la-pagina-iniziale-del-sito)).
 * **Muri tracciati in pianta** (fatto, pubblicato nella 2.0.0; verificato su quattro muri di un sito vero, tracciamento
   automatico migliorato nella 2.1.0): il prospetto di un muro che gira
   gli spigoli o curva, la sua linea cliccata o seguita sulla pianta e agganciata alla faccia, disteso girando gli

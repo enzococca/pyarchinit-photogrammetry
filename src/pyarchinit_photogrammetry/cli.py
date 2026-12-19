@@ -6619,8 +6619,13 @@ def web_build(project: Path,
               raster: Optional[list[str]] = typer.Option(None, "--raster", help="another raster of the chunks as "
                                                          "a layer of the plan with its colours and legend (relief "
                                                          "products, DEM versions, rasters of the plugins), by name "
-                                                         "or id, repeatable; ppg web rasters lists them")):
+                                                         "or id, repeatable; ppg web rasters lists them"),
+              page: bool = typer.Option(True, "--page/--no-page", help="the page that presents the site, when the "
+                                        "project has one: it is index.html and the viewer is map.html; --no-page "
+                                        "leaves it out")):
     """Write the site of a project: site.json, data/ and the page (see ppg web serve to look at it)."""
+    from .io import site_page
+
     doc = Document.open(project)
     dates, labels = _site_pairs(date, "--date"), _site_pairs(label, "--label")
     chunks = _site_chunks(doc, chunk)
@@ -6646,7 +6651,8 @@ def web_build(project: Path,
                                labels=by_chunk(labels) or None, dates=by_chunk(dates) or None,
                                timeline=True if timeline or dates else None, unit_records=rows,
                                people=people, usm_heights=usm_heights.value, rasters=raster or None,
-                               ortho_resolution=ortho_resolution, paradata=source)
+                               ortho_resolution=ortho_resolution, paradata=source,
+                               page=doc.meta.get(site_page.KEY) if page else None)
     except (ValueError, FileExistsError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from None
@@ -6654,8 +6660,10 @@ def web_build(project: Path,
 
     size = sum(f.stat().st_size for f in path.parent.rglob("*") if f.is_file())
     typer.echo(f"{path.parent}: {size / 1e6:.1f} MB, frame {frame}")
-    for note in site.build_notes(path):
+    for note in site.survey_names(doc, site.build_notes(path)):
         typer.echo(f"  {note}")
+    if "page" in json.loads(path.read_text(encoding="utf-8")):
+        typer.echo(f"index.html is the page that presents the site, {site.VIEWER_PAGE} the viewer")
     if source is not None:
         _site_paradata_report(path.parent)
     if frame == "crs":

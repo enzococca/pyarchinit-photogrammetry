@@ -14,6 +14,7 @@ import shutil
 import tempfile
 import threading
 import weakref
+from functools import partial
 from pathlib import Path
 
 from .chunk import Chunk
@@ -63,9 +64,14 @@ class Document:
         return self._path
 
     @property
+    def files_path(self) -> Path:
+        """Where the files folder of the project is, or would be: asking makes no folder beside a saved project."""
+        return self._path.with_name(self._path.name + ".files") if self._path is not None else self.files_dir
+
+    @property
     def files_dir(self) -> Path:
         if self._path is not None:
-            d = self._path.with_name(self._path.name + ".files")
+            d = self.files_path
         else:
             if self._tmp is None:
                 self._tmp = tempfile.TemporaryDirectory(prefix="ppg_")
@@ -232,7 +238,8 @@ class Document:
         ``options``: ``budget_mb``, ``cloud_points``, ``cloud_copc``, ``labels``, ``dates``, ``timeline``,
         ``people``, ``ortho_resolution`` and - the records of the units from PyArchInit's ``us_table`` -
         ``unit_records``, ``usm_heights`` and, with them, ``paradata`` (the paradata, the attachments and the licence
-        from ``PyArchInit.paradata_source``) of :func:`io.site.export_site`. Returns the path of ``site.json``."""
+        from ``PyArchInit.paradata_source``) -, ``page`` (the page that presents the site, as
+        ``document.meta["site_page"]`` holds it: :mod:`io.site_page`) of :func:`io.site.export_site`. Returns the path of ``site.json``."""
         from ..io.site import export_site
 
         return export_site(self, folder, chunks=chunks, products=products, frame=frame, title=title,
@@ -240,6 +247,20 @@ class Document:
                            model_texture=model_texture, model_faces=model_faces, progress=progress, **options)
 
     def save(self, path: str | Path | None = None) -> Path:
+        """The project written in its file, or in ``path`` from now on. When it cannot be written in a new place, for
+        any reason, the project stays where it was (one never saved in its temporary folder), to be saved again there
+        or elsewhere; what was copied to the new place is left there."""
+        before, paths = self._path, []
+        try:
+            return self._save(path, paths)
+        except BaseException:  # Ctrl+C in a script too
+            self._path = before
+            for put_back in reversed(paths):
+                put_back()
+            raise
+
+    def _save(self, path: str | Path | None, paths: list) -> Path:
+        """:meth:`save`; ``paths`` gets what puts back each path it changes."""
         if path is not None:
             new = Path(path).resolve()
             if new.suffix != ".ppg":
@@ -250,7 +271,7 @@ class Document:
                 new_files = self.files_dir
                 if old_files.exists() and old_files.resolve() != new_files.resolve():
                     shutil.copytree(old_files, new_files, dirs_exist_ok=True)
-                    self._repoint(old_files.resolve(), new_files)
+                    self._repoint(old_files.resolve(), new_files, paths)
         if self._path is None:
             raise ValueError("save() needs a path for a new document")
         self._settle_ties()
@@ -274,9 +295,10 @@ class Document:
         """Whether the project has changed since it was last saved in this session (True when it was not)."""
         return self._written != hashlib.sha256(self._text().encode()).hexdigest()
 
-    def _repoint(self, old: Path, new: Path) -> None:
+    def _repoint(self, old: Path, new: Path, changed: list) -> None:
         """After *save as*: the photos kept inside the project folder (developed raw files, reference bands) are
-        read from the new folder, not from the one the project had before."""
+        read from the new folder, not from the one the project had before. ``changed`` gets, for each path, the call
+        that puts the old value back."""
         def moved(value):
             try:
                 return str(new / Path(value).resolve().relative_to(old))
@@ -285,9 +307,11 @@ class Document:
 
         for chunk in self.chunks:
             for cam in chunk.cameras:
+                changed.append(partial(setattr, cam, "path", cam.path))
                 cam.path = moved(cam.path)
             root = (chunk.meta.get("sfm") or {}).get("image_root")
             if root:
+                changed.append(partial(chunk.meta["sfm"].__setitem__, "image_root", root))
                 chunk.meta["sfm"]["image_root"] = moved(root)
 
     def _read(self) -> None:
@@ -298,6 +322,10 @@ class Document:
         self.chunks = [Chunk.from_dict(c, document=self) for c in data.get("chunks", [])]
         self._drop_missing_versions()
         self._settle_ties()
+        if self.meta.get("site_page"):  # the texts of chunks gone dropped too, for the same reason
+            from ..io.site_page import prune as prune_page
+
+            prune_page(self)
         if self.meta.get("chunk_groups"):  # keys of chunks gone dropped (a later chunk with the key joins no group)
             from .groups import prune
 
