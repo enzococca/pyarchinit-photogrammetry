@@ -500,6 +500,11 @@ Allinea chunk* (marker, camere o punti), non il plugin. Prima del confronto il p
 Altrimenti il confronto è rifiutato con lo spostamento misurato (in px e cm, lungo u e v) e il rimando ad *Allinea
 chunk*, e non si scrive niente.
 
+**Un prospetto fatto prima dell'ultimo spostamento del suo chunk è rifiutato**: dopo *Allinea
+chunk*, o una nuova georeferenziazione, il suo rilievo è ancora dove il chunk era prima. Attiva quel chunk, usa *Flusso di
+lavoro > Ricostruisci i prodotti da rifare*, poi ripeti il confronto: le campagne restano. Due campagne sullo stesso prospetto
+non sono mai rifiutate per questo, perché hanno un solo rilievo.
+
 Cosa dà, in `<dati del chunk>/conservation/<id del prospetto>/compare_<campagna A>_<campagna B>/`:
 
 - per termine (sul codice ICOMOS-ISCS, così un disegno UNI e uno ISCS dello stesso fenomeno si incontrano), l'area
@@ -555,7 +560,9 @@ L'ortofoto sotto il disegno è quella del rilievo successivo.
 
 - **Due rilievi del muro in due chunk, già allineati** (vedi [Confrontare due campagne](#confrontare-due-campagne)). Il
   plugin fa la stessa verifica. Quando la verifica non riesce ti dice che cosa ha trovato e decidi tu
-  ([più sotto](#allineamento-non-verificato)). Due rilievi in sistemi di riferimento diversi sono sempre rifiutati.
+  ([più sotto](#allineamento-non-verificato)). Due cose sono sempre rifiutate: i rilievi in sistemi di riferimento diversi, e
+  [un prospetto fatto prima dell'ultimo spostamento o allineamento del suo chunk](#confrontare-due-campagne), finché non lo rifai
+  con *Flusso di lavoro > Ricostruisci i prodotti da rifare*.
 - **Una campagna su ciascuno**, su due prospetti con lo stesso piano, la stessa risoluzione e la stessa profondità. La via
   più semplice è *Stesso prospetto su altri chunk...* (programma 2.0.0, clic destro sul prospetto nell'area di lavoro). Se
   il muro è stato rialzato, fai prima il prospetto sul rilievo successivo: il confronto copre i limiti dei due prospetti
@@ -604,7 +611,13 @@ spostamento oltre i suoi limiti. In entrambi si apre la finestra **Allineamento 
   sono solo lo scarto fra i rilievi.
 
 Premi **Continua senza verifica** o **Annulla**. Se annulli non si scrive niente. Se continui, i rilievi non vengono
-spostati, e la relazione scrive che l'allineamento non è stato verificato e che il confronto è stato accettato dall'operatore.
+spostati, e i file lo dicono:
+
+- la relazione scrive che l'allineamento **non è stato verificato** quando la verifica non ha potuto decidere, e che ha
+  **trovato i due rilievi NON allineati**, con la misura, quando ha misurato uno spostamento. In entrambi i casi scrive che il
+  confronto è stato accettato dall'operatore;
+- la tavola A3, le pagine di disegno della relazione A4, il DXF e la tabella portano l'avviso *Allineamento non verificato:
+  confronto accettato dall'operatore*, finché fra le parti accettate ce ne sono di proposte da quel confronto.
 
 **È ragionevole continuare** quando i due chunk sono georiferiti nello stesso sistema di riferimento, e la mediana e la
 dispersione sono piccole rispetto ai cambiamenti che cerchi. Devono venire da una faccia che non è cambiata: guarda su quanta
@@ -612,7 +625,9 @@ parte del muro sono misurate.
 
 **Non continuare** quando la verifica ha misurato uno spostamento, quando la mediana o la dispersione sono grandi quanto i
 cambiamenti, quando nessuna parte delle due facce dista meno di 25 cm, o quando i chunk hanno solo un sistema locale ciascuno.
-Allineali prima con *Flusso di lavoro > Unire più chunk > Allinea chunk*, poi premi di nuovo **Restauro: proponi**.
+Allineali prima con *Flusso di lavoro > Unire più chunk > Allinea chunk*, poi attiva il chunk che si è spostato e usa *Flusso
+di lavoro > Ricostruisci i prodotti da rifare*: il suo prospetto va rifatto dove il chunk è adesso. Poi premi di nuovo
+**Restauro: proponi**.
 
 La mediana è misurata perpendicolarmente alla faccia. Non mostra uno spostamento lungo il muro: confronta sui due prospetti una
 pietra o uno spigolo che non è cambiato.
@@ -624,13 +639,14 @@ Stanno nella cartella `restauro` della campagna successiva; `<nome>` sono i nomi
 | File | Che cosa contiene |
 |---|---|
 | `<nome>_restauro.pdf` e `.svg` | la tavola A3 a una scala standard: i quattro stati, gli altri elementi della campagna, le quote, la barra di scala, il cartiglio con le campagne confrontate, la legenda |
-| `<nome>_restauro.dxf` | il disegno in metri (u, v), con i layer `ORIGINALE_PIETRE`, `RESTAURO`, `PERSO`, `IPOTESI`, `QUOTE` e `BORDO` (il bordo della faccia); gli altri elementi sui loro layer, come in **Disegni...** |
-| `<nome>_restauro.xlsx` | il foglio *Stati*: per ogni stato le parti, le pietre, l'area e le campagne. Non ha un totale |
+| `<nome>_restauro.dxf` | il disegno in metri (u, v), con i layer `ORIGINALE_PIETRE`, `RESTAURO`, `PERSO`, `IPOTESI`, `QUOTE` e `BORDO` (il bordo della faccia), e `AVVERTENZE` solo quando c'è l'avviso sull'[allineamento](#allineamento-non-verificato); gli altri elementi sui loro layer, come in **Disegni...** |
+| `<nome>_restauro.xlsx` | il foglio *Stati*: per ogni stato le parti, le pietre, l'area e le campagne. Le parti restaurate disegnate a linea sono contate a parte, in *Linee* e *Lunghezza (m)*, e non entrano nell'area. Non ha un totale |
 | `<nome>_restauro_relazione.pdf` | pagine A4 per una relazione: il disegno, poi le campagne confrontate, il metodo, le aree per stato e l'elenco delle ipotesi con le loro epoche |
 
 La pagina del metodo riporta i parametri con cui è stato fatto il confronto, come è stato verificato l'allineamento e il suo
 scarto massimo, quante parti sono state proposte e accettate e quante disegnate a mano. Se l'allineamento non è stato
-verificato lo scrive, con l'esito della verifica, la mediana e la dispersione dei due rilievi e la soglia usata.
+verificato, o i rilievi sono risultati non allineati, lo scrive, con l'esito della verifica, la mediana e la dispersione dei
+due rilievi e la soglia usata. Anche qui le linee restaurate sono contate a parte, con il numero e la lunghezza.
 
 **Muri lunghi.** Quando il disegno intero sta in una pagina A4 solo a 1:200 o più piccolo, la prima pagina è un quadro
 d'insieme e le successive mostrano il muro a tratti, a 1:100 o alla prima scala in cui la sua altezza ci sta. Ogni tratto si

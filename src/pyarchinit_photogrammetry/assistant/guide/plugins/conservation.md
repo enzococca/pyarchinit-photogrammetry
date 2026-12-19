@@ -491,6 +491,11 @@ Align chunks* (markers, cameras or points), not the plugin. Before comparing, th
 Otherwise the comparison is refused with the shift measured (in px and cm, along u and v) and the pointer to *Align
 chunks*, and nothing is written.
 
+**An elevation made before its chunk was last moved is refused**: after *Align chunks*, or a new
+georeference, its relief is still where the survey was. Activate that chunk, use *Workflow > Rebuild the stale products*,
+then compare again: the campaigns stay. Two campaigns on the same elevation are never refused for this, because they share
+one relief.
+
 What it gives, in `<chunk data>/conservation/<elevation id>/compare_<campaign A>_<campaign B>/`:
 
 - per term (on the ICOMOS-ISCS code, so a UNI and an ISCS drawing of one phenomenon meet), the area in A, in B,
@@ -545,7 +550,9 @@ The orthophoto under the drawing is the one of the later survey.
 
 - **Two surveys of the wall in two chunks, already aligned** (see [Comparing two campaigns](#comparing-two-campaigns)).
   The plugin makes the same check. When the check does not pass, it tells you what it found and you decide
-  ([below](#alignment-not-verified)). Surveys in two different reference systems are always refused.
+  ([below](#alignment-not-verified)). Two things are always refused: surveys in two different reference systems, and
+  [an elevation made before its chunk was last moved or aligned](#comparing-two-campaigns), until you make it again with
+  *Workflow > Rebuild the stale products*.
 - **A campaign on each**, on two elevations with the same plane, resolution and depth. The easy way is *Same elevation on
   other chunks...* (program 2.0.0, right click on the elevation in the workspace). If the wall was raised, make the
   elevation on the later survey first: the comparison covers the limits of the two elevations together, and what is above
@@ -593,7 +600,13 @@ window **Alignment not verified** opens. It says:
   the gap between the surveys.
 
 Press **Continue without verification** or **Cancel**. Nothing is written if you cancel. If you continue, the surveys are not
-moved, and the report says that the alignment was not verified and that the operator accepted the comparison.
+moved, and the files say it:
+
+- the report says that the alignment was **not verified** when the check could not decide, and that the two surveys were
+  **found NOT aligned**, with the figure, when it measured a shift. In both cases it says that the operator accepted the
+  comparison;
+- the A3 plate, the drawing pages of the A4 report, the DXF and the table carry the warning *Alignment not verified:
+  comparison accepted by the operator*, as long as parts proposed by that comparison are among the accepted ones.
 
 **It is reasonable to go on** when the two chunks are georeferenced in the same reference system, and the median and the
 spread are small compared with the changes you are looking for. They must come from a face that did not change: look at the
@@ -601,7 +614,8 @@ share of the wall they were measured on.
 
 **Do not go on** when the check measured a shift, when the median or the spread is as large as the changes, when no part of the
 two faces is less than 25 cm apart, or when the chunks have only a local system each. Align them first with *Workflow >
-Combine several chunks > Align chunks*, then run **Restoration: propose** again.
+Combine several chunks > Align chunks*, then activate the chunk that moved and use *Workflow > Rebuild the stale products*:
+its elevation must be made again where the chunk is now. Then run **Restoration: propose** again.
 
 The median is measured across the face. It does not show a shift along the wall: compare a stone or a corner that did not
 change on the two elevations.
@@ -613,13 +627,14 @@ They are in the folder `restauro` of the later campaign; `<stem>` is the elevati
 | File | What it holds |
 |---|---|
 | `<stem>_restoration.pdf` and `.svg` | the A3 plate at a standard scale: the four states, the other features of the campaign, heights, scale bar, title block with the campaigns compared, legend |
-| `<stem>_restoration.dxf` | the drawing in (u, v) metres, with the layers `ORIGINALE_PIETRE`, `RESTAURO`, `PERSO`, `IPOTESI`, `QUOTE` (the heights) and `BORDO` (the edge of the face); the other features on their layers, as in **Drawings...** |
-| `<stem>_restoration.xlsx` | the sheet *States*: for each state the parts, the stones, the area and the campaigns. It has no total |
+| `<stem>_restoration.dxf` | the drawing in (u, v) metres, with the layers `ORIGINALE_PIETRE`, `RESTAURO`, `PERSO`, `IPOTESI`, `QUOTE` (the heights) and `BORDO` (the edge of the face), and `AVVERTENZE` only when there is the warning on the [alignment](#alignment-not-verified); the other features on their layers, as in **Drawings...** |
+| `<stem>_restoration.xlsx` | the sheet *States*: for each state the parts, the stones, the area and the campaigns. Restored parts drawn as lines are counted apart, in *Lines* and *Length (m)*, and are not in the area. It has no total |
 | `<stem>_restoration_report.pdf` | A4 pages for a report: the drawing, then the campaigns compared, the method, the areas by state and the list of the hypotheses with their epochs |
 
 The method page states the settings the comparison was made with, how the alignment was checked and its largest gap, how
-many parts were proposed and accepted and how many were drawn by hand. If the alignment was not verified it says so, with
-what the check found, the median and the spread of the two reliefs and the threshold used.
+many parts were proposed and accepted and how many were drawn by hand. If the alignment was not verified, or the surveys
+were found not aligned, it says so, with what the check found, the median and the spread of the two reliefs and the threshold
+used. Restored lines are counted apart here too, with their number and length.
 
 **Long walls.** When the whole drawing fits an A4 page only at 1:200 or smaller, the first page is an overview and the
 next ones show the wall in strips, at 1:100 or the next scale at which its height fits. Each strip overlaps the next by
