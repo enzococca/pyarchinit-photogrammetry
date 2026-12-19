@@ -810,6 +810,108 @@ def test_enter_in_a_field_does_not_close_the_window(make, doc, qapp):
     assert dlg.isVisible() and KEY not in doc.meta
 
 
+@pytest.fixture
+def other_font(qapp):
+    """The font of the program smaller or larger: that of another system, or of who needs it; ``look``: in another
+    style of Qt, or with the theme of the program, whose sizes are its own. Back as they were at the end."""
+    import re
+
+    from pyarchinit_photogrammetry.gui import theme
+
+    font, sheet, palette, mode = qapp.font(), qapp.styleSheet(), qapp.palette(), qapp.property("ppg_theme")
+    style = qapp.style().objectName()
+
+    def set_to(scale: float, look: str) -> None:
+        if look and look != "theme":
+            qapp.setStyle(look)
+        if look == "theme":
+            theme.apply(qapp, "light")
+            qapp.setStyleSheet(re.sub(r"font-size: (\d+)px", lambda m: f"font-size: {round(int(m[1]) * scale)}px",
+                                      qapp.styleSheet()))
+        f = qapp.font()
+        f.setPointSizeF(font.pointSizeF() * scale)
+        qapp.setFont(f)
+
+    yield set_to
+    qapp.setStyleSheet(sheet)
+    qapp.setStyle(style)
+    qapp.setPalette(palette)
+    qapp.setProperty("ppg_theme", mode)
+    qapp.setFont(font)
+
+
+def _cut(dlg) -> list[str]:
+    """What of the tab shown is lower or narrower than it needs, over its neighbour, or cannot be scrolled to."""
+    from PySide6.QtCore import QPoint, QRect, Qt
+    from PySide6.QtWidgets import (QAbstractButton, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QScrollArea,
+                                   QWidget)
+
+    from pyarchinit_photogrammetry.gui.site_page_dialog import _Image
+
+    out = []
+    tab = dlg.tabs.currentWidget()
+    for w in tab.findChildren(QWidget):
+        kinds = (QLabel, QAbstractButton, QLineEdit, QPlainTextEdit, QListWidget, _Image)
+        if not w.isVisible() or not isinstance(w, kinds) or isinstance(w.parent(), QPlainTextEdit):
+            continue
+        name = f"{type(w).__name__} {(w.text() if hasattr(w, 'text') else '')[:30]!r} {w.width()}x{w.height()}"
+        need = w.minimumSizeHint().expandedTo(w.minimumSize())
+        high = w.minimumHeight() if isinstance(w, QPlainTextEdit) else need.height()
+        if isinstance(w, QLabel) and w.wordWrap():
+            high = w.heightForWidth(w.width()) if w.text() else 0
+        if w.height() < high or w.width() < need.width() and not (isinstance(w, QLabel) and w.wordWrap()):
+            out.append(f"{name} needs {need.width()}x{high}")
+        area = w.parent()
+        while not isinstance(area, QScrollArea) and area is not tab:
+            area = area.parent()
+        inside = area.widget() if isinstance(area, QScrollArea) else tab
+        if not inside.rect().contains(QRect(w.mapTo(inside, QPoint()), w.size())):
+            out.append(f"{name} out of its tab")
+        for other in w.parent().findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if other is not w and other.isVisible() and other.geometry().intersects(w.geometry()):
+                out.append(f"{name} over {type(other).__name__}")
+    return out
+
+
+@pytest.mark.parametrize("lang", ["it", "en"])
+@pytest.mark.parametrize("scale", [0.7, 1.0, 1.3, 1.6])
+@pytest.mark.parametrize("look", ["", "Windows", "theme"])
+def test_nothing_is_cut_with_another_font(make, doc, qapp, tmp_path, other_font, lang, scale, look):
+    """Every tab, full and with all its explanations, in the window as it opens and on a screen of 1280x800."""
+    from PySide6.QtCore import QSize, Qt
+    from PySide6.QtWidgets import QLabel
+
+    doc.meta[KEY] = _full(doc, tmp_path)
+    other_font(scale, look)
+    try:
+        i18n.set_current(lang)
+        dlg = make(doc, grab_why="x " * 40)
+        dlg.set_accent("#ffee00")
+        dlg.surveys[0].date.setText("maggio")
+        dlg.people.fields["link"].setText("http://x")
+        dlg.logos.fields["link"].setText("http://x")
+        dlg.cards["3d"].set("persa.jpg")  # a file not found: the longest text in the place of a picture
+        dlg.logo.set("persa.jpg")
+        dlg.note.setText("a\nb\nc")
+        dlg.note.setVisible(True)
+        least = dlg.minimumSizeHint()
+        assert least.width() <= 1280 and least.height() <= 740  # the bars of the system and of the window beside
+        for size in (dlg.size().boundedTo(QSize(1280, 740)), QSize(1280, 740), least):
+            dlg.resize(size)
+            for n in range(dlg.tabs.count()):
+                dlg.tabs.setCurrentIndex(n)
+                qapp.processEvents()
+                assert dlg.width() <= 1280 and dlg.height() <= 740
+                assert _cut(dlg) == [], (size, dlg.tabs.tabText(n))
+                tab = dlg.tabs.currentWidget()
+                assert tab.height() >= max(120, tab.minimumSizeHint().height())  # room to work in it
+                notes = [x for x in dlg.findChildren(QLabel, options=Qt.FindChildOption.FindDirectChildrenOnly)
+                         if x.isVisible()]
+                assert len(notes) == 3 and all(x.height() >= x.heightForWidth(x.width()) for x in notes)
+    finally:
+        i18n.set_current("it")
+
+
 @pytest.mark.parametrize("lang", ["it", "en"])
 def test_nothing_is_cut_in_the_images(make, doc, qapp, lang):
     """The fullest tab, with every line of explanation it can show and the notes of the preview."""

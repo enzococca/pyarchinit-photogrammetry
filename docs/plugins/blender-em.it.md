@@ -11,7 +11,7 @@ del database PyArchInit collegato. Il plugin lo legge, dà a ogni proxy
 il nome della sua unità nella matrice (il nome con cui EMtools abbina un proxy) e scrive i file dove un
 progetto EM li tiene.
 
-Questa pagina descrive la versione 0.5.0 del plugin, che richiede pyarchinit-photogrammetry 2.1.0 o successiva, e 2.4.0 o successiva per
+Questa pagina descrive la versione 0.5.0 del plugin, che richiede pyarchinit-photogrammetry 2.4.0 o successiva, anche per
 le [ricostruzioni su richiesta](#reconstructions). README e codice sorgente sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em).
 

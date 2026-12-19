@@ -72,6 +72,7 @@ from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -230,10 +231,46 @@ _PATH = re.compile(r"""(?:^|[\s"'(\[=:;,<|«“‘])(?:~[/\\]|/(?:Users|home|Vol
                    r"""|Library|Applications)/|[A-Za-z]:[/\\]|\\\\[^\\\s])|file:/""")
 
 
+_OF_WINDOWS = re.compile(r"[A-Za-z]:(?:[/\\]|$)|.*\\")  # a folder as Windows writes it
+
+
+def _decoded(text: str) -> str:
+    """``text`` with what an address writes as ``%3A`` or ``%5C`` read, twice written too."""
+    for _ in range(3):
+        if "%" not in text:
+            break
+        text, before = unquote(text), text
+        if text == before:
+            break
+    return text
+
+
+def _alike(text: str, roots: list[str]) -> list[tuple[str, str]]:
+    """``(text, root)`` for each of ``roots`` the text may name, both written the same way. The paths of Windows are
+    the same in any case of the letters, with ``/`` as with ``\\``, and each separator can be doubled."""
+    out, plain = [], None
+    for r in roots:
+        if not _OF_WINDOWS.match(r):
+            if r in text:
+                out.append((text, r))
+            continue
+        if plain is None:
+            plain = re.sub(r"[/\\]+", "/", text).lower()
+        r = re.sub(r"[/\\]+", "/", r).lower()
+        if r in plain:
+            out.append((plain, r))
+    return out
+
+
+def _whole(root: str) -> str:
+    """The expression of ``root`` as a text names it. A drive alone starts a word: ``s:/`` is in ``https://``."""
+    return ("(?<![a-z])" if re.fullmatch("[a-z]:/", root) else "") + re.escape(root)
+
+
 def _names_root(text: str, roots: list[str]) -> bool:
     """Whether ``text`` names one of the folders ``roots``: whole, followed by a separator, by another character no
     name goes on with, or by nothing. ``/tmpl``, ``/tmp.html`` and ``/tmp-2`` do not name ``/tmp``."""
-    return any(r in text and re.search(re.escape(r) + ("" if r[-1] in "/\\" else r"(?![.-]*\w)"), text) for r in roots)
+    return any(re.search(_whole(r) + ("" if r[-1] in "/\\" else r"(?![.-]*\w)"), t) for t, r in _alike(text, roots))
 
 
 _WEB = re.compile(r"""(?i)\bhttps?://[^\s<>"',;|]+""")
@@ -243,10 +280,8 @@ def _names_neighbour(text: str, roots: list[str]) -> bool:
     """Whether ``text`` names a folder beside one of ``roots`` whose name goes on from it (``/srv/scavi_2025/a.tif``
     beside ``/srv/scavi``), at the start of a word and with something in it: a path of this computer too. The web
     addresses are not looked at: ``https://e.example/tmpl/a`` is none."""
-    if not any(r in text for r in roots):
-        return False
-    text = _WEB.sub(" ", text)
-    return any(re.search(r"(?<![\w/\\.~%-])" + re.escape(r) + r"[^\s/\\]*[/\\]", text) for r in roots)
+    return any(re.search(r"(?<![\w/\\.~%-])" + _whole(r) + r"[^\s/\\]*[/\\]", t)
+               for t, r in _alike(_WEB.sub(" ", text), roots))
 
 
 def _scrub(value, roots: list[str]):
@@ -256,8 +291,9 @@ def _scrub(value, roots: list[str]):
     these - a ``Path``, a date, an object - goes out as its text, cleaned as every other text."""
     if isinstance(value, str):
         if _names_root(value, roots) or _names_neighbour(value, roots) or _PATH.search(value):
-            return value.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
-        return value
+            value = value.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        read = _decoded(value)  # an address can hold the same folder written with %5C and %3A
+        return _scrub(read, roots) if read != value and _names_root(read, roots) else value
     if isinstance(value, Mapping):
         return {_scrub(str(k), roots): _scrub(v, roots) for k, v in value.items()}
     if isinstance(value, (list, tuple)):

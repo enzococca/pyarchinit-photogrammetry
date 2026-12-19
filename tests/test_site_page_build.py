@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import numpy as np
 import pytest
@@ -298,13 +298,18 @@ def test_texts_of_the_page_hold_no_folder_of_the_project(doc, tmp_path):
     assert str(project.parent) not in text and ".ppg.files" not in text and "relazione.txt" in text
 
 
-def test_the_folder_of_a_project_in_the_root_is_cut(doc, tmp_path, monkeypatch):
+@pytest.mark.parametrize("folder, text", [
+    ("/progetto.ppg.files", "/progetto.ppg.files"),
+    (r"\progetto.ppg.files", "/progetto.ppg.files"),  # the same folder as Path writes it on Windows
+    (r"D:\progetto.ppg.files", "D:/Progetto.ppg.files"), (r"D:\progetto.ppg.files", "xD:\\progetto.ppg.files")])
+def test_the_folder_of_a_project_in_the_root_is_cut(doc, tmp_path, monkeypatch, folder, text):
     """Nothing of ``_PATH`` nor of the private roots names ``/progetto.ppg.files``: the page is told it."""
     monkeypatch.setattr(site, "_private_roots", lambda *a: [])
-    monkeypatch.setattr(type(doc), "files_path", property(lambda self: Path("/progetto.ppg.files")))
-    notes = site_page.write_page(tmp_path / "s", _page(description=_both("In /progetto.ppg.files/a.txt")),
+    monkeypatch.setattr(type(doc), "files_path", property(lambda self: PurePosixPath(folder)))  # its text as it is
+    notes = site_page.write_page(tmp_path / "s", _page(description=_both(f"In {text}/a.txt")),
                                  {"languages": ["it"], "chunks": []}, tmp_path, roots=site._page_roots(doc, []))
-    assert notes == [] and "/progetto.ppg.files" not in (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
+    html = (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
+    assert notes == [] and "progetto.ppg.files" not in html.lower() and "a.txt" in html
 
 
 def test_the_budget_counts_the_page(doc, tmp_path, monkeypatch):

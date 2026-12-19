@@ -13,7 +13,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QImageReader, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QDialog, QDialogButtonBox, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton,
@@ -24,6 +24,7 @@ from .dialogs import choice, message
 from .i18n import NO_TRANSLATE, engine, tr
 from .icons import PALETTE, icon
 
+NO_IMAGE, LOST_IMAGE = "Nessuna immagine", "File non trovato: scegli di nuovo l'immagine"
 NOTES = 3  # lines of what the preview left out shown in the window: the others in the tooltip
 log = logging.getLogger("pyarchinit_photogrammetry.gui")
 
@@ -38,9 +39,9 @@ def _card_names() -> dict[str, str]:
             "looks": tr("Ipotesi ricostruttive")}
 
 
-def _note(text: str = "", red: bool = False) -> QLabel:
+def _note(text: str = "", red: bool = False, kind=QLabel) -> QLabel:
     """A line of explanation under a field."""
-    label = QLabel(text)
+    label = kind(text)
     label.setWordWrap(True)
     label.setStyleSheet(f"color: {PALETTE['red' if red else 'grey']};")
     return label
@@ -52,6 +53,76 @@ def _mark(edit: QLineEdit, wrong: bool) -> None:
     edit.setStyleSheet(f"QLineEdit {{ border: 1px solid {PALETTE['red']}; }}" if wrong else "")
 
 
+class _Whole(QLabel):
+    """A note of the window, outside what scrolls: never lower than its lines at the width it has. The layout of a
+    window counts a text that wraps at the width it would like, and the lines more were taken from the tabs."""
+
+    def _fit(self) -> None:
+        self.setMinimumHeight(self.heightForWidth(self.width()) if self.text() else 0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._fit()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._fit()
+
+
+class _Content(QWidget):
+    """What a tab holds: never lower than the height it prefers. The least one of a layout is too low: the minimum
+    heights of the theme count the text of a field without its border."""
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(super().minimumSizeHint().width(), self.sizeHint().height())
+
+
+class _Scrolled(QScrollArea):
+    """``content`` at the height it needs, scrolled when the window is lower: in a layout of its own a tab too full for
+    the window squeezed its rows under their pictures and buttons, with the larger fonts of another system. The window
+    is as wide as the content, up to ``WIDEST``, beyond which it is scrolled that way too."""
+
+    WIDEST = 1180  # with the margins of the window, in a screen 1280 wide
+    LOWEST = 120  # room to work in it, whatever the font
+
+    def __init__(self, content: QWidget):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidget(content)
+        self.viewport().setAutoFillBackground(False)  # the background of the tab
+        content.setAutoFillBackground(False)
+
+    def _width(self, content: int) -> int:
+        return min(content + self.verticalScrollBar().sizeHint().width(), self.WIDEST)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self._width(self.widget().minimumSizeHint().width()),
+                     max(self.fontMetrics().lineSpacing() * 8, self.LOWEST))
+
+    def sizeHint(self) -> QSize:
+        hint = self.widget().sizeHint()
+        return QSize(self._width(hint.width()), hint.height()).expandedTo(self.minimumSizeHint())
+
+
+class _Editor(QPlainTextEdit):
+    """A text of ``lines``: it asks for them, not for the height Qt gives any editor, and takes what is free."""
+
+    def __init__(self, lines: int):
+        super().__init__()
+        self.setTabChangesFocus(True)
+        self.ensurePolished()  # the font of the program
+        self.setMinimumHeight(self.fontMetrics().lineSpacing() * lines + 14)
+
+    def sizeHint(self) -> QSize:
+        return QSize(super().sizeHint().width(), self.minimumHeight())
+
+
 class _Text:
     """A text in the languages shown, an editor each (``edits``): of one line, or of ``lines``. What is not touched
     comes back as it was stored, the text of a language not shown too."""
@@ -61,12 +132,7 @@ class _Text:
         self.loaded: dict[str, str] = {}
         self.edits: dict[str, QLineEdit | QPlainTextEdit] = {}
         for lang in languages:
-            if lines == 1:
-                e = QLineEdit()
-            else:
-                e = QPlainTextEdit()
-                e.setTabChangesFocus(True)
-                e.setMinimumHeight(e.fontMetrics().lineSpacing() * lines + 14)
+            e = QLineEdit() if lines == 1 else _Editor(lines)
             e.textChanged.connect(lambda *_a, lang=lang: changed(self.read(lang)))
             self.edits[lang] = e
         self.load(self.stored)
@@ -99,7 +165,11 @@ class _Image(QWidget):
         lay = (QHBoxLayout if beside else QVBoxLayout)(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.picture = QLabel()
-        self.picture.setFixedSize(*size)
+        self.picture.ensurePolished()  # the font of the program
+        metrics = self.picture.fontMetrics()
+        words = max(metrics.boundingRect(0, 0, size[0] - 12, 0, Qt.TextFlag.TextWordWrap, text).height()
+                    for text in (tr(NO_IMAGE), tr(LOST_IMAGE)))
+        self.picture.setFixedSize(size[0], max(size[1], words + 8))  # what it says without an image is never cut
         self.picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.picture.setWordWrap(True)
         self.picture.setFrameShape(QFrame.Shape.StyledPanel)
@@ -135,7 +205,7 @@ class _Image(QWidget):
         self.b_remove.setEnabled(bool(name))
         self.picture.setPixmap(QPixmap())
         if not name:
-            self.picture.setText(tr("Nessuna immagine"))
+            self.picture.setText(tr(NO_IMAGE))
             return
         reader = QImageReader(str(self.dialog.image_path(name)))
         size = reader.size()
@@ -143,12 +213,12 @@ class _Image(QWidget):
             reader.setScaledSize(size.scaled(self.picture.size() - QSize(4, 4), Qt.AspectRatioMode.KeepAspectRatio))
         image = reader.read()
         if image.isNull():
-            self.picture.setText(tr("File non trovato: scegli di nuovo l'immagine"))
+            self.picture.setText(tr(LOST_IMAGE))
         else:
             self.picture.setPixmap(QPixmap.fromImage(image))
 
 
-class _Items(QWidget):
+class _Items(_Content):
     """A list in the order of the page - the people, or the logos of institutions - with the form of the one chosen:
     ``items`` are those of the content of the page, changed as they are typed."""
 
@@ -297,7 +367,8 @@ class _Survey:
         self.proposed = site.chunk_date(chunk) or ""
         self.date = QLineEdit((stored or {}).get("date", self.proposed))
         self.date.setPlaceholderText(tr("AAAA-MM-GG"))
-        self.date.setFixedWidth(110)
+        self.date.ensurePolished()
+        self.date.setFixedWidth(max(110, self.date.fontMetrics().horizontalAdvance("AAAA-MM-GG") + 28))
         self.date.textChanged.connect(lambda text: (dialog.check_dates(), dialog.typed(text)))
         self.line = _Text(dialog.languages, dialog.typed)
         self.line.load({lang: (stored or {}).get(lang, "") for lang in site_page.LANGUAGES})
@@ -344,25 +415,26 @@ class SitePageDialog(QDialog):
         self.enabled.clicked.connect(self._enabled_clicked)
         lay.addWidget(self.enabled)
         self.language_note = _note(tr("Una casella vuota mostra il testo dell'altra lingua. Quello che è vuoto in "
-                                      "tutte e due non compare sulla pagina."))
+                                      "tutte e due non compare sulla pagina."), kind=_Whole)
         self.language_note.setVisible(len(self.languages) > 1)
         lay.addWidget(self.language_note)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._texts_tab(page), tr("Testi"))
-        self.tabs.addTab(self._images_tab(page), tr("Immagini e colori"))
+        self.tabs.addTab(_Scrolled(self._texts_tab(page)), tr("Testi"))
+        self.tabs.addTab(_Scrolled(self._images_tab(page)), tr("Immagini e colori"))
         self.tabs.addTab(self._surveys_tab(page), tr("Rilievi"))
         self.people = _Items(self, "people", page["people"])
-        self.tabs.addTab(self.people, tr("Persone"))
-        self.tabs.addTab(self._logos_tab(page), tr("Loghi e contatti"))
+        self.tabs.addTab(_Scrolled(self.people), tr("Persone"))
+        self.tabs.addTab(_Scrolled(self._logos_tab(page)), tr("Loghi e contatti"))
         lay.addWidget(self.tabs, 1)
-        self.note = _note()  # what the preview left out
+        self.note = _note(kind=_Whole)  # what the preview left out
         self.note.setProperty(NO_TRANSLATE, True)
         self.note.setTextFormat(Qt.TextFormat.PlainText)
         self.note.setStyleSheet(f"color: {PALETTE['amber']};")
         self.note.setVisible(False)
         lay.addWidget(self.note)
         lay.addWidget(_note(tr("Con la pagina diventano pubblici i nomi, le fotografie, i contatti e le date dei "
-                               "rilievi scritti qui. I testi vanno online così come sono, compresi i luoghi.")))
+                               "rilievi scritti qui. I testi vanno online così come sono, compresi i luoghi."),
+                            kind=_Whole))
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.b_preview = self.buttons.addButton(tr("Anteprima"), QDialogButtonBox.ButtonRole.ActionRole)
         self.b_preview.setIcon(icon("browser"))
@@ -399,7 +471,7 @@ class SitePageDialog(QDialog):
             grid.setRowStretch(n, 0 if lines == 1 else lines)
 
     def _texts_tab(self, page: dict) -> QWidget:
-        tab = QWidget()
+        tab = _Content()
         grid = QGridLayout(tab)
         self.texts: dict[str, _Text] = {}
         self._rows(grid, page, (("title", tr("Titolo"), 1), ("subtitle", tr("Sottotitolo"), 1),
@@ -410,7 +482,7 @@ class SitePageDialog(QDialog):
         return tab
 
     def _images_tab(self, page: dict) -> QWidget:
-        tab = QWidget()
+        tab = _Content()
         lay = QVBoxLayout(tab)
         top = QHBoxLayout()
         left = QVBoxLayout()
@@ -484,18 +556,13 @@ class SitePageDialog(QDialog):
         return tab
 
     def _surveys_tab(self, page: dict) -> QWidget:
-        tab = QWidget()
-        lay = QVBoxLayout(tab)
+        tab, content = QWidget(), _Content()
+        lay = QVBoxLayout(content)
         lay.addWidget(_note(tr("La data e una riga di testo per ogni rilievo. La data è quella del chunk o delle "
                                "sue foto, e la segue finché non ne scrivi un'altra (bastano l'anno, o l'anno e il "
                                "mese) o la cancelli. Le date che vedi qui vanno sulla pagina: per "
                                "tenerne fuori una, cancellala.")))
-        area = QScrollArea()
-        area.setWidgetResizable(True)
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        area.viewport().setAutoFillBackground(False)
-        inner = QWidget()
-        grid = QGridLayout(inner)
+        grid = QGridLayout()
         grid.setColumnMinimumWidth(0, 180)
         grid.addWidget(QLabel(f"<b>{tr('Rilievo')}</b>"), 0, 0)
         grid.addWidget(QLabel(f"<b>{tr('Data')}</b>"), 0, 1)
@@ -517,18 +584,20 @@ class SitePageDialog(QDialog):
             for c, e in enumerate(survey.line.edits.values()):
                 grid.addWidget(e, n, 2 + c)
                 grid.setColumnStretch(2 + c, 1)
-        grid.setRowStretch(grid.rowCount(), 1)
-        area.setWidget(inner)
-        inner.setAutoFillBackground(False)  # the background of the tab
-        lay.addWidget(area, 1)
+        lay.addLayout(grid)
+        lay.addStretch(1)
+        outer = QVBoxLayout(tab)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(_Scrolled(content), 1)
         self.date_note = _note(tr("Le date in rosso non sono valide e restano fuori dalla pagina: scrivi AAAA, "
-                                  "AAAA-MM o AAAA-MM-GG."), red=True)
-        lay.addWidget(self.date_note)
+                                  "AAAA-MM o AAAA-MM-GG."), red=True, kind=_Whole)
+        self.date_note.setContentsMargins(9, 0, 9, 6)
+        outer.addWidget(self.date_note)  # in sight wherever the rows are scrolled
         self.check_dates()
         return tab
 
     def _logos_tab(self, page: dict) -> QWidget:
-        tab = QWidget()
+        tab = _Content()
         lay = QVBoxLayout(tab)
         lay.addWidget(QLabel(f"<b>{tr('Loghi di istituzioni e finanziatori')}</b>"))
         self.logos = _Items(self, "logos", page["logos"])

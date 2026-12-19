@@ -31,7 +31,7 @@ import uuid
 import warnings
 from datetime import date
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 
 log = logging.getLogger("pyarchinit_photogrammetry")
 
@@ -759,7 +759,7 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path, roots=(),
     of their own (:func:`default_pictures`); ``roots``: more folders of this computer no text may name. The viewer is
     expected at ``map.html``. The files of a page written there before are taken away first, not those of
     the user's (:func:`is_ours`)."""
-    from .site import VIEWER, _names_root
+    from .site import VIEWER, _decoded, _names_root
 
     folder, images, notes = Path(folder), Path(images), []
     roots = _roots(images) + list(roots)
@@ -793,7 +793,7 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path, roots=(),
             if kind == "person" and not any(item is p for p in shown):
                 continue
             item[key] = pictures.put(item[key], f"{kind}-{n}", kind, f"the image of {kind} {n}")
-            private = any(_names_root(text, roots) for text in (item["link"], unquote(item["link"])))
+            private = any(_names_root(text, roots) for text in (item["link"], _decoded(item["link"])))
             if item["link"] and (private or _link(item["link"]) is None):
                 notes.append(f"page: the link of {kind} {n} left out, only https:// and mailto: links without a folder "
                              "of this computer are published")
