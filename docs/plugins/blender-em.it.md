@@ -515,11 +515,13 @@ mostra ancora i volumi, come prima; *Con l'aspetto* è grigio finché nessuna ip
   degli altri chunk.
 * Un aspetto che non si può leggere (un file mancante o rovinato, nessuna immagine) lascia la sua ipotesi in blu, con
   una riga nel log; gli altri aspetti si vedono lo stesso.
-* Le immagini degli aspetti sono riunite una volta in `proxies/looks_display.jpg` del chunk, rifatto quando un aspetto
-  cambia; si può cancellare quando si vuole.
+* Le immagini degli aspetti sono riunite una volta in `proxies/looks_display.jpg` del chunk, con la sua impronta
+  `proxies/looks_display.json`; tutti e due sono rifatti quando cambia un aspetto o un colore e si possono cancellare
+  quando si vuole.
 
-Per vederli Blender non serve: il programma legge i file che il plugin ha lasciato nel chunk. A parte quell'immagine,
-nel progetto non viene scritto niente.
+Per vederli Blender non serve: il programma legge i file che il plugin ha lasciato nel chunk. A parte quei due file,
+la vista non scrive niente nel progetto, salvo che un rilievo grande senza texture può ricevere l'anteprima ridotta del
+modello che fanno già le viste del modello.
 
 ### Riservatezza { #recon-privacy }
 

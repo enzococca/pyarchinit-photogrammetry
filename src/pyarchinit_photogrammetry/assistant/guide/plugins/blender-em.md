@@ -463,7 +463,7 @@ epoch. **Realistic** shows it with the **masonry of the remains**: from the phot
 plugin makes a sample that repeats without seams and lays it on the hypothesis at its scale, with the courses level and at the height of the
 real ones. The first time it takes about ten seconds for each unit on a model of a million faces, and can be cancelled. Only how Blender shows the reconstructions changes: the matrix, the volumes, the US
 form, the IFC and the view *Proxies of the units* of the program stay those of the hypothesis; the web site and the view
-*Reconstructions (look)* show the look of a hypothesis only when it was prepared for it ([the looks of the
+*Reconstructions (look)* show the look of a hypothesis only when it was prepared for them ([the looks of the
 hypotheses](#web-site), [seeing the looks in the program](#recon-in-ppg)).
 
 * **Material**, on the card, while *Realistic* is on: *As 1.USM2* for each unit it completes, then plaster, mud brick, wood, palm
@@ -514,11 +514,12 @@ volumes, as before; *With the look* is greyed out while no hypothesis of the chu
   opacity of the other chunks.
 * A look that cannot be read (a file missing or broken, no image) leaves its hypothesis in blue, with one line in the
   log; the other looks are shown all the same.
-* The images of the looks are put together once in `proxies/looks_display.jpg` of the chunk, made again when a look
-  changes; it can be deleted at any time.
+* The images of the looks are put together once in `proxies/looks_display.jpg` of the chunk, with its digest
+  `proxies/looks_display.json`; both are made again when a look or a colour changes and can be deleted at any time.
 
-Blender is not needed to see them: the program reads the files the plugin left in the chunk. Apart from that image,
-nothing is written in the project.
+Blender is not needed to see them: the program reads the files the plugin left in the chunk. Apart from those two
+files, the view writes nothing in the project, except that a large survey without a texture may get the coarse preview
+of the model that the views of the model already make.
 
 ### Privacy { #recon-privacy }
 
