@@ -463,8 +463,9 @@ ed EMtools possono riscriverlo senza perderle. Un'unità dello stesso tempo di q
 epoca. **Realistico** la mostra con la **muratura dei resti**: dalle fotografie del modello, sul tratto migliore dell'unità che completa, il
 plugin ricava un campione che si ripete senza giunture e lo mette sull'ipotesi in scala, con i filari in piano e alla quota di quelli
 veri. La prima volta servono una decina di secondi per unità su un modello di un milione di facce; si può annullare. Cambia solo come Blender mostra le ricostruzioni: la matrice, i volumi, la scheda
-US, l'IFC e la vista 3D del programma restano quelli dell'ipotesi; il sito web mostra l'aspetto di un'ipotesi solo
-quando è stato preparato per lui ([gli aspetti delle ipotesi](#web-site)).
+US, l'IFC e la vista *Proxy delle US* del programma restano quelli dell'ipotesi; il sito web e la vista
+*Ricostruzioni (aspetto)* mostrano l'aspetto di un'ipotesi solo quando è stato preparato per loro ([gli aspetti delle
+ipotesi](#web-site), [vedere gli aspetti nel programma](#recon-in-ppg)).
 
 * **Materiale**, sulla scheda, con *Realistico* acceso: *Come 1.USM2* per ogni unità completata, poi intonaco, terra cruda, legno, foglie di
   palma, terreno, acqua. Un'unità senza fotografie adatte è in elenco ma non si può scegliere, e sotto c'è il motivo. Il plugin parte dalla prima muratura
@@ -499,6 +500,28 @@ Limiti dell'aspetto realistico:
 * Oltre 60.000 facce, o su una forma fatta di migliaia di pezzi staccati, la muratura è proiettata da tre lati: i filari non girano attorno al muro.
 * Mentre sposti o modifichi un oggetto la muratura si muove con lui; i filari tornano alla loro quota quando si ferma.
 * Un Ctrl+Z in Blender può riportare la scena all'aspetto di prima: il pannello continua a dire *Realistico*. Premi *Ipotesi* e poi *Realistico* per rimetterlo.
+
+### Vedere gli aspetti nel programma { #recon-in-ppg }
+
+Gli aspetti che blender-em ha preparato nel chunk ([gli aspetti delle ipotesi](#web-site)) si vedono anche nella vista
+3D del programma, sopra il rilievo. Si aprono dal pannello *Proxy US* con la freccia di **Vedi in 3D** › **Con
+l'aspetto**, oppure scegliendo **Ricostruzioni (aspetto)** nell'elenco delle viste. Un clic semplice su *Vedi in 3D*
+mostra ancora i volumi, come prima; *Con l'aspetto* è grigio finché nessuna ipotesi del chunk ha un aspetto.
+
+* Le ipotesi con un aspetto sono disegnate con la sua texture, i proxy di ciò che è stato scavato nei loro colori, le
+  ipotesi senza aspetto in blu pieno; tutto opaco.
+* Sotto c'è il rilievo del chunk: il modello con texture se c'è, altrimenti il modello colorato. Il cursore
+  **Opacità** sotto la vista sbiadisce solo il rilievo, non le ricostruzioni; è la stessa impostazione dell'opacità
+  degli altri chunk.
+* Un aspetto che non si può leggere (un file mancante o rovinato, nessuna immagine) lascia la sua ipotesi in blu, con
+  una riga nel log; gli altri aspetti si vedono lo stesso.
+* Le immagini degli aspetti sono riunite una volta in `proxies/looks_display.jpg` del chunk, con la sua impronta
+  `proxies/looks_display.json`; tutti e due sono rifatti quando cambia un aspetto o un colore e si possono cancellare
+  quando si vuole.
+
+Per vederli Blender non serve: il programma legge i file che il plugin ha lasciato nel chunk. A parte quei due file,
+la vista non scrive niente nel progetto, salvo che un rilievo grande senza texture può ricevere l'anteprima ridotta del
+modello che fanno già le viste del modello.
 
 ### Riservatezza { #recon-privacy }
 

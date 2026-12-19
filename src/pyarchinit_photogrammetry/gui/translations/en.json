@@ -1931,6 +1931,11 @@
   "Proxy 3D delle US...": "3D proxies of the units...",
   "Proxy US": "US proxies",
   "Proxy delle US": "Proxies of the units",
+  "Ricostruzioni (aspetto)": "Reconstructions (look)",
+  "Volumi": "Volumes",
+  "Con l'aspetto": "With the look",
+  "Le ipotesi ricostruttive con l'aspetto fatto in Blender, sopra il rilievo": "The reconstructive hypotheses with the look made in Blender, over the survey",
+  "Opacità del rilievo": "Opacity of the survey",
   "Proxy esportati": "Proxies exported",
   "Proxy non ricostruiti: il chunk non ha più il DEM": "Proxies not rebuilt: the chunk no longer has its DEM",
   "Proxy per Extended Matrix": "Proxies for the Extended Matrix",
@@ -4324,7 +4329,14 @@
   "allentare i punti di legame non avvicina più il blocco": "loosening the tie points no longer brings the block nearer",
   "meno di 5 punti di controllo non si controllano a vicenda, quindi i punti di legame non vengono allentati per loro": "fewer than 5 control points do not check each other, so the tie points are not loosened for them",
   "Tieni tutti i punti di controllo: nessuno escluso come sospetto (motore proprio)": "Keep every control point: none set aside as a suspect (own engine)",
-  "Un punto di controllo in disaccordo con il blocco e con gli altri viene escluso dalla compensazione e segnalato: o è sbagliato, o è giusto e vede da solo una deformazione reale del blocco. Metti la spunta se sai che i punti sono giusti.": "A control point that disagrees with the block and with the others is left out of the adjustment and reported: either it is wrong, or it is right and alone sees a real deformation of the block. Tick this if you know the points are right."
+  "Un punto di controllo in disaccordo con il blocco e con gli altri viene escluso dalla compensazione e segnalato: o è sbagliato, o è giusto e vede da solo una deformazione reale del blocco. Metti la spunta se sai che i punti sono giusti.": "A control point that disagrees with the block and with the others is left out of the adjustment and reported: either it is wrong, or it is right and alone sees a real deformation of the block. Tick this if you know the points are right.",
+  "GLB illeggibile": "unreadable GLB",
+  "immagine illeggibile": "unreadable image",
+  "senza immagine": "no image",
+  "senza facce": "no faces",
+  "Aspetto di {0} non mostrato ({1}): il suo volume in blu": "Look of {0} not shown ({1}): its volume in blue",
+  "{0} aspetti non mostrati (non c'è più spazio nella texture): i loro volumi in blu": "{0} looks not shown (no room left in the texture): their volumes in blue",
+  "Impossibile scrivere la texture degli aspetti ({0})": "The texture of the looks could not be written ({0})"
  },
  "formats": {
   "circa {0}": "about {0}",

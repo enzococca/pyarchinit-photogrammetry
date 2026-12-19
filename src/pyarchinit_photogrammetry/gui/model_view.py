@@ -28,7 +28,19 @@ from .trackball import OUTLINE_COLOUR, RING_COLOURS, SETTING as TRACKBALL_SETTIN
 
 VIEW_LABELS = {"cameras": "Camere", "tie_points": "Punti di legame", "point_cloud": "Nuvola densa",
                "model": "Modello (ombreggiato)", "model_textured": "Modello con texture", "proxies": "Proxy delle US",
-               "tin": "TIN"}
+               "proxies_looks": "Ricostruzioni (aspetto)", "tin": "TIN"}
+
+
+def context_corners(sd: SceneData) -> np.ndarray | None:
+    """The 8 corners (coordinates shown) of the box of the survey under the looks (:attr:`SceneData.context`), None
+    without one: an orthographic camera stands behind all of it, not only behind the looks it frames."""
+    ctx = sd.context
+    if ctx is None or ctx.mesh_vertices is None or not len(ctx.mesh_vertices):
+        return None
+    from itertools import product
+
+    lo, hi = ctx.mesh_vertices.min(axis=0).astype(np.float64), ctx.mesh_vertices.max(axis=0).astype(np.float64)
+    return np.array(list(product(*zip(lo, hi))))
 
 
 def ring_runs(xy, ok, front, half: bool) -> list:
@@ -103,7 +115,11 @@ class _TrackballCanvas:
         """How far behind its target an orthographic camera stands: the whole scene in front of it, whatever the
         zoom (the picture does not depend on it)."""
         sd = self.sd
-        return 2.0 * float(sd.extent) + float(np.linalg.norm(np.asarray(sd.center, np.float64) - cam.target))
+        back = 2.0 * float(sd.extent) + float(np.linalg.norm(np.asarray(sd.center, np.float64) - cam.target))
+        box = getattr(self, "_context_box", None)  # the survey under the looks: larger than the scene framed
+        if box is not None:
+            back = max(back, 1.05 * float(np.linalg.norm(box - cam.target, axis=1).max()))
+        return back
 
     def scene_up(self) -> np.ndarray:
         return np.asarray(self.sd.up, np.float64)
@@ -404,6 +420,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     # ----------------------------------------------------------- data
     def set_scene(self, sd: SceneData, reset: bool = True) -> None:
         self.sd = sd
+        self._context_box = context_corners(sd)
         if sd.mesh_vertices is not None:
             self.pts, self.cols = sample_mesh_colors(sd)
         elif sd.points is not None:
@@ -429,6 +446,11 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
                 idx = np.random.default_rng(3).choice(len(pts), 40_000, replace=False)
                 light = (pts[idx], cols[idx])
             self.others.append(((pts, cols), light))
+        if sd.context is not None and sd.context.mesh_vertices is not None:  # the survey under the looks: faded
+            pts, cols = sample_mesh_colors(sd.context)  # as the other chunks, read anew (a rebuilt texture shows)
+            if len(pts):
+                idx = np.random.default_rng(3).choice(len(pts), min(len(pts), 40_000), replace=False)
+                self.others.append(((pts, cols), (pts[idx], cols[idx])))
         if reset:
             self.reset_view()
         self.cam.back = self._ortho_back(self.cam)  # the scene changed size
@@ -1068,7 +1090,14 @@ class VtkCanvas(_TrackballCanvas, QWidget):
             mesh = pv.PolyData(sd.mesh_vertices, faces)
             if sd.mesh_uv is not None and sd.texture is not None:
                 mesh.active_texture_coordinates = sd.mesh_uv
-                pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=False)
+                if sd.kind == "proxies_looks":  # the looks are volumes: lit, or a box is a flat shape (the colours
+                    # are swatches of the atlas). Corners unrolled per face: the normals of the points are the
+                    # faces' (faceted), none split, none flipped, the texture coordinates kept
+                    mesh = mesh.compute_normals(cell_normals=False, point_normals=True, split_vertices=False,
+                                                consistent_normals=False, auto_orient_normals=False)
+                    pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=True, smooth_shading=False)
+                else:  # the textured model: its photos carry their own light
+                    pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=False)
             elif sd.mesh_colors is not None and sd.mesh_opacity is not None:
                 # translucent faces (reconstructive hypotheses) apart, in their opacity
                 mesh["rgb"] = sd.mesh_colors
@@ -1084,6 +1113,8 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         self._other_actors = []
         for ly in sd.others:  # other chunks: one actor each, faded together
             self._other_actors.append(self._add_other(ly, sd.others_opacity))
+        if sd.context is not None and sd.context.mesh_vertices is not None:  # the survey under the looks: faded
+            self._other_actors.append(self._add_context(sd.context, sd.others_opacity))
         if self.show_cameras and sd.cameras:
             pts, lines = [], []
             for fr in sd.cameras:
@@ -1141,6 +1172,22 @@ class VtkCanvas(_TrackballCanvas, QWidget):
         poly["rgb"] = ly.colors
         return pl.add_mesh(poly, scalars="rgb", rgb=True, point_size=self.point_size, opacity=float(opacity),
                            render_points_as_spheres=False, show_scalar_bar=False, lighting=False, reset_camera=False)
+
+    def _add_context(self, ctx: SceneData, opacity: float):
+        """The survey under the looks of the hypotheses as an actor: textured (the image read now: a texture made
+        again under the same name shows) or in its vertex colours, faded by ``opacity``."""
+        import pyvista as pv
+
+        faces = np.hstack([np.full((len(ctx.mesh_faces), 1), 3), ctx.mesh_faces]).astype(np.int64).ravel()
+        mesh = pv.PolyData(ctx.mesh_vertices, faces)
+        common = {"opacity": float(opacity), "show_scalar_bar": False, "reset_camera": False}
+        if ctx.mesh_uv is not None and ctx.texture is not None:
+            mesh.active_texture_coordinates = ctx.mesh_uv
+            return self.plotter.add_mesh(mesh, texture=pv.read_texture(str(ctx.texture)), lighting=False, **common)
+        if ctx.mesh_colors is not None:
+            mesh["rgb"] = ctx.mesh_colors
+            return self.plotter.add_mesh(mesh, scalars="rgb", rgb=True, smooth_shading=True, **common)
+        return self.plotter.add_mesh(mesh, color="#d6d0c4", smooth_shading=True, specular=0.2, **common)
 
     def _add_axes(self, sd: SceneData) -> None:
         """The axes of a new local system (Orienta il sistema locale), as actors of their own."""
@@ -1651,6 +1698,7 @@ class ModelView(QWidget, LookThrough):
     busy_message = Signal(str)  # a line for the status bar (the model being prepared for drawing); "": done
     others_changed = Signal()  # the colours or the opacity of the other chunks changed (doc.meta["view"]): to save
     look_changed = Signal(object)  # the photo looked through (a Camera), None: back to the free view
+    notes_shown = Signal(object)  # short lines for the log about the view just shown (looks of hypotheses not shown)
     OTHER_KINDS = ("cameras", "tie_points", "point_cloud", "model", "model_textured")  # views that show other chunks
     CLICK_PX, CLICK_MS, RUBBER_MS, SNAP_PX = CLICK_PX, CLICK_MS, RUBBER_MS, SNAP_PX
 
@@ -1955,6 +2003,7 @@ class ModelView(QWidget, LookThrough):
         self._caster_running: set = set()
         self._kept_clicks: list = []  # clicks while it is built: (x, y, line of sight), placed when it is ready
         self._others_cache: dict = {}  # layers of the other chunks, by what they were built from
+        self._noted = None  # the view whose notes went to the log last (chunk, kind, notes)
         self._surface = None  # (signature, DistanceSurface) of the active chunk, for the distances
         self._others_filling = False
         self._caster_relay = _CasterRelay(self)
@@ -2104,6 +2153,7 @@ class ModelView(QWidget, LookThrough):
         self._clear_version()
         self.highlight = None
         self.chunk = chunk
+        self._noted = None  # the notes of the view are logged again
         views = ["cameras"] + available_views(chunk) if chunk is not None else []
         self._filling = True
         self.combo.clear()
@@ -2572,6 +2622,7 @@ class ModelView(QWidget, LookThrough):
             self._sync_others_controls(None, False)
             self.chunks_legend.setVisible(False)
         self.base_sd = sd
+        self._log_notes(sd)
         self.sd = sd = exaggerated(sd, self.exaggeration)
         if mode == "class":
             self.legend.set_counts(sd.class_counts, hidden, sd.class_labels)
@@ -2585,6 +2636,14 @@ class ModelView(QWidget, LookThrough):
         if sd.others and self.others_combo.currentData() != "rgb":  # the active chunk drawn in one colour: its
             self.legend.setVisible(False)  # classes or confidence ranges are not what is shown
         self.canvas.set_scene(sd, reset=reset)
+
+    def _log_notes(self, sd) -> None:
+        """The notes of the scene (:attr:`SceneData.notes`) out once each time a view is shown, not at every redraw."""
+        key = (id(self.chunk), self.kind, tuple(sd.notes))
+        if key != self._noted:
+            self._noted = key
+            if sd.notes:
+                self.notes_shown.emit(list(sd.notes))
 
     # ----------------------------------------------------------- other chunks
     def _document(self):
@@ -2651,7 +2710,12 @@ class ModelView(QWidget, LookThrough):
         doc = self._document()
         chunks = self.other_chunks()
         st = settings(doc) if doc is not None else None
-        self._sync_others_controls(st, bool(chunks))
+        survey = sd.context is not None  # the survey under the looks: the slider fades it, no colours to choose
+        self.others_combo.setVisible(not survey)  # before the row is shown: its layout made once
+        self._sync_others_controls(st, bool(chunks) or survey)
+        self.others_slider.setToolTip(tr("Opacità del rilievo") if survey else tr("Opacità degli altri chunk"))
+        if survey and st:
+            sd.others_opacity = st["opacity"]
         if not chunks:
             self._others_cache = {}
             self.chunks_legend.setVisible(False)
@@ -2717,7 +2781,7 @@ class ModelView(QWidget, LookThrough):
         for sd in (self.sd, self.base_sd):
             if sd is not None:
                 sd.others_opacity = value
-        if self.sd is not None and self.sd.others:
+        if self.sd is not None and (self.sd.others or self.sd.context is not None):
             self.canvas.set_others_opacity(value)
 
     # ----------------------------------------------------------- free drawings

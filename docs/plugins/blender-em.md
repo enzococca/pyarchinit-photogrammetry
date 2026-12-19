@@ -462,8 +462,9 @@ PyArchInit and EMtools can write it again without losing them. A unit of the sam
 epoch. **Realistic** shows it with the **masonry of the remains**: from the photographs of the model, on the best stretch of the unit it completes, the
 plugin makes a sample that repeats without seams and lays it on the hypothesis at its scale, with the courses level and at the height of the
 real ones. The first time it takes about ten seconds for each unit on a model of a million faces, and can be cancelled. Only how Blender shows the reconstructions changes: the matrix, the volumes, the US
-form, the IFC and the 3D view of the program stay those of the hypothesis; the web site shows the look of a hypothesis only
-when it was prepared for it ([the looks of the hypotheses](#web-site)).
+form, the IFC and the view *Proxies of the units* of the program stay those of the hypothesis; the web site and the view
+*Reconstructions (look)* show the look of a hypothesis only when it was prepared for them ([the looks of the
+hypotheses](#web-site), [seeing the looks in the program](#recon-in-ppg)).
 
 * **Material**, on the card, while *Realistic* is on: *As 1.USM2* for each unit it completes, then plaster, mud brick, wood, palm
   leaves, ground, water. A unit without suitable photographs is listed but cannot be chosen, and the reason is below. The plugin starts from the first
@@ -498,6 +499,27 @@ Limits of the realistic look:
 * Over 60,000 faces, or on a shape made of thousands of loose pieces, the masonry is projected from three sides: the courses do not go round the wall.
 * While you move or change an object the masonry moves with it; the courses go back to their height when it stands still.
 * A Ctrl+Z in Blender may take the scene back to the look before: the pane still says *Realistic*. Press *Hypothesis*, then *Realistic*, to put it on again.
+
+### Seeing the looks in the program { #recon-in-ppg }
+
+The looks that blender-em has baked into the chunk ([the looks of the hypotheses](#web-site)) are seen in the 3D view of
+the program too, over the survey. Open them from the *US proxies* pane with the arrow of **View in 3D** › **With the
+look**, or choose **Reconstructions (look)** in the list of the views. A plain click on *View in 3D* still shows the
+volumes, as before; *With the look* is greyed out while no hypothesis of the chunk has a look.
+
+* The hypotheses with a look are drawn with its texture, the proxies of what was dug away in their colours, the
+  hypotheses without a look in solid blue; all opaque.
+* Underneath is the survey of the chunk: the textured model when there is one, else the coloured model. The
+  **Opacity** slider under the view fades the survey only, not the reconstructions; it is the same setting as the
+  opacity of the other chunks.
+* A look that cannot be read (a file missing or broken, no image) leaves its hypothesis in blue, with one line in the
+  log; the other looks are shown all the same.
+* The images of the looks are put together once in `proxies/looks_display.jpg` of the chunk, with its digest
+  `proxies/looks_display.json`; both are made again when a look or a colour changes and can be deleted at any time.
+
+Blender is not needed to see them: the program reads the files the plugin left in the chunk. Apart from those two
+files, the view writes nothing in the project, except that a large survey without a texture may get the coarse preview
+of the model that the views of the model already make.
 
 ### Privacy { #recon-privacy }
 

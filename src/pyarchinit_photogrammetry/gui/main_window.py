@@ -670,6 +670,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.model_view.free_delete_requested.connect(self._free_delete_requested)
         self.model_view.free_drape_requested.connect(self._free_draped)
         self.model_view.busy_message.connect(self._model_busy_message)
+        self.model_view.notes_shown.connect(self._model_view_notes)
         self._free_selected = ""  # the free drawing selected in the 3D view
         # a double click on the drawing selected in 3D: its form, once the mouse events of the view are over
         self.model_view.free_properties_requested.connect(
@@ -833,6 +834,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         add(self.proxies_pane, tr("Proxy US"), icon("us"), name="pane_proxies", place="right")
         self.proxies_pane.create_requested.connect(self.create_proxies)
         self.proxies_pane.show_requested.connect(lambda: self._show_model("proxies"))
+        self.proxies_pane.looks_requested.connect(lambda: self._show_model("proxies_looks"))
+        self.proxies_pane.looks_check = self._chunk_has_looks
         self.proxies_pane.export_requested.connect(self.export_proxies)
         self.proxies_pane.publish_requested.connect(self.publish_proxies)
         self.proxies_pane.quote_requested.connect(self.quote_proxies)
@@ -9961,6 +9964,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.run_task("Elaborazione completa", job, lambda c: (
             self._log_interpolated(), self._show_model(None), self._warn_dem_limited(c) if v["dem"] else None))
 
+    def _chunk_has_looks(self) -> bool:
+        """Whether a proxy of the active chunk has a valid look (blender-em): the view «Ricostruzioni (aspetto)»."""
+        ch = self.chunk
+        if ch is None:
+            return False
+        from ..io.site_reconstructions import look_of
+
+        return any(look_of(ch, e) is not None for e in ch.meta.get("proxies", []) if isinstance(e, dict))
+
     def _show_model(self, kind) -> None:
         self.model_view.set_chunk(self.chunk, kind)
         self.show_view(self.model_view)
@@ -10129,6 +10141,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self.statusBar().showMessage(
                 tr("{0}: la foto sopra il modello; opacità nella barra della vista, Pagina giù/su foto successiva/"
                    "precedente, Esc o muovere la vista per uscire", camera.label), 15000)
+
+    def _model_view_notes(self, notes) -> None:
+        """The notes of the view just shown in 3D (looks of hypotheses not shown) to the log: no dialogs."""
+        for note in notes:
+            self.log_pane.warning(note)
 
     def _looked_through(self, camera) -> None:
         """The photo looked through selected in the Photos pane."""
