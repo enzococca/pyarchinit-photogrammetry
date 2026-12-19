@@ -171,9 +171,9 @@ def make(qapp, said, asked, monkeypatch):
 def _wait(qapp, dlg, seconds=30):
     end = time.monotonic() + seconds
     qapp.processEvents()
-    while dlg.drawing() and time.monotonic() < end:
+    while (dlg.drawing() or dlg._plate_timer.isActive()) and time.monotonic() < end:  # a timer may take 15 ms on Windows
         qapp.processEvents()
-    assert not dlg.drawing()
+    assert not dlg.drawing() and not dlg._plate_timer.isActive()
 
 
 def _plan(view, crs=UTM, **kw):
@@ -390,7 +390,7 @@ def test_saving_a_pdf(make, doc, plan, tmp_path, monkeypatch, said):
     assert dlg.b_open.isVisible() and dlg.b_folder.isVisible() and "uscita.pdf" in dlg.said.text()
     dlg.open_written()
     dlg.show_written()
-    assert said == [str(tmp_path / "uscita.pdf"), str(tmp_path)]
+    assert [Path(p) for p in said] == [tmp_path / "uscita.pdf", tmp_path]  # Qt writes every path with /
     assert dlg.sheet() == before[0] and doc.path.read_bytes() == before[1]
     again = make(doc, _plan(plan))
     proposed = _to(monkeypatch, "")
@@ -994,6 +994,25 @@ def test_no_menu_while_something_is_being_done(model, how):
 
 
 # ---------------------------------------------------------------------------------------------------- how it looks
+def test_the_controls_are_as_wide_as_their_own_font(make, doc, plan, qapp):
+    """The style gives the window a font of its own: a large one of the system does not widen the column."""
+    from pyarchinit_photogrammetry.gui import theme
+
+    font, style, palette, widths = qapp.font(), qapp.styleSheet(), qapp.palette(), []
+    theme.apply(qapp, "light")
+    try:
+        for factor in (1.0, 2.5):
+            larger = qapp.font()
+            larger.setPointSizeF(font.pointSizeF() * factor)
+            qapp.setFont(larger)
+            widths.append(make(doc, _plan(plan)).column.width())
+    finally:
+        qapp.setStyleSheet(style)
+        qapp.setPalette(palette)
+        qapp.setFont(font)
+    assert widths[0] == widths[1]
+
+
 @pytest.mark.parametrize("factor", [1.0, 1.3, 1.6])
 @pytest.mark.parametrize("language", ["it", "en"])
 def test_nothing_is_cut(make, doc, plan, qapp, tmp_path, factor, language):
@@ -1059,6 +1078,7 @@ def test_the_command_in_the_window(qapp, processed, tmp_path, monkeypatch):
     try:
         a = w.a_print_view
         assert a.shortcut().toString() == "Ctrl+P" and a in w.file_menu.actions()
+        assert a not in w.drawing_toolbar.actions()  # with the fonts of Windows it has no room for another text
         assert a in w.raster_rail.actions_of("layers") and a in w.model_view.rail.actions_of("view")
         seen = []
 

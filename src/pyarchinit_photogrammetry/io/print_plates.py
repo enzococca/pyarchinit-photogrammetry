@@ -330,7 +330,7 @@ def remove_unused(document) -> None:
     gone = document.plate_files - now
     if not gone:
         return
-    gone -= set(_OURS.findall(document.path.read_text()))
+    gone -= set(_OURS.findall(document.path.read_text(encoding="utf-8", errors="replace")))
     for name in sorted(gone):
         try:
             (folder(document) / name).unlink(missing_ok=True)

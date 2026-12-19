@@ -1420,7 +1420,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _build_drawing_toolbar(self) -> None:
         """The classic horizontal drawing bar (Vista > Barre > Barra di disegno classica), hidden by default:
-        the same actions as the rail of the 2D view."""
+        the same actions as the rail of the 2D view, but for *Stampa vista...* (File, Ctrl+P)."""
         self.addToolBarBreak()
         db = QToolBar(tr("Disegno e layer"))
         db.setObjectName("drawing_toolbar")
@@ -1475,8 +1475,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         db.addAction(self.a_layers_pane)
         with_menu(self.a_layers_pane, self.layer_menu)
         db.addAction(self.a_qgis_open)
-        db.addAction(self.a_publish_drawings)
-        db.addAction(self.a_print_view)
+        db.addAction(self.a_publish_drawings)  # the last: *Stampa vista...* would take the texts away on a screen of 2200 px
         db.setVisible(False)
 
     def _build_raster_rail(self) -> None:

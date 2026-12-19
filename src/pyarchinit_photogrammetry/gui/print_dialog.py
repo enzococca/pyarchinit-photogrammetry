@@ -406,7 +406,8 @@ class PrintDialog(QDialog):
         self._controls(print_plates.block(self.document))
         grid.setRowStretch(grid.rowCount(), 1)
         self.column.setWidget(inner)
-        self.column.setFixedWidth(max(inner.minimumSizeHint().width(), self.fontMetrics().averageCharWidth() * 48)
+        inner.ensurePolished()  # the font of the style, not yet that of the window being built
+        self.column.setFixedWidth(max(inner.minimumSizeHint().width(), inner.fontMetrics().averageCharWidth() * 48)
                                   + self.column.verticalScrollBar().sizeHint().width() + 4)
         lay.addWidget(self.column)
         return tab

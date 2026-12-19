@@ -196,10 +196,10 @@ def test_what_another_put_back_in_the_file_is_not_deleted(doc, monkeypatch):
     """Between the writing of the project and the sweep another program writes the file, with the plate."""
     entry = _add(doc)
     doc.save()
-    text = doc.path.read_text()
+    text = doc.path.read_text(encoding="utf-8")
     doc.meta[pp.KEY] = []
     real = pp.remove_unused
-    monkeypatch.setattr(pp, "remove_unused", lambda d: (d.path.write_text(text), real(d)))
+    monkeypatch.setattr(pp, "remove_unused", lambda d: (d.path.write_text(text, encoding="utf-8"), real(d)))
     doc.save()
     assert _files(doc) == [entry["image"]]
 
