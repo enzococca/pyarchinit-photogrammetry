@@ -574,3 +574,41 @@ def test_a_card_without_a_picture_beside_others(tmp_path):
     assert len(page.having("card")) == 3 and len(page.having("blank")) == 2
     page, _ = _write(tmp_path, {}, manifest)
     assert page.having("blank") == []
+
+
+# ------------------------------------------------------------------------------- the folders of this computer, whole
+@pytest.mark.parametrize("text", ["https://e.example/tmpl/scheda?id=3", "https://e.example/tmp.html/a",
+                                  "https://e.example/tmp-2/a", "il gruppo /tmp2024"])
+def test_a_name_that_only_begins_as_a_private_folder_stays(text, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site
+
+    assert site._scrub(text, ["/tmp"]) == text
+    monkeypatch.setattr(site, "_private_roots", lambda *a: ["/tmp"])
+    if text.startswith("https:"):
+        page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}]})
+        assert text in page.links and notes == []
+
+
+@pytest.mark.parametrize("text", ["vedi /srv/scavo", "vedi /srv/scavo.", "(/srv/scavo)", r"/srv/scavo\nota",
+                                  "https://e.example/srv/scavo/a", "https://e.example/srv/scavo?a=1",
+                                  "https://e.example/srv/scavo%20b", "/srv/scavo2 e /srv/scavo"])
+def test_a_private_folder_is_found_whatever_follows_it(text, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site
+
+    assert site._scrub(text, ["/srv/scavo"]) != text
+    monkeypatch.setattr(site, "_private_roots", lambda *a: ["/srv/scavo"])
+    if text.startswith("https:"):
+        page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}]})
+        assert text not in page.links and len(notes) == 1
+
+
+def test_a_root_that_ends_with_its_separator():
+    from pyarchinit_photogrammetry.io.site import _scrub
+
+    assert _scrub("vedi Z:\\dati\\nota.txt", ["Z:\\"]) == "nota.txt"
+    assert _scrub("su //server/dati/nota.txt", ["//server/"]) == "nota.txt"
+
+
+def test_a_project_in_the_root_of_the_disk_is_no_private_folder():
+    roots = site_page._roots(Path("/progetto.ppg.files/site_page"))
+    assert "/" not in roots and all(len(r) > 1 for r in roots)

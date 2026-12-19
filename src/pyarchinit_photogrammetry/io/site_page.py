@@ -276,7 +276,7 @@ def _roots(images: Path) -> list[str]:
     roots = _private_roots(None)
     if images.parent.name.endswith(".files"):
         roots += [str(images.parent.parent), str(images.parent.resolve().parent)]
-    return roots
+    return [r for r in roots if len(r) > 1]  # a project in / makes no folder private, as in ``_private_roots``
 
 
 def _without_paths(page: dict, roots: list[str]) -> dict:
@@ -524,7 +524,7 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path) -> list[s
     can be explored and for the dates; the title and the licence when the page has none). ``images``: the folder of
     the images ``page`` names (:func:`image_folder`). The viewer is expected at ``map.html``. The files of a
     page written there before are taken away first."""
-    from .site import VIEWER
+    from .site import VIEWER, _names_root
 
     folder, images, notes = Path(folder), Path(images), []
     roots = _roots(images)
@@ -551,7 +551,7 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path) -> list[s
             if kind == "person" and not any(item is p for p in shown):
                 continue
             item[key] = pictures.put(item[key], f"{kind}-{n}", kind, f"the image of {kind} {n}")
-            private = any(r in text for r in roots for text in (item["link"], unquote(item["link"])))
+            private = any(_names_root(text, roots) for text in (item["link"], unquote(item["link"])))
             if item["link"] and (private or _link(item["link"]) is None):
                 notes.append(f"page: the link of {kind} {n} left out, only https:// and mailto: links without a folder "
                              "of this computer are published")

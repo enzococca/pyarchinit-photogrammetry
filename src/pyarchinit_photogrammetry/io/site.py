@@ -225,13 +225,19 @@ _PATH = re.compile(r"""(?:^|[\s"'(\[=:;,<|«“‘])(?:~[/\\]|/(?:Users|home|Vol
                    r"""|Library|Applications)/|[A-Za-z]:[/\\]|\\\\[^\\\s])|file:/""")
 
 
+def _names_root(text: str, roots: list[str]) -> bool:
+    """Whether ``text`` names one of the folders ``roots``: whole, followed by a separator, by another character no
+    name goes on with, or by nothing. ``/tmpl``, ``/tmp.html`` and ``/tmp-2`` do not name ``/tmp``."""
+    return any(r in text and re.search(re.escape(r) + ("" if r[-1] in "/\\" else r"(?![.-]*\w)"), text) for r in roots)
+
+
 def _scrub(value, roots: list[str]):
     """``value`` (JSON-like) without paths of this computer: a text that names one of ``roots``, or that holds
     a path as computers write them, keeps its last name. The keys of a dictionary are texts as well. A mapping of
     any kind is read as a dictionary, a set as a list (in the order of the texts of its items); what is none of
     these - a ``Path``, a date, an object - goes out as its text, cleaned as every other text."""
     if isinstance(value, str):
-        if any(r in value for r in roots) or _PATH.search(value):
+        if _names_root(value, roots) or _PATH.search(value):
             return value.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
         return value
     if isinstance(value, Mapping):
