@@ -165,7 +165,7 @@ plates stay when you save the project.
 With the tick **Plates**, [*File > Export > PDF report...*](exports.md#pdf-report) adds them after the last page, each on
 its own paper. They are all the plates of the project, also when the report is of one chunk. *File > Generate HTML
 report...* shows a reduced image of each with its name. A plate whose file is missing or cannot be read is left
-out, and the report says so.
+out, and the report says so. It also says when the file of a logo is gone: that plate is there, without the logo.
 
 The HTML reports written by the batch processing and by *Complete processing* have no plates: make them from the *File* menu.
 

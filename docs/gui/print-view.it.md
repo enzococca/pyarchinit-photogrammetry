@@ -164,7 +164,7 @@ restano quando salvi il progetto.
 Con la spunta **Tavole**, [*File > Esporta > Rapporto PDF...*](exports.it.md#rapporto-pdf) le aggiunge dopo l'ultima
 pagina, ognuna sul suo foglio. Sono tutte le tavole del progetto, anche quando il rapporto è di un solo chunk. *File >
 Genera report HTML...* ne mostra un'immagine ridotta con il nome. Una tavola il cui file manca o non si può leggere resta
-fuori, e il rapporto lo dice.
+fuori, e il rapporto lo dice. Dice anche quando il file di un logo non c'è più: quella tavola c'è, senza il logo.
 
 Non hanno tavole i rapporti HTML scritti dall'elaborazione batch e da *Elaborazione completa*: falli dal menu *File*.
 
