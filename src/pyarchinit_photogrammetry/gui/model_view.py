@@ -1090,7 +1090,14 @@ class VtkCanvas(_TrackballCanvas, QWidget):
             mesh = pv.PolyData(sd.mesh_vertices, faces)
             if sd.mesh_uv is not None and sd.texture is not None:
                 mesh.active_texture_coordinates = sd.mesh_uv
-                pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=False)
+                if sd.kind == "proxies_looks":  # the looks are volumes: lit, or a box is a flat shape (the colours
+                    # are swatches of the atlas). Corners unrolled per face: the normals of the points are the
+                    # faces' (faceted), none split, none flipped, the texture coordinates kept
+                    mesh = mesh.compute_normals(cell_normals=False, point_normals=True, split_vertices=False,
+                                                consistent_normals=False, auto_orient_normals=False)
+                    pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=True, smooth_shading=False)
+                else:  # the textured model: its photos carry their own light
+                    pl.add_mesh(mesh, texture=pv.read_texture(str(sd.texture)), lighting=False)
             elif sd.mesh_colors is not None and sd.mesh_opacity is not None:
                 # translucent faces (reconstructive hypotheses) apart, in their opacity
                 mesh["rgb"] = sd.mesh_colors

@@ -159,14 +159,13 @@ def test_survey_without_texture_is_the_coloured_model(tmp_path):
     assert build_scene(ch, "model").context is None  # only the view of the looks has the survey under it
 
 
-def test_survey_textured_when_the_model_has_a_texture(tmp_path, view, app):
+def _textured_model(ch) -> None:
+    """The model of the chunk made again with a texture (a green page over grey vertices)."""
     import cv2
     from engine_gaps_helpers import grid_mesh
 
-    from pyarchinit_photogrammetry.gui.scene import build_scene
     from pyarchinit_photogrammetry.io.mesh_ply import MeshData, write_mesh
 
-    _doc_, ch = _with_model(tmp_path)
     xyz, faces, uv = grid_mesh(999.0, 4996.0, 1009.0, 5006.0, 10, 10, z=lambda x, y: 0.0 * x + 99.7)
     v = np.empty(len(xyz), [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("red", "u1"), ("green", "u1"), ("blue", "u1")])
     v["x"], v["y"], v["z"] = xyz.T
@@ -178,10 +177,86 @@ def test_survey_textured_when_the_model_has_a_texture(tmp_path, view, app):
     mesh.set_texture_file("model_texture.jpg")
     ch._set_product("model", write_mesh(ch.data_dir / "model.ply", mesh))
     ch._set_product("model_textured", ch.data_dir / "model_texture.jpg")
+
+
+def test_survey_textured_when_the_model_has_a_texture(tmp_path, view, app):
+    from pyarchinit_photogrammetry.gui.scene import build_scene
+
+    _doc_, ch = _with_model(tmp_path)
+    _textured_model(ch)
     sd = build_scene(ch, "proxies_looks")
     assert sd.context.texture is not None and sd.context.mesh_uv is not None
     img = _show_looks(view, ch, app)
     assert _is(img, RED).sum() > 200 and _is(img, GREEN).sum() > 2000
+
+
+def _drawn(sd):
+    """What ``VtkCanvas.set_scene`` gives to the plotter for the scene itself: ``[(mesh, keywords)]``."""
+    pytest.importorskip("pyvista")
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.gui.model_view import VtkCanvas
+
+    made = []
+    plotter = SimpleNamespace(clear=lambda: None, enable_lightkit=lambda: None, render=lambda: None,
+                              add_mesh=lambda mesh, **kw: made.append((mesh, kw)))
+    view = SimpleNamespace(plotter=plotter, show_cameras=False, show_markers=False, show_region=False, point_size=2,
+                           hint="", ortho=False, look_on=False, _add_axes=lambda sd: None, _add_free=lambda sd: None,
+                           _add_context=lambda ctx, opacity: None, _add_other=lambda ly, opacity: None)
+    VtkCanvas.set_scene(view, sd, reset=False)
+    return made
+
+
+def test_vtk_looks_lit_the_textured_model_not(tmp_path):
+    """In VTK the looks are lit volumes, faceted (normals of the faces); the textured model keeps its own light."""
+    from pyarchinit_photogrammetry.gui.scene import build_scene
+
+    _doc_, ch = _with_model(tmp_path)
+    (mesh, kw), = _drawn(build_scene(ch, "proxies_looks"))
+    assert kw["lighting"] is True and not kw.get("smooth_shading")
+    assert "Normals" in mesh.point_data and mesh.active_texture_coordinates is not None
+    assert mesh.n_points == len(build_scene(ch, "proxies_looks").mesh_vertices)  # no point split nor merged
+    _textured_model(ch)
+    (_mesh, kw), = _drawn(build_scene(ch, "model_textured"))
+    assert kw["lighting"] is False
+
+
+def test_vtk_canvas_looks_over_the_survey(tmp_path, app, monkeypatch):
+    """The real VTK canvas: the actor of the looks lit, the survey an actor faded by the opacity setter, the
+    textured model unlit."""
+    import os
+
+    from pyarchinit_photogrammetry.gui import model_view as mvm
+    from pyarchinit_photogrammetry.gui.scene import build_scene
+
+    monkeypatch.setenv("PPG_RENDERER", "vtk")
+    if os.environ.get("PPG_TEST_VTK") != "1":
+        pytest.skip("VTK canvas: opt-in with PPG_TEST_VTK=1 (a QtInteractor without an OpenGL context may "
+                    "crash on some platforms)")
+    if not mvm._vtk_usable():
+        pytest.skip("VTK is not usable here (no OpenGL context or no pyvistaqt)")
+    _doc_, ch = _with_model(tmp_path)
+    c = mvm.VtkCanvas()
+    c.resize(400, 300)
+    c.show()
+    app.processEvents()
+    try:
+        c.set_scene(build_scene(ch, "proxies_looks"))
+        survey = c._other_actors[-1]
+        textured = [a for a in c.plotter.renderer.actors.values()
+                    if hasattr(a, "GetTexture") and a.GetTexture() is not None]
+        assert len(textured) == 1 and textured[0] is not survey  # the looks (the survey is in vertex colours)
+        assert textured[0].GetProperty().GetLighting()
+        c.set_others_opacity(0.3)
+        assert survey.GetProperty().GetOpacity() == pytest.approx(0.3)
+        assert textured[0].GetProperty().GetOpacity() == pytest.approx(1.0)
+        _textured_model(ch)
+        c.set_scene(build_scene(ch, "model_textured"))
+        textured = [a for a in c.plotter.renderer.actors.values()
+                    if hasattr(a, "GetTexture") and a.GetTexture() is not None]
+        assert len(textured) == 1 and not textured[0].GetProperty().GetLighting()
+    finally:
+        c.close()
 
 
 def test_atlas_not_written_falls_back_to_plain_colours(tmp_path, monkeypatch):
