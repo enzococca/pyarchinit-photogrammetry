@@ -1723,14 +1723,16 @@ and the page asks nothing outside its own folder (no CDN).
 
 | Call | Description |
 | --- | --- |
-| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None)` | the site of the chunks (objects, keys or labels, or chunk objects of other projects; default every chunk with something to publish); returns the path of `site.json`. Since 1.10.0 the cloud, the sections, the dates, the budget (below); since 2.1.0 the names of people (`people`), the records of the units (`unit_records`, `usm_heights`) and the product `proxies` (below); since 2.4.0 the paradata, the attachments and the licence (`paradata`) and the product `looks` (below) |
+| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None, page=None)` | the site of the chunks (objects, keys or labels, or chunk objects of other projects; default every chunk with something to publish); returns the path of `site.json`. Since 1.10.0 the cloud, the sections, the dates, the budget (below); since 2.1.0 the names of people (`people`), the records of the units (`unit_records`, `usm_heights`) and the product `proxies` (below); since 2.4.0 the paradata, the attachments and the licence (`paradata`) and the product `looks` (below); since 2.5.0 the page that presents the site (`page`, below) |
 | `io.site.build_notes(manifest)` | since 1.10.0: what the build reduced or left out (`build.notes` of `site.json`, published with the site; since 2.0.0 they give the kind alone of the error of a plugin, whose text is in the log of the program) |
 | `io.site.chunk_date(chunk)` | since 1.10.0: the date of a survey, `YYYY-MM-DD`: the one set on the chunk (`archaeo.timeline.set_phase_date`), else the earliest of its photos |
 | `io.site.export_site(document, folder, ...)` | the same as a module function |
 | `io.site.server(folder, host="127.0.0.1", port=0, ranges=True)` | a static server with HTTP range requests for a site folder, not started (`serve_forever()`, `shutdown()`, `server_close()`); `port=0` a free port, in `server_address`; `ranges=False` answers with whole files, as a host without range requests |
 | `io.site.Preview(folder, host="127.0.0.1", port=0, ranges=True)` | the same server in a thread of its own: `.start()`, `.url`, `.port`, `.stop()` (the thread joined, the port freed); the window's preview |
 | `io.site.record_site(document, manifest, options, sources)`, `site_record(document)`, `site_stale(document, record)` | the site built last kept in `document.meta["web_site"]` (folder relative to the project when it lies there, options, time, size, the state of its products from `site_sources(document, chunks, products)` taken before the build); `site_stale` lists the products built again or changed since |
-| `ppg web build project.ppg FOLDER [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=YYYY-MM-DD]... [--label CHUNK=TEXT]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute]` | command line: the site written, and what the build reduced; `--chunk OTHER.ppg:LABEL` takes a chunk of another project; since 2.1.0 `--pyarchinit` the records of the units from the database of PyArchInit's `config.cfg` (or `--url`: a SQLite path or an SQLAlchemy URL), with `records: N of M units` and the units without one printed - exit code 1, nothing built, when the database cannot be read; `--people` the names of people; `--usm-heights` the heights of the masonry units (default `none`); since 2.4.0 `--paradata` (off by default) the paradata, the attachments and the licence, with what was published, left out and held back printed |
+| `ppg web build project.ppg FOLDER [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=YYYY-MM-DD]... [--label CHUNK=TEXT]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute] [--page\|--no-page]` | command line: the site written, and what the build reduced; `--chunk OTHER.ppg:LABEL` takes a chunk of another project; since 2.1.0 `--pyarchinit` the records of the units from the database of PyArchInit's `config.cfg` (or `--url`: a SQLite path or an SQLAlchemy URL), with `records: N of M units` and the units without one printed - exit code 1, nothing built, when the database cannot be read; `--people` the names of people; `--usm-heights` the heights of the masonry units (default `none`); since 2.4.0 `--paradata` (off by default) the paradata, the attachments and the licence, with what was published, left out and held back printed; since 2.5.0 the page the project holds goes with the site, when it is on, `--no-page` leaves it out |
+| `io.site_page.normalise(data)`, `add_image(document, src)`, `image_folder(document)`, `names_public(page)` | since 2.5.0: the content of the page that presents the site with every key present (below); an image copied into the project without its metadata, its name returned (`ValueError` for an SVG, an unreadable or too large file, a project never saved); where those images are; the names, the number of photos of people and whether there are contacts |
+| `io.site.preview_page(document, folder, page, images, options, built=None)`, `page_clash(folder, languages)` | since 2.5.0: the page alone written in `folder`, to look at it before a build (returns the notes of what was left out); the files of the user's in a site folder where the page would go |
 | `io.site_records.published_columns(people=False)` | since 2.1.0: the columns of `us_table` a site publishes (101, then `schedatore`, `direttore_us`, `responsabile_us` with `people`); `RECORD_FIELDS` (the groups), `PEOPLE_COLUMNS`, `NEVER_COLUMNS` (27), `USM_HEIGHTS` (`"none"`, `"relative"`, `"absolute"`) |
 | `io.site_records.match_unit(rows, sito, area, tipo, us)` | since 2.1.0: the row of `us_table` a unit stands for, as a `Found` (`row`, `step`: 0 none, 1 area and type, 2 area only, 3 every area; `reason`: `"no number"`, `"no site"`, `"no row"`, `"several rows"`; `ignored`) |
 | `io.site_records.unit_sites(document, chunks=None)` | since 2.1.0: the sites whose rows the units of the chunks may stand for (that of each polygon and outline, else `document.meta["sito"]`; the project's too when a chunk has volumes); never an empty one |
@@ -1943,6 +1945,33 @@ each file is under 25 MiB and the looks of the chunk stay under 60 MiB; any othe
 volume stays translucent. Each look is cleaned (`repack_glb`) and written as `data/[<n>/]looks/<k>.glb` and
 `looks/<k>.png` with `looks.json` (`key`, `model`, `plan`, `bounds`, `footprint`, `group`, `record`); its volume in
 `proxies.json` gets `"look": true`.
+
+**The first page** (since 2.5.0, `page`): the content of a page that presents the site, kept by the window in
+`document.meta["site_page"]` and passed as it is. When its `enabled` is true, `index.html` is that page in the first
+language (`en.html` or `it.html` the other, its images and colours in `page/`) and the viewer is `map.html`, which
+takes the view and the language from its address: `map.html?view=3d&lang=en` (`view`: `plan`, `3d`, `sections`, `looks`;
+an unknown value is ignored). The page is HTML without scripts. Its keys: `title`, `subtitle`, `description`, `licence`,
+`citation`, `contacts` (each `{"it", "en"}`), `hero`, `hero_is_reconstruction`, `logo`, `theme` (`"light"`, `"warm"`),
+`accent` (`"#rrggbb"`), `cards` (`plan`, `3d`, `sections`, `looks`: a picture), `people` (`name`, `role`,
+`institution`, `photo`, `link`), `logos` (`image`, `name`, `link`) and `surveys` (chunk key -> `{"it", "en", "date"}`;
+without `date` that of the chunk, an empty one for none); an image is a name returned by `add_image`. `site.json` gets
+`page` (how many people and photos, whether there are contacts, never which). An image or a link that cannot go out is
+left out and said in `build.notes`. A file of the user's where the page must go stops the build (`FileExistsError`).
+None (the default), or not enabled: the site as without it. What the window asks and what becomes public:
+[The first page of the site](gui/web-publish.md#the-first-page-of-the-site).
+
+```python
+from pyarchinit_photogrammetry.io import site_page
+
+doc.meta[site_page.KEY] = site_page.normalise({
+    "enabled": True,
+    "title": {"it": "Saggio 1", "en": "Trench 1"},
+    "hero": site_page.add_image(doc, "trench.jpg"),
+    "people": [{"name": "Nome Cognome", "role": {"en": "Excavation director"}}],
+})
+doc.save()
+doc.export_site("site", page=doc.meta[site_page.KEY])
+```
 
 **What plugins add** (since 1.10.0): a plugin registers `context.add_site_contributions(provider)` (see
 [Plugins](plugins.md#on-the-web-site-of-a-survey)); its layers are drawn on the plan with a legend and their
