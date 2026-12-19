@@ -145,6 +145,17 @@ def test_only_https_and_mailto_links(tmp_path):
                if t == "a" and a["href"].startswith("https:"))
 
 
+def test_links_with_an_apostrophe(tmp_path):
+    wiki = "https://it.wikipedia.org/wiki/L'Aquila"
+    assert site_page.link_ok(wiki)
+    page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": wiki}], "contacts": {
+        "it": f"Vedi {wiki}, oppure '{wiki}'. Poi 'https://ente.example/a' e l'indirizzo a@ente.example"}})
+    outside = [x for x in page.links if x.startswith(("https", "mailto"))]
+    assert outside == [wiki, wiki, wiki, "https://ente.example/a", "mailto:a@ente.example"] and notes == []
+    assert page.source.count(">https://it.wikipedia.org/wiki/L&#x27;Aquila</a>") == 2
+    assert "</a>&#x27;. Poi &#x27;<a" in page.source and "</a>&#x27; e l&#x27;indirizzo <a" in page.source
+
+
 def test_paths_of_the_computer_are_cut(tmp_path):
     project = tmp_path / "lavoro"
     images = project / "p.ppg.files" / "site_page"

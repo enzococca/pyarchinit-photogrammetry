@@ -370,7 +370,7 @@ def _colours(page: dict) -> str:
 def _link(value: str) -> str | None:
     """``value`` when it is a link the page may carry (``https://`` with a host and no password, ``mailto:`` with an
     address), else None."""
-    if re.search(r"[\s<>\"'\\\x00-\x1f]", value):
+    if re.search(r"[\s<>\"\\\x00-\x1f]", value):
         return None
     if re.fullmatch(r"(?i:mailto):[^@?]+@[^@?]+(\?.*)?", value):
         return value
@@ -393,14 +393,14 @@ def _anchor(link: str, inner: str, cls: str = "") -> str:
 
 # an address starts a word and its parts have a length: a long unbroken word is read once, not once a letter
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
-_LINKS = re.compile(r"https://[^\s<>\"']+|" + _EMAIL.pattern)
+_LINKS = re.compile(r"https://[^\s<>\"]+|" + _EMAIL.pattern)
 
 
 def _trimmed(found: str) -> str:
-    """The address ``found`` in a text without the punctuation that follows it; a closing bracket stays when the
-    address opens it."""
+    """The address ``found`` in a text without the punctuation and the apostrophe that follow it; a closing bracket
+    stays when the address opens it."""
     end, more = len(found), found.count(")") - found.count("(")
-    while end and (found[end - 1] in ".,;:!?" or (found[end - 1] == ")" and more > 0)):
+    while end and (found[end - 1] in ".,;:!?'\u2019" or (found[end - 1] == ")" and more > 0)):
         more -= found[end - 1] == ")"
         end -= 1
     return found[:end]
@@ -521,10 +521,17 @@ def _reduced(raster: Path, out: Path, paper: str) -> Path:
 def default_pictures(site: Path, page: dict, manifest: dict, where: Path) -> dict[str, Path]:
     """``{section: picture}`` made in the folder ``where`` for the cards ``page`` has no picture for, from what is in
     the site ``site`` already: the orthophoto for the map, the first elevation or section with an image for the
-    sections, of the latest survey when they have dates. None for the 3D and the reconstructions: no file shows them."""
+    sections, of the latest survey: by the date the page shows (:func:`shown_date`), else by that of the chunk, which is
+    then for this alone. The chunks of ``manifest`` carry their ``key`` and their ``date``, as in :func:`write_page`.
+    None for the 3D and the reconstructions: no file shows them."""
     page, out = normalise(page), {}
     found: dict[str, str] = {}
-    for chunk in sorted(manifest.get("chunks") or [], key=lambda c: str(c.get("date") or ""), reverse=True):
+
+    def when(chunk: dict) -> str:
+        return shown_date(page["surveys"].get(str(chunk.get("key", "")), {}), chunk.get("date")) or \
+            str(chunk.get("date") or "")
+
+    for chunk in sorted(manifest.get("chunks") or [], key=when, reverse=True):
         rasters = [("plan", x.get("url")) for x in chunk.get("layers") or [] if x.get("id") == "ortho"]
         rasters += [("sections", (x.get("ortho") or {}).get("url")) for x in chunk.get("sections") or []]
         for section, url in rasters:
