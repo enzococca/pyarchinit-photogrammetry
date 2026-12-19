@@ -544,7 +544,8 @@ The orthophoto under the drawing is the one of the later survey.
 ### What you need
 
 - **Two surveys of the wall in two chunks, already aligned** (see [Comparing two campaigns](#comparing-two-campaigns)).
-  The plugin makes the same check, and refuses when they are not.
+  The plugin makes the same check. When the check does not pass, it tells you what it found and you decide
+  ([below](#alignment-not-verified)). Surveys in two different reference systems are always refused.
 - **A campaign on each**, on two elevations with the same plane, resolution and depth. The easy way is *Same elevation on
   other chunks...* (program 2.0.0, right click on the elevation in the workspace). If the wall was raised, make the
   elevation on the later survey first: the comparison covers the limits of the two elevations together, and what is above
@@ -561,9 +562,10 @@ The orthophoto under the drawing is the one of the later survey.
    and the threshold: how far the face must stand out or lie back to be proposed (3 cm by default).
 2. The plugin puts the two reliefs on one grid and compares them. What stands out, or is there where nothing was, is
    proposed as restored. What lies further back, or is no longer there, is proposed as lost. Parts under 0.02 m² are left
-   out, and so are strips narrower than 2 cm or three pixels of the elevation.
+   out, and so are strips narrower than 2 cm or three pixels of the elevation. If the alignment could not be verified, it
+   [asks before going on](#alignment-not-verified).
 3. Check the proposals in the table and on the elevation, then **Accept**, **Accept all** or **Discard**. Discard those
-   where one of the two surveys did not see the wall.
+   where one of the two surveys did not see the wall, and those on the [ground](#what-to-watch-for).
 4. Draw by hand what is missing. A restored part: **Treatment (area)**, technique *Reintegration*, with *Done* ticked.
    A lost part: the term *Material lost since the earlier campaign* (search "lost"), then **Area**.
 5. Press **Restoration elevation**. If some proposals are not accepted yet, it says how many will be left out. If the
@@ -577,6 +579,33 @@ you discarded come back. The accepted parts stay.
   <figcaption>The two campaigns, each with its chunk, and the threshold.</figcaption>
 </figure>
 
+### When the alignment is not verified { #alignment-not-verified }
+
+Two surveys made years apart often have no marker in common, and the orthophotos of a rebuilt wall may be too different to
+compare. Then the check cannot say whether the surveys match. In other cases it finds a shift over its limits. In both, the
+window **Alignment not verified** opens. It says:
+
+- what the check found;
+- how far apart the two reliefs are, over the cells that both surveys cover and that are less than 25 cm apart: the
+  **median** of the difference (positive towards the viewer), its **spread**, and how much of the common wall those cells are;
+- the least **threshold** for these gaps: the median, whatever its sign, plus twice the spread. If yours is lower, the
+  advised one is already selected; you can pick the one you chose instead. With a lower threshold many proposals are only
+  the gap between the surveys.
+
+Press **Continue without verification** or **Cancel**. Nothing is written if you cancel. If you continue, the surveys are not
+moved, and the report says that the alignment was not verified and that the operator accepted the comparison.
+
+**It is reasonable to go on** when the two chunks are georeferenced in the same reference system, and the median and the
+spread are small compared with the changes you are looking for. They must come from a face that did not change: look at the
+share of the wall they were measured on.
+
+**Do not go on** when the check measured a shift, when the median or the spread is as large as the changes, when no part of the
+two faces is less than 25 cm apart, or when the chunks have only a local system each. Align them first with *Workflow >
+Combine several chunks > Align chunks*, then run **Restoration: propose** again.
+
+The median is measured across the face. It does not show a shift along the wall: compare a stone or a corner that did not
+change on the two elevations.
+
 ### The files
 
 They are in the folder `restauro` of the later campaign; `<stem>` is the elevation's and the campaign's names.
@@ -589,7 +618,8 @@ They are in the folder `restauro` of the later campaign; `<stem>` is the elevati
 | `<stem>_restoration_report.pdf` | A4 pages for a report: the drawing, then the campaigns compared, the method, the areas by state and the list of the hypotheses with their epochs |
 
 The method page states the settings the comparison was made with, how the alignment was checked and its largest gap, how
-many parts were proposed and accepted and how many were drawn by hand.
+many parts were proposed and accepted and how many were drawn by hand. If the alignment was not verified it says so, with
+what the check found, the median and the spread of the two reliefs and the threshold used.
 
 **Long walls.** When the whole drawing fits an A4 page only at 1:200 or smaller, the first page is an overview and the
 next ones show the wall in strips, at 1:100 or the next scale at which its height fits. Each strip overlaps the next by
@@ -606,6 +636,11 @@ half a metre. The overview marks where each strip begins and ends and on which p
   as a reintegration marked done or as a loss.
 - **A hole in either survey can look like a loss or a restoration**: a tree, a heap of earth, the end of the photographed
   strip. The plugin cannot tell. Look at the photos and discard.
+- **Ground dug away or heaped up at the foot of the wall is proposed too**, as lost or as restored. The plugin compares
+  surfaces: it does not know the wall from the ground. Accept only the parts on the wall. When one proposal joins wall and
+  ground, discard it and draw the part on the wall by hand.
+- **Rubble lying against the earlier face hides it**: what was behind is not in the earlier survey, and once the rubble is
+  cleared its place can be proposed as lost. The stones of the rubble are not the wall's: do not draw them as original.
 - **Wide repointed joints**: when the joints that changed cover about half of the wall, the small stones between them can
   be taken in and the whole area proposed as one part. Draw it again by hand.
 - **Reintegrations still to be done are left out**, and a message says how many. The other treatments still to do stay,

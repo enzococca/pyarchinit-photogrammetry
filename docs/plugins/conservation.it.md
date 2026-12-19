@@ -554,7 +554,8 @@ L'ortofoto sotto il disegno è quella del rilievo successivo.
 ### Che cosa serve
 
 - **Due rilievi del muro in due chunk, già allineati** (vedi [Confrontare due campagne](#confrontare-due-campagne)). Il
-  plugin fa la stessa verifica, e rifiuta quando non lo sono.
+  plugin fa la stessa verifica. Quando la verifica non riesce ti dice che cosa ha trovato e decidi tu
+  ([più sotto](#allineamento-non-verificato)). Due rilievi in sistemi di riferimento diversi sono sempre rifiutati.
 - **Una campagna su ciascuno**, su due prospetti con lo stesso piano, la stessa risoluzione e la stessa profondità. La via
   più semplice è *Stesso prospetto su altri chunk...* (programma 2.0.0, clic destro sul prospetto nell'area di lavoro). Se
   il muro è stato rialzato, fai prima il prospetto sul rilievo successivo: il confronto copre i limiti dei due prospetti
@@ -572,9 +573,10 @@ L'ortofoto sotto il disegno è quella del rilievo successivo.
    successiva e la soglia: di quanto la faccia deve sporgere o rientrare per essere proposta (3 cm se non la cambi).
 2. Il plugin mette i due rilievi sulla stessa griglia e li confronta. Ciò che sporge, o c'è dove prima non c'era niente, è
    proposto come restaurato. Ciò che rientra, o non c'è più, è proposto come perso. Restano fuori le parti sotto 0,02 m² e
-   le strisce più strette di 2 cm o di tre pixel del prospetto.
+   le strisce più strette di 2 cm o di tre pixel del prospetto. Se l'allineamento non è stato verificato,
+   [chiede prima di andare avanti](#allineamento-non-verificato).
 3. Controlla le proposte nella tabella e sul prospetto, poi **Accetta**, **Accetta tutte** o **Scarta**. Scarta quelle dove
-   uno dei due rilievi non vedeva il muro.
+   uno dei due rilievi non vedeva il muro, e quelle sul [terreno](#a-che-cosa-stare-attenti).
 4. Disegna a mano ciò che manca. Una parte restaurata: **Intervento (area)**, tecnica *reintegrazione*, con *Eseguito*
    spuntato. Una parte persa: il termine *Perdita di materiale dopo la campagna precedente* (cerca «perso»), poi **Area**.
 5. Premi **Prospetto di restauro**. Se ci sono proposte non ancora accettate, dice quante resteranno fuori. Se le pietre
@@ -588,6 +590,33 @@ che avevi scartato tornano. Le parti accettate restano.
   <figcaption>Le due campagne, ognuna con il suo chunk, e la soglia.</figcaption>
 </figure>
 
+### Quando l'allineamento non è verificato { #allineamento-non-verificato }
+
+Due rilievi fatti a distanza di anni spesso non hanno marker in comune, e le ortofoto di un muro rifatto possono essere
+troppo diverse per confrontarle. Allora la verifica non può dire se i rilievi combaciano. In altri casi trova uno
+spostamento oltre i suoi limiti. In entrambi si apre la finestra **Allineamento non verificato**. Dice:
+
+- che cosa ha trovato la verifica;
+- quanto distano i due rilievi, nelle celle che entrambi coprono e che distano meno di 25 cm: la **mediana** della differenza
+  (positiva verso chi guarda), la sua **dispersione**, e quanta parte del muro in comune sono quelle celle;
+- la **soglia** minima per questi scarti: la mediana, senza il segno, più due volte la dispersione. Se la tua è più bassa,
+  quella consigliata è già selezionata; puoi prendere invece quella che avevi scelto. Con una soglia più bassa molte proposte
+  sono solo lo scarto fra i rilievi.
+
+Premi **Continua senza verifica** o **Annulla**. Se annulli non si scrive niente. Se continui, i rilievi non vengono
+spostati, e la relazione scrive che l'allineamento non è stato verificato e che il confronto è stato accettato dall'operatore.
+
+**È ragionevole continuare** quando i due chunk sono georiferiti nello stesso sistema di riferimento, e la mediana e la
+dispersione sono piccole rispetto ai cambiamenti che cerchi. Devono venire da una faccia che non è cambiata: guarda su quanta
+parte del muro sono misurate.
+
+**Non continuare** quando la verifica ha misurato uno spostamento, quando la mediana o la dispersione sono grandi quanto i
+cambiamenti, quando nessuna parte delle due facce dista meno di 25 cm, o quando i chunk hanno solo un sistema locale ciascuno.
+Allineali prima con *Flusso di lavoro > Unire più chunk > Allinea chunk*, poi premi di nuovo **Restauro: proponi**.
+
+La mediana è misurata perpendicolarmente alla faccia. Non mostra uno spostamento lungo il muro: confronta sui due prospetti una
+pietra o uno spigolo che non è cambiato.
+
 ### I file
 
 Stanno nella cartella `restauro` della campagna successiva; `<nome>` sono i nomi del prospetto e della campagna.
@@ -600,7 +629,8 @@ Stanno nella cartella `restauro` della campagna successiva; `<nome>` sono i nomi
 | `<nome>_restauro_relazione.pdf` | pagine A4 per una relazione: il disegno, poi le campagne confrontate, il metodo, le aree per stato e l'elenco delle ipotesi con le loro epoche |
 
 La pagina del metodo riporta i parametri con cui è stato fatto il confronto, come è stato verificato l'allineamento e il suo
-scarto massimo, quante parti sono state proposte e accettate e quante disegnate a mano.
+scarto massimo, quante parti sono state proposte e accettate e quante disegnate a mano. Se l'allineamento non è stato
+verificato lo scrive, con l'esito della verifica, la mediana e la dispersione dei due rilievi e la soglia usata.
 
 **Muri lunghi.** Quando il disegno intero sta in una pagina A4 solo a 1:200 o più piccolo, la prima pagina è un quadro
 d'insieme e le successive mostrano il muro a tratti, a 1:100 o alla prima scala in cui la sua altezza ci sta. Ogni tratto si
@@ -617,6 +647,12 @@ sovrappone al successivo di mezzo metro. Il quadro d'insieme segna dove comincia
   mano, come reintegrazione eseguita o come perdita.
 - **Un vuoto in uno dei due rilievi può sembrare una perdita o un restauro**: un albero, un cumulo di terra, la fine della
   striscia fotografata. Il plugin non può saperlo. Guarda le foto e scarta.
+- **Anche il terreno scavato o accumulato al piede del muro è proposto**, come perso o come restaurato. Il plugin confronta
+  superfici: non distingue il muro dal terreno. Accetta solo le parti sul muro. Quando una proposta unisce muro e terreno,
+  scartala e disegna a mano la parte sul muro.
+- **Le macerie appoggiate alla faccia precedente la nascondono**: ciò che stava dietro non è nel rilievo precedente, e una
+  volta tolte le macerie il loro posto può essere proposto come perso. Le pietre delle macerie non sono del muro: non
+  disegnarle come originali.
 - **Giunti ristilati larghi**: quando i giunti cambiati coprono circa metà del muro, le pietre piccole fra loro possono
   essere inglobate, e tutta l'area proposta come una parte sola. Ridisegnala a mano.
 - **Le reintegrazioni ancora da eseguire restano fuori**, e un messaggio dice quante sono. Gli altri interventi da eseguire
