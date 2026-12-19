@@ -36,6 +36,8 @@ def _apply(t, x: float, y: float) -> tuple[float, float]:
 
 def to_qimage(rgb: np.ndarray) -> QImage:
     rgb = np.ascontiguousarray(rgb)
+    if rgb.dtype != np.uint8 or rgb.ndim != 3 or rgb.shape[2] not in (3, 4):  # Qt would read beyond the array
+        raise ValueError(f"an image of RGB or RGBA of 8 bits, not {rgb.dtype} {rgb.shape}")
     h, w = rgb.shape[:2]
     if rgb.ndim == 3 and rgb.shape[2] == 4:
         return QImage(rgb.data, w, h, 4 * w, QImage.Format.Format_RGBA8888).copy()
@@ -760,6 +762,8 @@ class RasterView(_ZoomView):
                 arr = np.moveaxis(arr, 0, -1)
                 if n == 3:
                     arr = np.dstack([arr, np.full((h, w), 255, np.uint8)])
+                elif n < 3:  # grey, as the detail shows it (read_window_rgba)
+                    arr = np.dstack([arr[..., 0]] * 3 + [np.full((h, w), 255, np.uint8)])
                 rgba = arr.astype(np.uint8)
         self.pixmap_item = _ReducedCopy(QPixmap.fromImage(to_qimage(rgba)))
         self.scene().addItem(self.pixmap_item)
