@@ -53,6 +53,7 @@ class SceneData:
     # their opacity (0-1)
     others: list = field(default_factory=list)
     others_opacity: float = 1.0
+    notes: list = field(default_factory=list)  # short lines for the log (looks of the hypotheses not shown)
 
     def to_display(self, pts) -> np.ndarray:
         """Scene coordinates -> the coordinates shown (heights exaggerated)."""
@@ -142,6 +143,10 @@ def available_views(chunk) -> list[str]:
         out.append("model_textured")
     if chunk.meta.get("proxies"):
         out.append("proxies")
+        from ..io.site_reconstructions import look_of
+
+        if any(look_of(chunk, e) is not None for e in chunk.meta["proxies"] if isinstance(e, dict)):
+            out.append("proxies_looks")
     tin = chunk.product_path("tin")
     if tin is not None and tin.exists():
         out.append("tin")
@@ -451,6 +456,12 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
             sd.mesh_vertices, sd.mesh_faces, sd.mesh_colors = np.vstack(V), np.vstack(F), np.vstack(C)
             alpha = np.concatenate(A)
             sd.mesh_opacity = alpha if (alpha < 1.0).any() else None
+    elif kind == "proxies_looks":  # the hypotheses with their looks, all in one texture atlas (gui.scene_looks)
+        from .scene_looks import looks_scene
+
+        v, f, uv, atlas, sd.notes = looks_scene(chunk, off)
+        if len(f):
+            sd.mesh_vertices, sd.mesh_faces, sd.mesh_uv, sd.texture = v, f, uv, atlas
     elif kind == "tin":  # the TIN (engine.tin) as a mesh coloured by height
         from ..engine.tin import chunk_tin
 
