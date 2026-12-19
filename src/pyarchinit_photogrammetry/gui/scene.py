@@ -106,6 +106,16 @@ class SceneData:
         return np.zeros(3)
 
 
+def follow_files(sd: SceneData, moved) -> None:
+    """Every file the scene keeps read from ``moved(path)`` from now on, those of the survey under the looks too: the
+    canvas reads the textures again each time it is given the scene."""
+    for name, value in list(vars(sd).items()):
+        if isinstance(value, Path):
+            setattr(sd, name, Path(moved(value)))
+        elif isinstance(value, SceneData):
+            follow_files(value, moved)
+
+
 def exaggerated(sd: SceneData, factor: float) -> SceneData:
     """``sd`` with the heights multiplied by ``factor`` around the centre of the scene, along its
     up direction: a vertical exaggeration of what is shown. Points picked on it go back to the

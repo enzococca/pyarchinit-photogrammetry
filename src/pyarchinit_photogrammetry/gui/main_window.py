@@ -3233,7 +3233,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 return path
 
         self.ortho_view.follow_files(moved)
-        self.model_view.paths = {kind: str(moved(path)) for kind, path in self.model_view.paths.items()}
+        self.model_view.follow_files(moved)
         if (merged := getattr(self, "_mosaic_view", None)) is not None:
             self._mosaic_view = (merged[0], str(moved(merged[1])))
 

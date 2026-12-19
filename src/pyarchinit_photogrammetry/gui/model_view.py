@@ -2273,6 +2273,18 @@ class ModelView(QWidget, LookThrough):
         self.kind = kind
         self.refresh(reset=reset)
 
+    def follow_files(self, moved) -> None:
+        """The same scene read from ``moved(path)`` from now on (the project saved in another folder): the file of a kept
+        version, the textures of the model and of the looks. The other chunks are kept in memory, not as files."""
+        from .scene import follow_files
+
+        self.paths = {kind: str(moved(path)) for kind, path in self.paths.items()}
+        seen: list = []
+        for sd in (self.base_sd, self.sd, self.canvas.sd):
+            if sd is not None and not any(sd is s for s in seen):
+                seen.append(sd)
+                follow_files(sd, moved)
+
     def _clear_version(self) -> None:
         self.paths = {}
         self.version_label.setVisible(False)

@@ -345,3 +345,41 @@ def test_pane_looks_open_the_view_in_the_window(tmp_path, app, monkeypatch):
         assert not act.isEnabled()
     finally:
         w.close()
+
+
+@pytest.mark.parametrize("kind", ["model_textured", "proxies_looks"])
+@pytest.mark.parametrize("exaggeration", [1.0, 1.5])
+def test_the_textures_are_read_from_the_folder_of_a_project_saved_elsewhere(tmp_path, app, monkeypatch, kind, exaggeration):
+    """The scene reads its images again at each change: after *save as* from the new folder, the old one may be gone."""
+    import shutil
+
+    from pyarchinit_photogrammetry.gui import main_window as mw
+
+    monkeypatch.setenv("PPG_RENDERER", "software")
+    doc, ch = _with_model(tmp_path)
+    _textured_model(ch)
+    old, target = doc.files_path, tmp_path / "altrove" / "copia.ppg"
+    target.parent.mkdir()
+    monkeypatch.setattr(mw.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    w = mw.MainWindow(doc, autoconnect=False)
+    try:
+        view = w.model_view
+        view.set_chunk(ch, kind)
+        view.set_exaggeration(exaggeration)
+        assert view.kind == kind and w.save_document(ask=True)
+        shutil.rmtree(old)
+        new = doc.files_path.resolve()
+        for sd in (view.sd, view.base_sd, view.canvas.sd):
+            found = [s.texture for s in (sd, sd.context) if s is not None and s.texture is not None]
+            assert found and all(p.resolve().is_relative_to(new) and p.exists() for p in found)
+        view.set_exaggeration(2.0)
+        w.resize(900, 600)
+        w.show()
+        w.show_view(view)
+        view.canvas.top_view()
+        assert _is(_image(view, app), GREEN).sum() > 500
+    finally:
+        w.setWindowModified(False)
+        w.close()
+        w.deleteLater()
+        app.processEvents()
