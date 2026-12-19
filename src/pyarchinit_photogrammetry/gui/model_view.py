@@ -31,6 +31,18 @@ VIEW_LABELS = {"cameras": "Camere", "tie_points": "Punti di legame", "point_clou
                "proxies_looks": "Ricostruzioni (aspetto)", "tin": "TIN"}
 
 
+def context_corners(sd: SceneData) -> np.ndarray | None:
+    """The 8 corners (coordinates shown) of the box of the survey under the looks (:attr:`SceneData.context`), None
+    without one: an orthographic camera stands behind all of it, not only behind the looks it frames."""
+    ctx = sd.context
+    if ctx is None or ctx.mesh_vertices is None or not len(ctx.mesh_vertices):
+        return None
+    from itertools import product
+
+    lo, hi = ctx.mesh_vertices.min(axis=0).astype(np.float64), ctx.mesh_vertices.max(axis=0).astype(np.float64)
+    return np.array(list(product(*zip(lo, hi))))
+
+
 def ring_runs(xy, ok, front, half: bool) -> list:
     """The runs of consecutive segments of a closed ring (``xy`` (n, 2)) whose both ends are ``ok`` and whose first
     end is on the ``front`` side ``half``, as lists of points: each run one polyline (one painter call)."""
@@ -103,7 +115,11 @@ class _TrackballCanvas:
         """How far behind its target an orthographic camera stands: the whole scene in front of it, whatever the
         zoom (the picture does not depend on it)."""
         sd = self.sd
-        return 2.0 * float(sd.extent) + float(np.linalg.norm(np.asarray(sd.center, np.float64) - cam.target))
+        back = 2.0 * float(sd.extent) + float(np.linalg.norm(np.asarray(sd.center, np.float64) - cam.target))
+        box = getattr(self, "_context_box", None)  # the survey under the looks: larger than the scene framed
+        if box is not None:
+            back = max(back, 1.05 * float(np.linalg.norm(box - cam.target, axis=1).max()))
+        return back
 
     def scene_up(self) -> np.ndarray:
         return np.asarray(self.sd.up, np.float64)
@@ -404,6 +420,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     # ----------------------------------------------------------- data
     def set_scene(self, sd: SceneData, reset: bool = True) -> None:
         self.sd = sd
+        self._context_box = context_corners(sd)
         if sd.mesh_vertices is not None:
             self.pts, self.cols = sample_mesh_colors(sd)
         elif sd.points is not None:

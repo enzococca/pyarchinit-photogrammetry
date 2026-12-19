@@ -13,7 +13,7 @@ RED = (220, 20, 20)  # the look
 GREEN = (40, 210, 40)  # the survey (vertex colours of the model)
 
 
-def _with_model(tmp_path):
+def _with_model(tmp_path, half: float = 5.0):
     """The project of the looks with one hypothesis (US 14, its look in red) and a model under it: a green plane a
     little below the bottom of the volume, wider than it."""
     from pyarchinit_photogrammetry.io.mesh_ply import write_mesh_ply
@@ -22,7 +22,7 @@ def _with_model(tmp_path):
     ch.meta["proxies"] = ch.meta["proxies"][1:]  # the excavated unit (its colour is red too) left out
     _set_image(ch, ch.meta["proxies"][0], _solid(RED))
     n = 21
-    x, y = np.meshgrid(np.linspace(999.0, 1009.0, n), np.linspace(4996.0, 5006.0, n))
+    x, y = np.meshgrid(np.linspace(1004.0 - half, 1004.0 + half, n), np.linspace(5001.0 - half, 5001.0 + half, n))
     xyz = np.column_stack([x.ravel(), y.ravel(), np.full(n * n, 99.7)])
     faces = []
     for r in range(n - 1):
@@ -116,6 +116,25 @@ def test_opacity_changes_only_the_survey(tmp_path, view, app):
     view.refresh()  # the opacity kept when the scene is built again (the slider, the setting of the project)
     again = _image(view, app)
     assert np.percentile(np.abs(again[green].astype(int) - after[green].astype(int)).max(axis=1), 97) <= 2
+
+
+def test_large_survey_whole_in_an_orthographic_view(tmp_path, view, app):
+    """A survey far larger than the looks the view frames (a tell under a tower): seen obliquely in an orthographic
+    view, its near half is not cut away by the camera standing too close behind the looks."""
+    _doc_, ch = _with_model(tmp_path, half=20.0)
+    view.set_ortho(True, save=False)
+    view.set_chunk(ch, "proxies_looks")
+    view.canvas.reset_view()  # oblique, framing the looks
+    cam = view.canvas.cam
+    cam.distance *= 2  # a little farther, still nearer than the survey is wide (in an orthographic view the zoom
+    # also moves the camera back)
+    cam.pitch = 5.0  # low over the ground: the survey towards the camera lies along the lines of sight
+    view.canvas.redraw()
+    img = _image(view, app)
+    assert _is(img, RED).sum() > 20
+    h = img.shape[0]
+    far, near = _is(img[:h // 2], GREEN).sum(), _is(img[h // 2:], GREEN).sum()  # near: on the side of the camera
+    assert far > 1000 and near > 0.6 * far, "the survey near the camera is clipped"
 
 
 def test_rebuilt_atlas_shown_when_the_view_is_reopened(tmp_path, view, app):

@@ -670,7 +670,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self.model_view.free_delete_requested.connect(self._free_delete_requested)
         self.model_view.free_drape_requested.connect(self._free_draped)
         self.model_view.busy_message.connect(self._model_busy_message)
-        self.model_view.notes_shown.connect(lambda notes: [self.log_pane.warning(n) for n in notes])  # no dialogs
+        self.model_view.notes_shown.connect(self._model_view_notes)
         self._free_selected = ""  # the free drawing selected in the 3D view
         # a double click on the drawing selected in 3D: its form, once the mouse events of the view are over
         self.model_view.free_properties_requested.connect(
@@ -10130,6 +10130,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self.statusBar().showMessage(
                 tr("{0}: la foto sopra il modello; opacità nella barra della vista, Pagina giù/su foto successiva/"
                    "precedente, Esc o muovere la vista per uscire", camera.label), 15000)
+
+    def _model_view_notes(self, notes) -> None:
+        """The notes of the view just shown in 3D (looks of hypotheses not shown) to the log: no dialogs."""
+        for note in notes:
+            self.log_pane.warning(note)
 
     def _looked_through(self, camera) -> None:
         """The photo looked through selected in the Photos pane."""

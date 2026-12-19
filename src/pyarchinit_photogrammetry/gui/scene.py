@@ -429,16 +429,7 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
             sd.mesh_vertices, sd.mesh_faces = W(verts), faces
     elif kind == "model_textured" and chunk.product_path("model_textured") and _textured_model(chunk, max_textured_faces):
         # the texture coordinates are in model.ply: every face with its corners in the image
-        from ..io.mesh_ply import read_mesh
-
-        from ..engine.texturing import display_texture
-
-        mesh = read_mesh(chunk.product_path("model"))
-        corners = W(mesh.xyz)[mesh.faces]
-        sd.mesh_vertices = corners.reshape(-1, 3)
-        sd.mesh_faces = np.arange(len(mesh.faces) * 3).reshape(-1, 3)
-        sd.texture, uv = display_texture(chunk, mesh.texcoords, mesh.texnumber)  # pages side by side
-        sd.mesh_uv = uv.reshape(-1, 2).astype(np.float32)
+        sd.mesh_vertices, sd.mesh_faces, sd.mesh_uv, sd.texture = _textured_mesh(chunk, W)
     elif kind == "proxies":
         volumes = _proxy_volumes(chunk, off)
         if volumes is not None:
@@ -469,9 +460,7 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
     elif kind in ("model", "model_textured"):  # a texture too large to show: the coloured model
         mesh = display_model(chunk, max_faces, paths.get("model"))
         if mesh is not None:
-            faces = np.asarray(mesh.faces)
-            if len(faces) > max_faces:
-                faces = faces[np.random.default_rng(0).choice(len(faces), max_faces, replace=False)]
+            faces = _capped_faces(mesh, max_faces)
             bins = None
             if color_mode == "confidence" and kind == "model":
                 from ..engine.confidence import read_model_confidence
@@ -486,11 +475,7 @@ def build_scene(chunk, kind: str | None = None, max_points: int = 400_000, max_f
                 else:
                     sd.confidence_missing = True
             sd.mesh_vertices, sd.mesh_faces = W(mesh.vertices), faces
-            vc = getattr(mesh.visual, "vertex_colors", None)
-            if bins is not None:
-                sd.mesh_colors = CONFIDENCE_COLORS[bins]
-            elif vc is not None and len(vc) == len(mesh.vertices) and np.ptp(vc[:, :3]) > 0:
-                sd.mesh_colors = np.asarray(vc)[:, :3].astype(np.uint8)
+            sd.mesh_colors = CONFIDENCE_COLORS[bins] if bins is not None else _vertex_colours(mesh)
     # cameras as small frusta
     cams = chunk.aligned_cameras
     if cams:
@@ -560,28 +545,44 @@ def _survey(chunk, off, W, max_faces: int, max_textured_faces: int) -> "SceneDat
         return None
     image = chunk.product_path("model_textured")
     if image is not None and image.suffix.lower() != ".obj" and _textured_model(chunk, max_textured_faces):
-        from ..engine.texturing import display_texture
-        from ..io.mesh_ply import read_mesh
-
-        mesh = read_mesh(model)
-        faces = np.asarray(mesh.faces)
         out = SceneData(off, kind="model_textured")
-        out.mesh_vertices = W(mesh.xyz)[faces].reshape(-1, 3)
-        out.mesh_faces = np.arange(len(faces) * 3).reshape(-1, 3)
-        out.texture, uv = display_texture(chunk, mesh.texcoords, mesh.texnumber)
-        out.mesh_uv = uv.reshape(-1, 2).astype(np.float32)
+        out.mesh_vertices, out.mesh_faces, out.mesh_uv, out.texture = _textured_mesh(chunk, W)
         return out
     mesh = display_model(chunk, max_faces)
     if mesh is None or not len(mesh.faces):
         return None
+    return SceneData(off, kind="model", mesh_vertices=W(mesh.vertices), mesh_faces=_capped_faces(mesh, max_faces),
+                     mesh_colors=_vertex_colours(mesh))
+
+
+def _textured_mesh(chunk, W):
+    """``(vertices, faces, uv, texture)`` of the chunk's textured model (texture coordinates in model.ply): the
+    vertices unrolled per corner of every face (scene coordinates through ``W``), the uv float32 into the display
+    texture (:func:`..engine.texturing.display_texture`, pages side by side)."""
+    from ..engine.texturing import display_texture
+    from ..io.mesh_ply import read_mesh
+
+    mesh = read_mesh(chunk.product_path("model"))
+    vertices = W(mesh.xyz)[mesh.faces].reshape(-1, 3)
+    faces = np.arange(len(mesh.faces) * 3).reshape(-1, 3)
+    texture, uv = display_texture(chunk, mesh.texcoords, mesh.texnumber)
+    return vertices, faces, uv.reshape(-1, 2).astype(np.float32), texture
+
+
+def _capped_faces(mesh, max_faces: int) -> np.ndarray:
+    """The faces of ``mesh`` (trimesh), at most ``max_faces`` of them (the same random subset every time)."""
     faces = np.asarray(mesh.faces)
     if len(faces) > max_faces:
         faces = faces[np.random.default_rng(0).choice(len(faces), max_faces, replace=False)]
-    out = SceneData(off, kind="model", mesh_vertices=W(mesh.vertices), mesh_faces=faces)
+    return faces
+
+
+def _vertex_colours(mesh) -> np.ndarray | None:
+    """The vertex colours of ``mesh`` (trimesh) as (V, 3) uint8; None when it has none or all are the same."""
     vc = getattr(mesh.visual, "vertex_colors", None)
     if vc is not None and len(vc) == len(mesh.vertices) and np.ptp(vc[:, :3]) > 0:
-        out.mesh_colors = np.asarray(vc)[:, :3].astype(np.uint8)
-    return out
+        return np.asarray(vc)[:, :3].astype(np.uint8)
+    return None
 
 
 def display_model(chunk, max_faces: int = 600_000, path=None):
