@@ -11,7 +11,7 @@ del database PyArchInit collegato. Il plugin lo legge, dà a ogni proxy
 il nome della sua unità nella matrice (il nome con cui EMtools abbina un proxy) e scrive i file dove un
 progetto EM li tiene.
 
-Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 2.1.0 o successiva, e 2.4.0 o successiva per
+Questa pagina descrive la versione 0.5.0 del plugin, che richiede pyarchinit-photogrammetry 2.1.0 o successiva, e 2.4.0 o successiva per
 le [ricostruzioni su richiesta](#reconstructions). README e codice sorgente sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em).
 
@@ -522,6 +522,13 @@ mostra ancora i volumi, come prima; *Con l'aspetto* è grigio finché nessuna ip
 Per vederli Blender non serve: il programma legge i file che il plugin ha lasciato nel chunk. A parte quei due file,
 la vista non scrive niente nel progetto, salvo che un rilievo grande senza texture può ricevere l'anteprima ridotta del
 modello che fanno già le viste del modello.
+
+### Sui prospetti di restauro { #recon-elevations }
+
+Con la versione 0.5.0 le ipotesi di un chunk compaiono anche come contorni tratteggiati sui
+[prospetti di restauro del plugin *Conservazione*](conservation.md#prospetti-di-restauro) (0.5.0), accanto a ciò che è
+originale, restaurato e perso. Ogni contorno ha il nome della sua unità, e il nome e il colore della sua epoca quando
+l'em.json è collegato al chunk. Non c'è niente da preparare, e Blender non deve essere aperto.
 
 ### Riservatezza { #recon-privacy }
 
