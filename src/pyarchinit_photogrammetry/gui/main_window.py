@@ -41,6 +41,7 @@ from .dialogs import (QUALITY, ConnectDialog, ErrorDialog, Field, GradualSelecti
                       accept_dji_licence, choice, message, short_label)
 from .elevation_drawing_actions import ElevationDrawingActions
 from .free_drawing_actions import FREE_KINDS, LAYER_PREFIX, FreeDrawingActions  # noqa: F401 - names kept here
+from .print_actions import PrintActions
 from .model_measure_actions import ModelMeasureActions
 from .wall_path_actions import PROPOSALS_LAYER, TRACE_PREVIEW_LAYER, WallPathActions
 from .work_menus import WorkMenus
@@ -550,8 +551,8 @@ def licences_url() -> str:
                 return QUrl.fromLocalFile(str(folder)).toString()
     return "https://github.com/enzococca/pyarchinit-photogrammetry/blob/main/LICENSE"
 
-class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, WallPathActions, WorkMenus,
-                 QMainWindow):
+class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, PrintActions, WallPathActions,
+                 WorkMenus, QMainWindow):
     refreshed = Signal()  # the window shows the project again (a plugin's Context.on_refresh)
     features_deleted = Signal(str, object)  # layer, attributes of the features the user deleted (on_features_deleted)
     UPDATE_WINDOW_POLL_MS = 400  # a window of the update flow held back looks this often for the open one to close
@@ -615,6 +616,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._build_views()
         self._build_docks()
         self._build_actions()
+        self._connect_print()
         self._build_statusbar()
         self._load_plugins()
         self.panes.keep_default()  # the layout of the panes *Vista > Pannelli > Ripristina* puts back
@@ -1010,7 +1012,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._processing_actions: list[QAction] = []
         mb = self.menuBar()
         # ------------------------------------------------------------ File
-        m = mb.addMenu("&File")
+        m = self.file_menu = mb.addMenu("&File")
+        m.setToolTipsVisible(True)  # why a command is off
         self._act(m, tr("Nuovo progetto"), self.new_document, QKeySequence.StandardKey.New, icon_name="new")
         self._act(m, tr("Apri..."), self.open_document, QKeySequence.StandardKey.Open, icon_name="open")
         self.recent_menu = m.addMenu(icon("recent"), tr("Progetti recenti"))
@@ -1092,6 +1095,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   tip=tr("Le unità e le quote disegnate o corrette sul tablet tornano nel chunk"))
         self._act(imp, tr("Sessione Photo3D..."), lambda: self.import_external("photo3d"), processing=True,
                   icon_name="photos")
+        self.a_print_view = self._act(m, tr("Stampa vista..."), self.print_view, "Ctrl+P", icon_name="print")
         self._act(m, tr("Genera report HTML..."), self.generate_report, processing=True, icon_name="report")
         m.addSeparator()
         self._act(m, tr("Crea e apri progetto demo..."), self.open_demo, processing=True, icon_name="demo")
@@ -1472,6 +1476,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         with_menu(self.a_layers_pane, self.layer_menu)
         db.addAction(self.a_qgis_open)
         db.addAction(self.a_publish_drawings)
+        db.addAction(self.a_print_view)
         db.setVisible(False)
 
     def _build_raster_rail(self) -> None:
@@ -1500,7 +1505,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                        [(d["sam"], "Segment Anything (SAM)", self.sam_menu), (d["patch"], tr("Patch dell'ortofoto"))])
         rail.add_group("layers", tr("Layer e uscite"), "rail_layers",
                        [(self.a_layers_pane, "Layer", self.layer_menu), (self.a_qgis_open, "QGIS"),
-                        (self.a_publish_drawings, tr("Pubblica in PyArchInit"))])
+                        (self.a_publish_drawings, tr("Pubblica in PyArchInit")), (self.a_print_view, tr("Stampa vista"))])
         rail.attach_to_view(self.ortho_view)
         for a in self.draw_group.actions():  # the group of the tool in use stands out
             a.toggled.connect(lambda _on: self.raster_rail.mark_active(self.draw_group.checkedAction()))
@@ -1921,6 +1926,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             if not busy:
                 self.web.runner_idle()
         self._update_workspace_actions()
+        self._update_print_action()
 
     def _need_chunk(self, what: str = "", aligned: bool = False, product: str | None = None) -> bool:
         ch = self.chunk

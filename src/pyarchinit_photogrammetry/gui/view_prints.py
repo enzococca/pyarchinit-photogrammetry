@@ -845,7 +845,8 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
                 elevation: dict | None = None) -> Iterator:
     """The image of ``sheet`` drawn from what ``view`` shows now: ``(top, array)``, RGB, ``strip`` rows at a time, for
     :func:`~..io.print_sheet.write`. For a plan and for an elevation (``sheet`` made with :meth:`Shown.sheet_fields`);
-    ``crs`` and ``elevation`` as in :func:`shown`. With ``show_coordinates`` False the labels that say a height are left
+    ``crs`` and ``elevation`` as in :func:`shown`. A sheet without a ratio (:meth:`Shown.unscaled_fields`: an elevation that
+    is ``refused``) shows all that the view does. With ``show_coordinates`` False the labels that say a height are left
     out (``Shown.height_labels``).
 
     Refused here, before any drawing (``ValueError``, in words for the user): nothing shown, a file of the raster that is
@@ -854,7 +855,8 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
     something else meanwhile."""
     if view.tr is None:
         raise ValueError(tr("Costruisci prima l'ortofoto o il DEM."))
-    if sheet.kind not in ("plan", "elevation"):
+    unscaled = sheet.kind == "ortho3d" and sheet.scale is None
+    if sheet.kind not in ("plan", "elevation") and not unscaled:
         raise ValueError(f"kind: plan or elevation, not {sheet.kind!r}")
     if sheet.kind == "elevation":
         why = _refused(crs, elevation)
@@ -867,10 +869,16 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
     if int(strip) < 1:
         raise ValueError("strip: one row at least")
     w, h = print_sheet.pixels(sheet, dpi)
-    win = print_sheet.window(sheet)
-    _check_metres(sheet, _system(view, crs, sheet.kind == "elevation"))
+    if unscaled:
+        now = shown(view, crs, elevation).window
+        pixel = max((now.x1 - now.x0) / w, (now.y1 - now.y0) / h) / 2
+        x, y = (now.x0 + now.x1) / 2, (now.y0 + now.y1) / 2
+        win = print_sheet.Window(x - pixel * w, y - pixel * h, x + pixel * w, y + pixel * h, now.transform)
+    else:
+        win = print_sheet.window(sheet)
+        _check_metres(sheet, _system(view, crs, sheet.kind == "elevation"))
     sx, sy = (win.x1 - win.x0) / w, (win.y1 - win.y0) / h
-    to_world = _matrix(sheet.transform or (1, 0, 0, 0, 1, 0)) @ np.array([[sx, 0, win.x0], [0, -sy, win.y1], [0, 0, 1.0]])
+    to_world = _matrix(win.transform or (1, 0, 0, 0, 1, 0)) @ np.array([[sx, 0, win.x0], [0, -sy, win.y1], [0, 0, 1.0]])
     k = float(dpi) / SCREEN_DPI
     scene = np.diag([1 / k, 1 / k, 1.0]) @ np.linalg.inv(np.linalg.inv(_matrix(view.tr)) @ to_world)
     raster = _Raster(view, to_world) if view.has_raster() and view.raster_visible else None

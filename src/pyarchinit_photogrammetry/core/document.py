@@ -283,6 +283,12 @@ class Document:
         for r in self.removals:  # what the file now says: the end of the session settles the files on it
             r.mark_saved()
         self.saves += 1
+        try:  # the images of the plates taken out of the project, now that its file does not name them
+            from ..io.print_plates import remove_unused
+
+            remove_unused(self)
+        except Exception as exc:  # noqa: BLE001 - the project is saved
+            log.warning("Immagini delle tavole non sistemate: %s", exc)
         return self._path
 
     def _text(self) -> str:

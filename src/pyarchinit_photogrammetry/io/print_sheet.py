@@ -659,6 +659,21 @@ def _legend_cell(s: Sheet, w: Words, width: float, wide: bool) -> tuple[float, l
     return max(under, y + high + 1.4 * k + small * PT) + 2.2 * k, items
 
 
+def _legend_beside(s: Sheet, texts_w: float) -> bool:
+    """Whether the legend goes between the texts (``texts_w`` mm with it) and the scale, or in a row above them."""
+    return texts_w - LEGEND_MM * _k(s) >= 100.0 * _k(s)
+
+
+def legend_left_out(sheet: Sheet) -> int:
+    """How many classes of the legend have no room in the title block (the plate ends it with an ellipsis)."""
+    if not _has_legend(sheet) or not sheet.legend.labels:
+        return 0
+    w, whole = Words(sheet.language), page_size(sheet)[0] - 2 * _margin(sheet)
+    beside = _legend_beside(sheet, whole - _metric_cell(sheet, w)[0])
+    items = _legend_cell(sheet, w, LEGEND_MM * _k(sheet) if beside else whole, not beside)[1]
+    return len(sheet.legend.labels) - sum(isinstance(i, Rect) for i in items)
+
+
 def _moved(item, dx: float, dy: float, bottom: float):
     """``item`` of a cell at its place on the page; an endless line stops at ``bottom``."""
     if isinstance(item, Line):
@@ -682,7 +697,7 @@ def _block(s: Sheet, w: Words) -> tuple[tuple, list]:
     metric_w, metric_h, metric = _metric_cell(s, w)
     left_w, legend_w, legend_h, row_h, legend = W - 2 * m - metric_w, 0.0, 0.0, 0.0, []
     if _has_legend(s):  # between the texts and the scale, or where these would be left too narrow a row above them
-        if left_w - LEGEND_MM * k >= 100.0 * k:
+        if _legend_beside(s, left_w):
             legend_w = LEGEND_MM * k
             legend_h, legend = _legend_cell(s, w, legend_w, False)
             left_w -= legend_w
@@ -1306,4 +1321,4 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
 
 
 __all__ = ["PAPERS", "SCALES", "KINDS", "Window", "TitleBlock", "Legend", "Sheet", "drawing_area", "window", "pixels",
-           "propose_scale", "default_dpi", "page_size", "grid_north", "grid_steps", "layout", "render", "write"]
+           "propose_scale", "legend_left_out", "default_dpi", "page_size", "grid_north", "grid_steps", "layout", "render", "write"]

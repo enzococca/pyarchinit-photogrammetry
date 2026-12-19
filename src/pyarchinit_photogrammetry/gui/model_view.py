@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 
 import numpy as np
-from PySide6.QtCore import QEvent, QLineF, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QListWidget,
                                QMenu, QListWidgetItem, QPushButton, QSizePolicy, QSlider, QSpinBox, QStackedLayout,
@@ -367,6 +367,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     wheel: zoom toward the cursor, Shift+wheel: dolly, double click: centre of rotation)."""
 
     pivot_requested = Signal(float, float)  # a double click: the centre of rotation at this pixel
+    menu_requested = Signal(QPoint)  # a right click without dragging: where, on the screen
     look_left = Signal()  # the view moved away from the photo it looked through
     ortho_key = Signal()  # the key O: the other projection
 
@@ -705,6 +706,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     def mousePressEvent(self, ev) -> None:
         pos = ev.position()
         self._last = pos
+        self._right = pos if ev.button() == Qt.MouseButton.RightButton else None
         rotate = ev.button() == Qt.MouseButton.LeftButton and not (
             ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         self.trackball.press(pos.x(), pos.y(), "rotate" if rotate else "pan")
@@ -718,10 +720,14 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
         self._last = pos
         self.trackball.move(pos.x(), pos.y())
 
-    def mouseReleaseEvent(self, _ev) -> None:
+    def mouseReleaseEvent(self, ev) -> None:
         self._last = None
         self.trackball.release()
         self._full_timer.start(120)
+        start, self._right = getattr(self, "_right", None), None
+        if start is not None and ev.button() == Qt.MouseButton.RightButton and \
+                (ev.position() - start).manhattanLength() < QApplication.startDragDistance():
+            self.menu_requested.emit(ev.globalPosition().toPoint())
 
     def mouseDoubleClickEvent(self, ev) -> None:
         if ev.button() == Qt.MouseButton.LeftButton:
@@ -811,9 +817,9 @@ def _trackball_style(canvas):
     class TrackballStyle(vtkInteractorStyleTrackballCamera):
         def __init__(self):
             super().__init__()
-            for event, slot in (("LeftButtonPressEvent", self._left), ("RightButtonPressEvent", self._pan),
+            for event, slot in (("LeftButtonPressEvent", self._left), ("RightButtonPressEvent", self._right),
                                 ("MiddleButtonPressEvent", self._pan), ("LeftButtonReleaseEvent", self._up),
-                                ("RightButtonReleaseEvent", self._up), ("MiddleButtonReleaseEvent", self._up),
+                                ("RightButtonReleaseEvent", self._right_up), ("MiddleButtonReleaseEvent", self._up),
                                 ("MouseMoveEvent", self._move), ("MouseWheelForwardEvent", self._wheel),
                                 ("MouseWheelBackwardEvent", self._wheel), ("KeyPressEvent", self._key),
                                 ("CharEvent", self._nothing), ("EnterEvent", self._enter),
@@ -840,9 +846,21 @@ def _trackball_style(canvas):
         def _pan(self, _obj, _ev):
             canvas.trackball.press(*self._xy(), "pan")
 
+        def _right(self, obj, ev):
+            self._from = self._xy()
+            self._pan(obj, ev)
+
         def _up(self, _obj, _ev):
             canvas.trackball.release()
             canvas.redraw()
+
+        def _right_up(self, obj, ev):
+            self._up(obj, ev)
+            start, self._from = getattr(self, "_from", None), None
+            x, y = self._xy()
+            if start is not None and abs(x - start[0]) + abs(y - start[1]) < QApplication.startDragDistance():
+                where = canvas.mapToGlobal(QPoint(int(x), int(y)))  # shown once the event of VTK is over
+                QTimer.singleShot(0, canvas, lambda: canvas.menu_requested.emit(where))
 
         def _move(self, _obj, _ev):
             x, y = self._xy()
@@ -883,6 +901,7 @@ class VtkCanvas(_TrackballCanvas, QWidget):
     a constant size on the screen before every render."""
 
     pivot_requested = Signal(float, float)
+    menu_requested = Signal(QPoint)
     look_left = Signal()  # the view moved away from the photo it looked through
     ortho_key = Signal()  # the key O: the other projection
     TB_ALPHA = {"back": 90, "outline": 150, "cross": 230}  # of 255, as the software canvas draws them

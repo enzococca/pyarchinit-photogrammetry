@@ -511,14 +511,18 @@ class ScriptChanged(RuntimeError):
     it now would take back half of it. The entry leaves the history instead."""
 
 
+# keys of ``doc.meta`` that no undo of a script touches: the choices of the views (the other chunks shown, their colours)
+# are no edit; a plate printed is a document with a file of its own, which a save deletes once it is taken away
+KEPT_KEYS = ("view", "print_sheets", "print_block")
+
+
 def snapshot_document(doc) -> dict:
     """The project as JSON-able data: ``{chunk key: chunk.to_dict()}`` (deep copies), ``"meta"`` the project's
     and ``"order"`` the keys of the chunks in their order."""
     import copy
 
     out: dict = {c.key: copy.deepcopy(c.to_dict()) for c in doc.chunks}
-    # the choices of the views (doc.meta["view"]: the other chunks shown, their colours) are no edit: not in the snapshots
-    out["meta"] = copy.deepcopy({k: v for k, v in doc.meta.items() if k != "view"})
+    out["meta"] = copy.deepcopy({k: v for k, v in doc.meta.items() if k not in KEPT_KEYS})
     out["order"] = [c.key for c in doc.chunks]
     return out
 
@@ -680,11 +684,10 @@ class ScriptAction:
                 self._set_chunk(ch, snap[key])
             chunks.append(ch)
         doc.chunks[:] = chunks
-        view = doc.meta.get("view")  # the choices of the views stay as they are now
+        kept = {k: doc.meta[k] for k in KEPT_KEYS if k in doc.meta}  # these stay as they are now
         doc.meta.clear()
-        doc.meta.update(copy.deepcopy({k: v for k, v in snap["meta"].items() if k != "view"}))
-        if view is not None:
-            doc.meta["view"] = view
+        doc.meta.update(copy.deepcopy({k: v for k, v in snap["meta"].items() if k not in KEPT_KEYS}))
+        doc.meta.update(kept)
 
     def _version_entry(self, key, product: str, vid: str) -> dict:
         from ..core import versions as v

@@ -500,6 +500,7 @@ class RasterView(_ZoomView):
     # or the (u, v) of the elevation shown)
     free_finished = Signal(str, object)
     feature_double_clicked = Signal(str, dict)  # layer, attributes: a double click on a feature (pan or select)
+    context_actions = ()  # QAction of the window, in the menus of the right click
     raster_loaded = Signal()  # a raster, an empty frame or nothing is now shown: layers must be drawn again
     raster_visibility_changed = Signal(bool, float)  # the raster shown or hidden, its opacity (0-1)
     photos_at_point = Signal(float, float)  # filter the photos that see world x, y
@@ -1797,6 +1798,7 @@ class RasterView(_ZoomView):
         a_area = menu.addAction(tr("Misura l'area e la superficie"))
         a_area.setEnabled(polygon)
         a_clear = menu.addAction(tr("Deseleziona tutto"))
+        self._add_context(menu)
         chosen = menu.exec(global_pos)
         if chosen is a_del:
             self.delete_requested.emit()
@@ -1971,11 +1973,18 @@ class RasterView(_ZoomView):
             return
         super().mouseReleaseEvent(ev)
 
+    def _add_context(self, menu: QMenu) -> None:
+        """The commands of the window at the end of a menu of the right click."""
+        if self.context_actions:
+            menu.addSeparator()
+            menu.addActions(self.context_actions)
+
     def _point_menu(self, global_pos, x: float, y: float) -> None:
         """Right click in pan mode: the photos that see the point, a marker there."""
         menu = QMenu(self)
         a_photos = menu.addAction(tr("Filtra le foto che vedono questo punto"))
         a_marker = menu.addAction(tr("Aggiungi un marker qui"))
+        self._add_context(menu)
         chosen = menu.exec(global_pos)
         if chosen is a_photos:
             self.photos_at_point.emit(x, y)

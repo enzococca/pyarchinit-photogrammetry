@@ -1,0 +1,769 @@
+"""The window *Stampa vista...*: the plate of the 2D and of the 3D view, and the plates of the project. Every name is
+invented."""
+from __future__ import annotations
+
+import json
+import os
+import time
+
+import numpy as np
+import pytest
+import rasterio
+from PIL import Image
+from rasterio.transform import from_origin
+
+pytest.importorskip("PySide6")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("PPG_RENDERER", "software")
+
+import pyarchinit_photogrammetry as ppg  # noqa: E402
+from pyarchinit_photogrammetry.gui import i18n  # noqa: E402
+from pyarchinit_photogrammetry.io import print_plates as pp  # noqa: E402
+from pyarchinit_photogrammetry.io import print_sheet as ps  # noqa: E402
+
+UTM = "EPSG:32633"
+X0, Y0 = 400000.0, 4500000.0
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(autouse=True)
+def settings(tmp_path):
+    from PySide6.QtCore import QSettings
+
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "settings"))
+
+
+@pytest.fixture
+def doc(tmp_path):
+    d = ppg.Document()
+    d.add_chunk("Saggio 1")
+    (tmp_path / "progetto").mkdir()
+    d.save(tmp_path / "progetto" / "scavo.ppg")
+    return d
+
+
+def _raster(path, w=400, h=300, px=0.02, dem=False, crs=UTM):
+    yy, xx = np.mgrid[:h, :w]
+    data = (100 + xx / w).astype(np.float32)[None] if dem else \
+        np.stack([xx % 256, yy % 256, np.full_like(xx, 90)]).astype(np.uint8)
+    with rasterio.open(path, "w", driver="GTiff", width=w, height=h, count=len(data), dtype=data.dtype, crs=crs,
+                       transform=from_origin(X0, Y0, px, px)) as dst:
+        dst.write(data)
+    return path
+
+
+@pytest.fixture
+def plan(qapp, tmp_path):
+    from pyarchinit_photogrammetry.gui.image_views import RasterView
+
+    v = RasterView()
+    v.resize(600, 400)
+    v.show()
+    qapp.processEvents()
+    v.load(_raster(tmp_path / "orto.tif"), "ortho")
+    yield v
+    v.close()
+    v.deleteLater()
+    qapp.processEvents()
+
+
+@pytest.fixture
+def model(qapp, monkeypatch):
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.gui.model_view import ModelView
+    from pyarchinit_photogrammetry.gui.scene import SceneData
+
+    monkeypatch.setenv("PPG_RENDERER", "software")
+    v = ModelView()
+    v.resize(600, 450)
+    v.show()
+    v.set_ortho(True, save=False)
+    yy, xx = np.mgrid[0:3:40j, 0:4:50j]
+    xyz = np.column_stack([xx.ravel(), yy.ravel(), 0.1 * np.sin(xx.ravel())]).astype(np.float32)
+    sd = SceneData(np.array([X0, Y0, 100.0]), cloud_xyz=xyz, cloud_rgb=np.full((len(xyz), 3), 120, np.uint8),
+                   kind="point_cloud") if hasattr(SceneData, "cloud_xyz") or "cloud_xyz" in SceneData.__dataclass_fields__ \
+        else None
+    if sd is None:
+        n = len(xyz)
+        idx = np.arange(n).reshape(40, 50)
+        a, b, c, d = (idx[:-1, :-1], idx[:-1, 1:], idx[1:, :-1], idx[1:, 1:])
+        faces = np.vstack([np.column_stack([q.ravel() for q in t]) for t in ((a, b, c), (b, d, c))])
+        sd = SceneData(np.array([X0, Y0, 100.0]), mesh_vertices=xyz, mesh_faces=faces,
+                       mesh_colors=np.full((n, 3), 120, np.uint8), kind="model")
+    v.chunk = SimpleNamespace(crs=UTM, meta={}, label="Saggio 1", markers=[], is_local=False)
+    v.kind = sd.kind
+    v.base_sd = v.sd = sd
+    v.canvas.set_scene(sd)
+    v.canvas.top_view()
+    qapp.processEvents()
+    yield v
+    v.close()
+    v.deleteLater()
+    qapp.processEvents()
+
+
+@pytest.fixture
+def said(monkeypatch):
+    """What the messages of the window say; nothing opened."""
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    out: list = []
+    monkeypatch.setattr(D, "message", lambda parent, kind, title, text, *a, **k: out.append(text))
+    monkeypatch.setattr(D.QDesktopServices, "openUrl", lambda url: out.append(url.toLocalFile()) or True)
+    return out
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """The questions of the window; each takes the next of ``asked.answers`` (none left: cancel)."""
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    class Asked(list):
+        answers: list = []
+
+    out = Asked()
+    out.answers = []
+
+    def choice(parent, kind, title, text, options, default=0, cancel="Annulla"):
+        out.append(text)
+        return out.answers.pop(0) if out.answers else None
+
+    monkeypatch.setattr(D, "choice", choice)
+    return out
+
+
+@pytest.fixture
+def make(qapp, said, asked, monkeypatch):
+    from PySide6.QtCore import QEvent
+
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    monkeypatch.setattr(D, "DELAY", 1)
+    made = []
+
+    def build(document, source=None, **kw):
+        dlg = D.PrintDialog(document, source, label=kw.pop("label", "Saggio 1"), **kw)
+        made.append(dlg)
+        dlg.resize(900, 640)
+        dlg.show()
+        _wait(qapp, dlg)
+        return dlg
+
+    yield build
+    for dlg in made:
+        dlg.done(0)  # nothing asked
+        dlg.deleteLater()
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
+
+
+def _wait(qapp, dlg, seconds=30):
+    end = time.monotonic() + seconds
+    qapp.processEvents()
+    while dlg.drawing() and time.monotonic() < end:
+        qapp.processEvents()
+    assert not dlg.drawing()
+
+
+def _plan(view, crs=UTM, **kw):
+    from pyarchinit_photogrammetry.gui.print_dialog import PlanSource
+
+    return PlanSource(view, crs, **kw)
+
+
+def _model(view):
+    from pyarchinit_photogrammetry.gui.print_dialog import ModelSource
+
+    return ModelSource(view)
+
+
+def _to(monkeypatch, path):
+    """The system's window of the files answers ``path``; what it was proposed is returned."""
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    proposed = []
+    monkeypatch.setattr(D.QFileDialog, "getSaveFileName",
+                        lambda _p, _t, name, _f: proposed.append(name) or (str(path), ""))
+    return proposed
+
+
+def _drag(page, dx, dy):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    start = page.view_rect().center()
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    for kind, at, b, bs in ((QMouseEvent.Type.MouseButtonPress, start, left, left),
+                            (QMouseEvent.Type.MouseMove, start + QPointF(dx, dy), none, left),
+                            (QMouseEvent.Type.MouseButtonRelease, start + QPointF(dx, dy), left, none)):
+        ev = QMouseEvent(kind, at, page.mapToGlobal(at), b, bs, Qt.KeyboardModifier.NoModifier)
+        {QMouseEvent.Type.MouseButtonPress: page.mousePressEvent, QMouseEvent.Type.MouseMove: page.mouseMoveEvent,
+         QMouseEvent.Type.MouseButtonRelease: page.mouseReleaseEvent}[kind](ev)
+
+
+# ---------------------------------------------------------------------------------------------------- the scale
+@pytest.mark.parametrize("text, value", [("1:50", 50), ("75", 75), (" 1 : 12,5 ", 12.5), ("1:1.000", 1000),
+                                         ("2,500", 2500), ("1:0", None), ("", None), ("1:", None), ("-5", None),
+                                         ("1e3", None), ("nan", None), ("abc", None), ("1:2000000", None)])
+def test_a_scale_is_read_as_it_is_written(text, value):
+    from pyarchinit_photogrammetry.gui.print_dialog import read_scale
+
+    assert read_scale(text) == value
+
+
+def test_the_window_proposes_the_plate(make, doc, plan):
+    dlg = make(doc, _plan(plan))
+    w = dlg.source.shown.window
+    assert dlg.scale == ps.propose_scale(w.x1 - w.x0, w.y1 - w.y0, "A4", dlg.sheet().landscape, dlg.sheet())
+    assert dlg.scale_box.currentText() == f"1:{dlg.scale:.0f}"
+    assert dlg.fields["title"].text() == "Saggio 1 - Ortofoto" and dlg.fields["date"].text()
+    assert dlg.fields["author"].text() == "" and dlg.fields["institution"].text() == ""  # nothing of the computer
+    assert dlg.page.pixmap is not None and dlg.b_pdf.isEnabled()
+    assert [dlg.dpi.itemData(i) for i in range(dlg.dpi.count())] == [150, 200, 300]
+
+
+def test_typing_a_scale(make, doc, plan, qapp):
+    dlg = make(doc, _plan(plan))
+    edit = dlg.scale_box.lineEdit()
+    edit.setText("1:37")
+    edit.textEdited.emit("1:37")
+    assert dlg.scale == 37 and dlg.scale_box.currentText() == "1:37"
+    edit.setText("1:boh")
+    edit.textEdited.emit("1:boh")
+    assert dlg.scale == 37 and edit.property("wrong") and "1:37" in dlg.scale_note.text()
+    dlg.paper.setCurrentIndex(dlg.paper.findData("A3"))
+    assert dlg.scale == 37  # chosen: another paper keeps it
+    dlg.fit()
+    assert dlg.scale_box.currentText() == f"1:{dlg.scale:.0f}" and not edit.property("wrong")
+
+
+def test_dragging_and_the_wheel_move_the_plate_not_the_view(make, doc, plan, qapp):
+    dlg = make(doc, _plan(plan))
+    before = plan.transform(), plan.horizontalScrollBar().value(), plan.verticalScrollBar().value()
+    x, y = dlg.shown.centre
+    f = dlg.page.place()[1]
+    _drag(dlg.page, 40, 25)
+    nx, ny = dlg.shown.centre
+    assert nx == pytest.approx(x - 40 / f * dlg.scale / 1000) and ny == pytest.approx(y + 25 / f * dlg.scale / 1000)
+    assert dlg.drawing()  # drawn again on release
+    _wait(qapp, dlg)
+    scale = dlg.scale
+    dlg._wheel(1)
+    assert dlg.scale == max(s for s in ps.SCALES if s < scale)
+    dlg._wheel(-2)
+    assert dlg.scale == min(s for s in ps.SCALES if s > scale)
+    _wait(qapp, dlg)
+    assert (plan.transform(), plan.horizontalScrollBar().value(), plan.verticalScrollBar().value()) == before
+    dlg.fit()
+    assert dlg.shown.centre == pytest.approx((x, y)) and dlg.scale == scale
+
+
+def test_the_preview_is_the_plate(make, doc, plan, qapp):
+    """The pixmap is what render gives for the sheet of the window."""
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    dlg = make(doc, _plan(plan))
+    sheet, size = dlg.sheet(), ps.page_size(dlg.sheet())
+    dpi = dlg.page.place(size)[1] * 25.4 * max(D.FINER, dlg.page.devicePixelRatioF())
+    page = D._pixmap(ps.render(sheet, vp.plan_source(plan, sheet, dpi, UTM), dpi))
+    assert dlg.page.pixmap.toImage() == page.toImage()
+
+
+def test_many_changes_are_drawn_once(make, doc, plan, qapp, monkeypatch):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _plan(plan))
+    calls = []
+    real = ps.render
+    monkeypatch.setattr(D.print_sheet, "render", lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setattr(D, "DELAY", 60)
+    for n in range(8):
+        dlg.fields["title"].setText("T" * n)
+        dlg.fields["title"].textEdited.emit("T" * n)
+        qapp.processEvents()
+    assert not calls
+    _wait(qapp, dlg)
+    assert len(calls) == 1
+
+
+# ---------------------------------------------------------------------------------------------------- what cannot be
+def test_reasons_are_said(make, doc, plan, model, tmp_path):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _plan(plan))
+    assert dlg.ticks[D.GRID].isEnabled() and dlg.ticks[D.NORTH].isEnabled()
+    assert not dlg.ticks[D.LEGEND].isEnabled() and "valori" in dlg.tick_notes[D.LEGEND].text()
+    assert not dlg.ticks[D.MARKERS].isVisibleTo(dlg)
+
+    plan.load(_raster(tmp_path / "locale.tif", crs=None), "ortho")
+    local = make(doc, _plan(plan, "LOCAL"))
+    assert not local.ticks[D.NORTH].isEnabled() and not local.ticks[D.NORTH].isChecked()
+    assert "nord non è noto" in local.tick_notes[D.NORTH].text() and local.sheet().north is None
+
+    model.set_ortho(False, save=False)
+    persp = make(doc, _model(model))
+    assert not persp.scale_box.isEnabled() and not persp.b_fit.isEnabled() and not persp.page.movable
+    assert "prospettica" in persp.scale_note.text() and persp.sheet().kind == "perspective"
+    assert all(not persp.ticks[k].isEnabled() and persp.tick_notes[k].text() for k in (D.GRID, D.NORTH))
+    assert persp.b_pdf.isEnabled() and persp.page.pixmap is not None
+
+
+def test_the_wish_for_the_grid_comes_back(make, doc, plan, model):
+    """A grid the view cannot have is off, but the user wanted it: the next window has it."""
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    model.set_ortho(False, save=False)
+    dlg = make(doc, _model(model))
+    dlg.done(0)
+    assert make(doc, _plan(plan)).ticks[D.GRID].isChecked()
+
+
+def test_an_elevation_out_of_metres_is_printed_without_a_scale(make, doc, plan, tmp_path, monkeypatch):
+    feet = {"id": "e1", "name": "Muro nord", "v_is_height": True}
+    dlg = make(doc, _plan(plan, "EPSG:2263", elevation=feet))
+    if not dlg.shown.refused:
+        pytest.skip("this elevation is in metres")
+    assert not dlg.scale_box.isEnabled() and dlg.scale_note.text().startswith(dlg.shown.refused[:20])
+    assert dlg.sheet().scale is None and dlg.b_pdf.isEnabled() and dlg.page.pixmap is not None
+    _to(monkeypatch, tmp_path / "muro.png")
+    dlg.dpi.setCurrentIndex(0)
+    assert dlg.save_file(".png") and (tmp_path / "muro.png").exists()
+
+
+def test_a_coarse_raster_is_said(make, doc, plan):
+    dlg = make(doc, _plan(plan))
+    dlg.set_scale(10)
+    assert dlg.resolution_note.text() and "300" in dlg.resolution_note.text()
+    dlg.set_scale(1000)
+    assert not dlg.resolution_note.text()
+
+
+def test_a_legend_too_long_is_said(make, doc, qapp, tmp_path):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+    from pyarchinit_photogrammetry.gui.image_views import RasterView
+
+    path = tmp_path / "zone.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=400, height=300, count=1, dtype="int32", nodata=0, crs=UTM,
+                       transform=from_origin(X0, Y0, 0.02, 0.02)) as dst:
+        dst.write((1 + np.mgrid[:300, :400][1] // 10).astype("int32"), 1)
+    v = RasterView()
+    v.resize(500, 400)
+    v.show()
+    qapp.processEvents()
+    v.load(path, "zones")
+    dlg = make(doc, _plan(v))
+    assert dlg.ticks[D.LEGEND].isChecked()
+    assert str(ps.legend_left_out(dlg.sheet())) in dlg.tick_notes[D.LEGEND].text()
+    dlg.ticks[D.LEGEND].click()
+    assert not dlg.tick_notes[D.LEGEND].text()
+    v.close()
+    v.deleteLater()
+
+
+# ---------------------------------------------------------------------------------------------------- the files
+def test_saving_a_pdf(make, doc, plan, tmp_path, monkeypatch, said):
+    dlg = make(doc, _plan(plan))
+    before = (dlg.sheet(), doc.path.read_bytes())
+    proposed = _to(monkeypatch, tmp_path / "uscita.pdf")
+    dlg.dpi.setCurrentIndex(0)
+    assert dlg.save_file(".pdf") == tmp_path / "uscita.pdf"
+    assert proposed[0].endswith("Saggio 1 - Ortofoto.pdf")
+    assert (tmp_path / "uscita.pdf").read_bytes().startswith(b"%PDF")
+    assert dlg.b_open.isVisible() and dlg.b_folder.isVisible() and "uscita.pdf" in dlg.said.text()
+    dlg.open_written()
+    dlg.show_written()
+    assert said == [str(tmp_path / "uscita.pdf"), str(tmp_path)]
+    assert dlg.sheet() == before[0] and doc.path.read_bytes() == before[1]
+    again = make(doc, _plan(plan))
+    proposed = _to(monkeypatch, "")
+    assert again.save_file(".png") is None and proposed[0].startswith(str(tmp_path))  # the last folder
+
+
+def test_cancelled_nothing_is_left(make, doc, plan, tmp_path, monkeypatch):
+    out = tmp_path / "uscita"
+    out.mkdir()
+    (out / "vecchia.pdf").write_bytes(b"prima")
+    dlg = make(doc, _plan(plan))
+    _to(monkeypatch, out / "vecchia.pdf")
+    real = dlg._progress
+    drawing = []
+
+    def progress(f, text):
+        drawing.append(dlg.drawing())
+        dlg.redraw()  # a window resized meanwhile
+        real(f, text)
+        dlg.reject()  # Esc gives the file up, the window stays
+
+    monkeypatch.setattr(dlg, "_progress", progress)
+    assert dlg.save_file(".pdf") is None
+    assert [p.name for p in out.iterdir()] == ["vecchia.pdf"] and (out / "vecchia.pdf").read_bytes() == b"prima"
+    assert dlg.isVisible() and "Annullato" in dlg.said.text() and not any(drawing)
+    assert dlg.b_pdf.isEnabled() and not dlg.bar.isVisible()
+    assert pp.BLOCK not in doc.meta and dlg.add_plate() is None
+    assert pp.entries(doc) == [] and not pp.folder(doc).exists()
+
+
+def test_a_preview_never_runs_with_a_file(make, doc, plan, tmp_path, monkeypatch):
+    """The preview under way is closed before the file begins, and begins again after."""
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _plan(plan))
+    dlg.set_scale(20)
+    dlg.page.resized.disconnect()  # the bar makes the page smaller, which closes it too
+    monkeypatch.setattr(D, "BUDGET", 0)  # one strip at a time
+    dlg._draw()
+    dlg._tick()
+    assert dlg._job is not None
+    seen = []
+    real = ps.write
+    monkeypatch.setattr(ps, "write", lambda *a, **k: seen.append(dlg._job) or real(*a, **k))
+    _to(monkeypatch, tmp_path / "a.pdf")
+    dlg.dpi.setCurrentIndex(0)
+    dlg.save_file(".pdf")
+    assert seen == [None] and dlg.drawing()
+
+
+def test_the_model_source_gets_the_view_of_the_sheet(make, doc, model, monkeypatch, tmp_path):
+    from pyarchinit_photogrammetry.gui import model_prints
+
+    dlg = make(doc, _model(model))
+    shown = []
+    real = model_prints.model_source
+    monkeypatch.setattr(model_prints, "model_source", lambda *a, **k: shown.append(k["shown"]) or real(*a, **k))
+    _drag(dlg.page, 30, 0)
+    _to(monkeypatch, tmp_path / "a.png")
+    dlg.dpi.setCurrentIndex(0)
+    assert dlg.save_file(".png")
+    assert shown and all(s is dlg.shown for s in shown)
+
+
+def test_a_raster_changed_on_the_disk(make, doc, plan, tmp_path, monkeypatch, said):
+    dlg = make(doc, _plan(plan))
+    time.sleep(0.02)
+    _raster(tmp_path / "orto.tif", w=380)
+    _to(monkeypatch, tmp_path / "a.pdf")
+    assert dlg.save_file(".pdf") is None
+    assert "chiudila e riaprila" in said[0] and not (tmp_path / "a.pdf").exists()
+
+
+def test_a_failure_says_why(make, doc, plan, tmp_path, monkeypatch, said):
+    import errno
+
+    dlg = make(doc, _plan(plan))
+
+    def full(*a, **k):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(ps, "write", full)
+    _to(monkeypatch, tmp_path / "a.pdf")
+    assert dlg.save_file(".pdf") is None
+    assert said == ["La tavola non è stata salvata: il disco è pieno"]
+    assert pp.BLOCK not in doc.meta
+
+
+def test_coordinates_hidden_in_the_file(make, doc, plan, tmp_path, monkeypatch):
+    pypdf = pytest.importorskip("pypdf")
+    dlg = make(doc, _plan(plan))
+    dlg.dpi.setCurrentIndex(0)
+    texts = []
+    for n in range(2):
+        _to(monkeypatch, tmp_path / f"{n}.pdf")
+        dlg.save_file(".pdf")
+        texts.append(" ".join(p.extract_text() for p in pypdf.PdfReader(str(tmp_path / f"{n}.pdf")).pages))
+        if not n:
+            assert not dlg.hide_note.isVisible()
+            dlg.hide_box.click()
+            assert "relative" in dlg.hide_note.text() and "scritti da te" in dlg.hide_note.text()
+            assert not dlg.fields["heights"].isEnabled()
+    plain, hidden = (t.replace(" ", "").replace(".", "").replace("\u202f", "").replace("\xa0", "") for t in texts)
+    assert "32633" in plain and "40000" in plain
+    assert "32633" not in hidden and "40000" not in hidden and "449999" not in hidden and "45000" not in hidden
+
+
+# ---------------------------------------------------------------------------------------------------- the title block
+def test_the_title_block_is_remembered(make, doc, plan, tmp_path, monkeypatch):
+    logo = tmp_path / "logo.png"
+    Image.new("RGB", (60, 30), (10, 90, 160)).save(logo)
+    marked = []
+    dlg = make(doc, _plan(plan), modified=lambda: marked.append(1))
+    dlg.fields["author"].setText("Autrice Inventata")
+    dlg.fields["institution"].setText("Museo Inventato")
+    dlg.fields["title"].setText("Solo di questa")
+    dlg._typed.add("title")
+    dlg.add_logo(logo)
+    dlg.language.setCurrentIndex(dlg.language.findData("en"))
+    dlg.paper.setCurrentIndex(dlg.paper.findData("A3"))
+    assert pp.BLOCK not in doc.meta and not pp.folder(doc).exists()  # only when a plate is made
+    _to(monkeypatch, tmp_path / "a.pdf")
+    dlg.dpi.setCurrentIndex(0)
+    dlg.save_file(".pdf")
+    assert marked
+    doc.save()
+    again = ppg.Document.open(doc.path)
+    block = pp.block(again)
+    assert block == {"author": "Autrice Inventata", "institution": "Museo Inventato", "logos": dlg.logos, "language": "en",
+                     "paper": "A3"}
+    assert (pp.folder(again) / dlg.logos[0]).exists()
+    new = make(again, _plan(plan))
+    assert new.fields["author"].text() == "Autrice Inventata" and new.paper.currentData() == "A3"
+    assert new.language.currentData() == "en" and new.fields["title"].text() == "Saggio 1 - Orthophoto"
+    assert len(new.sheet().block.logos) == 1
+    new.fields["date"].setText("")
+    assert new.sheet().block.date == ""
+
+
+def test_closing_changes_nothing(make, doc, plan, asked):
+    before = json.dumps(doc.meta, default=str)
+    dlg = make(doc, _plan(plan), modified=lambda: pytest.fail("modified"))
+    dlg.set_scale(20)
+    dlg.reject()
+    assert not dlg.isVisible() and not asked and json.dumps(doc.meta, default=str) == before
+    assert not pp.folder(doc).exists() and not dlg.work.exists()
+
+
+def test_closing_asks_for_an_author_typed(make, doc, plan, asked):
+    dlg = make(doc, _plan(plan))
+    dlg.fields["author"].setText("Autrice Inventata")
+    dlg.close()
+    assert len(asked) == 1 and dlg.isVisible()  # stay
+    asked.answers = [1]
+    dlg.close()
+    assert not dlg.isVisible() and pp.BLOCK not in doc.meta
+    dlg = make(doc, _plan(plan))
+    dlg.fields["author"].setText("Autrice Inventata")
+    asked.answers = [0]
+    dlg.reject()
+    assert pp.block(doc)["author"] == "Autrice Inventata"
+
+
+def test_logos(make, doc, plan, tmp_path, said):
+    dlg = make(doc, _plan(plan))
+    svg = tmp_path / "logo.svg"
+    svg.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    dlg.add_logo(svg)
+    assert dlg.logos == [] and "PNG" in said[0]
+    exif = Image.Exif()
+    exif[0x013B] = "Persona Nascosta"
+    Image.new("RGB", (60, 30), (10, 90, 160)).save(tmp_path / "l.jpg", exif=exif)
+    for _ in range(4):
+        dlg.add_logo(tmp_path / "l.jpg")
+    assert len(dlg.logos) == 3 and not dlg.b_logo.isEnabled()
+    assert all(b"Persona Nascosta" not in dlg.logo_path(n).read_bytes() for n in dlg.logos)
+    dlg.remove_logo(dlg.logos[0])
+    assert len(dlg.logos) == 2 and dlg.b_logo.isEnabled()
+
+
+def test_last_choices_come_back(make, doc, plan):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _plan(plan))
+    dlg.paper.setCurrentIndex(dlg.paper.findData("A2"))
+    dlg.orientation.setCurrentIndex(1)
+    dlg.ticks[D.GRID].click()
+    dlg.hide_box.click()
+    dlg.reject()
+    again = make(doc, _plan(plan))
+    assert again.paper.currentData() == "A2" and not again.orientation.currentData()
+    assert not again.ticks[D.GRID].isChecked() and again.ticks[D.NORTH].isChecked() and again.hide_box.isChecked()
+
+
+# ---------------------------------------------------------------------------------------------------- the plates
+def _three(make, doc, plan, **kw):
+    dlg = make(doc, _plan(plan), **kw)
+    dlg.dpi.setCurrentIndex(0)
+    for name in ("Prima", "Seconda", "Terza"):
+        dlg.fields["title"].setText(name)
+        assert dlg.add_plate()["name"] == name
+    return dlg
+
+
+def test_the_list_of_plates(make, doc, plan, asked, monkeypatch, tmp_path, qapp):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    marked = []
+    dlg = _three(make, doc, plan, modified=lambda: marked.append(1))
+
+    def names():
+        return [e["name"] for e in pp.entries(doc)], [dlg.plates.item(i).text().split("\n")[0] for i in
+                                                      range(dlg.plates.count())]
+
+    assert names() == (["Prima", "Seconda", "Terza"], ["1. Prima", "2. Seconda", "3. Terza"])
+    assert "B" in dlg.plates.item(0).text().split(", ")[-1] and "(3)" in dlg.tabs.tabText(1)
+    dlg.tabs.setCurrentIndex(1)
+    _wait(qapp, dlg)
+    assert dlg.plate_page.pixmap is not None and not dlg.b_pdf.isVisible()
+    marked.clear()
+    dlg.plates.setCurrentRow(2)
+    assert not dlg.b_down.isEnabled()
+    dlg.move_plate(-1)
+    assert names()[0] == ["Prima", "Terza", "Seconda"] and dlg.plates.currentRow() == 1 and marked
+    monkeypatch.setattr(D.QInputDialog, "getText", lambda *a, **k: ("  Pianta   finale ", True))
+    dlg.rename_plate()
+    assert names()[1][1] == "2. Pianta finale"
+    dlg.remove_plate()
+    assert len(asked) == 1 and len(pp.entries(doc)) == 3  # not confirmed
+    gone = pp.entries(doc)[1]["image"]
+    asked.answers = [0]
+    dlg.remove_plate()
+    assert names()[0] == ["Prima", "Seconda"] and (pp.folder(doc) / gone).exists()
+    doc.save()
+    assert not (pp.folder(doc) / gone).exists() and len(list(pp.folder(doc).glob("tavola-*"))) == 2
+    proposed = _to(monkeypatch, tmp_path / "tutte.pdf")
+    assert dlg.save_plates() == tmp_path / "tutte.pdf" and proposed[0].endswith("scavo tavole.pdf")
+    assert (tmp_path / "tutte.pdf").read_bytes().startswith(b"%PDF")
+
+
+def test_a_plate_is_a_document_of_its_day(make, doc, plan, tmp_path, monkeypatch):
+    """The survey gone, the plate opens and prints as it was."""
+    dlg = _three(make, doc, plan)
+    entry = pp.entries(doc)[0]
+    first = np.asarray(pp.image_of(doc, entry)).copy()
+    doc.save()
+    plan.clear_raster()
+    (tmp_path / "orto.tif").unlink()
+    doc.remove_chunk(doc.chunks[0]) if hasattr(doc, "remove_chunk") else doc.chunks.clear()
+    doc.save()
+    again = ppg.Document.open(doc.path)
+    alone = make(again, None, why="La vista è vuota")
+    assert not alone.tabs.isTabEnabled(0) and alone.tabs.tabToolTip(0) == "La vista è vuota"
+    assert alone.plates.count() == 3 and alone.plate_page.pixmap is not None
+    assert (np.asarray(pp.image_of(again, pp.entries(again)[0])) == first).all()
+    _to(monkeypatch, tmp_path / "una.pdf")
+    assert alone.save_plate() == tmp_path / "una.pdf"
+    assert dlg is not None
+
+
+def test_a_project_never_saved(make, plan, asked, tmp_path, monkeypatch):
+    d = ppg.Document()
+    d.add_chunk("Saggio 1")
+    dlg = make(d, _plan(plan), save=lambda: d.save(tmp_path / "nuovo.ppg"))
+    dlg.dpi.setCurrentIndex(0)
+    _to(monkeypatch, tmp_path / "a.pdf")
+    assert dlg.save_file(".pdf") and not asked  # a file needs no project
+    assert dlg.add_plate() is None and len(asked) == 1 and d.path is None
+    asked.answers = [0]
+    assert dlg.add_plate() and d.path is not None and len(pp.entries(d)) == 1
+
+
+# ---------------------------------------------------------------------------------------------------- how it looks
+@pytest.mark.parametrize("factor", [1.0, 1.3, 1.6])
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_nothing_is_cut(make, doc, plan, qapp, factor, language):
+    from PySide6.QtWidgets import QAbstractButton, QLabel
+
+    font = qapp.font()
+    larger = qapp.font()
+    larger.setPointSizeF(font.pointSizeF() * factor)
+    i18n.set_current(language)
+    qapp.setFont(larger)
+    try:
+        dlg = make(doc, _plan(plan, "LOCAL"))
+        dlg.hide_box.click()
+        dlg.resize(1280, 760)
+        _wait(qapp, dlg)
+        assert dlg.width() <= 1280 and dlg.height() <= 760
+        assert dlg.page.width() >= 320 and dlg.page.height() >= 280
+        inner = dlg.column.widget()
+        assert inner.width() <= dlg.column.viewport().width()
+        for w in inner.findChildren(QAbstractButton) + inner.findChildren(QLabel):
+            if not w.isVisible() or not w.text():
+                continue
+            assert w.geometry().right() <= w.parentWidget().width(), w.text()
+            if isinstance(w, QLabel) and w.wordWrap():
+                assert w.height() >= w.heightForWidth(w.width()), w.text()
+            else:
+                assert w.width() >= w.minimumSizeHint().width(), w.text()
+    finally:
+        qapp.setFont(font)
+        i18n.set_current("it")
+
+
+# ---------------------------------------------------------------------------------------------------- in the window
+def test_the_command_in_the_window(qapp, processed, tmp_path, monkeypatch):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from pyarchinit_photogrammetry.gui import print_actions, print_dialog
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    document, ch, _ = processed
+    w = MainWindow(document, autoconnect=False)
+    w.runner.show_dialog = False
+    w.resize(1300, 800)
+    w.show()
+    qapp.processEvents()
+    try:
+        a = w.a_print_view
+        assert a.shortcut().toString() == "Ctrl+P" and a in w.file_menu.actions()
+        assert a in w.raster_rail.actions_of("layers") and a in w.model_view.rail.actions_of("view")
+        seen = []
+
+        class Dialog:
+            def __init__(self, doc, source, why="", **kw):
+                seen.append((source, kw["label"]))
+
+            setModal = deleteLater = lambda self, *a: None
+
+            def exec(self):
+                return 0
+
+        monkeypatch.setattr(print_dialog, "PrintDialog", Dialog)
+        w.show_view(w.ortho_view)
+        assert a.isEnabled()
+        a.trigger()
+        assert isinstance(seen[0][0], print_dialog.PlanSource) and seen[0][1] == ch.label and seen[0][0].crs == ch.crs
+        w.show_view(w.model_view)
+        a.trigger()
+        assert isinstance(seen[1][0], print_dialog.ModelSource)
+        w.show_view(w.photo_view)
+        assert not a.isEnabled() and "Ortofoto / DEM" in a.toolTip()
+        w.show_view(w.ortho_view)
+        w.ortho_view.clear_raster()
+        assert not a.isEnabled() and "ortofoto" in a.toolTip()
+        w.show_view(w.model_view)
+        w._busy(True)
+        w._busy(False)
+        assert a.isEnabled()
+
+        # right click on the 3D view: a menu without dragging, a pan when dragging
+        asked = []
+        canvas = w.model_view.canvas
+        canvas.menu_requested.disconnect()
+        canvas.menu_requested.connect(asked.append)
+        right, none = Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
+        for dx in (0, 60):
+            at = QPointF(100 + dx, 100)
+            canvas.mousePressEvent(QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(100, 100),
+                                               canvas.mapToGlobal(QPointF(100, 100)), right, right, Qt.KeyboardModifier.NoModifier))
+            canvas.mouseReleaseEvent(QMouseEvent(QMouseEvent.Type.MouseButtonRelease, at, canvas.mapToGlobal(at), right, none,
+                                                 Qt.KeyboardModifier.NoModifier))
+            assert len(asked) == 1
+        menus = []
+
+        class Menu(print_actions.QMenu):
+            def exec(self, *_a):
+                menus.append([x.text() for x in self.actions()])
+
+        monkeypatch.setattr(print_actions, "QMenu", Menu)
+        w._model_menu(asked[0])
+        assert "Stampa vista..." in menus[0]
+        assert list(w.ortho_view.context_actions) == [a]
+    finally:
+        w.setWindowModified(False)
+        w.close()
+
+
+def test_a_frame_that_is_no_place_has_no_system():
+    from pyarchinit_photogrammetry.gui.print_actions import in_area_of_use
+
+    assert in_area_of_use(UTM, X0, Y0) and not in_area_of_use(UTM, 3.0, 2.0)
+    assert not in_area_of_use("LOCAL", X0, Y0) and in_area_of_use("EPSG:2193", 1750000, 5430000)
