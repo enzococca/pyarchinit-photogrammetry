@@ -22,7 +22,7 @@ con i layer e i disegni accesi in quel momento. La vista e il progetto non cambi
 
 ## Scala e foglio
 
-La scala proposta è la più grande della lista (1:10, 1:20, 1:25, 1:50, 1:100, 1:200, 1:250, 1:500, 1:1000) che fa stare
+La scala proposta è la più grande della lista (1:10, 1:20, 1:25, 1:50, 1:100, 1:200, 1:250, 1:500, 1:1000, 1:2000, 1:5000 e oltre) che fa stare
 sul foglio tutto quello che la vista mostra. Puoi sceglierne un'altra o scriverla, per esempio `1:75`. Anche la rotella
 sull'anteprima la cambia. **Adatta** torna alla scala proposta e rimette l'area al centro.
 
@@ -157,18 +157,23 @@ restano quando salvi il progetto.
 
 Con la spunta **Tavole**, [*File > Esporta > Rapporto PDF...*](exports.it.md#rapporto-pdf) le aggiunge dopo l'ultima
 pagina, ognuna sul suo foglio. Sono tutte le tavole del progetto, anche quando il rapporto è di un solo chunk. *File >
-Genera report HTML...* ne mostra un'immagine ridotta con il nome. Una tavola il cui file manca resta fuori, e il rapporto
-lo dice.
+Genera report HTML...* ne mostra un'immagine ridotta con il nome. Una tavola il cui file manca o non si può leggere resta
+fuori, e il rapporto lo dice.
+
+Non hanno tavole i rapporti HTML scritti dall'elaborazione batch e da *Elaborazione completa*: falli dal menu *File*.
 
 !!! warning "Coordinate nascoste"
     Il rapporto scrive il sistema di riferimento e le coordinate del rilievo. Se una tavola le nasconde, non darla via
-    dentro il rapporto: salvala da sola.
+    dentro il rapporto: salvala da sola. La finestra del rapporto PDF lo ricorda; quello HTML chiede se mettere le tavole.
 
 ## Stampare su carta
 
 Stampa al **100 %**, cioè con l'opzione *Dimensioni effettive*, e mai con *Adatta alla pagina*: un foglio ridotto non è
 più in scala. Il PDF lo chiede al programma che lo apre, ma non tutti lo ascoltano. Il foglio della stampante deve essere
 quello della tavola.
+
+Un rapporto intero stampato su A4 **taglia** le tavole A3 e più grandi. Stampa quelle pagine da sole, sul loro foglio,
+oppure salva le tavole a parte con **Salva tutte in un PDF...**.
 
 Poi misura la barra graduata con un righello. A 1:50 la parte lunga 1 m deve essere 20 mm. Se non lo è, la stampante ha
 ridotto il foglio: la barra dice ancora il vero, il rapporto scritto no.

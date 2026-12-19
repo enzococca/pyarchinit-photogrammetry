@@ -22,7 +22,7 @@ the sections, the 3D view, with the layers and the drawings on at that moment. T
 
 ## Scale and paper
 
-The scale proposed is the largest of the list (1:10, 1:20, 1:25, 1:50, 1:100, 1:200, 1:250, 1:500, 1:1000) that holds on
+The scale proposed is the largest of the list (1:10, 1:20, 1:25, 1:50, 1:100, 1:200, 1:250, 1:500, 1:1000, 1:2000, 1:5000 and on) that holds on
 the sheet all that the view shows. You can choose another or type it, `1:75` for example. The wheel over the preview
 changes it too. **Fit** goes back to the scale proposed and centres the area again.
 
@@ -158,17 +158,24 @@ plates stay when you save the project.
 
 With the tick **Plates**, [*File > Export > PDF report...*](exports.md#pdf-report) adds them after the last page, each on
 its own paper. They are all the plates of the project, also when the report is of one chunk. *File > Generate HTML
-report...* shows a reduced image of each with its name. A plate whose file is missing is left out, and the report says so.
+report...* shows a reduced image of each with its name. A plate whose file is missing or cannot be read is left
+out, and the report says so.
+
+The HTML reports written by the batch processing and by *Complete processing* have no plates: make them from the *File* menu.
 
 !!! warning "Hidden coordinates"
     The report gives the coordinate system and the coordinates of the survey. If a plate hides them, do not give it away
-    inside the report: save it on its own.
+    inside the report: save it on its own. The window of the PDF report reminds you; the HTML one asks whether to put the
+    plates in.
 
 ## Printing on paper
 
 Print at **100 %**, that is with the option *Actual size*, never with *Fit to page*: a reduced sheet is no longer to scale.
 The PDF asks this of the program that opens it, but not all of them listen. The paper in the printer must be that of the
 plate.
+
+A whole report printed on A4 **cuts** the plates on A3 and larger. Print those pages on their own, on their paper, or save
+the plates apart with **Save all in one PDF...**.
 
 Then measure the scale bar with a ruler. At 1:50 the part that is 1 m long must be 20 mm. If it is not, the printer has
 reduced the sheet: the bar still tells the truth, the ratio written does not.
