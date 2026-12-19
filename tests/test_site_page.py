@@ -613,6 +613,46 @@ def test_a_private_folder_is_found_whatever_follows_it(text, tmp_path, monkeypat
         assert text not in page.links and len(notes) == 1
 
 
+HOME = "C:\\Users\\Nome Utente"  # of a computer with Windows, given: not that of who runs the test
+
+
+@pytest.mark.parametrize("text", [
+    "https://e.example/C:/Users/Nome%20Utente/a", "https://e.example/c:/users/nome%20utente/a",
+    "https://e.example/?f=C:%5CUsers%5CNome%20Utente%5Ca", "https://e.example/?f=C%3A%5cUsers%5cNome%20Utente%5ca",
+    "https://e.example/C%3A%2FUsers%2FNome%20Utente%2Fa", "https://e.example/C%3A//Users//Nome%20Utente/a",
+    "https://e.exampleC:/Users/Nome%20Utente/a", "https://e.example/?f=C%253A%255CUsers%255CNome%2520Utente%255Ca"])
+def test_a_folder_of_windows_is_found_in_a_link(text, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site
+
+    monkeypatch.setattr(site, "_private_roots", lambda *a: [HOME])
+    page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}], "contacts": _both(text),
+                                    "description": _both(f"Vedi {text}")})
+    assert not [x for x in page.links if x.startswith("https:")] and len(notes) == 1
+    for shown in (page.source.lower(), notes[0].lower()):
+        assert "users" not in shown and "utente" not in shown
+
+
+@pytest.mark.parametrize("text", [
+    r"in C:\Users\Nome Utente\a", "in C:/Users/Nome Utente/a", r"in c:\users\NOME UTENTE\a", "(C:/Users/Nome Utente)",
+    r"xC:\Users\Nome Utente\a", "/C:/Users/Nome Utente/a", r"C:\\Users\\Nome Utente\\a"])
+def test_a_folder_of_windows_is_cut_from_a_text(text):
+    from pyarchinit_photogrammetry.io.site import _scrub
+
+    assert "users" not in _scrub(text, [HOME]).lower()
+
+
+@pytest.mark.parametrize("text", ["https://e.example/D:/dati2/a", "https://e.example/Users/a",
+                                  "https://e.example/dati/a", "https://e.example/a?b=%20c"])
+def test_another_address_stays_on_windows_too(text, tmp_path, monkeypatch):
+    """A project in the root of a drive makes ``S:\\`` private: not the ``s:/`` of ``https://``."""
+    from pyarchinit_photogrammetry.io import site
+
+    monkeypatch.setattr(site, "_private_roots", lambda *a: [HOME, "S:\\", r"D:\dati", r"\\nas\scavi"])
+    page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}], "contacts": _both(text)})
+    assert page.links.count(text) == 2 and notes == []
+    assert site._scrub("S:/a/nota.txt", ["S:\\"]) == "nota.txt"
+
+
 def test_a_root_that_ends_with_its_separator():
     from pyarchinit_photogrammetry.io.site import _scrub
 
