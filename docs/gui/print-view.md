@@ -12,7 +12,8 @@ the sections, the 3D view, with the layers and the drawings on at that moment. T
 
 1. Open the view to print and frame what you need. Turn on the layers you want on the plate, turn off the others.
 2. *File > Print view...* (++ctrl+p++). The command is also in the tool columns of the two views and in the right click on
-   the view.
+   the view. In the 3D view a right click opens the menu, a right drag moves the scene. The menu does not open while you
+   draw, measure or select.
 3. Choose **Size** and **Orientation**. The program proposes the scale; the preview shows the whole plate. Drag it to move
    the area.
 4. In the **Title block** write title, author, institution, and add the logos.
@@ -92,7 +93,7 @@ What the plate can say depends on how you look at the model. To have a scale, fi
 * With the **vertical exaggeration** a side or oblique view is not to scale. The plate says so, and the subtitle proposed
   gives the factor. From above the scale is still right.
 * The window proposes a title that says where you look from: *View from above*, *View from the south*,
-  *Axonometric view*, *Perspective*. You can change it.
+  *Axonometric view*, *Perspective*. If the north is not known, from the side it writes *Side view*. You can change it.
 * **Markers and scale bars** puts them on the plate or takes them off without changing the view.
 
 ## Hiding the coordinates
@@ -134,7 +135,8 @@ Italian or English, whatever the language of the program.
 
 There can be three logos at most, in JPEG, PNG or WebP; an SVG must be converted first. A copy is made of them without the
 hidden data of the file. Click a logo to take it away. The project remembers author, institution, logos, language and size
-for the next plate.
+for the next plate. If the project was never saved, the logos are kept once you save it: they are in a folder beside the
+project.
 
 ## The plates of the project
 
@@ -147,7 +149,11 @@ A plate is a document of the day it was made. If you then make the orthophoto ag
 it was. To have an up-to-date one, make another.
 
 **Save this one as PDF...** saves one. **Save all in one PDF...** puts them in a single file, in the order of the list,
-each on its own paper. If the file of a plate is missing, the window names it and offers to save the others.
+each on its own paper. If the file of a plate is missing or broken, the window names the
+plate and offers **Save the others**.
+
+Below the list there may be "2 plates this version cannot read.": plates that are broken, or made with a newer version of
+the program. They are not shown nor printed, but they stay in the project: nothing deletes them.
 
 Their images are in the folder `tavole`, among the files of the project: if you move the project, take those too. The
 plates stay when you save the project.

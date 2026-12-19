@@ -38,7 +38,7 @@ Quando chiedi all'assistente di *fare* qualcosa, lo fa con un'azione invece di s
 | Pietre (SAM) | la ricerca delle pietre sull'ortofoto, su un prospetto o su un raster del calcolatore (quello mostrato se non lo nomini; con un DEM mostrato, l'ortofoto del chunk, e il risultato lo dice), pietre disegnate nel layer «Pietre» |
 | Ricostruisci | il DEM, l'ortofoto, la nuvola densa, il modello, la texture, il rilievo, la normal map, il TIN o le curve di livello con i parametri che dai; il prodotto di prima resta come versione |
 | Unità (SAM) | le unità che SAM trova in un'area del raster mostrato, come candidate nel layer «Unita' da SAM» |
-| Esporta | un prodotto o i disegni in un file: la finestra chiede sempre dove (e prima di sovrascrivere un file); annullare la finestra vale come *No* |
+| Esporta | un prodotto o i disegni in un file: la finestra chiede sempre dove (e prima di sovrascrivere un file); annullare la finestra vale come *No*. Se una tavola del progetto nasconde le coordinate e il rapporto le scrive, lo dicono la richiesta e il risultato |
 | Script | uno script scritto dal modello, eseguito come lo esegue *Esegui* nell'editor |
 
 Le stesse funzioni sono `ppg.actions` in uno script (vedi [Script](../scripting.md)).

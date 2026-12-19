@@ -38,7 +38,7 @@ When you ask the assistant to *do* something, it does it with an action instead 
 | Stones (SAM) | the stone finder on the orthophoto, an elevation or a raster of the calculator (the one shown unless named; with a DEM shown, the chunk's orthophoto, and the result says so), stones drawn in the layer «Pietre» |
 | Build again | the DEM, orthophoto, dense cloud, model, texture, relief, normal map, TIN or contour lines with the parameters you give; the product before is kept as a version |
 | Units (SAM) | the units SAM finds in an area of the raster shown, as candidates in the layer «Unita' da SAM» |
-| Export | a product or the drawings to a file: the window always asks where (and before overwriting a file); a cancelled dialog is a *No* |
+| Export | a product or the drawings to a file: the window always asks where (and before overwriting a file); a cancelled dialog is a *No*. If a plate of the project hides the coordinates and the report gives them, the request and the result say so |
 | Script | a script the model writes, run as *Run* in the editor runs it |
 
 The same functions are `ppg.actions` in a script (see [Scripts](../scripting.md)).

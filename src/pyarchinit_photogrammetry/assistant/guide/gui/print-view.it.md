@@ -12,7 +12,8 @@ con i layer e i disegni accesi in quel momento. La vista e il progetto non cambi
 
 1. Apri la vista da stampare e inquadra quello che ti serve. Accendi i layer che vuoi sulla tavola, spegni gli altri.
 2. *File > Stampa vista...* (++ctrl+p++). Il comando è anche nelle colonne degli strumenti delle due viste e nel clic
-   destro sulla vista.
+   destro sulla vista. Nella vista 3D il clic destro apre il menu, il trascinamento con il destro sposta la scena. Il menu
+   non si apre mentre disegni, misuri o selezioni.
 3. Scegli **Formato** e **Orientamento**. Il programma propone la scala; l'anteprima mostra la tavola intera. Trascinala
    per spostare l'area.
 4. Nel **Cartiglio** scrivi titolo, autore, istituzione, e aggiungi i loghi.
@@ -92,7 +93,7 @@ Che cosa può dire la tavola dipende da come guardi il modello. Per avere una sc
 * Con l'**esagerazione verticale** una vista di lato o obliqua non è in scala. La tavola lo dice, e il sottotitolo
   proposto scrive il fattore. Dall'alto la scala resta giusta.
 * La finestra propone un titolo che dice da dove si guarda: *Vista dall'alto*, *Vista da sud*, *Assonometria*,
-  *Prospettiva*. Puoi cambiarlo.
+  *Prospettiva*. Se il nord non è noto, di fianco scrive *Vista di lato*. Puoi cambiarlo.
 * **Marker e barre di scala** li mette o li toglie dalla tavola senza cambiare la vista.
 
 ## Nascondere le coordinate
@@ -133,7 +134,8 @@ tavola** sceglie fra italiano e inglese, qualunque sia la lingua del programma.
 
 I loghi sono al massimo tre, in JPEG, PNG o WebP; un SVG va prima convertito. Ne viene fatta una copia senza i dati nascosti
 del file. Clic su un logo per toglierlo. Il progetto ricorda autore, istituzione, loghi, lingua e formato per la
-prossima tavola.
+prossima tavola. Se il progetto non è mai stato salvato, i loghi restano quando lo salvi: stanno in una cartella accanto
+al progetto.
 
 ## Le tavole del progetto
 
@@ -146,7 +148,11 @@ Una tavola è un documento del giorno in cui è stata fatta. Se poi rifai l'orto
 com'era. Per averne una aggiornata, fanne un'altra.
 
 **Salva questa in PDF...** ne salva una. **Salva tutte in un PDF...** le mette in un solo file, nell'ordine della lista,
-ognuna sul suo foglio. Se il file di una tavola manca, la finestra la nomina e propone di salvare le altre.
+ognuna sul suo foglio. Se il file di una tavola manca o è rovinato, la finestra nomina la tavola e
+propone **Salva le altre**.
+
+Sotto la lista può comparire «2 tavole non leggibili da questa versione»: sono tavole rovinate, o fatte con una versione più
+nuova del programma. Non si vedono e non si stampano, ma restano nel progetto: nessuno le cancella.
 
 Le immagini sono nella cartella `tavole`, fra i file del progetto: se sposti il progetto, porta anche quelli. Le tavole
 restano quando salvi il progetto.
