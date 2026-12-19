@@ -65,13 +65,7 @@ def _open(document, entry: dict) -> tuple:
         raise ValueError("show_coordinates")
     json.dumps(entry["sheet"], ensure_ascii=False).encode("utf-8")  # half a character cannot be written in a PDF
     sheet = print_plates.sheet_of(document, entry)
-    dpi = entry.get("dpi")
-    if isinstance(dpi, bool) or not isinstance(dpi, (int, float)) or not 1 <= dpi <= 2400:
-        raise ValueError("dpi")  # taken for another one, the image would be at a false scale
-    w, h = print_sheet.pixels(sheet, dpi)
-    if w * h > print_sheet.MAX_PIXELS:
-        raise ValueError(f"{w} x {h} pixels are too many")
-    return sheet, print_plates.image_of(document, entry), float(dpi)
+    return sheet, print_plates.image_of(document, entry), print_plates.resolution_of(document, entry)
 
 
 def choose(target, plates: bool | None = None, progress=None) -> Plates | None:
@@ -124,7 +118,7 @@ def first_height(plates: Plates) -> float:
 
 def _figure(document, entry: dict, w: Words) -> Figure:
     sheet = print_plates.sheet_of(document, entry)
-    dpi = min(SIDE / max(print_sheet.page_size(sheet)) * 25.4 * 0.999, entry["dpi"])
+    dpi = min(SIDE / max(print_sheet.page_size(sheet)) * 25.4 * 0.999, print_plates.resolution_of(document, entry))
     page = print_sheet.render(sheet, print_plates.image_of(document, entry, dpi), dpi).convert("RGB")
     data = io.BytesIO()
     page.save(data, "JPEG", quality=QUALITY)

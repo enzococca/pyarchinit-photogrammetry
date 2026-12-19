@@ -173,9 +173,7 @@ def test_hidden_coordinates_stay_hidden(doc, tmp_path):
 
 
 BROKEN = {"un testo": lambda e: "un testo", "niente": lambda e: None, "senza foglio": lambda e: {**e, "sheet": 5},
-          "dpi": lambda e: {**e, "dpi": "tanti"}, "dpi infiniti": lambda e: {**e, "dpi": float("inf")},
-          "dpi sotto zero": lambda e: {**e, "dpi": -3},
-          "senza dpi": lambda e: {k: v for k, v in e.items() if k != "dpi"}, "immagine": lambda e: {**e, "image": "../../foto.jpg"},
+          "altri dpi": lambda e: {**e, "dpi": 2 * DPI}, "immagine": lambda e: {**e, "image": "../../foto.jpg"},
           "senza show_coordinates": lambda e: {**e, "sheet": {k: v for k, v in e["sheet"].items() if k != "show_coordinates"}},
           "mezzo carattere": lambda e: {**e, "sheet": {**e["sheet"], "block": {**e["sheet"]["block"], "title": "a\ud800"}}},
           **{f"{k}={v!r}": (lambda e, k=k, v=v: {**e, "sheet": {**e["sheet"], k: v}}) for k, v in (
@@ -194,6 +192,16 @@ def test_broken_values_leave_out_that_plate_with_its_number(doc, tmp_path, what)
     assert [p.number for p in out] == [2] and "Tavola 2 non inserita" in _text(pdf.pages[0])
     page = generate_report(doc, tmp_path / "r.html", language="en").read_text("utf-8")
     assert "Plate 2 left out" in page and "Gamma - A1, 1:50" in page
+
+
+@pytest.mark.parametrize("said", [None, "tanti", float("inf"), -3])
+def test_a_resolution_not_said_is_that_of_the_image(doc, tmp_path, said):
+    _three(doc)
+    doc.meta[pp.KEY][1]["dpi"] = said
+    out = []
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out))
+    assert _sizes(pdf)[-2:] == [(420, 297), (841, 594)] and not out
+    assert "Beta - A3, 1:50" in generate_report(doc, tmp_path / "r.html", language="en").read_text("utf-8")
 
 
 def test_a_list_of_plates_that_is_none(doc, tmp_path):
@@ -322,6 +330,18 @@ def test_the_command_says_that_the_report_has_coordinates_a_plate_hides(doc, tmp
     assert "coordinates" not in CliRunner().invoke(app, [*args, "--no-plates"]).stderr
 
 
+def test_the_assistant_says_that_the_report_has_coordinates_a_plate_hides(doc, tmp_path):
+    from pyarchinit_photogrammetry.assistant import actions
+
+    chunk = doc.chunks[0]
+    _add(doc, "Alfa")
+    assert "warning" not in actions.export(chunk, None, "report", "pdf", path=tmp_path / "a.pdf")
+    _add(doc, "Beta", show_coordinates=False)
+    for fmt in ("pdf", "html"):
+        r = actions.export(chunk, None, "report", fmt, path=tmp_path / f"b.{fmt}")
+        assert "nasconde le coordinate" in r["warning"] and "Beta" not in str(r)
+
+
 # ---------------------------------------------------------------------------------------- the window
 @pytest.fixture
 def window(doc, tmp_path, monkeypatch):
@@ -433,3 +453,24 @@ def test_the_html_asks_about_the_coordinates_a_plate_hides(window, doc, monkeypa
     page = written()
     assert "Alfa" not in page and "Beta" not in page
     assert written() is None and len(asked) == 3
+
+
+def test_the_card_of_the_assistant_says_it_before_and_after(window, doc):
+    pane = window.assistant
+    said = "nasconde le coordinate"
+
+    def card(**args):
+        from concurrent.futures import Future
+
+        return pane._add_card("export", args, Future(), "Saggio 1")
+
+    _add(doc, "Alfa")
+    assert said not in card(what="report", format="pdf").text()
+    _add(doc, "Beta", show_coordinates=False)
+    assert said not in card(what="dem", format="tif").text()
+    c = card(what="report", format="pdf")
+    assert said in c.text()
+    from pyarchinit_photogrammetry.assistant import actions
+
+    c.finish({"ran": True, "what": "report", "warning": actions.HIDDEN_COORDINATES})
+    assert said in c.result_label.text() and "warning" not in c.result_label.text()
