@@ -58,13 +58,13 @@ def _open(document, entry: dict) -> tuple:
     sheet = print_plates.sheet_of(document, entry)
     if not isinstance(sheet.show_coordinates, bool):  # whether they are hidden is not known
         raise ValueError("show_coordinates")
-    dpi = float(entry.get("dpi") or print_sheet.default_dpi(sheet.paper))
-    if not 1 <= dpi <= 2400:
-        raise ValueError("dpi")
+    dpi = entry.get("dpi")
+    if isinstance(dpi, bool) or not isinstance(dpi, (int, float)) or not 1 <= dpi <= 2400:
+        raise ValueError("dpi")  # taken for another one, the image would be at a false scale
     w, h = print_sheet.pixels(sheet, dpi)
     if w * h > print_sheet.MAX_PIXELS:
         raise ValueError(f"{w} x {h} pixels are too many")
-    return sheet, print_plates.image_of(document, entry), dpi
+    return sheet, print_plates.image_of(document, entry), float(dpi)
 
 
 def choose(target, plates: bool | None = None, progress=None) -> Plates | None:
@@ -117,8 +117,7 @@ def first_height(plates: Plates) -> float:
 
 def _figure(document, entry: dict, w: Words) -> Figure:
     sheet = print_plates.sheet_of(document, entry)
-    kept = float(entry.get("dpi") or print_sheet.default_dpi(sheet.paper))
-    dpi = min(SIDE / max(print_sheet.page_size(sheet)) * 25.4 * 0.999, kept)
+    dpi = min(SIDE / max(print_sheet.page_size(sheet)) * 25.4 * 0.999, entry["dpi"])
     page = print_sheet.render(sheet, print_plates.image_of(document, entry, dpi), dpi).convert("RGB")
     data = io.BytesIO()
     page.save(data, "JPEG", quality=QUALITY)

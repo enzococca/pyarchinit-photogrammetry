@@ -174,7 +174,8 @@ def test_hidden_coordinates_stay_hidden(doc, tmp_path):
 
 BROKEN = {"un testo": lambda e: "un testo", "niente": lambda e: None, "senza foglio": lambda e: {**e, "sheet": 5},
           "dpi": lambda e: {**e, "dpi": "tanti"}, "dpi infiniti": lambda e: {**e, "dpi": float("inf")},
-          "dpi zero": lambda e: {**e, "dpi": -3}, "immagine": lambda e: {**e, "image": "../../foto.jpg"},
+          "dpi sotto zero": lambda e: {**e, "dpi": -3},
+          "senza dpi": lambda e: {k: v for k, v in e.items() if k != "dpi"}, "immagine": lambda e: {**e, "image": "../../foto.jpg"},
           **{f"{k}={v!r}": (lambda e, k=k, v=v: {**e, "sheet": {**e["sheet"], k: v}}) for k, v in (
               ("paper", "B1"), ("paper", ["A4"]), ("scale", "x"), ("scale", None), ("centre", "qui"), ("block", [1]),
               ("legend", {"colours": 3}), ("kind", {}), ("transform", "abc"), ("show_coordinates", "no"))}}
