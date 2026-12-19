@@ -236,7 +236,8 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
   scena I3S (`.slpk`) del modello con la texture per ArcGIS Pro, ArcGIS Online e CesiumJS, modelli
   leggeri con la normal map cotta dal modello completo, video di sorvolo. Un rilievo come sito web a sé (`ppg web
   build`, *Pubblica sul web*), dalla 2.4.0 con i paradati, gli allegati delle schede, la licenza e gli aspetti delle
-  ricostruzioni ([web-publish.it.md](docs/gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)).
+  ricostruzioni ([web-publish.it.md](docs/gui/web-publish.it.md#ricostruzioni-paradati-e-allegati)), dalla 2.5.0 con una
+  pagina iniziale che presenta il progetto ([web-publish.it.md](docs/gui/web-publish.it.md#la-pagina-iniziale-del-sito)).
 * **Misure**: area in pianta e della superficie (DEM e modello), pendenza, esposizione e altezza dal
   suolo sotto il cursore, raster di pendenza ed esposizione, nuvola densa colorata per altezza dal suolo.
 * **Paradati**: provenienza W3C PROV (JSON-LD) di ogni prodotto esportato o pubblicato, dalle foto e

@@ -786,12 +786,24 @@ _PREVIEW_VIEW = {  # what the buttons of the page open when it is looked at alon
 }
 
 
+def _built_chunks(document, built: Path, manifest: dict, roots: list[str]) -> dict[str, dict]:
+    """The chunks of the ``manifest`` of the site in ``built`` by the key they have in ``document``, which ``site.json``
+    never says: its record (:func:`record_site`) names them in the order of the build, both that of :func:`_chunks`.
+    Empty when the record is of another site or does not match: the pictures of another survey would be shown."""
+    record, chunks = site_record(document), manifest.get("chunks") or []
+    if record is None or site_folder(document, record).resolve() != built.resolve():
+        return {}
+    sources = record.get("sources") or {}
+    labels = [_scrub(str(s.get("label", "")), roots) for s in sources.values()]
+    return dict(zip(sources, chunks)) if labels == [str(c.get("label", "")) for c in chunks] else {}
+
+
 def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, options: dict, built=None) -> list[str]:
     """Write in ``folder`` the page ``page`` alone (:func:`.site_page.write_page`), to look at it before the site is
     built: as a build with ``options`` (those of ``record_site``: ``chunks`` as keys, ``products``, ``rasters``,
     ``languages``, ``title``) would write it. ``images``: the folder of its images; ``built``: the folder
-    of the site built last, for the pictures of the cards no one chose. Its buttons lead to a short page that says the
-    viewer comes with the site. Return the notes."""
+    of the site built last, for the pictures of the cards no one chose (:func:`_built_chunks`). Its buttons lead to a
+    short page that says the viewer comes with the site. Return the notes."""
     from . import site_page
 
     folder, page = Path(folder), site_page.normalise(page)
@@ -823,7 +835,10 @@ def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, 
             manifest = json.loads((Path(built) / MANIFEST).read_text(encoding="utf-8")) if built is not None else {}
             if manifest.get("licence"):
                 facts["licence"] = manifest["licence"]
-            pictures = site_page.default_pictures(Path(built), page, manifest, Path(tmp)) if manifest else {}
+            known = _built_chunks(document, Path(built), manifest, roots) if manifest else {}
+            ticked = [{**known[str(ch.key)], "key": str(ch.key), "date": chunk_date(ch)} for ch in document.chunks
+                      if str(ch.key) in chosen and str(ch.key) in known]
+            pictures = site_page.default_pictures(Path(built), page, {"chunks": ticked}, Path(tmp))
         except Exception as exc:  # noqa: BLE001 - a site gone or half written: the page is shown without its pictures
             log.info("pictures of the site built last not read: %s", exc)
         notes = site_page.write_page(folder, page, facts, images, roots=_page_roots(document, roots),

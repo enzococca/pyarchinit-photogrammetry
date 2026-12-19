@@ -1495,14 +1495,14 @@ class WebPublishing(QObject):
 
     # --------------------------------------------------------------- the page that presents the site
     def view_3d(self) -> tuple:
-        """What gives the frame of the 3D view and "", or None and why there is none."""
+        """What gives the frame of the 3D view, the survey alone, and "", or None and why there is none."""
         w = self.window
         view = w.model_view
         if w.stack.currentWidget() is not w.tabs or w.tabs.currentWidget() is not view:
             return None, tr("Apri la scheda Modello, poi riapri questa finestra.")
         if view.chunk is None or view.kind is None or (view.kind == "cameras" and not view.chunk.cameras):
             return None, tr("La vista 3D è vuota: il chunk non ha ancora un modello o una nuvola.")
-        return view.canvas.grab_array, ""
+        return view.canvas.grab_clean, ""
 
     def edit_page(self) -> None:
         """*Pagina iniziale...*: its window; with OK the project is saved, as at the end of a step, so that the file and

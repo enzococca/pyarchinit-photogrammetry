@@ -372,6 +372,7 @@ def test_the_date_of_the_chunk_is_on_the_page(doc, tmp_path, timeline):
     """With *Una data alla volta* on or off; in ``site.json`` only when it is on."""
     doc.chunks[0].meta["date"] = "2024-05-12"
     built, manifest = _build(doc, tmp_path / "s", page=_page(), timeline=timeline)
+    site.record_site(doc, built / "site.json", {}, site.site_sources(doc))
     text = (built / "index.html").read_text(encoding="utf-8")
     assert 'class="surveys"' in text and "2024" in text.partition('class="surveys"')[2]
     assert ("2024-05-12" in json.dumps(manifest)) is timeline
@@ -588,6 +589,7 @@ def test_the_page_alone_is_the_one_of_the_site(doc, tmp_path):
                                                                                          "date": "2024"}})
     products = ["orthomosaic", "units", "proxies", "sections"]
     built, _ = _build(doc, tmp_path / "s", page=page)
+    site.record_site(doc, built / "site.json", {}, site.site_sources(doc))
     folder = tmp_path / "anteprima"
     notes = site.preview_page(doc, folder, page, _images_of(doc, page, tmp_path),
                               {"chunks": ["0"], "products": products, "languages": ["it", "en"]}, built=built)
@@ -602,6 +604,88 @@ def test_the_page_alone_is_the_one_of_the_site(doc, tmp_path):
         text = (folder / f"map-{lang}.html").read_text(encoding="utf-8")
         assert words in text and f'<html lang="{lang}">' in text and "<script" not in text
         assert site_page.POLICY in text
+
+
+def _two_surveys(doc, tmp_path, first: str, second: str):
+    """A second chunk, its orthophoto blue and its elevation grey (the first: green and red), with their dates."""
+    one, two = doc.chunks[0], doc.add_chunk("Saggio 2")
+    two.crs = one.crs
+    _ortho(two, (30, 40, 220))
+    _elevation(two, colour=(90, 90, 90))
+    one.meta["date"], two.meta["date"] = first, second
+    return one, two
+
+
+PLAN = {"green": (40, 160, 60), "blue": (30, 40, 220)}
+
+
+def _preview_and_site(doc, tmp_path, page, ticked=("0", "1")):
+    """The pictures of the map in the site and in the preview made after it (None: none)."""
+    doc.meta[site_page.KEY] = page
+    products = ["orthomosaic", "sections"]
+    sources = site.site_sources(doc, ["0", "1"], products)
+    path = doc.export_site(tmp_path / "s", page=page, chunks=["0", "1"], products=products)
+    site.record_site(doc, path, {}, sources)
+    (tmp_path / "vuota").mkdir(exist_ok=True)
+    site.preview_page(doc, tmp_path / "a", page, tmp_path / "vuota", {"chunks": list(ticked), "products": products},
+                      built=tmp_path / "s")
+    out = []
+    for folder in (tmp_path / "s", tmp_path / "a"):
+        card = folder / "page" / "card-plan.jpg"
+        out.append(next((k for k, c in PLAN.items() if _near(_centre(card), c)), "?") if card.exists() else None)
+    return out
+
+
+@pytest.mark.parametrize("surveys, latest", [
+    ({}, "blue"), ({"1": {"date": "2010"}}, "green"), ({"0": {"date": "2030"}}, "green"),
+    ({"1": {"date": ""}}, "blue"), ({"1": {"date": "maggio"}}, "blue")])  # no date shown: that of the chunk sorts
+def test_the_pictures_are_of_the_latest_survey_the_page_shows(doc, tmp_path, surveys, latest):
+    _two_surveys(doc, tmp_path, "2020-01-01", "2024-05-12")
+    assert _preview_and_site(doc, tmp_path, _page(surveys=surveys)) == [latest, latest]
+    assert "2024-05-12" not in (tmp_path / "s" / "site.json").read_text(encoding="utf-8")  # only for sorting
+    if surveys.get("1", {}).get("date") in ("", "maggio"):
+        assert "2024" not in (tmp_path / "s" / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_preview_takes_the_pictures_of_the_chunks_ticked(doc, tmp_path):
+    _two_surveys(doc, tmp_path, "2020-01-01", "2024-05-12")
+    assert _preview_and_site(doc, tmp_path, _page(), ticked=["0"]) == ["blue", "green"]
+
+
+def test_no_picture_when_the_chunks_of_the_site_are_not_known(doc, tmp_path):
+    _two_surveys(doc, tmp_path, "2020-01-01", "2024-05-12")
+    page, options = _page(), {"chunks": ["0", "1"], "products": ["orthomosaic"]}
+    assert _preview_and_site(doc, tmp_path, page) == ["blue", "blue"]
+    record = doc.meta[site.META_KEY]
+    sources = record["sources"]
+
+    def picture():
+        site.preview_page(doc, tmp_path / "a", page, tmp_path / "vuota", options, built=tmp_path / "s")
+        return (tmp_path / "a" / "page" / "card-plan.jpg").exists()
+
+    assert picture()
+    record["sources"] = {"0": sources["0"]}  # fewer than the site holds
+    assert not picture()
+    record["sources"] = {"1": sources["1"], "0": sources["0"]}  # not in its order
+    assert not picture()
+    record["sources"] = sources
+    record["folder"] = "altrove"  # the record is of another site
+    assert not picture()
+    doc.meta.pop(site.META_KEY)
+    assert not picture()
+
+
+def test_the_command_names_a_survey_by_its_label(doc, tmp_path):
+    from typer.testing import CliRunner
+
+    from pyarchinit_photogrammetry.cli import app
+
+    doc.add_chunk("Saggio lontano")
+    doc.meta[site_page.KEY] = _page(surveys={"1": {"it": "Una riga"}})
+    doc.save()
+    r = CliRunner().invoke(app, ["web", "build", str(doc.path), str(tmp_path / "s"), "--product", "units"])
+    assert r.exit_code == 0 and "the survey 'Saggio lontano'" in r.output, r.output
+    assert "lontano" not in (tmp_path / "s" / "site.json").read_text(encoding="utf-8")
 
 
 def test_the_page_alone_without_a_site(doc, tmp_path):

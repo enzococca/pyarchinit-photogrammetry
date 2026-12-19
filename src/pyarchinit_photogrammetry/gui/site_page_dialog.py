@@ -117,7 +117,8 @@ class _Image(QWidget):
         if view:
             self.b_view = QPushButton(icon("view3d"), tr("Usa la vista 3D"))
             self.b_view.setEnabled(dialog.frame is not None)
-            self.b_view.setToolTip(tr("Prende quello che la vista 3D mostra adesso") if dialog.frame is not None
+            self.b_view.setToolTip(tr("Prende quello che la vista 3D mostra adesso, senza camere, marker, barre di "
+                                      "scala e regione") if dialog.frame is not None
                                    else dialog.frame_why)
             self.b_view.clicked.connect(lambda: dialog.take_view(self))
             buttons.addWidget(self.b_view, 1, 0, 1, 2)

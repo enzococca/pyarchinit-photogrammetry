@@ -97,6 +97,17 @@ def test_image_without_metadata(tmp_path):
     assert a.report[0]["cleaned"] and a.report[0]["source"] == "original" and not a.uncleaned
 
 
+def test_nothing_is_left_under_full_transparency(tmp_path):
+    """What was erased in an image editor is still in the colours of the pixels, for who takes the alpha away."""
+    im = Image.new("RGBA", (40, 20), (200, 30, 40, 255))
+    im.paste((10, 220, 30, 0), (0, 0, 10, 20))  # erased
+    im.paste((10, 20, 230, 1), (10, 0, 20, 20))  # barely seen: not erased
+    im.save(tmp_path / "a.png")
+    with Image.open(clean_image(tmp_path / "a.png", tmp_path / "b")) as out:
+        assert out.mode == "RGBA"
+        assert [out.getpixel((x, 5)) for x in (3, 13, 30)] == [(0, 0, 0, 0), (10, 20, 230, 1), (200, 30, 40, 255)]
+
+
 def test_pdf_without_author(tmp_path):
     pytest.importorskip("pypdf")
     from fpdf import FPDF

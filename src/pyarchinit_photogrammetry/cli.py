@@ -6660,7 +6660,7 @@ def web_build(project: Path,
 
     size = sum(f.stat().st_size for f in path.parent.rglob("*") if f.is_file())
     typer.echo(f"{path.parent}: {size / 1e6:.1f} MB, frame {frame}")
-    for note in site.build_notes(path):
+    for note in site.survey_names(doc, site.build_notes(path)):
         typer.echo(f"  {note}")
     if "page" in json.loads(path.read_text(encoding="utf-8")):
         typer.echo(f"index.html is the page that presents the site, {site.VIEWER_PAGE} the viewer")

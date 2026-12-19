@@ -453,6 +453,11 @@ def test_the_3d_view_is_taken_as_it_is(make, doc):
             assert im.size == (80, 60) and abs(im.convert("RGB").getpixel((40, 30))[0] - 200) < 8
 
 
+def test_the_button_of_the_3d_view_says_what_it_leaves_out(make, doc):
+    dlg = make(doc, grab=lambda: np.zeros((6, 8, 3), np.uint8))
+    assert "senza camere, marker, barre di scala e regione" in dlg.hero.b_view.toolTip()
+
+
 def test_without_a_3d_view_the_button_is_off_and_says_why(make, doc):
     dlg = make(doc, grab_why="La vista 3D è vuota.")
     assert not dlg.hero.b_view.isEnabled() and "vuota" in dlg.hero.b_view.toolTip()
@@ -762,6 +767,7 @@ def test_the_window_takes_the_view_only_when_it_is_shown(win, doc, qapp, monkeyp
     monkeypatch.setattr(win.model_view, "kind", "model")
     grab, why = win.web.view_3d()
     assert why == "" and np.asarray(grab()).shape[2] == 3
+    assert grab == win.model_view.canvas.grab_clean  # without the cameras, the markers and the region
     win.show_view(win.ortho_view)
     grab, why = win.web.view_3d()
     assert grab is None and "Modello" in why

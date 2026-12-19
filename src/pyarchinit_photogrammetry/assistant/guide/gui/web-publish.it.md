@@ -39,7 +39,8 @@ volte più piccola); il modello 3D e il DEM restano dettagliati.
 
 **Dove vanno i file.** Con **Automatico** (predefinito) tutto il sito va su Pages quando ogni file sta entro 25 MiB e i
 file sono al massimo 20.000 - di solito è così per uno scavo normale con la dimensione predefinita di 500 MB.
-Altrimenti la pagina (`index.html`, `site.json`, `app/`) va su Pages e la cartella `data/` (ortofoto, DEM, modello,
+Altrimenti la pagina (`index.html`, `site.json`, `app/` e i file della [pagina
+iniziale](#la-pagina-iniziale-del-sito)) va su Pages e la cartella `data/` (ortofoto, DEM, modello,
 nuvola) in un **bucket R2**, che serve i file a pezzi: il visualizzatore legge i raster grandi un pezzo alla volta. Su
 Pages da solo il visualizzatore prende ogni raster intero (fino a 50 MB per file, il suo limite): funziona, si apre solo
 più lentamente.
@@ -130,6 +131,135 @@ che ora resta su Pages viene cancellato dal bucket alla pubblicazione successiva
 La pagina stessa non aspetta i disegni: prima arrivano la pianta, i raster e l'elenco dei livelli, e un livello i cui
 disegni sono ancora in viaggio mostra *Caricamento…* nella sua riga finché non arrivano. Un livello il cui file non si
 può leggere è nominato nell'avviso sopra l'elenco; il resto della pagina funziona.
+
+## La pagina iniziale del sito
+
+Dalla 2.5.0 il sito può aprirsi su una pagina che presenta il progetto: che cos'è, chi ne è responsabile e che cosa si
+può vedere. La mappa e il 3D sono a un clic. Senza questa pagina il sito si apre sulla mappa, come prima.
+
+**Che cosa vede il visitatore.** L'indirizzo del sito apre la pagina. Dall'alto in basso: il logo, i collegamenti alle
+sezioni e all'altra lingua; un'immagine grande; il titolo, il sottotitolo e la descrizione, con i pulsanti *Apri la
+mappa* e *Apri il 3D*; **Esplora**, con la mappa, il modello 3D, i prospetti e le sezioni, le ipotesi ricostruttive;
+**I rilievi**, con le loro date; **Responsabili**, con le persone; in fondo i loghi delle istituzioni, la licenza, come
+citare il sito e i contatti. C'è solo quello che il sito ha e quello che hai compilato: una sezione lasciata vuota non
+compare. Sulla mappa e nel 3D, il collegamento *Pagina iniziale* in alto riporta alla pagina.
+
+![La pagina iniziale di un sito pubblicato: immagine grande, titolo e pulsanti, Esplora, i rilievi con le date, i responsabili, loghi e contatti](../img/gui/web-site-page.png){ width=640 }
+
+### Preparare la pagina
+
+1. Nel pannello **Pubblica sul web**, passo 1, premi **Pagina iniziale...**. La riga accanto al pulsante dice se la
+   pagina è accesa e quante persone contiene.
+2. **Testi**: titolo, sottotitolo, descrizione, licenza e come citare. Nella descrizione una riga vuota comincia un
+   nuovo paragrafo. Senza titolo la pagina prende quello del sito.
+
+    ![La finestra Pagina iniziale del sito, scheda Testi: titolo, sottotitolo, descrizione, licenza e come citare in italiano e in inglese](../img/gui/web-page-texts.png){ width=640 }
+
+3. **Immagini e colori**: l'immagine grande, il logo, lo sfondo (*Chiaro* o *Caldo*), un colore per i pulsanti e i
+   titoli, e le figure di *Esplora* ([sotto](#le-immagini)). Il campione accanto al colore mostra come sarà un pulsante;
+   un colore troppo chiaro per essere letto viene scurito.
+
+    ![La scheda Immagini e colori: immagine grande, logo, sfondo e colore, le quattro figure di Esplora](../img/gui/web-page-images.png){ width=640 }
+
+4. **Rilievi**: la data di ogni rilievo e una riga di testo ([sotto](#le-date-dei-rilievi)).
+5. **Persone**: premi **Aggiungi**, poi scrivi nome, ruolo, istituzione e, se vuoi, un collegamento e una fotografia.
+   Senza fotografia la pagina mostra le iniziali. *Su* e *Giù* cambiano l'ordine. Una persona senza nome non compare.
+6. **Loghi e contatti**: i loghi di istituzioni e finanziatori, con nome e collegamento, e il testo dei contatti. Un
+   indirizzo e-mail o un indirizzo `https://` scritto nei contatti, nella licenza o in come citare diventa un
+   collegamento.
+7. Premi **Anteprima**: la pagina si apre nel browser come sarà. La vede solo il tuo computer, finché non chiudi la
+   finestra. I pulsanti verso la mappa e il 3D funzionano solo nel sito vero. Quello che è rimasto fuori è scritto in
+   fondo alla finestra.
+8. Premi **OK**. La pagina resta nel progetto, e il progetto viene salvato, con le altre modifiche non ancora salvate.
+   Non c'è ancora niente in linea.
+9. Premi **Costruisci il sito** (passo 2), guarda il sito intero con **Avvia l'anteprima** (passo 3), poi **Controlla** e
+   **Pubblica...** (passo 4), come [per ogni sito](#la-prima-volta-passo-per-passo).
+
+**La casella Il sito si apre su questa pagina**, in cima alla finestra, accende e spegne la pagina. Si accende da sola la
+prima volta che scrivi un testo o scegli un'immagine. Se la spegni tu resta spenta, e quello che hai scritto resta nel
+progetto. Per togliere la pagina da un sito già in linea, spegni la casella, premi OK, poi costruisci e pubblica di
+nuovo. Le copie pubblicate prima si aprono ancora, ognuna al suo indirizzo, con i nomi e le fotografie che avevano: vedi
+[Dopo una modifica](#dopo-una-modifica).
+
+**Lingue.** La finestra ha una colonna per ogni lingua spuntata nel passo 1 del pannello. Una casella lasciata vuota in
+una lingua mostra il testo dell'altra. Con tutte e due le lingue l'indirizzo apre la pagina italiana, e il collegamento
+*English* porta all'altra. I nomi dei chunk, delle persone e delle istituzioni sono gli stessi nelle due.
+
+**I collegamenti** di persone e loghi devono cominciare con `https://` o `mailto:`. Ogni altro è segnato in rosso e
+resta fuori dalla pagina.
+
+**Annulla** (o Esc) chiede conferma prima di buttare quello che hai cambiato. **Se il progetto non si può salvare**, un
+messaggio dice perché: la pagina è nel progetto aperto ma non sul disco, quindi salva di nuovo il progetto prima di
+chiuderlo.
+
+### Le immagini
+
+Usa file JPEG, PNG o WebP. Il programma fa per la pagina una copia senza i dati nascosti della fotografia (posizione,
+fotocamera) e la tiene accanto al progetto; il tuo file non viene toccato. Un progetto mai salvato chiede prima di
+essere salvato.
+
+- **L'immagine grande** è una fascia larga quanto la finestra, quindi sopra e sotto può essere tagliata: scegli una
+  figura larga. Se mostra una ricostruzione, spunta **È un'ipotesi ricostruttiva**: la pagina scrive sotto l'immagine
+  che non è lo stato attuale.
+- **Le figure di Esplora.** Senza una tua, la mappa prende l'ortofoto e i prospetti prendono il primo prospetto o la
+  prima sezione, dal rilievo più recente: quello con la data più recente sulla pagina. Il modello 3D e le ipotesi
+  ricostruttive restano senza figura finché non ne dai una. Nell'anteprima, le figure prese dal rilievo compaiono solo
+  dopo che il sito è stato costruito una volta.
+- **Usa la vista 3D** prende quello che la vista 3D mostra in quel momento. Prima di aprire la finestra apri la scheda
+  **Modello** e gira il modello come lo vuoi. Le camere, i marker, le barre di scala e la regione restano fuori dalla
+  figura; la vista in sé non cambia.
+- **Due vedute diverse**, per esempio una per l'immagine grande e una per *Modello 3D*: prendi la prima e premi OK; gira
+  il modello; premi di nuovo **Pagina iniziale...** e prendi la seconda.
+
+**Immagini rifiutate.** Un **SVG** non viene mai pubblicato, perché può contenere programmi: salvalo come PNG e usa
+quello. Un'immagine **troppo grande** (oltre 89 megapixel) va prima ridotta. Il messaggio dice quale file e perché. Se
+un'immagine manca quando il sito viene costruito, la pagina esce senza e il pannello Log lo dice.
+
+### Le date dei rilievi
+
+Ogni riga della scheda **Rilievi** è un chunk del progetto. La sua data è quella impostata sul chunk, altrimenti la prima
+delle sue fotografie. Segue il chunk finché non ne scrivi un'altra: bastano l'anno, o l'anno e il mese (`2025`,
+`2025-06`, `2025-06-12`). Una data in rosso non è valida: finché non la correggi la
+pagina non mostra nessuna data per quel rilievo, nemmeno quella del chunk. L'anteprima e la costruzione lo dicono.
+
+![La scheda Rilievi: una data e una riga di testo per ogni rilievo](../img/gui/web-page-surveys.png){ width=640 }
+
+**Le date che vedi lì diventano pubbliche**, anche se non ne hai scritta nessuna e anche se *Una data alla volta* è
+spenta. Per tenerne una fuori dalla pagina, **cancellala**. La pagina mostra solo i rilievi spuntati nel passo 1 del
+pannello, in ordine di data.
+
+### Che cosa diventa pubblico con la pagina
+
+I nomi, le fotografie, i contatti e le date che sono sulla pagina, e i testi esattamente come li hai scritti. Due cose da
+ricordare:
+
+- un luogo nominato in un testo è pubblico anche lui, anche quando il sito è costruito nel **Sistema locale**;
+- la casella **Nomi delle persone** non riguarda questa pagina: vale per le schede e i disegni. Le persone che scrivi qui
+  vengono sempre pubblicate. Chiedi prima a loro.
+
+**Controlla** elenca tutto questo: i nomi uno per uno, quante fotografie di persone, se ci sono contatti, quanti rilievi
+con la loro data. **Pubblica...** lo ripete prima di chiederti conferma. Se la pagina viene costruita di nuovo con un
+cambiamento dopo **Controlla**, la pubblicazione si ferma e chiede un nuovo controllo.
+
+### Dopo una modifica
+
+Quando cambi la pagina, o la data di un chunk che vi compare, il passo 2 dice *da rifare*, con *pagina iniziale* tra i
+cambiamenti. Il sito in linea resta com'era finché non costruisci e pubblichi di nuovo.
+
+**Nomi, fotografie e contatti tolti dalla pagina.** Pubblicare di nuovo cambia solo l'indirizzo principale. Cloudflare
+Pages conserva ogni copia pubblicata prima a un indirizzo suo, e chi ha quell'indirizzo vede ancora la persona che hai
+tolto, o tutta la pagina che hai spento. Dopo aver pubblicato di nuovo, cancella le copie precedenti (i *deployment*): i
+comandi sono in [Nomi delle persone](#nomi-delle-persone). Oppure usa **Rimuovi dal web...**
+([Cancellare il sito](#cancellare-il-sito)), che le cancella tutte, e pubblica di nuovo.
+
+**File tuoi nella cartella del sito.** Se contiene un file o una cartella tua di nome `map.html`, `page`, `it.html` o
+`en.html` dove deve andare la pagina, il programma non la tocca e non costruisce: dice qual è. Spostala, o scegli
+un'altra cartella.
+
+**Dalla riga di comando** `ppg web build` usa la pagina che il progetto ha; `--no-page` costruisce il sito senza:
+
+    ppg web build PROGETTO.ppg CARTELLA_SITO             # con la pagina iniziale, quando è accesa
+    ppg web build PROGETTO.ppg CARTELLA_SITO --no-page   # il sito si apre sulla mappa
 
 ## Schede e volumi delle US
 
@@ -573,6 +703,7 @@ Dalla 2.1.0, con le schede delle unità e i nomi delle persone:
     ppg web build PROGETTO.ppg CARTELLA_SITO --pyarchinit --usm-heights relative  # none (predefinito), relative, absolute
     ppg web build PROGETTO.ppg CARTELLA_SITO --people                             # anche i nomi delle persone
     ppg web build PROGETTO.ppg CARTELLA_SITO --pyarchinit --paradata              # dalla 2.4.0: paradati, allegati, licenza
+    ppg web build PROGETTO.ppg CARTELLA_SITO --no-page                            # dalla 2.5.0: senza la pagina iniziale
 
 `--pyarchinit` legge le righe di `us_table` dei siti delle unità (il database del `config.cfg` di PyArchInit, o
 `--url`), scrive `records: N of M units` e, per ogni unità senza scheda, il suo chunk e il motivo (`no number`, `no

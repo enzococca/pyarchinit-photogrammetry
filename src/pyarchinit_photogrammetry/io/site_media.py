@@ -159,8 +159,8 @@ def _to_srgb(im, icc: bytes | None, alpha: bool):
 def clean_image(src, dst_stem: Path, side: int = IMAGE_SIDE) -> Path:
     """Re-encode the image ``src`` as ``dst_stem`` + ``.png`` (when it has transparency) or ``.jpg`` (quality
     :data:`QUALITY`): orientation applied, colours converted to sRGB from an embedded profile, 8 bits a sample, long
-    side at most ``side`` (never enlarged), no EXIF, XMP, IPTC, colour profile or any other text of the original.
-    Return the path written.
+    side at most ``side`` (never enlarged), no colour under full transparency, no EXIF, XMP, IPTC, colour profile or any
+    other text of the original. Return the path written.
 
     Raises ``ValueError`` when Pillow cannot open or re-encode it (an unknown format, a broken file, an image over
     ``Image.MAX_IMAGE_PIXELS``); nothing is left written then."""
@@ -186,6 +186,8 @@ def clean_image(src, dst_stem: Path, side: int = IMAGE_SIDE) -> Path:
                 im.thumbnail((side, side), Image.Resampling.LANCZOS)
                 # a new image of the pixels only: nothing of the original's info (exif, xmp, icc, comments) follows
                 clean = Image.frombytes(im.mode, im.size, im.tobytes())
+                if alpha:  # what was erased is still in the colours of the pixels: it goes
+                    clean.paste((0, 0, 0, 0), mask=clean.getchannel("A").point(lambda a: 0 if a else 255))
         written = Path(f"{dst_stem}{'.png' if alpha else '.jpg'}")
         written.parent.mkdir(parents=True, exist_ok=True)
         part = written.with_name(written.name + ".part")
