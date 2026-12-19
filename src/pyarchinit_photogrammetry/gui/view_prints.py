@@ -47,6 +47,7 @@ COVERED = 0.98  # ... unless this much of its box is on the raster
 INK = "#202020"
 RAMP = 96  # colours of the bar of a legend
 MANY = 500  # vertices: a path of more is cut to the strip
+HEIGHT_KEYS = ("quota_q", "quota", "elevation", "height", "z")  # the attributes of a feature that are its height
 DASHES = 4000  # repetitions of a dash in one part
 
 
@@ -256,7 +257,7 @@ def _legend(view, system: "_System", crs, classes=None, heights: bool = True) ->
     rgb = 255.0 + (rgb - 255.0) * view.raster_opacity  # faded on the paper
     return print_sheet.Legend((it, en), _height_unit(system, crs) if unit == "z" else unit,
                               tuple("#%02x%02x%02x" % tuple(int(round(c)) for c in row) for row in rgb), float(low), float(high),
-                              labels, kind == "dem" and heights)
+                              labels, kind == "dem" and heights, kind == "calc")  # a formula may give heights
 
 
 def _turn(linear: np.ndarray) -> float:
@@ -286,7 +287,10 @@ class Shown:
     is not known or on an elevation. ``crs``: the name of the system ("" when there is none). ``title``: the name of the
     raster. ``resolution``: metres of a pixel of the file, None without a raster. ``heights``: whether the ``y`` of an
     elevation is the height (False: metres upwards on a wall whose heights were not kept). ``refused``: why it cannot be
-    printed in scale, in words for the user; "" when it can. ``legend``: of a raster of values, None for another."""
+    printed in scale, in words for the user; "" when it can. ``legend``: of a raster of values, None for another.
+    ``exaggeration``: how many times the heights of a 3D view are the true ones, None when they are true.
+    ``height_labels``: there are labels written by the program from a height (spot heights): a plate with hidden
+    coordinates leaves them out, their points and lines stay."""
 
     kind: str
     window: print_sheet.Window
@@ -300,6 +304,8 @@ class Shown:
     heights: bool = True
     refused: str = ""
     legend: print_sheet.Legend | None = None
+    exaggeration: float | None = None
+    height_labels: bool = False
     _crs: str | None = field(default=None, repr=False, compare=False)
     _view: object = field(default=None, repr=False, compare=False)
     _system: object = field(default=None, repr=False, compare=False)
@@ -322,6 +328,11 @@ class Shown:
         s = self if centre is None else self.at(centre)
         return {"kind": s.kind, "centre": s.centre, "transform": s.transform, "north": s.north, "legend": s.legend}
 
+    def unscaled_fields(self) -> dict:
+        """The fields of a plate without a ratio: of a perspective, and of a 3D view that cannot be in scale
+        (``refused``), which the plate then says."""
+        return {"kind": "perspective" if self.kind == "perspective" else "ortho3d", "scale": None, "legend": self.legend}
+
     def heights_text(self, language: str) -> str:
         """What the heights are above, to propose in the title block: the vertical part of the system of the chunk, or
         the ellipsoid of one with such heights. "" when it is not known, and where heights are not shown."""
@@ -341,6 +352,29 @@ def _shown(base: Shown, m: np.ndarray, corners, centre=None) -> Shown:
     north = print_sheet.grid_north(transform) + 0.0 if base.crs_known and base.kind == "plan" else None
     return replace(base, window=window, transform=transform, north=north,
                    centre=centre or (float(x0 + x1) / 2, float(y0 + y1) / 2))
+
+
+def _height_label(label, attrs: dict) -> bool:
+    """Whether the text of ``label`` is a height of its feature as the program writes it: a number that is the value of
+    one of its heights. A text of the user stays, whatever it says."""
+    text = label.text().strip().replace("−", "-").removesuffix("m").rstrip()
+    number = re.fullmatch(r"[+±]?(-?\d+(?:[.,](\d+))?)", text)
+    if not number:
+        return False
+    value, decimals = float(number[1].replace(",", ".")), len(number[2] or "")
+    for key in HEIGHT_KEYS if decimals else HEIGHT_KEYS[:-1]:  # "12" beside a z may be the name of a marker
+        try:
+            if abs(float(attrs.get(key)) - value) <= 0.5 * 10.0 ** -decimals + 1e-9:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def _height_labels(view) -> list:
+    """The labels shown that say a height."""
+    return [label for layer in view.layers.values() for _item, label, attrs in layer["features"]
+            if label is not None and label.isVisible() and _height_label(label, attrs)]
 
 
 def _visible_rect(view) -> QRectF:
@@ -379,7 +413,8 @@ def shown(view, crs: str | None = None, elevation: dict | None = None, classes=N
     base = Shown("plan" if elevation is None else "elevation", None, None, None, None, system.name, system.known,
                  view.raster_title, resolution, elevation is None or bool(elevation.get("v_is_height")),
                  "" if elevation is None else _refused(crs, elevation),
-                 _legend(view, system, crs, classes, elevation is None), (elevation or {}).get("crs") or crs, view, system)
+                 _legend(view, system, crs, classes, elevation is None), None, bool(_height_labels(view)),
+                 (elevation or {}).get("crs") or crs, view, system)
     back = np.linalg.inv(m)
     return _shown(base, m, [_apply(back, *w) for w in world], (0.0, 0.0) if local else None)
 
@@ -793,10 +828,10 @@ def _draw_rgba(p: QPainter, rgba: np.ndarray, x: int, y: int) -> None:
     p.drawImage(QPointF(x, y), image)
 
 
-def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int]) -> list[_Drawn]:
-    """The items of the scene that go on the print, from the lowest."""
+def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], heights: bool = True) -> list[_Drawn]:
+    """The items of the scene that go on the print, from the lowest; without ``heights`` not the labels that say one."""
     text = _text_factor()
-    tools = {id(it) for it in view.editing_items()}
+    tools = {id(it) for it in view.editing_items() + ([] if heights else _height_labels(view))}
     if view._detail_item is not None:  # the raster is read again where its reduced copy is
         tools.add(id(view._detail_item))
     under = raster if view.raster_opacity >= 1.0 else None
@@ -810,7 +845,8 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
                 elevation: dict | None = None) -> Iterator:
     """The image of ``sheet`` drawn from what ``view`` shows now: ``(top, array)``, RGB, ``strip`` rows at a time, for
     :func:`~..io.print_sheet.write`. For a plan and for an elevation (``sheet`` made with :meth:`Shown.sheet_fields`);
-    ``crs`` and ``elevation`` as in :func:`shown`.
+    ``crs`` and ``elevation`` as in :func:`shown`. With ``show_coordinates`` False the labels that say a height are left
+    out (``Shown.height_labels``).
 
     Refused here, before any drawing (``ValueError``, in words for the user): nothing shown, a file of the raster that is
     gone or changed, a window too wide for a true scale in degrees, an elevation whose system is not in metres. The strips are drawn as they are asked for, in the
@@ -838,13 +874,13 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
     k = float(dpi) / SCREEN_DPI
     scene = np.diag([1 / k, 1 / k, 1.0]) @ np.linalg.inv(np.linalg.inv(_matrix(view.tr)) @ to_world)
     raster = _Raster(view, to_world) if view.has_raster() and view.raster_visible else None
-    return _strips(view, _qt(scene), k, raster, (w, h), int(strip), as_progress(progress))
+    return _strips(view, _qt(scene), k, raster, (w, h), int(strip), as_progress(progress), bool(sheet.show_coordinates))
 
 
-def _strips(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], rows: int, progress) -> Iterator:
+def _strips(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], rows: int, progress, heights: bool) -> Iterator:
     w, h = size
     shown_tr, base = view.tr, view.pixmap_item
-    drawn = _items(view, to_paper, k, raster, size)
+    drawn = _items(view, to_paper, k, raster, size, heights)
     for top in range(0, h, rows):
         progress(top / h)
         if view.tr is not shown_tr or not all(d.alive() for d in drawn):

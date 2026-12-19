@@ -982,3 +982,48 @@ def test_a_legend_of_other_colours_is_refused(make_view, tmp_path):
         vp.plan_source(v, sheet, 50)
     _image(v, dataclasses.replace(sheet, show_legend=False), 50)
     _image(v, dataclasses.replace(sheet, legend=dataclasses.replace(vp.shown(v).legend, name="NDVI")), 50)  # a name is free
+
+
+def test_the_legend_of_a_formula_may_hold_heights(make_view, tmp_path):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = _values(make_view, tmp_path, "calc", np.add.outer(np.zeros(60), np.linspace(2481.0, 2489.0, 80)))
+    assert vp.shown(v).legend.maybe_heights and not vp.shown(v).legend.heights
+    assert not vp.shown(_values(make_view, tmp_path, "slope")).legend.maybe_heights
+
+    def texts(**kw):
+        return " ".join(i.text for i in ps.layout(_sheet(v, 20, language="it", **kw)).items if isinstance(i, ps.Text))
+
+    assert "248" in texts()
+    hidden = texts(show_coordinates=False)
+    assert "248" not in hidden and "dal limite inferiore" in hidden and "Calcolatore raster" in hidden
+
+
+def test_hidden_coordinates_take_the_heights_out_of_the_labels(make_view, tmp_path):
+    from pyarchinit_photogrammetry.gui import view_prints as vp
+
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    v.add_point(X0 + 0.3, Y0 - 0.3, "#ff0000", "US 12", layer="Testi", attrs={"quota_q": 248.13})
+    v.add_point(X0 + 0.3, Y0 - 0.6, "#ff0000", "12", layer="Marker", attrs={"z": 12.0})  # a number for a name
+    v.add_point(X0 + 0.3, Y0 - 0.9, "#ff0000", "3,50", layer="Testi", attrs={})  # a length the user wrote
+    assert not vp.shown(v).height_labels
+    sheet = _sheet(v, 10, grid=False)  # no room for the values at the edges: the same window
+    hidden = dataclasses.replace(sheet, show_coordinates=False)
+    assert (_image(v, sheet) == _image(v, hidden)).all()
+    v.add_point(X0 + 1.2, Y0 - 0.3, "#0000ff", "248.13", layer="Quote", attrs={"quota_q": 248.1299})
+    v.add_line([(X0 + 1.0, Y0 - 0.9), (X0 + 1.6, Y0 - 0.9)], "#0000ff", "248,5 m", layer="Curve", attrs={"quota": 248.5})
+    assert vp.shown(v).height_labels
+    full, bare = _image(v, sheet), _image(v, hidden)
+    off = (full != bare).any(-1)
+    assert off.any()
+    c, r = _at(sheet, 150, X0 + 1.2, Y0 - 0.3)
+    assert (bare[int(r), int(c)] != 255).any() and not off[int(r) - 2:int(r) + 3, int(c) - 2:int(c) + 3].any()  # the point
+    c, r = _at(sheet, 150, X0 + 1.02, Y0 - 0.9)
+    assert (bare[int(r) - 3:int(r) + 4, int(c)] < 200).any()  # the line
+    left = int(_at(sheet, 150, X0 + 0.95, Y0)[0])
+    assert not off[:, :left].any()  # the texts of the user
+    only = off[:, left:]
+    assert (bare[:, left:][only] < 200).mean() < 0.02  # the paper, but for the edge of the point
+    v.set_layer_labels_visible("Quote", False)
+    v.set_layer_labels_visible("Curve", False)
+    assert not vp.shown(v).height_labels

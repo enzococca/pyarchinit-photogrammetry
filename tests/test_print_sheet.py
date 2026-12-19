@@ -1060,6 +1060,29 @@ def test_hidden_heights_start_at_the_low_end_of_the_legend(tmp_path):
     assert "Pendenza (°)" in [i.text for i in ps.layout(other).items if isinstance(i, ps.Text)]
 
 
+def test_hidden_values_that_may_be_heights_start_at_the_low_end():
+    s = replace(PLAN, show_coordinates=False,
+                legend=replace(RAMP, heights=False, maybe_heights=True, name=("Calcolatore", "Calculator"), unit=""))
+    for language, name in (("it", "Calcolatore, dal limite inferiore"), ("en", "Calculator, from the lower limit")):
+        texts = [i.text for i in ps.layout(replace(s, language=language)).items if isinstance(i, ps.Text)]
+        assert name in texts and "+2" in texts and not any(t.startswith("248") for t in texts)
+    texts = [i.text for i in ps.layout(replace(s, show_coordinates=True)).items if isinstance(i, ps.Text)]
+    assert "Calcolatore" in texts and "2482" in texts
+
+
+def test_a_view_of_unknown_scale_says_so(tmp_path):
+    for language, note in (("it", "vista non in scala"), ("en", "view not to scale")):
+        s = replace(PLAN, kind="ortho3d", scale=None, north=None, language=language)
+        page = read_pdf(ps.write([s], [view(s, 30)], tmp_path / "a.pdf", 30))[0]
+        assert note in words(page) and "1:" not in words(page)
+        assert not any("in scala sul piano" in t[0] or "to scale on" in t[0] for t in page["texts"])
+    with pytest.raises(ValueError, match="window"):
+        ps.window(s)
+    for kind in ("plan", "elevation"):
+        with pytest.raises(ValueError, match="scale"):
+            ps.layout(replace(s, kind=kind))
+
+
 @pytest.mark.parametrize("paper, landscape", [("A4", False), ("A4", True), ("A0", True)])
 def test_the_patches_of_a_legend(paper, landscape):
     s = replace(PLAN, paper=paper, landscape=landscape, legend=ZONES)

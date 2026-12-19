@@ -12,7 +12,8 @@ differ.
 What a plate never says: a scale on a perspective view, a north on anything but a plan, coordinates when they are
 hidden. Hidden, the names of the systems and the values of a plan are left out, its crosses are a net of round metres laid
 from the centre of the window (neither their place nor their spacing tells where the survey is), and the heights of an
-elevation start from 0 at the lowest mark, those of the legend of a DEM from 0 at the low end of its bar. The files carry the title and the name of the program, nothing else.
+elevation start from 0 at the lowest mark, those of the legend of a DEM (and the values of a formula, which may be
+heights) from 0 at the low end of its bar. The files carry the title and the name of the program, nothing else.
 """
 from __future__ import annotations
 
@@ -63,6 +64,7 @@ TEXT = {
     "scale": ("Scala {}", "Scale {}"),
     "paper": ("formato {}", "{} paper"),
     "perspective": ("vista prospettica, non in scala", "perspective view, not to scale"),
+    "unscaled": ("vista non in scala", "view not to scale"),
     "oblique": ("in scala sul piano della vista", "to scale on the plane of the view"),
     "metres": ("quote e distanze in metri", "heights and distances in metres"),
     "relative": ("altezze relative e distanze in metri", "relative heights and distances in metres"),
@@ -73,6 +75,7 @@ TEXT = {
     "crs": ("Sistema di riferimento", "Coordinate system"),
     "heights": ("Quote", "Heights"),
     "from_low": ("Quota dal limite inferiore", "Height above the lower limit"),
+    "above_low": ("{}, dal limite inferiore", "{}, from the lower limit"),
 }
 
 
@@ -113,7 +116,8 @@ class Legend:
     """What the colours of a raster of values stand for. ``name``: the quantity (or the pair of its names in Italian and
     in English: the plate takes the one of its language). ``colours``: ``"#rrggbb"``, evenly spaced along the bar from
     ``low`` to ``high``, in ``unit``; with ``labels`` (as many, each a text or a pair) the patches of classes instead.
-    ``heights``: the values are heights; when the coordinates are hidden they are written from ``low``."""
+    ``heights``: the values are heights; when the coordinates are hidden they are written from ``low``. ``maybe_heights``:
+    they may be (the result of a formula): written from ``low`` too then, under their own name."""
 
     name: str | tuple = ""
     unit: str = ""
@@ -122,6 +126,7 @@ class Legend:
     high: float = 1.0
     labels: tuple = ()
     heights: bool = False
+    maybe_heights: bool = False
 
     def __post_init__(self):  # lists when read back from a project
         def frozen(value):
@@ -134,9 +139,9 @@ class Legend:
 @dataclass(frozen=True)
 class Sheet:
     """A plate. ``kind``: ``plan`` (also the 3D from above), ``elevation`` (also sections and the 3D with a horizontal
-    line of sight: ``x`` along the wall, ``y`` the height, in metres), ``ortho3d`` (an oblique orthographic view) or
-    ``perspective``. ``scale``: the denominator of the ratio (50 for 1:50), for metres, from 1 to
-    1,000,000; it is used as it is written, with one decimal at most. ``centre``: of the window, in
+    line of sight: ``x`` along the wall, ``y`` the height, in metres), ``ortho3d`` (an oblique orthographic view; with
+    ``scale=None`` one of no known scale, and the plate says so) or ``perspective``. ``scale``: the denominator of the ratio (50 for 1:50), for
+    metres, from 1 to 1,000,000; it is used as it is written, with one decimal at most. ``centre``: of the window, in
     metres on the plane of the view. ``north``: degrees clockwise from the top of the page, None when it is not known.
 
     ``transform``: from metres of the plane to the values of the grid, ``(a, b, c, d, e, f)`` with
@@ -197,7 +202,7 @@ def _check(s: Sheet) -> None:
             raise ValueError("legend: a label for each colour")
         if not lg.labels and not (_finite(lg.low, lg.high) and lg.low <= lg.high):
             raise ValueError(f"legend: from a value to a higher one, not {lg.low!r}, {lg.high!r}")
-    if s.kind == "perspective":
+    if _unscaled(s):
         return
     if isinstance(s.scale, bool) or not _finite(s.scale) or not SCALE_RANGE[0] <= float(s.scale) <= SCALE_RANGE[1]:
         raise ValueError(f"scale: from {SCALE_RANGE[0]} to {SCALE_RANGE[1]}, not {s.scale!r}")
@@ -217,6 +222,11 @@ def _check(s: Sheet) -> None:
         off = (float(s.north) - grid_north(s.transform) + 180.0) % 360.0 - 180.0
         if abs(off) > NORTH_TOLERANCE:
             raise ValueError(f"north: {off:+.2f} degrees from that of the grid (the transform)")
+
+
+def _unscaled(s: Sheet) -> bool:
+    """No ratio, no bar: a perspective, an orthographic 3D view whose scale is not known."""
+    return s.kind == "perspective" or s.kind == "ortho3d" and s.scale is None
 
 
 def _scale(s: Sheet) -> float:
@@ -528,9 +538,9 @@ def _arrow(s: Sheet, cx: float, cy: float) -> list:
 def _metric_cell(s: Sheet, w: Words) -> tuple[float, float, list]:
     """Ratio, scale bar and north, or why there is none: ``(width, height, items)`` from its top left corner."""
     k = _k(s)
-    if s.kind == "perspective":
+    if _unscaled(s):
         size, width, items, y = 8.0 * k, 58.0 * k, [], 4.0 * k
-        for part in _wrap(_word(s, w, "perspective"), width - 8.0 * k, size, False, 3):
+        for part in _wrap(_word(s, w, "perspective" if s.kind == "perspective" else "unscaled"), width - 8.0 * k, size, False, 3):
             items.append(Text(4.0 * k, y + size * PT * 0.8, part, size))
             y += size * PT * 1.3
         return width, y + 3.0 * k, items
@@ -589,8 +599,10 @@ def _legend_cell(s: Sheet, w: Words, width: float, wide: bool) -> tuple[float, l
     at their left, in a row across the page. ``(height, items)``."""
     k, lg = _k(s), s.legend
     size, small, pad = INFO * k, VALUE_SIZE * k, 4.0 * k
-    relative = lg.heights and not s.show_coordinates
-    name = _word(s, w, "from_low") if relative else _said(w, lg.name)
+    relative = (lg.heights or lg.maybe_heights) and not s.show_coordinates
+    name = _said(w, lg.name)
+    if relative:
+        name = _word(s, w, "above_low", name) if name and not lg.heights else _word(s, w, "from_low")
     unit = _clean(lg.unit)
     if unit and not lg.labels:
         name = f"{name} ({unit})" if name else unit
@@ -705,10 +717,10 @@ def drawing_area(sheet: Sheet) -> tuple[float, float, float, float]:
 
 
 def window(sheet: Sheet) -> Window:
-    """What the view shows: the rectangle of its plane, in metres. ``ValueError`` for a perspective view (no plane is
-    to scale there: :func:`pixels` is all it needs)."""
-    if sheet.kind == "perspective":
-        raise ValueError("a perspective view has no window in metres")
+    """What the view shows: the rectangle of its plane, in metres. ``ValueError`` for a view without a scale
+    (a perspective, an ``ortho3d`` with ``scale=None``: :func:`pixels` is all it needs)."""
+    if _unscaled(sheet):
+        raise ValueError("a view without a scale has no window in metres")
     _x, _y, w, h = drawing_area(sheet)
     f = _scale(sheet) / 2000.0
     cx, cy = (float(v) for v in sheet.centre)
