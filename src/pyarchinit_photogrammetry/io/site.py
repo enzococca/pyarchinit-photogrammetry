@@ -3,7 +3,8 @@
 :func:`export_site` (``document.export_site``, ``ppg web build``) writes::
 
     site/
-      index.html          the page
+      index.html          the viewer (with a page that presents the site, :mod:`.site_page`, that page: the
+                          viewer is map.html then, and en.html or it.html and page/ are there too)
       site.json           the manifest: title, languages, frame, the chunks with their extent and layers
       app/                the viewer: plain ES modules, OpenLayers, three.js, 3DTilesRendererJS; no CDN, no build
       data/               (data/1/, data/2/... with several chunks)
@@ -103,7 +104,9 @@ TEXTURE_PIXEL_BYTES = 0.3  # bytes of a pixel of a texture page (JPEG 85), about
 LANGUAGES = ("it", "en")
 MANIFEST = "site.json"
 REPORT = ".ppg-site-report.json"  # what the build did with the paradata and the attachments: never published
-OWN = ("index.html", MANIFEST, "app", "data", REPORT)  # what a site folder holds: rewritten when built again
+VIEWER_PAGE = "map.html"  # the viewer of a site whose index.html is the page that presents it (:mod:`.site_page`)
+PAGE_OWN = (VIEWER_PAGE, "it.html", "en.html", "page")  # what a site holds only with that page
+OWN = ("index.html", MANIFEST, "app", "data", REPORT, *PAGE_OWN)  # what a site folder holds: rewritten when built again
 WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
 PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
@@ -619,9 +622,20 @@ def _stopped_build(folder: Path) -> bool:
     return marked and all(n in OWN or n.startswith(WORK) or n == PUBLISH_STATE for n in names)
 
 
-def _prepare(folder: Path) -> None:
+def _not_ours(folder: Path) -> list[str]:
+    """The names of :data:`PAGE_OWN` in the site ``folder`` that the program did not write: its manifest says it was
+    built without a page, so the user put them there (for the hosting, as a ``CNAME``)."""
+    try:
+        manifest = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []  # a build stopped before its manifest: only names of a site are there
+    return [] if "page" in manifest else [n for n in PAGE_OWN if (folder / n).exists()]
+
+
+def _prepare(folder: Path, page: bool = False) -> None:
     """``folder`` ready for a site: new, empty, or a site built here before (its own files removed). A folder with
-    anything else is never touched: :class:`FileExistsError`."""
+    anything else is never touched: :class:`FileExistsError`; nor one where ``page`` (the site has a page that presents
+    it) would write over files of the user's."""
     kind = folder_kind(folder)
     if kind == "file":
         raise FileExistsError(f"{folder} is a file: choose a folder")
@@ -629,8 +643,12 @@ def _prepare(folder: Path) -> None:
         raise FileExistsError(f"{folder} holds other files and is not a site built by this program: "
                               "it was left as it is, choose another folder")
     if kind == "site":  # the manifest last: a removal stopped halfway leaves a folder still known as a site
+        kept = _not_ours(folder)
+        if page and kept:
+            raise FileExistsError(f"{folder} holds {', '.join(kept)}, not written by this program, where the page of "
+                                  "the site goes: it was left as it is, move them or choose another folder")
         stale = [f.name for f in folder.iterdir() if f.name.startswith(WORK)]  # of a build stopped before
-        for name in stale + sorted(OWN, key=lambda n: n == MANIFEST):
+        for name in stale + sorted((n for n in OWN if n not in kept), key=lambda n: n == MANIFEST):
             target = folder / name
             if target.is_dir():
                 _remove_tree(target)
@@ -657,18 +675,47 @@ PAGE_STYLE = "page.css"  # in app/: only of the sites with a page that presents 
 
 
 def _viewer_size() -> int:
-    """The bytes of the viewer as :func:`_copy_viewer` copies it."""
+    """The bytes of the viewer as :func:`_copy_viewer` copies it (``page.css`` is counted with the page)."""
     return _size(VIEWER) - _size(VIEWER / "app" / PAGE_STYLE)
 
 
-def _copy_viewer(folder: Path, title: str, language: str) -> None:
+def _copy_viewer(folder: Path, title: str, language: str, name: str = "index.html") -> None:
+    """The viewer in ``folder``, its page as ``name``."""
     if not (VIEWER / "index.html").exists():
         raise RuntimeError(f"the viewer is missing from this installation ({VIEWER})")
     # page.css is of the page that presents the site: :func:`.site_page.write_page` copies it, when there is one
-    shutil.copytree(VIEWER / "app", folder / "app", ignore=shutil.ignore_patterns(PAGE_STYLE))
+    shutil.copytree(VIEWER / "app", folder / "app", ignore=shutil.ignore_patterns(PAGE_STYLE),
+                    dirs_exist_ok=True)  # there already with the style of the page
     page = (VIEWER / "index.html").read_text(encoding="utf-8")
     page = page.replace("{{title}}", html.escape(title)).replace("{{language}}", html.escape(language))
-    (folder / "index.html").write_text(page, encoding="utf-8")
+    (folder / name).write_text(page, encoding="utf-8")
+
+
+def _page_roots(document, roots: list[str]) -> list[str]:
+    """``roots`` and the files folder of the project: in no other root when the project is saved in ``/``."""
+    return roots + ([str(document.files_dir)] if document.path is not None else [])
+
+
+def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict], entries: list[dict],
+                roots: list[str]) -> list[str]:
+    """The page that presents the site (:func:`.site_page.write_page`) in ``folder``, from the ``entries`` of the
+    chunks of ``plan`` while the model and the cloud are still to write; ``facts``: title, languages, licence. The
+    chunks carry their ``key`` here and only here (``site.json`` never does), none for a chunk of another project:
+    its key says nothing in this one. The pictures no one chose are made in a temporary folder. Return the notes."""
+    from . import site_page
+
+    chunks = []
+    for item, entry in zip(plan, entries):
+        ch = item["chunk"]
+        later = [{"id": k, "type": t} for k, t in (("model", "tiles"), ("cloud", "points")) if item[k] is not None]
+        chunks.append({**{k: entry[k] for k in ("label", "date", "sections") if k in entry},
+                       "key": str(ch.key) if getattr(ch, "document", None) is document else "",
+                       "layers": list(entry["layers"].values()) + later})
+    facts = {**facts, "chunks": chunks}
+    with tempfile.TemporaryDirectory(prefix=WORK, dir=folder) as tmp:
+        return site_page.write_page(folder, page, facts, site_page.image_folder(document),
+                                    roots=_page_roots(document, roots),
+                                    pictures=site_page.default_pictures(folder, page, facts, Path(tmp)))
 
 
 def _lookup(mapping, chunk):
@@ -896,7 +943,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 cloud_copc: bool = True, labels: dict | None = None, dates: dict | None = None,
                 timeline: bool | None = None, people: bool = False, unit_records: list[dict] | None = None,
                 usm_heights: str = "none", rasters=None, ortho_resolution: float | None = None,
-                paradata=None, progress=None) -> Path:
+                paradata=None, page: dict | None = None, progress=None) -> Path:
     """Build the web site of ``document`` in ``folder`` (see the module docstring) and return the path of its
     manifest, ``site.json``.
 
@@ -952,10 +999,18 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     ``rasters``: other rasters of the chunks (:mod:`.site_rasters`: the relief products, the kept DEM versions,
     the rasters of the plugins in the register of the layers, :mod:`..core.layers`), by their name or the id of
     their record (``ppg web rasters`` lists them); each goes as an image of the plan with its colours and legend,
-    off at first, in every chunk that has it. None (default): none. A folder that holds anything but a site built
-    here is refused."""
+    off at first, in every chunk that has it. None (default): none.
+
+    ``page``: the content of the page that presents the site (:func:`.site_page.normalise`; what the project holds is
+    ``document.meta["site_page"]``, its images :func:`.site_page.image_folder`). When it is ``enabled``, ``index.html``
+    is that page and the viewer is :data:`VIEWER_PAGE`, which opens on the view and in the language of its address
+    (``?view=plan|3d|sections|looks&lang=it|en``); ``page`` of ``site.json`` says how many people, photos of them and
+    whether contacts are on it, never which. The map and the sections take a reduced orthophoto when no picture was
+    chosen for them. None, or not enabled: the site as without it.
+
+    A folder that holds anything but a site built here is refused."""
     from ..archaeo.terrain import hillshade
-    from . import site_cloud, site_plugins, site_rasters, site_sections
+    from . import site_cloud, site_page, site_plugins, site_rasters, site_sections
     from .web import export_3dtiles, export_cog
 
     progress = as_progress(progress)
@@ -986,6 +1041,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         if timeline and when[id(ch)] is None:
             raise ValueError(f"chunk {ch.label!r} has no date: give one (dates, --date) or set it on the chunk")
     folder = Path(folder)
+    page = site_page.normalise(page)
+    page = page if page["enabled"] else None
     roots = _private_roots(document, chosen)
     budget = float(budget_mb) * 1e6 if budget_mb else None
     tile_faces = int(min(max(int(model_faces), 1000), MAX_TILE_FACES))
@@ -1079,7 +1136,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         if unit_records is None:
             notes.append("the paradata and the attachments come with the records of the units: none published")
         paradata_build = _Paradata(paradata, unit_records, people, scrub)
-    _prepare(folder)  # from here on the folder is written: everything that can be refused was, above
+    # from here on the folder is written: everything that can be refused was, above (or is, before a file is touched)
+    _prepare(folder, page=page is not None)
     entries = []
     several = len(plan) > 1
     # first what goes as it is: the rasters, the sections, the drawings, what the plugins add
@@ -1237,6 +1295,12 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 log.info("site records, %s: %s %s - %s", entry["label"], r["what"], r["label"], how)
         entries.append(entry)
 
+    name = title or (document.meta or {}).get("sito") or (Path(document.path).stem if document.path else "Rilievo")
+    if page is not None:  # before the model and the cloud: what it takes of the budget is not left to them
+        facts = {"title": _scrub(str(name), roots), "languages": languages}
+        if paradata_build is not None:
+            paradata_build.manifest(facts)  # the licence
+        notes += _write_page(document, folder, page, facts, plan, entries, roots)
     # then the model and the cloud, in what the budget leaves them
     viewer = _viewer_size()
     fixed = _size(folder) + viewer
@@ -1361,7 +1425,6 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                       "media"]
         entries[n] = {k: entry[k] for k in entry_keys if k in entry}
 
-    name = title or (document.meta or {}).get("sito") or (Path(document.path).stem if document.path else "Rilievo")
     from .. import __version__
 
     manifest = {
@@ -1379,6 +1442,10 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     if with_records:
         groups = list(site_records.RECORD_FIELDS) + ([site_records.PEOPLE_GROUP] if people else [])
         manifest["record_groups"] = {gid: title for gid, title, _columns in groups}
+    if page is not None:  # how many, never who: the names are on the page alone
+        public = site_page.names_public(page)
+        manifest["page"] = {"enabled": True, "people": len(public["people"]), "photos": public["photos"],
+                            "contacts": public["contacts"]}
     manifest["chunks"] = entries
     if timeline:
         days: dict[str, list[str]] = {}
@@ -1387,7 +1454,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         manifest["timeline"] = [{"date": d, "label": " · ".join(e["label"] for e in entries if e["id"] in ids),
                                  "chunks": ids} for d, ids in sorted(days.items())]
     progress(0.97, "viewer")
-    _copy_viewer(folder, manifest["title"], languages[0])
+    _copy_viewer(folder, manifest["title"], languages[0], VIEWER_PAGE if page is not None else "index.html")
     size = _size(folder)
     for r in reduced:
         what = {"faces": "faces", "texture": "pixels a side of the texture", "points": "points"}[r["what"]]
@@ -1676,6 +1743,23 @@ def site_sources(document, chunks=None, products=None, rasters=None) -> dict:
     return out
 
 
+def page_state(document) -> list | None:
+    """What tells the page that presents the site (``document.meta["site_page"]``) from the same one changed later: a
+    digest of its content, the names and the times of change of its images. None without one, or not enabled."""
+    import hashlib
+
+    from . import site_page
+
+    page = site_page.normalise((document.meta or {}).get(site_page.KEY))
+    if not page["enabled"]:
+        return None
+    names = [page["hero"], page["logo"], *page["cards"].values(), *(p["photo"] for p in page["people"]),
+             *(x["image"] for x in page["logos"])]
+    folder = site_page.image_folder(document)
+    digest = hashlib.sha1(json.dumps(page, sort_keys=True).encode("utf-8")).hexdigest()
+    return [digest] + [_file_state(folder / n) for n in names if n]
+
+
 def _stored_folder(document, folder: Path) -> str:
     """``folder`` relative to the folder of the project (posix) when it lies in it - the project and its site move
     together -, else absolute."""
@@ -1688,10 +1772,12 @@ def _stored_folder(document, folder: Path) -> str:
     return str(folder)
 
 
-def record_site(document, manifest: str | os.PathLike, options: dict, sources: dict) -> dict:
+def record_site(document, manifest: str | os.PathLike, options: dict, sources: dict,
+                page: list | None = None) -> dict:
     """The site just built (``manifest``, its ``site.json``) kept with the project in ``document.meta``: its folder
     (:func:`_stored_folder`), the ``options`` it was built with, when, its size, the chunks and the products it holds
-    and their ``sources`` (:func:`site_sources`, taken before the build). Returned."""
+    and their ``sources`` (:func:`site_sources`, taken before the build); ``page``: the state of the page that presents
+    it (:func:`page_state`, taken before the build too), when it has one. Returned."""
     from datetime import datetime
 
     folder = Path(manifest).parent
@@ -1702,6 +1788,8 @@ def record_site(document, manifest: str | os.PathLike, options: dict, sources: d
     record = {"folder": _stored_folder(document, folder), "options": dict(options),
               "when": datetime.now().isoformat(timespec="seconds"), "size": site_size(folder),
               "frame": data.get("frame", options.get("frame")), "sources": sources}
+    if page is not None:
+        record["page"] = page
     prior = document.meta.get(META_KEY)
     if isinstance(prior, dict) and isinstance(prior.get("published"), dict):
         record["published"] = prior["published"]  # where it was published (:mod:`.site_publish`): kept
@@ -1733,7 +1821,8 @@ def site_folder(document, record: dict) -> Path:
 
 def site_stale(document, record: dict) -> list[str]:
     """What changed since the site of ``record`` was built, as ``"<chunk>: <product>"`` (or the chunk alone when it
-    was removed or placed elsewhere): a product built again, changed or removed. Empty: the site is current."""
+    was removed or placed elsewhere): a product built again, changed or removed; ``"page"``: the page that presents
+    it, changed, switched on or off. Empty: the site is current."""
     from ..core.stamps import same_transform
 
     chunks = {str(c.key): c for c in document.chunks}
@@ -1749,10 +1838,12 @@ def site_stale(document, record: dict) -> list[str]:
             if json.loads(json.dumps(product_state(ch, product))) != state:
                 out.append(f"{label}: raster {product[len(RASTER_PREFIX):]}" if product.startswith(RASTER_PREFIX)
                            else f"{label}: {product}")
+    if json.loads(json.dumps(page_state(document))) != record.get("page"):
+        out.append("page")
     return out
 
 
 __all__ = ["export_site", "build_notes", "chunk_date", "server", "Preview", "folder_kind", "chunk_products",
-           "site_sources", "record_site", "site_record", "site_folder", "site_stale", "site_size", "FRAMES",
-           "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB", "LANGUAGES", "MANIFEST", "FORMAT", "FORMAT_VERSION",
+           "site_sources", "page_state", "record_site", "site_record", "site_folder", "site_stale", "site_size",
+           "FRAMES", "PRODUCTS", "DEFAULT_PRODUCTS", "BUDGET_MB", "LANGUAGES", "MANIFEST", "FORMAT", "FORMAT_VERSION",
            "META_KEY"]

@@ -715,3 +715,52 @@ def test_the_consent_without_paradata_says_nothing_of_them(make_window, home, mo
     _settle(w, qapp)
     assert "paradati" not in w.asked[0][1] and "allegati" not in w.asked[0][1] and "paradati" not in \
         pane.cf_plan.text()
+
+
+def _page_site(w, **page):
+    from test_site_publish import _with_page
+
+    return _with_page(w.doc.path.parent / "scavo_sito_web", **page)
+
+
+def test_the_consent_names_the_people_of_the_first_page(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    _page_site(w, people=[{"name": "Nome <Cognome>", "photo": "x.jpg"}, {"name": "Altra Persona"}],
+               contacts={"it": "info@ente.example"})
+    pane = _check(w, qapp)
+    assert "Altra Persona" in pane.cf_plan.text() and "Nome &lt;Cognome&gt;" in pane.cf_plan.text()
+    pane.b_publish.click()
+    _settle(w, qapp)
+    text = w.asked[0][1]
+    assert "Nome <Cognome>, Altra Persona" in text and "1 fotografia" in text and "contatti" in text
+    assert "così come sono scritti" in text and text.index("Altra Persona") < text.index("Pubblicare?")
+    assert not any(c[:2] == ["pages", "deploy"] for c in fake.calls(home))
+
+
+def test_the_consent_without_a_first_page_says_nothing_of_it(make_window, home, monkeypatch, qapp):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    pane = _check(w, qapp)
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert "agina iniziale" not in w.asked[0][1] + pane.cf_plan.text()
+
+
+@pytest.mark.parametrize("more", [{"people": [{"name": "Nome Cognome"}, {"name": "Aggiunta Dopo"}]},
+                                  {"people": [{"name": "Nome Cognome", "photo": "x.jpg"}]},
+                                  {"people": [{"name": "Nome Cognome"}], "contacts": {"it": "info@ente.example"}}])
+def test_people_added_to_the_page_after_the_consent_are_not_sent(make_window, home, monkeypatch, qapp, more):
+    fake.environment(monkeypatch, home)
+    w = make_window()
+    folder = _page_site(w, people=[{"name": "Nome Cognome"}])
+    pane = _check(w, qapp)
+    (folder / "map.html").replace(folder / "index.html")  # built again before publishing
+    _page_site(w, **more)
+    w.answers.append(_yes())
+    pane.b_publish.click()
+    _settle(w, qapp)
+    assert len(w.asked) == 1
+    assert not any(c[:2] == ["pages", "deploy"] for c in fake.calls(home))
+    errors = [s for s in w.said if s[0] == "error"]
+    assert errors and "Il sito è cambiato da quando è stato controllato" in errors[-1][1], errors

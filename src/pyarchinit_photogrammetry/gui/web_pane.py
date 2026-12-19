@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
                                QPushButton, QRadioButton, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ..io import site
+from ..io import site_page
 from ..io import site_publish
 from ..io import site_rasters
 from ..io import site_records
@@ -205,6 +206,23 @@ def paradata_texts(plan) -> list[str]:
     return out
 
 
+def page_texts(plan) -> list[str]:
+    """What the plan says of the page that presents the site (:attr:`..io.site_publish.Plan.page` and the fields after
+    it), one plain sentence each: for the plan of the pane and the consent. Empty without one."""
+    if not getattr(plan, "page", False):
+        return []
+    out = [tr("I testi della pagina iniziale vanno online così come sono scritti, compresi i nomi e i luoghi scritti "
+              "dentro.")]
+    if plan.page_people:
+        out.append(tr("Persone sulla pagina iniziale: {0}.", ", ".join(plan.page_people)))
+    if plan.page_photos:
+        out.append(_amount(plan.page_photos, tr("1 fotografia di persone sulla pagina iniziale."),
+                           tr("{0} fotografie di persone sulla pagina iniziale.")))
+    if plan.page_contacts:
+        out.append(tr("Diventano pubblici i contatti scritti sulla pagina iniziale."))
+    return out
+
+
 def build_problem_texts(plan) -> list[str]:
     """The problems of the sources met by the build (warnings: local, never published), in the words of the pane."""
     return [tr("Problema della costruzione: {0}", x) for x in getattr(plan, "build_problems", [])]
@@ -279,7 +297,7 @@ def plan_text(plan) -> str:
     if getattr(plan, "people", False):
         public += " " + tr("Anche i nomi delle persone (chi ha schedato, diretto, disegnato).")
     rows.append(public)
-    rows += [esc(line, quote=False) for line in paradata_texts(plan)]  # text, not attributes
+    rows += [esc(line, quote=False) for line in page_texts(plan) + paradata_texts(plan)]  # text, not attributes
     texts = issue_texts()
     for kind, code, values in plan.codes:
         line = esc(texts[code].format(*values)) if code in texts else esc(code)
@@ -1451,6 +1469,8 @@ class WebPublishing(QObject):
         except ValueError as exc:
             w._warn(str(exc))
             return False
+        # the page that presents the site, as it is now: it may be changed in the window while the site is built
+        page, page_state = site_page.normalise(doc.meta.get(site_page.KEY)), site.page_state(doc)
         rows = None  # the records read here, in the thread of the window
         if o.get("records"):
             if pane.pa is None:
@@ -1481,7 +1501,7 @@ class WebPublishing(QObject):
                                     cloud_points=o.get("cloud_points") or site.CLOUD_POINTS,
                                     timeline=bool(o.get("timeline")), unit_records=rows,
                                     people=bool(o.get("people")), usm_heights=o.get("usm_heights") or "none",
-                                    rasters=o.get("rasters") or None, paradata=source)
+                                    rasters=o.get("rasters") or None, paradata=source, page=page)
             return path, site.site_size(path.parent), source is not None, problem
 
         def done(result):
@@ -1491,7 +1511,8 @@ class WebPublishing(QObject):
                 log.warning(tr("Sito senza paradati: PyArchInit non leggibile ({0})", problem))
             # the records asked but not read (no bridge, a database not readable): recorded as not there, so the pane
             # says the choices changed once PyArchInit is back
-            site.record_site(doc, path, dict(o, records=rows is not None, paradata=sourced), sources)
+            site.record_site(doc, path, dict(o, records=rows is not None, paradata=sourced), sources,
+                             page=page_state)
             pane.failure = ""
             attached, held = built_paradata_texts(built_report(path.parent))
             log.info(tr("Sito web: {0}, {1}", path.parent, size_text(size)) +
@@ -1650,6 +1671,9 @@ class WebPublishing(QObject):
         if plan.people:
             text += "\n\n" + tr("Diventano pubblici i nomi delle persone delle schede e dei disegni (chi ha "
                                  "schedato, diretto, disegnato).")
+        lines = page_texts(plan)
+        if lines:
+            text += "\n\n" + "\n".join(lines)
         lines = paradata_texts(plan) + build_problem_texts(plan)
         if lines:
             text += "\n\n" + "\n".join(lines)
@@ -1684,7 +1708,9 @@ class WebPublishing(QObject):
             fresh = site_publish.plan(folder, o["project"], bucket=o["bucket"], data=o["data"],
                                       data_url=o["data_url"])  # what is on the disk now
             if fresh.frame != plan.frame or fresh.records > plan.records or (fresh.people and not plan.people) \
-                    or fresh.paradata_digest != plan.paradata_digest:  # any change of what the consent named
+                    or fresh.paradata_digest != plan.paradata_digest or fresh.page and not plan.page \
+                    or set(fresh.page_people) - set(plan.page_people) or fresh.page_photos > plan.page_photos \
+                    or fresh.page_contacts and not plan.page_contacts:  # any change of what the consent named
                 raise site_publish.ConsentError(tr("Il sito è cambiato da quando è stato controllato: "
                                                   "controllalo di nuovo"))
             return site_publish.publish(fresh, public=public, coordinates=coordinates, wrangler=wrangler,
@@ -1890,4 +1916,5 @@ class WebPublishing(QObject):
 
 __all__ = ["WebPane", "WebPublishing", "UnpublishDialog", "ask_removal", "removal_items", "not_found_text",
            "state_names", "product_names", "default_folder", "folder_problem", "plan_text", "paradata_texts",
+           "page_texts",
            "attachment_reasons", "build_problem_texts", "date_text", "issue_texts", "data_modes"]

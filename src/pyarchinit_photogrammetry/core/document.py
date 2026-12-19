@@ -232,7 +232,8 @@ class Document:
         ``options``: ``budget_mb``, ``cloud_points``, ``cloud_copc``, ``labels``, ``dates``, ``timeline``,
         ``people``, ``ortho_resolution`` and - the records of the units from PyArchInit's ``us_table`` -
         ``unit_records``, ``usm_heights`` and, with them, ``paradata`` (the paradata, the attachments and the licence
-        from ``PyArchInit.paradata_source``) of :func:`io.site.export_site`. Returns the path of ``site.json``."""
+        from ``PyArchInit.paradata_source``) -, ``page`` (the page that presents the site, as
+        ``document.meta["site_page"]`` holds it: :mod:`io.site_page`) of :func:`io.site.export_site`. Returns the path of ``site.json``."""
         from ..io.site import export_site
 
         return export_site(self, folder, chunks=chunks, products=products, frame=frame, title=title,

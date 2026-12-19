@@ -438,7 +438,7 @@ def test_images_of_a_page_written_before_are_gone(tmp_path):
     _write(tmp_path, {"people": [{"name": "Nome Cognome", "photo": _image(images / "f.jpg")}]}, images=images)
     assert (tmp_path / "site" / "page" / "person-1.jpg").exists()
     _write(tmp_path, {}, images=images)
-    assert [p.name for p in (tmp_path / "site" / "page").iterdir()] == ["colours.css"]
+    assert [p.name for p in (tmp_path / "site" / "page").glob("person*")] == []
 
 
 def test_names_public():
@@ -612,3 +612,15 @@ def test_a_root_that_ends_with_its_separator():
 def test_a_project_in_the_root_of_the_disk_is_no_private_folder():
     roots = site_page._roots(Path("/progetto.ppg.files/site_page"))
     assert "/" not in roots and all(len(r) > 1 for r in roots)
+
+
+def test_a_page_without_a_logo_has_an_icon_of_its_own(tmp_path):
+    """A browser asks the host for ``favicon.ico`` when a page names no icon, and its policy stops ``data:`` ones."""
+    def icon(page):
+        return next(a["href"] for t, a in page.tags if t == "link" and a["rel"] == "icon")
+
+    page, _ = _write(tmp_path, {"accent": "#204060"})
+    with Image.open(tmp_path / "site" / icon(page)) as im:
+        assert im.convert("RGB").getpixel((5, 5)) == (0x20, 0x40, 0x60)
+    page, _ = _write(tmp_path, {"logo": _image(tmp_path / "images" / "l.png")})
+    assert icon(page) == "page/logo.jpg" and not (tmp_path / "site" / "page" / "icon.png").exists()

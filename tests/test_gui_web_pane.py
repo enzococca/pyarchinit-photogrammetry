@@ -697,3 +697,25 @@ def test_other_rasters_listed_off_built_and_kept(win, qapp, tmp_path):
         for path in made:
             path.unlink(missing_ok=True)
         w.doc.save()
+
+
+def test_the_build_uses_the_page_of_the_project(win, qapp, tmp_path):
+    """The page of the project, when enabled, goes in the site; changed after it, the site is to build again."""
+    w = win
+    pane = _front(w, qapp)
+    folder = Path(w.doc.path).parent / "sito_pagina"
+    page = {"enabled": True, "title": {"it": "Torre di prova", "en": ""}}
+    w.doc.meta["site_page"] = page
+    try:
+        _build(w, qapp, pane, folder, products=("orthomosaic",))
+        assert (folder / "map.html").exists()
+        assert "Torre di prova" in (folder / "index.html").read_text(encoding="utf-8")
+        assert w.doc.meta["web_site"]["page"] and pane.step_states["build"] == "done"
+        w.doc.meta["site_page"] = {**page, "title": {"it": "Altro", "en": ""}}
+        pane.read_record()
+        assert pane.step_states["build"] == "stale"
+        w.doc.meta["site_page"] = {**page, "enabled": False}
+        _build(w, qapp, pane, folder, products=("orthomosaic",))
+        assert not (folder / "map.html").exists() and pane.step_states["build"] == "done"
+    finally:
+        w.doc.meta.pop("site_page", None)

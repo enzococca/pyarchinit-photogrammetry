@@ -14,6 +14,7 @@ header {
 }
 header h1 { margin: 0; font-size: 17px; font-weight: 600; }
 header p { margin: 0; flex: 1; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#home { flex: none; color: var(--mark); }
 main { flex: 1; display: flex; min-height: 0; }
 #side {
   width: 290px; flex: none; overflow-y: auto; padding: 4px 14px 10px; background: var(--paper);

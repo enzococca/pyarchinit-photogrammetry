@@ -5,7 +5,8 @@
     index.html        the page in the first language of the site
     en.html           the same in the other one (it.html when the first is English)
     app/page.css      its layout, the same for every site
-    page/             its images (hero.jpg, logo.png, card-plan.jpg, person-1.jpg, logo-1.png) and colours.css
+    page/             its images (hero.jpg, logo.png, card-plan.jpg, person-1.jpg, logo-1.png) and colours.css;
+                      icon.png without a logo
 
 Static HTML without any script, under a policy that allows only the images and the styles of the site itself. Its
 content is ``document.meta[KEY]`` (:func:`normalise` gives its form); the images are copied into the project's files
@@ -38,6 +39,7 @@ DEFAULT_THEME = "warm"
 DEFAULT_ACCENT = "#9a4a1c"
 CONTRAST = 4.5  # of the accent on the background (WCAG AA for a text)
 FOLDER = "page"  # of the images and the colours, in the site
+ICON = f"{FOLDER}/icon.png"  # of a page without a logo: a square of its accent colour (none, and browsers ask the host)
 FORMATS = ("JPEG", "MPO", "PNG", "WEBP")  # what Pillow calls them (MPO: the JPEG of many phones)
 SIDES = {"hero": 2048, "logo": 640, "card": 1100, "person": 340}  # long side of the images: twice what is drawn
 POLICY = "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
@@ -337,6 +339,44 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
     return sorted(out, key=lambda s: (not s["date"], s["date"]))
 
 
+# ---------------------------------------------------------------------------------------------- the default pictures
+def _reduced(raster: Path, out: Path, paper: str) -> Path:
+    """The orthophoto ``raster`` of a site as a picture of a card, its empty parts in the colour ``paper``."""
+    import numpy as np
+    import rasterio
+    from PIL import Image
+    from rasterio.enums import Resampling
+
+    with rasterio.open(raster) as src:
+        scale = min(1.0, SIDES["card"] / max(src.width, src.height))
+        shape = max(1, round(src.height * scale)), max(1, round(src.width * scale))
+        rgb = src.read([1, 2, 3], out_shape=(3, *shape), resampling=Resampling.average)
+        alpha = src.read(4, out_shape=shape, resampling=Resampling.average) if src.count >= 4 \
+            else src.dataset_mask(out_shape=shape)
+    picture = Image.new("RGB", shape[::-1], paper)
+    picture.paste(Image.fromarray(np.moveaxis(rgb, 0, -1)), mask=Image.fromarray(alpha))
+    picture.save(out)
+    return out
+
+
+def default_pictures(site: Path, page: dict, manifest: dict, where: Path) -> dict[str, Path]:
+    """``{section: picture}`` made in the folder ``where`` for the cards ``page`` has no picture for, from what is in
+    the site ``site`` already: the orthophoto for the map, the first elevation or section with an image for the
+    sections, of the latest survey when they have dates. None for the 3D and the reconstructions: no file shows them."""
+    page, out = normalise(page), {}
+    found: dict[str, str] = {}
+    for chunk in sorted(manifest.get("chunks") or [], key=lambda c: str(c.get("date") or ""), reverse=True):
+        rasters = [("plan", x.get("url")) for x in chunk.get("layers") or [] if x.get("id") == "ortho"]
+        rasters += [("sections", (x.get("ortho") or {}).get("url")) for x in chunk.get("sections") or []]
+        for section, url in rasters:
+            if url:
+                found.setdefault(section, url)
+    for section, url in found.items():
+        if not page["cards"].get(section):
+            out[section] = _reduced(site / url, where / f"{section}.png", _COLOURS[page["theme"]]["paper"])
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- the page
 class _Images:
     """The images of the page, written into its folder; those that cannot be are noted."""
@@ -358,6 +398,12 @@ class _Images:
             why = e if isinstance(e, ValueError) else f"{name}: {type(e).__name__}"
             self.notes.append(f"page: {what} left out - {why}")
             return ""
+
+
+def people_on(text: str) -> list[str]:
+    """The names of the people on a page written here, read from its HTML ``text``: what publishing it makes public."""
+    found = re.findall(r'<li class="person">.*?<b>(.*?)</b>', text, re.DOTALL)
+    return [html.unescape(re.sub(r"<[^>]*>", "", name)) for name in found]  # a name is escaped: its tags are a link
 
 
 class _Writer:
@@ -493,7 +539,6 @@ class _Writer:
                  if body]
         sections = "".join(f'<section id="{key}"><div class="wide"><h2>{self.word(key)}</h2>\n{body}\n'
                            "</div></section>\n" for key, _link_word, body in parts)
-        icon = f'<link rel="icon" href="{self.page["logo"]}">\n' if self.page["logo"] else ""
         return f"""<!doctype html>
 <html lang="{self.lang}">
 <head>
@@ -502,7 +547,8 @@ class _Writer:
 <meta http-equiv="Content-Security-Policy" content="{POLICY}">
 <meta name="referrer" content="no-referrer">
 <title>{html.escape(self.title()[0])}</title>
-{icon}<link rel="stylesheet" href="{FOLDER}/colours.css">
+<link rel="icon" href="{self.page["logo"] or ICON}">
+<link rel="stylesheet" href="{FOLDER}/colours.css">
 <link rel="stylesheet" href="app/page.css">
 </head>
 <body>
@@ -517,17 +563,19 @@ def _page_name(position: int, lang: str) -> str:
     return "index.html" if position == 0 else f"{lang}.html"
 
 
-def write_page(folder: Path, page: dict, manifest: dict, images: Path) -> list[str]:
+def write_page(folder: Path, page: dict, manifest: dict, images: Path, roots=(),
+               pictures: dict[str, Path] | None = None) -> list[str]:
     """Write the page of ``page`` into the site ``folder``; return the notes of what was left out.
 
     ``manifest``: what ``site.json`` holds (the languages, the first one being ``index.html``; the chunks, for what
     can be explored and for the dates; the title and the licence when the page has none). ``images``: the folder of
-    the images ``page`` names (:func:`image_folder`). The viewer is expected at ``map.html``. The files of a
-    page written there before are taken away first."""
+    the images ``page`` names (:func:`image_folder`); ``pictures``: ``{section: path}`` those of the cards without one of
+    their own (:func:`default_pictures`); ``roots``: more folders of this computer no text may name. The viewer is
+    expected at ``map.html``. The files of a page written there before are taken away first."""
     from .site import VIEWER, _names_root
 
     folder, images, notes = Path(folder), Path(images), []
-    roots = _roots(images)
+    roots = _roots(images) + list(roots)
     page = _without_paths(normalise(page), roots)
     target = folder / FOLDER
     if target.is_dir():
@@ -540,11 +588,20 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path) -> list[s
     (target / "colours.css").write_text(_colours(page), encoding="utf-8")
 
     views, surveys = _views(manifest), _surveys(page, manifest, notes, roots)
+    defaults, chosen = pictures or {}, page["cards"]
     pictures = _Images(images, target, notes)
     page["hero"] = pictures.put(page["hero"], "hero", "hero", "the large image")
     page["logo"] = pictures.put(page["logo"], "logo", "logo", "the logo")
-    page["cards"] = {s: pictures.put(page["cards"].get(s, ""), f"card-{s}", "card", f"the picture of {s!r}")
-                     for s in views}
+    if not page["logo"]:
+        from PIL import Image
+
+        Image.new("RGB", (32, 32), accent_on(_COLOURS[page["theme"]]["paper"], page["accent"])[0]).save(folder / ICON)
+    page["cards"] = {}
+    for s in views:
+        name, source = chosen.get(s, ""), pictures
+        if not name and s in defaults:
+            name, source = defaults[s].name, _Images(defaults[s].parent, target, notes)
+        page["cards"][s] = source.put(name, f"card-{s}", "card", f"the picture of {s!r}")
     shown = _shown_people(page)
     for kind, items, key in (("person", page["people"], "photo"), ("logo", page["logos"], "image")):
         for n, item in enumerate(items, 1):  # the position in the list of the user, for the notes
