@@ -66,6 +66,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}  # read-only here: GitHub's rate limit, not access
         run: python .github/scripts/download_stats.py get "$RUNNER_TEMP/stats.json"
+      # GoatCounter answers 404 to the first request made with a token not used for a day, which the weekly run
+      # always is: ask once or more before the real reading. Never stops the run: the reading says what is wrong.
+      - name: GoatCounter token used once before the reading
+        env:
+          GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
+        run: |
+          [ -n "$GOATCOUNTER_TOKEN" ] || exit 0
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "Authorization: Bearer $GOATCOUNTER_TOKEN" \
+              -H "Content-Type: application/json" https://pyarchinit-photogrammetry.goatcounter.com/api/v0/me || true)
+            echo "attempt $attempt: HTTP $code"
+            [ "$code" = 200 ] && break
+            sleep 3
+          done
       - name: New numbers
         env:
           GITHUB_TOKEN: ${{ github.token }}  # read-only: the public releases
