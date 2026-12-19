@@ -462,6 +462,22 @@ def test_pens_dots_and_labels_keep_their_size_on_paper(make_view, tmp_path, dpi)
     assert 0.65 < _mm(r[-1] - r[0] + 1, dpi) / (18 * 25.4 / 72) < 0.8  # capitals of a font of 18 points
 
 
+@pytest.mark.parametrize("dpi", [100, 300])
+def test_the_label_of_a_point_is_beside_its_dot(make_view, tmp_path, dpi):
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    v.add_point(X0 + 1.0, Y0 - 0.7, "#ff0000", "HH", layer="L")
+    v.set_layer_label_style("L", {"size": 18.0, "bold": True, "color": "#0000ff"})
+    v.add_line([(X0 + 0.5, Y0 - 1.0), (X0 + 0.7, Y0 - 1.0)], "#00a000", "LL")
+    sheet, label = _sheet(v, 10, centre=(X0 + 1.0, Y0 - 0.6)), v.layers["L"]["features"][0][1]
+    at = label.pos()
+    img = _image(v, sheet, dpi).astype(int)
+    blue = (img[..., 2] > 128) & (img[..., 0] < 100) & (img[..., 1] < 100)
+    first = _mm(np.nonzero(blue.any(0))[0][0] - _at(sheet, dpi, X0 + 1.0, 0)[0], dpi)
+    radius = 5 * 25.4 / 96
+    assert radius + 0.5 < first < radius + 1.4  # 0.5 mm, and the side of the letter
+    assert label.pos() == at and label.transform().isIdentity()  # on the screen as it was
+
+
 def test_a_pale_label_on_the_white_paper_is_outlined(make_view, tmp_path):
     path = _write(tmp_path / "o.tif", _grey(400, 300, 90), from_origin(X0, Y0, 0.005, 0.005))
     v = make_view(path)

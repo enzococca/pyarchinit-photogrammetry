@@ -41,6 +41,7 @@ ACCURACY_MM = 0.2  # the most a length on the plate may differ from its ratio
 DISTORTED = 0.01  # a projected system whose metres differ this much from those of the ground (Web Mercator) is corrected
 CLASSES = ("zones", "coverage", "aspect")  # colours that mean a class: never blended
 THINNEST = 1.01  # pixels: the thinnest line asked of Qt
+BESIDE = 0.5  # mm between the dot of a point and its name
 PALE = 200  # a label as light as this is outlined where the paper is white
 MASK = 2048  # pixels of the longer side of the mask that tells
 COVERED = 0.98  # ... unless this much of its box is on the raster
@@ -648,11 +649,14 @@ def _pieces(points: np.ndarray, start: float, most: float) -> list[tuple[np.ndar
 class _Drawn:
     """An item of the scene as it goes on the print: in which place, how opaque, over which rows."""
 
-    def __init__(self, item, to_paper: QTransform, k: float, text: float, raster, size: tuple[int, int]):
+    def __init__(self, item, to_paper: QTransform, k: float, text: float, raster, size: tuple[int, int], aside: float = 0.0):
+        """``aside``: pixels of the screen it is moved to the right."""
         self.item, self.k, self.opacity, self.size = item, k, item.effectiveOpacity(), size
         m = item.deviceTransform(to_paper)  # on a screen of 96 dpi, where marks and labels have their size
         if isinstance(item, (QGraphicsSimpleTextItem, QGraphicsTextItem)) and item.font().pointSizeF() > 0:
             m = QTransform.fromScale(text, text) * m
+        if aside:
+            m = m * QTransform.fromTranslate(aside, 0.0)
         self.matrix = m * QTransform.fromScale(k, k)
         self.image = self.lines = self.outline = None
         rect = self.matrix.mapRect(item.boundingRect())
@@ -835,7 +839,11 @@ def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], 
     if view._detail_item is not None:  # the raster is read again where its reduced copy is
         tools.add(id(view._detail_item))
     under = raster if view.raster_opacity >= 1.0 else None
-    return [_Drawn(it, to_paper, k, text, under, size)
+    # the name of a point starts in its middle: on paper beside its dot, it can be read whole
+    beside = {id(label): item.boundingRect().right() + BESIDE / 25.4 * SCREEN_DPI
+              for layer in view.layers.values() for item, label, _attrs in layer["features"]
+              if label is not None and isinstance(item, QGraphicsEllipseItem)}
+    return [_Drawn(it, to_paper, k, text, under, size, beside.get(id(it), 0.0))
             for it in view.scene().items(Qt.SortOrder.AscendingOrder)
             if it.isVisible() and id(it) not in tools and not it.data(NOT_PRINTED)]
 
