@@ -113,3 +113,25 @@ def test_the_detail_is_read_in_a_thread(qapp, tmp_path):
         time.sleep(0.01)
     assert view.detail_resolution() == pytest.approx(0.01)
     view.close()
+
+
+@pytest.mark.parametrize("bands", [1, 2])
+def test_an_orthomosaic_of_one_or_two_bands_is_grey(qapp, tmp_path, bands):
+    """As the detail (``read_window_rgba``) shows it; it crashed the interpreter, the image read beyond its array."""
+    from pyarchinit_photogrammetry.gui.image_views import read_window_rgba, to_qimage
+
+    grey = np.add.outer(np.arange(300), np.arange(400)).astype(np.uint8)
+    path = tmp_path / "grey.tif"
+    with rasterio.open(path, "w", driver="GTiff", height=300, width=400, count=bands, dtype="uint8",
+                       transform=from_origin(1000.0, 2000.0, 0.01, 0.01)) as dst:
+        for b in range(bands):
+            dst.write(grey, b + 1)
+    with pytest.raises(ValueError):  # an image of no colours it knows: said, not read beyond its end
+        to_qimage(np.zeros((30, 40, bands), np.uint8))
+    view = _view(qapp, path)
+    img = view.pixmap_item.pixmap().toImage()
+    want = read_window_rgba(path, "ortho", (0, 0, 400, 300), (300, 400))
+    for x, y in ((0, 0), (399, 299), (120, 77)):
+        c = img.pixelColor(x, y)
+        assert (c.red(), c.green(), c.blue(), c.alpha()) == tuple(want[y, x])
+    view.close()

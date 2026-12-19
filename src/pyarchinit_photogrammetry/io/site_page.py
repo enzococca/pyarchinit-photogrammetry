@@ -759,7 +759,7 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path, roots=(),
     of their own (:func:`default_pictures`); ``roots``: more folders of this computer no text may name. The viewer is
     expected at ``map.html``. The files of a page written there before are taken away first, not those of
     the user's (:func:`is_ours`)."""
-    from .site import VIEWER, _decoded, _names_root
+    from .site import _PATH, VIEWER, _decoded, _names_root
 
     folder, images, notes = Path(folder), Path(images), []
     roots = _roots(images) + list(roots)
@@ -793,10 +793,11 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path, roots=(),
             if kind == "person" and not any(item is p for p in shown):
                 continue
             item[key] = pictures.put(item[key], f"{kind}-{n}", kind, f"the image of {kind} {n}")
-            private = any(_names_root(text, roots) for text in (item["link"], _decoded(item["link"])))
+            private = any(_names_root(text, roots) or _PATH.search(text)  # of this computer, or of any: as in the texts
+                          for text in (item["link"], _decoded(item["link"])))
             if item["link"] and (private or _link(item["link"]) is None):
-                notes.append(f"page: the link of {kind} {n} left out, only https:// and mailto: links without a folder "
-                             "of this computer are published")
+                notes.append(f"page: the link of {kind} {n} left out, only https:// and mailto: links without a private "
+                             "folder, of any computer, are published")
                 item["link"] = ""
     languages = [x for x in manifest.get("languages") or LANGUAGES if x in LANGUAGES] or list(LANGUAGES)
     for n, lang in enumerate(languages):

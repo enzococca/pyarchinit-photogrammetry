@@ -216,6 +216,15 @@ class ToolRail(QWidget):
         self._apply_text()
         return group
 
+    def extend_group(self, key: str, items: list) -> None:
+        """``items`` (as in :meth:`add_group`) at the end of a group that is there."""
+        group = self.groups[key]
+        lay = group.page.layout()
+        lay.takeAt(lay.count() - 1)  # the stretch
+        for item in items:
+            self._add_item(group, lay, item)
+        lay.addStretch(1)
+
     def remove_group(self, key: str) -> None:
         """Take the group ``key`` away (a plugin's, when it goes): its button and its page with what they hold."""
         group = self.groups.get(key)

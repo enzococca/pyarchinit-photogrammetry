@@ -50,6 +50,7 @@ class Document:
         self.removals: list = []  # removals of this session that can still be undone (core.removal)
         self._written: str | None = None  # what the last save of this session wrote
         self.saves = 0  # how many times it was saved in this session
+        self.plate_files: set = set()  # the images of plates it has named in this session (io.print_plates)
         self.script_removals: list | None = None  # while a script runs: its chunk removals, to be undone
         self._path: Path | None = None
         self._tmp: tempfile.TemporaryDirectory | None = None
@@ -283,6 +284,12 @@ class Document:
         for r in self.removals:  # what the file now says: the end of the session settles the files on it
             r.mark_saved()
         self.saves += 1
+        try:  # the images of the plates taken out of the project, now that its file does not name them
+            from ..io.print_plates import remove_unused
+
+            remove_unused(self)
+        except Exception as exc:  # noqa: BLE001 - the project is saved
+            log.warning("Immagini delle tavole non sistemate: %s", exc)
         return self._path
 
     def _text(self) -> str:
@@ -319,6 +326,9 @@ class Document:
         if data.get("format") != "pyarchinit-photogrammetry":
             raise ValueError(f"{self._path} is not a pyarchinit-photogrammetry project")
         self.meta = data.get("meta", {})
+        from ..io.print_plates import named
+
+        self.plate_files |= named(self.meta)
         self.chunks = [Chunk.from_dict(c, document=self) for c in data.get("chunks", [])]
         self._drop_missing_versions()
         self._settle_ties()

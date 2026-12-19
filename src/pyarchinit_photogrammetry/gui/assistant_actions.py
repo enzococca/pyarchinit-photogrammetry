@@ -107,11 +107,12 @@ class ActionCard(QFrame):
     STATES = {"waiting": "in attesa", "running": "in corso...", "done": "eseguita", "declined": "non eseguita",
               "stopped": "fermata", "failed": "non riuscita"}
 
-    def __init__(self, name: str, args: dict, parent=None, chunk_label: str | None = None):
+    def __init__(self, name: str, args: dict, parent=None, chunk_label: str | None = None, hidden: bool = False):
         super().__init__(parent)
         self.name = name
         self.args = dict(args)
         self.chunk_label = chunk_label  # the chunk the action is for (the active one when it was asked)
+        self.hidden = hidden  # a plate of the project hides its coordinates: the card of a report says it
         self.state = "waiting"
         self.why: str | None = None  # why it stopped (the project changed...)
         self.entry = None  # the entry of Modifica > Annulla the action made
@@ -166,6 +167,8 @@ class ActionCard(QFrame):
             lines.append(tr("Area: {0}", tr(WHOLE_AREA[self.name])))
         if self.name == "show" and self.args.get("chunk_label") and self.args["chunk_label"] != self.chunk_label:
             lines.append(tr("Mostrare un altro chunk lo rende attivo e ne fa ripartire la cronologia di Annulla"))
+        if self.hidden and self.name == "export" and self.args.get("what") == "report":
+            lines.append(tr(_actions.HIDDEN_COORDINATES))
         if not words and len(lines) <= 1:
             lines.append(tr("con i valori predefiniti"))
         self.params.setText("\n".join(lines))
@@ -269,9 +272,11 @@ def result_line(name: str, result: dict) -> str:
         return tr("Non eseguita")
     if "error" in result:
         return tr("Errore: {0}", result["error"])
-    facts = {k: v for k, v in result.items() if k not in ("ran", "not_undoable") and v not in (None, [], "")}
+    facts = {k: v for k, v in result.items() if k not in ("ran", "not_undoable", "warning") and v not in (None, [], "")}
     line = "; ".join(f"{tr(RESULT_LABELS.get(k, k))}: {_value_text(v)}" for k, v in facts.items()) or tr("fatto")
     if result.get("not_undoable"):
         line += " - " + tr("non annullabili: {0}", ", ".join(result["not_undoable"]))
+    if result.get("warning"):
+        line += " - " + tr(result["warning"])
     return line
 

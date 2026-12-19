@@ -17,6 +17,7 @@ pagina mostra la finestra e come è organizzata; le altre pagine di questa sezio
 - :material-shovel: **[Strumenti per l'archeologia](archaeology.md)** - PyArchInit, QGIS, proxy, matrix, fasi, ceramica
 - :material-leaf: **[Multispettrale e termico](multispectral.md)** - riflettanza, indici, temperature
 - :material-export: **[Esportazioni e rapporti](exports.md)** - rapporto PDF, tabelle Excel, formati web, importazioni
+- :material-printer: **[Stampare una vista in scala](print-view.md)** - tavole dall'A4 all'A0 della pianta, dei prospetti e della vista 3D
 - :material-triangle-outline: **[TIN e linee di rottura](../tin.md)** - rete di triangoli, linee di rottura, curve, volumi
 - :material-lifebuoy: **[Errori e aggiornamenti](help.md)** - log, diagnostica, aggiornamenti
 

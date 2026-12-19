@@ -247,7 +247,8 @@ def _decoded(text: str) -> str:
 
 def _alike(text: str, roots: list[str]) -> list[tuple[str, str]]:
     """``(text, root)`` for each of ``roots`` the text may name, both written the same way. The paths of Windows are
-    the same in any case of the letters, with ``/`` as with ``\\``, and each separator can be doubled."""
+    the same in any case of the letters, with ``/`` as with ``\\``, and each separator can be doubled;
+    a ``+`` is the space of an address."""
     out, plain = [], None
     for r in roots:
         if not _OF_WINDOWS.match(r):
@@ -255,8 +256,8 @@ def _alike(text: str, roots: list[str]) -> list[tuple[str, str]]:
                 out.append((text, r))
             continue
         if plain is None:
-            plain = re.sub(r"[/\\]+", "/", text).lower()
-        r = re.sub(r"[/\\]+", "/", r).lower()
+            plain = re.sub(r"[/\\]+", "/", text).replace("+", " ").lower()
+        r = re.sub(r"[/\\]+", "/", r).replace("+", " ").lower()
         if r in plain:
             out.append((plain, r))
     return out

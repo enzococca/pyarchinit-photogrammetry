@@ -141,6 +141,7 @@ def test_only_https_and_mailto_links(tmp_path):
     assert outside == [*good, "mailto:nome@ente.example", "https://ente.example/contatti"]
     assert sum("link" in n for n in notes) == len(bad) + 1
     assert not any("segreto" in n or "javascript" in n for n in notes)
+    assert all(n.endswith("without a private folder, of any computer, are published") for n in notes if "link" in n)
     assert all(a.get("rel") == "noopener noreferrer" for t, a in page.tags
                if t == "a" and a["href"].startswith("https:"))
 
@@ -651,6 +652,46 @@ def test_another_address_stays_on_windows_too(text, tmp_path, monkeypatch):
     page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}], "contacts": _both(text)})
     assert page.links.count(text) == 2 and notes == []
     assert site._scrub("S:/a/nota.txt", ["S:\\"]) == "nota.txt"
+
+
+@pytest.mark.parametrize("text", [
+    "https://e.example/C:/Users/someone/a", "https://e.example/C:/Users/NOMEUT~1/a",
+    "https://e.example/?f=C%3A%5CUsers%5CNome+Utente%5Ca", "https://e.example/?f=%2FUsers%2Faltro%2Fa"])
+def test_a_link_with_a_folder_of_any_computer_is_left_out(text, tmp_path, monkeypatch):
+    """Not only those of this one: as in the texts."""
+    from pyarchinit_photogrammetry.io import site
+
+    monkeypatch.setattr(site, "_private_roots", lambda *a: [])
+    page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}],
+                                    "logos": [{"name": "Ente", "link": text}]})
+    assert not [x for x in page.links if x.startswith("https:")] and len(notes) == 2
+    assert not any(word in n for n in notes for word in ("Users", "someone", "altro", "Utente"))
+
+
+@pytest.mark.parametrize("text", [
+    "https://e.example/Users/a", "https://e.example/home/", "https://e.example/~nome/a", "https://e.example/D:/dati2/a",
+    "https://it.wikipedia.org/wiki/L'Aquila", "https://doi.org/10.1000/xyz(2020)1:2",
+    "https://orcid.org/0000-0000-0000-0000",
+    "https://web.archive.org/web/20200101000000/https://e.example/a",
+    "https://www.openstreetmap.org/?mlat=41.9&mlon=12.5#map=17/41.9/12.5",
+    "https://maps.example/maps/@41.9,12.5,17z/data=!3m1!1e3", "mailto:nome@ente.example?subject=Scavo%3A%20foto"])
+def test_links_that_only_look_like_a_folder_stay(text, tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site
+
+    monkeypatch.setattr(site, "_private_roots", lambda *a: [HOME, r"D:\dati", "/Users/nome"])
+    page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": text}],
+                                    "logos": [{"name": "Ente", "link": text}]})
+    assert page.links.count(text) == 2 and notes == []
+
+
+def test_a_space_written_as_a_plus():
+    from pyarchinit_photogrammetry.io.site import _scrub
+
+    for text in ("vedi https://e.example/?f=C%3A%5CUsers%5CNome+Utente%5Ca", "xC:/Users/Nome+Utente/a"):
+        assert _scrub(text, [HOME]) == "a"
+    assert _scrub(r"xD:\a+b\nota.txt", [r"D:\a+b"]) == "nota.txt"
+    for text in ("muro A + muro B", "1+1, US 12/13", "https://e.example/?q=torre+muro"):
+        assert _scrub(text, [HOME, r"D:\a+b"]) == text
 
 
 def test_a_root_that_ends_with_its_separator():

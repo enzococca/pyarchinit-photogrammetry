@@ -2978,8 +2978,8 @@ camere (`read_cameras`: `cameras.json`, `odm_report/shots.geojson`) e i GCP come
 
 | Chiamata | Che cosa fa |
 | --- | --- |
-| `io.pdf_report.generate_pdf_report(doc_o_chunk, path, language=None, chunks=None, title=None, description="", index_palette="rdylgn", thermal_palette="iron", progress=None)` | il rapporto di elaborazione in un PDF A4 |
-| `io.report.generate_report(doc_o_chunk, path, language="en")` | lo stesso rapporto in una pagina HTML (figure incluse) |
+| `io.pdf_report.generate_pdf_report(doc_o_chunk, path, language=None, chunks=None, title=None, description="", index_palette="rdylgn", thermal_palette="iron", plates=None, left_out=None, progress=None)` | il rapporto di elaborazione in un PDF A4 |
+| `io.report.generate_report(doc_o_chunk, path, language="en", plates=None, left_out=None)` | lo stesso rapporto in una pagina HTML (figure incluse) |
 | `io.report_content.collect(doc_o_chunk, language=None, chunks=None, ...)` | il contenuto da cui sono disegnati: un `Report` di `Section` con `KeyValues`, `Table`, `Figure`, `Paragraph` |
 | `io.tables.write_xlsx(path, {foglio: (intestazioni, righe)})` | tabelle in un file Excel, un foglio ciascuna |
 | `io.tables.project_tables(chunk, language=None)`, `io.tables.export_tables(chunk, path, language=None)` | tutte le tabelle di un chunk, come `Sheet` o scritte in un file |
@@ -3004,6 +3004,12 @@ lato (JPEG, PNG per le zone), con barra di scala e freccia del nord; il testo e'
 (`report_content.font_files`: i font di matplotlib, altrimenti del sistema, altrimenti quelli di
 base). Il vecchio `chunk.generate_report` resta in inglese se non si passa `language`.
 
+Le tavole del progetto ([Stampare una vista in scala](gui/print-view.it.md)) seguono l'ultima pagina del PDF, ognuna sul
+suo foglio; nella pagina HTML sono immagini di al massimo 2000 pixel per lato. `plates=None` le prende per un `Document` e
+non per un `Chunk`, `True` e `False` decidono. Una tavola che manca o non si può leggere resta fuori, il rapporto lo dice, e
+la lista data come `left_out` la riceve (`number`, `name`, `missing`). Dalla riga di comando ci sono, se non si scrive
+`--no-plates`.
+
 `project_tables` da' progetto, camere (posizioni stimate e di riferimento, omega/phi/kappa, errori,
 punti di legame per foto, precisione), sensori e parametri, marker, barre di scala, parametri di
 elaborazione, prodotti, classi dei punti, versioni, bande, indici e zone multispettrali, misura
@@ -3022,6 +3028,7 @@ Dalla riga di comando:
 ppg report scavo.ppg                                  # scavo_report.pdf, tutti i chunk attivi
 ppg report scavo.ppg --pdf rapporto.pdf --html rapporto.html --lang it --chunk "Saggio 1" \
     --title "Saggio 1, campagna 2026" --description "Rilievo fotogrammetrico"
+ppg report scavo.ppg --no-plates                      # senza le tavole del progetto
 ppg tables scavo.ppg tabelle.xlsx --chunk "Saggio 1" --lang en
 ```
 

@@ -18,6 +18,7 @@ part.
 - :material-shovel: **[Tools for archaeology](archaeology.md)** - PyArchInit, QGIS, proxies, matrix, phases, pottery
 - :material-leaf: **[Multispectral and thermal](multispectral.md)** - reflectance, indices, temperatures
 - :material-export: **[Exports and reports](exports.md)** - PDF report, Excel tables, web formats, imports
+- :material-printer: **[Printing a view to scale](print-view.md)** - plates on A4 to A0 paper of the plan, the elevations and the 3D view
 - :material-triangle-outline: **[TIN and break lines](../tin.md)** - triangle network, break lines, contours, volumes
 - :material-lifebuoy: **[Errors and updates](help.md)** - log, diagnosis, updates
 

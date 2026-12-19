@@ -19,7 +19,8 @@ anelli**:
 | fuori dalla sfera | gira la scena intorno alla linea di vista |
 
 * **Spostare**: trascinamento con il tasto destro o centrale, oppure Maiusc + trascinamento con il sinistro. La
-  sfera resta ferma sullo schermo: è la scena a scorrerle sotto.
+  sfera resta ferma sullo schermo: è la scena a scorrerle sotto. Un **clic destro** senza trascinare apre il menu della
+  vista; non lo apre mentre si disegna, si misura o si seleziona.
 * **Avvicinare**: la rotella avvicina **verso il cursore** - il punto sotto il mouse si avvicina e resta sotto il
   mouse. **Maiusc + rotella** si muove dritto lungo la linea di vista, senza spostare il centro di rotazione.
 * **Centro di rotazione**: un **doppio clic** sul modello o sulla nuvola mette il pivot sulla superficie in quel
@@ -43,6 +44,8 @@ stessa dimensione sullo schermo ovunque sia, vicina o lontana. È la proiezione 
   proiezione mostrata.
 * [Guardare da una foto](#guardare-da-una-foto) è sempre in prospettiva, quella della camera; la proiezione scelta
   torna all'uscita dalla foto. Anche il video di sorvolo è in prospettiva.
+
+Per mettere la vista su carta, in scala quando è ortografica: [Stampare una vista in scala](print-view.it.md#la-vista-3d).
 
 ## Quando si vede la trackball
 

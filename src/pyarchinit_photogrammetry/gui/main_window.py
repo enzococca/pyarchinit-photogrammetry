@@ -41,6 +41,7 @@ from .dialogs import (QUALITY, ConnectDialog, ErrorDialog, Field, GradualSelecti
                       accept_dji_licence, choice, message, short_label)
 from .elevation_drawing_actions import ElevationDrawingActions
 from .free_drawing_actions import FREE_KINDS, LAYER_PREFIX, FreeDrawingActions  # noqa: F401 - names kept here
+from .print_actions import PrintActions
 from .model_measure_actions import ModelMeasureActions
 from .wall_path_actions import PROPOSALS_LAYER, TRACE_PREVIEW_LAYER, WallPathActions
 from .work_menus import WorkMenus
@@ -550,8 +551,8 @@ def licences_url() -> str:
                 return QUrl.fromLocalFile(str(folder)).toString()
     return "https://github.com/enzococca/pyarchinit-photogrammetry/blob/main/LICENSE"
 
-class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, WallPathActions, WorkMenus,
-                 QMainWindow):
+class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureActions, PrintActions, WallPathActions,
+                 WorkMenus, QMainWindow):
     refreshed = Signal()  # the window shows the project again (a plugin's Context.on_refresh)
     features_deleted = Signal(str, object)  # layer, attributes of the features the user deleted (on_features_deleted)
     UPDATE_WINDOW_POLL_MS = 400  # a window of the update flow held back looks this often for the open one to close
@@ -615,6 +616,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._build_views()
         self._build_docks()
         self._build_actions()
+        self._connect_print()
         self._build_statusbar()
         self._load_plugins()
         self.panes.keep_default()  # the layout of the panes *Vista > Pannelli > Ripristina* puts back
@@ -1010,7 +1012,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._processing_actions: list[QAction] = []
         mb = self.menuBar()
         # ------------------------------------------------------------ File
-        m = mb.addMenu("&File")
+        m = self.file_menu = mb.addMenu("&File")
+        m.setToolTipsVisible(True)  # why a command is off
         self._act(m, tr("Nuovo progetto"), self.new_document, QKeySequence.StandardKey.New, icon_name="new")
         self._act(m, tr("Apri..."), self.open_document, QKeySequence.StandardKey.Open, icon_name="open")
         self.recent_menu = m.addMenu(icon("recent"), tr("Progetti recenti"))
@@ -1092,6 +1095,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                   tip=tr("Le unità e le quote disegnate o corrette sul tablet tornano nel chunk"))
         self._act(imp, tr("Sessione Photo3D..."), lambda: self.import_external("photo3d"), processing=True,
                   icon_name="photos")
+        self.a_print_view = self._act(m, tr("Stampa vista..."), self.print_view, "Ctrl+P", icon_name="print")
         self._act(m, tr("Genera report HTML..."), self.generate_report, processing=True, icon_name="report")
         m.addSeparator()
         self._act(m, tr("Crea e apri progetto demo..."), self.open_demo, processing=True, icon_name="demo")
@@ -1416,7 +1420,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
     def _build_drawing_toolbar(self) -> None:
         """The classic horizontal drawing bar (Vista > Barre > Barra di disegno classica), hidden by default:
-        the same actions as the rail of the 2D view."""
+        the same actions as the rail of the 2D view, but for *Stampa vista...* (File, Ctrl+P)."""
         self.addToolBarBreak()
         db = QToolBar(tr("Disegno e layer"))
         db.setObjectName("drawing_toolbar")
@@ -1471,7 +1475,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         db.addAction(self.a_layers_pane)
         with_menu(self.a_layers_pane, self.layer_menu)
         db.addAction(self.a_qgis_open)
-        db.addAction(self.a_publish_drawings)
+        db.addAction(self.a_publish_drawings)  # the last: *Stampa vista...* would take the texts away on a screen of 2200 px
         db.setVisible(False)
 
     def _build_raster_rail(self) -> None:
@@ -1500,7 +1504,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                        [(d["sam"], "Segment Anything (SAM)", self.sam_menu), (d["patch"], tr("Patch dell'ortofoto"))])
         rail.add_group("layers", tr("Layer e uscite"), "rail_layers",
                        [(self.a_layers_pane, "Layer", self.layer_menu), (self.a_qgis_open, "QGIS"),
-                        (self.a_publish_drawings, tr("Pubblica in PyArchInit"))])
+                        (self.a_publish_drawings, tr("Pubblica in PyArchInit")), (self.a_print_view, tr("Stampa vista"))])
         rail.attach_to_view(self.ortho_view)
         for a in self.draw_group.actions():  # the group of the tool in use stands out
             a.toggled.connect(lambda _on: self.raster_rail.mark_active(self.draw_group.checkedAction()))
@@ -1677,7 +1681,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         finally:
             self._links_quiet -= 1
 
-    def refresh_all(self, reset_views: bool = False, progress=None) -> None:
+    def refresh_all(self, reset_views: bool = False, progress=None, keep_views: bool = False) -> None:
+        """The window made again from the project. ``keep_views``: nothing was rebuilt (a project saved), the 2D and the 3D
+        view stay on what they show, as they show it."""
         step = progress or (lambda *_a, **_k: None)
         self._probe_reset()  # products may have been built or removed
         self._update_title()
@@ -1687,11 +1693,15 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         step(0.15, tr("Foto (le miniature arrivano mentre lavori)"))
         self.photos.set_chunk(self.chunk)
         step(0.25, tr("Vista 3D"))
-        self.model_view.set_chunk(self.chunk) if reset_views else self.model_view.set_chunk(self.chunk,
-                                                                                             self.model_view.kind)
+        if not keep_views:
+            self.model_view.set_chunk(self.chunk, None if reset_views else self.model_view.kind)
         self._draw_free_3d()
         step(0.6, tr("Ortofoto e DEM"))
-        self._load_raster()
+        if keep_views and self.ortho_view.tr is not None and (self.ortho_view.path is None or self.ortho_view.path.exists()):
+            self._rustgis_check_rasters()
+            self._update_stale_banner()
+        else:
+            self._load_raster()
         self._update_stack()
         self._capture_states()
         self._update_rebuild_action()
@@ -1921,6 +1931,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             if not busy:
                 self.web.runner_idle()
         self._update_workspace_actions()
+        self._update_print_action()
 
     def _need_chunk(self, what: str = "", aligned: bool = False, product: str | None = None) -> bool:
         ch = self.chunk
@@ -3194,7 +3205,9 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._prune_frames()
             self._prune_plan_edits()
             clean = self.history is not None and self.history.unchanged()
+            before = self.doc.files_path
             self.doc.save(path)
+            self._views_follow(before)
             self._add_recent(self.doc.path)
         else:
             self._store_drawings()
@@ -3205,9 +3218,24 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if clean:  # saving writes the ties back as they are read (a marker given its identity back): not an edit
             self.history.rebase()
         self._dirty(False)
-        self.refresh_all()
+        self.refresh_all(keep_views=True)
         self.statusBar().showMessage(tr("Salvato {0}", self.doc.path), 5000)
         return True
+
+    def _views_follow(self, before: Path) -> None:
+        """After *save as*: what the views show of the files folder the project had (``before``) is read from the new one."""
+        old, new = before.resolve(), self.doc.files_path
+
+        def moved(path):
+            try:
+                return new / Path(path).resolve().relative_to(old)
+            except ValueError:  # a file of elsewhere
+                return path
+
+        self.ortho_view.follow_files(moved)
+        self.model_view.follow_files(moved)
+        if (merged := getattr(self, "_mosaic_view", None)) is not None:
+            self._mosaic_view = (merged[0], str(moved(merged[1])))
 
     def _prune_frames(self) -> None:
         """The drawings of elevations no longer in their chunk out of it, at saving: a removal saved is for good."""
@@ -3698,13 +3726,48 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       refresh=False, save=False)
 
     def generate_report(self) -> None:
+        from ..io.report_plates import hides_coordinates
+
         if not self._need_chunk(aligned=True):
             return
         path, _ = QFileDialog.getSaveFileName(self, "Report", self._last_dir() + "/report.html", "HTML (*.html)")
         if path:
-            language = i18n.current()
-            self.run_task("Report", lambda p: self.chunk.generate_report(path, language=language),
-                          lambda r: QDesktopServices.openUrl(QUrl.fromLocalFile(str(r))), refresh=False, save=False)
+            ch, language, out, plates = self.chunk, i18n.current(), [], True
+            if hides_coordinates(self.doc):
+                answer = choice(self, "warning", "Report", tr(
+                    "Una tavola del progetto nasconde le coordinate, ma il rapporto scrive il sistema di riferimento e le "
+                    "coordinate del rilievo."), [tr("Con le tavole"), tr("Senza le tavole")], default=1)
+                if answer is None:
+                    return
+                plates = answer == 0
+
+            def done(written):
+                self._tell_plates_left_out(out)
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(written)))
+
+            self.run_task("Report", lambda p: ch.generate_report(path, language=language, progress=p, plates=plates,
+                                                                 left_out=out), done, refresh=False, save=False)
+
+    def _plates_field(self) -> Field:
+        """The tick *Tavole* of the report: on when the project has some, else off with its reason."""
+        from ..io import print_plates
+        from ..io.report_plates import hides_coordinates
+
+        plates = print_plates.entries(self.doc)
+        if not plates:
+            return Field("plates", tr("Tavole"), False, enabled=False,
+                         tip=tr("Il progetto non ha tavole: si aggiungono con File > Stampa vista..., «Aggiungi alle tavole»."))
+        tip = tr("Le tavole del progetto dopo l'ultima pagina, nell'ordine della lista, ognuna sul suo foglio")
+        note = tr("Attenzione: una tavola nasconde le coordinate, ma le altre pagine del rapporto scrivono il sistema di "
+                  "riferimento e le coordinate del rilievo.") if hides_coordinates(self.doc) else ""
+        return Field("plates", tr("Tavole ({0})", len(plates)), True, tip=tip, note=note)
+
+    def _tell_plates_left_out(self, plates: list) -> None:
+        """The message for the plates a report could not take."""
+        if plates:
+            names = "\n".join(tr("{0}. {1}: il file non c'è", p.number, p.name) if p.missing else
+                              tr("{0}. {1}: non si può leggere", p.number, p.name) for p in plates)
+            self._warn(tr("Il rapporto è scritto, senza queste tavole:") + "\n" + names)
 
     def generate_pdf_report(self) -> None:
         """File > Esporta > Rapporto PDF: the processing report of the active chunk or of every
@@ -3722,6 +3785,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 ("active", tr("Solo il chunk attivo ({0})", ch.label)),
                 ("all", tr("Tutti i chunk attivi ({0})", len(enabled) or len(doc.chunks)))]))
         fields.append(Field("language", "Lingua", i18n.current(), choices=[("it", "Italiano"), ("en", "English")]))
+        fields.append(self._plates_field())
         v = ParamDialog.ask(self, "Rapporto PDF", fields,
                             intro="Il rapporto si apre alla fine. Contiene i dati del rilievo, la calibrazione delle "
                                   "camere, i riferimenti con i loro errori, i parametri usati, i prodotti con le loro "
@@ -3744,14 +3808,17 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         title = v["title"].strip()
         if title == tr("Rapporto di elaborazione"):
             title = ""  # the report's own title, in the language chosen for it
+        left_out = []
 
         def job(p):
             return generate_pdf_report(doc, path, language=v["language"], chunks=chunks, progress=p,
                                        title=title or None, description=v["description"].strip(),
-                                       index_palette=palettes[0], thermal_palette=palettes[1])
+                                       index_palette=palettes[0], thermal_palette=palettes[1],
+                                       plates=bool(v.get("plates")), left_out=left_out)
 
         def done(out):
             self.log_pane.info(tr("Rapporto scritto in {0}", out))
+            self._tell_plates_left_out(left_out)
             self.statusBar().showMessage(tr("Rapporto scritto in {0}", out), 10000)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(out)))
 

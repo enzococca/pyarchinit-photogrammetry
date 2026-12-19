@@ -554,7 +554,7 @@ RAIL = {
     "measure": ("Misure", ["Misura distanza", "Area e superficie 3D", "Quota", "Marker"]),
     "analysis": ("Sezioni e analisi", ["Sezione", "Curve di livello", "Volume scavo / riporto", "Pianta a quota"]),
     "auto": ("SAM e patch", ["Segment Anything (SAM)", "Patch dell'ortofoto"]),
-    "layers": ("Layer e uscite", ["Layer", "QGIS", "Pubblica in PyArchInit"]),
+    "layers": ("Layer e uscite", ["Layer", "QGIS", "Pubblica in PyArchInit", "Stampa vista"]),
 }
 
 

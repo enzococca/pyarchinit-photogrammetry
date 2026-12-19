@@ -18,7 +18,7 @@ As in Metashape, a **sphere with three rings** is drawn around the centre of rot
 | outside the sphere | rolls the scene about the line of sight |
 
 * **Pan**: right or middle drag, or Shift + left drag. The sphere keeps its place on the screen: the scene slides
-  under it.
+  under it. A **right click** without dragging opens the menu of the view; not while drawing, measuring or selecting.
 * **Zoom**: the wheel zooms **toward the cursor** - the point under the mouse comes closer and stays under it.
   **Shift + wheel** moves straight along the line of sight, without moving the centre of rotation.
 * **Centre of rotation**: a **double click** on the model or the cloud puts the pivot on the surface there (as a
@@ -42,6 +42,8 @@ projection *From above* looks exactly down).
   the projection shown.
 * [Looking through a photo](#looking-through-a-photo) is always in perspective, the one of the camera; the
   projection chosen comes back on leaving the photo. The fly-through video is in perspective too.
+
+To put the view on paper, to scale when it is orthographic: [Printing a view to scale](print-view.md#the-3d-view).
 
 ## When the trackball is shown
 

@@ -27,6 +27,9 @@ import numpy as np
 
 from ..core.progress import as_progress
 
+# what the card and the result of the report say when a plate of the project hides its coordinates
+HIDDEN_COORDINATES = ("Attenzione: una tavola nasconde le coordinate, ma le altre pagine del rapporto scrivono il sistema di "
+                      "riferimento e le coordinate del rilievo.")
 STONES_LAYER = "Pietre"  # as gui.main_window.STONES_LAYER
 SAM_LAYER = "Unita' da SAM"  # the layer of the units the SAM tools add
 LABELS_SHOWN = 20  # photo labels given back by select_photos
@@ -910,7 +913,17 @@ def export(chunk, window, what: str, format: str, path=None, progress=None) -> d
     except RuntimeError as exc:  # "no orthomosaic in chunk"...
         raise ValueError(f"«{what}» non esportato: {exc}") from None
     size = out.stat().st_size if out.is_file() else sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    return {"what": what, "format": fmt, "file": out.name, "bytes": int(size), "chunk": chunk.label}
+    result = {"what": what, "format": fmt, "file": out.name, "bytes": int(size), "chunk": chunk.label}
+    if what == "report" and plates_hide_coordinates(chunk.document):
+        result["warning"] = HIDDEN_COORDINATES
+    return result
+
+
+def plates_hide_coordinates(document) -> bool:
+    """Whether the report of ``document`` gives coordinates that a plate in it hides."""
+    from ..io.report_plates import hides_coordinates
+
+    return document is not None and hides_coordinates(document)
 
 
 def _plan_units(chunk) -> list:
@@ -947,8 +960,8 @@ def _export_stones(chunk, p, fmt, progress):
 
 def _export_report(chunk, p, fmt, progress):
     if fmt == "pdf":
-        return chunk.generate_pdf_report(p, progress=progress)
-    return chunk.generate_report(p, language=None)
+        return chunk.generate_pdf_report(p, progress=progress, plates=True)
+    return chunk.generate_report(p, language=None, plates=True)
 
 
 def _export_ifc(chunk, p, fmt, progress):

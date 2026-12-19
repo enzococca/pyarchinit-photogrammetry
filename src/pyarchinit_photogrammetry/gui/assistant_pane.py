@@ -579,7 +579,8 @@ class AssistantPane(QWidget):
             self._execute(action)
 
     def _add_card(self, name: str, args: dict, future: Future, chunk_label: str | None) -> ActionCard:
-        card = ActionCard(name, args, self.cards_area, chunk_label=chunk_label)
+        card = ActionCard(name, args, self.cards_area, chunk_label=chunk_label,
+                          hidden=_actions.plates_hide_coordinates(self._main.doc))
         card.b_run.clicked.connect(lambda: self._card_run(card, future))
         card.b_no.clicked.connect(lambda: self._card_no(card, future))
         card.b_edit.clicked.connect(lambda: self._card_edit(card))

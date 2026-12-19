@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 
 import numpy as np
-from PySide6.QtCore import QEvent, QLineF, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QListWidget,
                                QMenu, QListWidgetItem, QPushButton, QSizePolicy, QSlider, QSpinBox, QStackedLayout,
@@ -100,6 +100,30 @@ class _TrackballCanvas:
 
     def view_size(self) -> tuple[int, int]:
         return max(self.width(), 1), max(self.height(), 1)
+
+    # the right button: a click asks for the menu, a drag pans; which one is known at the first movement larger than
+    # that of a hand pressing a button
+    menu_allowed = staticmethod(lambda: True)  # the view says when nothing else is being done (ModelView)
+    _right_from = None  # where it was pressed, until it is a drag
+
+    def _right_pressed(self, x: float, y: float) -> None:
+        self._right_from = (x, y)
+
+    def _right_is_click(self, x: float, y: float) -> bool:
+        """Whether the right button, down, may still be a click at (x, y); when it is no more, the drag begins."""
+        if self._right_from is None:
+            return False
+        x0, y0 = self._right_from
+        if abs(x - x0) + abs(y - y0) < QApplication.startDragDistance():
+            return True
+        self._right_from = None
+        self.trackball.press(x0, y0, "pan")
+        return False
+
+    def _right_released(self, x: float, y: float) -> bool:
+        """Whether it was a click, and the menu can be shown."""
+        click, self._right_from = self._right_is_click(x, y), None
+        return click and bool(self.menu_allowed())
 
     def set_ortho(self, on: bool) -> None:
         """The orthographic (parallel) projection, or the perspective one: what is at the distance of the middle
@@ -256,6 +280,7 @@ SNAP_DEPTH_SHARE = 0.02  # (2 % of the distance on a cloud, no model edges)
 SNAP_DEPTH_M = 0.01  # and at least 1 cm
 RUBBER_HEAVY_POINTS = 1_000_000  # VTK showing more points than this: the rubber end on the cloud picked ...
 RUBBER_HEAVY_FACTOR = 4  # ... this many times less often
+LINE_WIDTH, SELECTED_WIDTH = 3, 5  # pixels of a drawing in the VTK canvas, and of the selected one
 SELECT_PX = 6  # a click this close to a line, a polygon's edge or a point of a free drawing selects it
 HANDLE_PX = 8  # a press this close to a vertex of the selected drawing takes that vertex
 DRAPE_PX = 20  # draping: a point picked on the surface every this many screen pixels between two vertices
@@ -366,6 +391,7 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     wheel: zoom toward the cursor, Shift+wheel: dolly, double click: centre of rotation)."""
 
     pivot_requested = Signal(float, float)  # a double click: the centre of rotation at this pixel
+    menu_requested = Signal(QPoint)  # a right click without dragging: where, on the screen
     look_left = Signal()  # the view moved away from the photo it looked through
     ortho_key = Signal()  # the key O: the other projection
 
@@ -704,9 +730,13 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     def mousePressEvent(self, ev) -> None:
         pos = ev.position()
         self._last = pos
-        rotate = ev.button() == Qt.MouseButton.LeftButton and not (
-            ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        self.trackball.press(pos.x(), pos.y(), "rotate" if rotate else "pan")
+        self._right_from = None
+        if ev.button() == Qt.MouseButton.RightButton:
+            self._right_pressed(pos.x(), pos.y())
+        else:
+            rotate = ev.button() == Qt.MouseButton.LeftButton and not (
+                ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            self.trackball.press(pos.x(), pos.y(), "rotate" if rotate else "pan")
         self._dragging = True
 
     def mouseMoveEvent(self, ev) -> None:
@@ -715,12 +745,16 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
             self._mouse_seen(pos.x(), pos.y())
             return
         self._last = pos
-        self.trackball.move(pos.x(), pos.y())
+        if not self._right_is_click(pos.x(), pos.y()):
+            self.trackball.move(pos.x(), pos.y())
 
-    def mouseReleaseEvent(self, _ev) -> None:
+    def mouseReleaseEvent(self, ev) -> None:
         self._last = None
+        click = ev.button() == Qt.MouseButton.RightButton and self._right_released(ev.position().x(), ev.position().y())
         self.trackball.release()
         self._full_timer.start(120)
+        if click:
+            self.menu_requested.emit(ev.globalPosition().toPoint())
 
     def mouseDoubleClickEvent(self, ev) -> None:
         if ev.button() == Qt.MouseButton.LeftButton:
@@ -810,9 +844,9 @@ def _trackball_style(canvas):
     class TrackballStyle(vtkInteractorStyleTrackballCamera):
         def __init__(self):
             super().__init__()
-            for event, slot in (("LeftButtonPressEvent", self._left), ("RightButtonPressEvent", self._pan),
+            for event, slot in (("LeftButtonPressEvent", self._left), ("RightButtonPressEvent", self._right),
                                 ("MiddleButtonPressEvent", self._pan), ("LeftButtonReleaseEvent", self._up),
-                                ("RightButtonReleaseEvent", self._up), ("MiddleButtonReleaseEvent", self._up),
+                                ("RightButtonReleaseEvent", self._right_up), ("MiddleButtonReleaseEvent", self._up),
                                 ("MouseMoveEvent", self._move), ("MouseWheelForwardEvent", self._wheel),
                                 ("MouseWheelBackwardEvent", self._wheel), ("KeyPressEvent", self._key),
                                 ("CharEvent", self._nothing), ("EnterEvent", self._enter),
@@ -839,13 +873,24 @@ def _trackball_style(canvas):
         def _pan(self, _obj, _ev):
             canvas.trackball.press(*self._xy(), "pan")
 
+        def _right(self, _obj, _ev):
+            canvas._right_pressed(*self._xy())
+
         def _up(self, _obj, _ev):
             canvas.trackball.release()
             canvas.redraw()
 
+        def _right_up(self, obj, ev):
+            x, y = self._xy()
+            click = canvas._right_released(x, y)
+            self._up(obj, ev)
+            if click:
+                where = canvas.mapToGlobal(QPoint(int(x), int(y)))  # shown once the event of VTK is over
+                QTimer.singleShot(0, canvas, lambda: canvas.menu_requested.emit(where))
+
         def _move(self, _obj, _ev):
             x, y = self._xy()
-            if not canvas.trackball.move(x, y):
+            if not canvas._right_is_click(x, y) and not canvas.trackball.move(x, y):
                 canvas._mouse_seen(x, y)
 
         def _wheel(self, _obj, ev):
@@ -882,6 +927,7 @@ class VtkCanvas(_TrackballCanvas, QWidget):
     a constant size on the screen before every render."""
 
     pivot_requested = Signal(float, float)
+    menu_requested = Signal(QPoint)
     look_left = Signal()  # the view moved away from the photo it looked through
     ortho_key = Signal()  # the key O: the other projection
     TB_ALPHA = {"back": 90, "outline": 150, "cross": 230}  # of 255, as the software canvas draws them
@@ -1287,7 +1333,7 @@ class VtkCanvas(_TrackballCanvas, QWidget):
             poly = pv.PolyData(np.vstack(pts), lines=np.asarray(cells, np.int64))
             poly.cell_data["rgb"] = np.asarray(rgb, np.uint8)
             actors.append(pl.add_mesh(poly, scalars="rgb", rgb=True, preference="cell",
-                                      line_width=5 if chosen else 3, lighting=False,
+                                      line_width=SELECTED_WIDTH if chosen else LINE_WIDTH, lighting=False,
                                       show_scalar_bar=False, reset_camera=False))
         if dots:
             cloud = pv.PolyData(np.asarray([d[0] for d in dots], np.float64))
@@ -1367,6 +1413,15 @@ class VtkCanvas(_TrackballCanvas, QWidget):
                 actor.SetVisibility(shown)
             self.trackball.hidden = before
             self.plotter.render()
+
+    def survey_actors(self) -> list:
+        """The actors of the scene that :meth:`grab_clean` shows, in the order they are drawn: no cameras (unless there
+        is nothing else), no markers, nor texts and flat things over the view."""
+        out = self._mark_actors + self._over_actors() + ([] if self._only_cameras() else self._camera_actors)
+        left = {a.GetAddressAsString("") for a in out}
+        props = self.plotter.renderer.GetActors()
+        return [a for a in (props.GetItemAsObject(i) for i in range(props.GetNumberOfItems()))
+                if a.GetVisibility() and a.GetMapper() is not None and a.GetAddressAsString("") not in left]
 
     def _over_actors(self) -> list:
         """What the program writes and draws over the scene."""
@@ -2034,6 +2089,7 @@ class ModelView(QWidget, LookThrough):
         b_top.clicked.connect(lambda: self.canvas.top_view())
         self.b_center.clicked.connect(lambda: self.canvas.centre_on_pivot())
         self.canvas.pivot_requested.connect(self._pivot_at)
+        self.canvas.menu_allowed = self._idle
         self.canvas.ortho_key.connect(self.a_ortho.toggle)
         self._init_look()
         for part in self.look_parts:
@@ -2216,6 +2272,18 @@ class ModelView(QWidget, LookThrough):
         reset = self.kind != kind
         self.kind = kind
         self.refresh(reset=reset)
+
+    def follow_files(self, moved) -> None:
+        """The same scene read from ``moved(path)`` from now on (the project saved in another folder): the file of a kept
+        version, the textures of the model and of the looks. The other chunks are kept in memory, not as files."""
+        from .scene import follow_files
+
+        self.paths = {kind: str(moved(path)) for kind, path in self.paths.items()}
+        seen: list = []
+        for sd in (self.base_sd, self.sd, self.canvas.sd):
+            if sd is not None and not any(sd is s for s in seen):
+                seen.append(sd)
+                follow_files(sd, moved)
 
     def _clear_version(self) -> None:
         self.paths = {}
@@ -2926,6 +2994,11 @@ class ModelView(QWidget, LookThrough):
             QTimer.singleShot(0, self._look_resized)
         if getattr(self, "editor", None) is not None and self.stack.currentWidget() is self.editor:
             self.stack.setCurrentWidget(self.canvas)  # the frozen frame and its handles are of the old size
+
+    def _idle(self) -> bool:
+        """Whether nothing is being drawn, measured or selected on the view: the right click asks for its menu."""
+        return self._draw_kind is None and not getattr(self, "_select_on", False) and \
+            self.stack.currentWidget() is self.canvas
 
     @property
     def drawing_kind(self) -> str | None:
