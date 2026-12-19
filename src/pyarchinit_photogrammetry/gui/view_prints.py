@@ -650,12 +650,17 @@ class _Drawn:
     """An item of the scene as it goes on the print: in which place, how opaque, over which rows."""
 
     def __init__(self, item, to_paper: QTransform, k: float, text: float, raster, size: tuple[int, int], aside: float = 0.0):
-        """``aside``: pixels of the screen it is moved to the right."""
+        """``aside``: pixels of the screen between the point the item is at and the item: at its right, at its left when
+        there is no room there (where more of it shows when there is none at the left either)."""
         self.item, self.k, self.opacity, self.size = item, k, item.effectiveOpacity(), size
         m = item.deviceTransform(to_paper)  # on a screen of 96 dpi, where marks and labels have their size
         if isinstance(item, (QGraphicsSimpleTextItem, QGraphicsTextItem)) and item.font().pointSizeF() > 0:
             m = QTransform.fromScale(text, text) * m
         if aside:
+            rect, page = m.mapRect(item.boundingRect()), size[0] / k
+            at, right, left = rect.left(), page - rect.left() - aside, rect.left() - aside  # the point, the rooms
+            if 0 <= at <= page and rect.width() > right and (rect.width() <= left or left > right):
+                aside = -aside - rect.width()
             m = m * QTransform.fromTranslate(aside, 0.0)
         self.matrix = m * QTransform.fromScale(k, k)
         self.image = self.lines = self.outline = None
@@ -839,7 +844,7 @@ def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], 
     if view._detail_item is not None:  # the raster is read again where its reduced copy is
         tools.add(id(view._detail_item))
     under = raster if view.raster_opacity >= 1.0 else None
-    # the name of a point starts in its middle: on paper beside its dot, it can be read whole
+    # the name of a point starts in its middle: on paper beside its dot and inside the frame, it can be read whole
     beside = {id(label): item.boundingRect().right() + BESIDE / 25.4 * SCREEN_DPI
               for layer in view.layers.values() for item, label, _attrs in layer["features"]
               if label is not None and isinstance(item, QGraphicsEllipseItem)}

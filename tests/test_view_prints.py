@@ -490,6 +490,33 @@ def test_the_label_of_a_point_is_beside_its_dot(make_view, tmp_path, dpi):
     assert label.pos() == at and label.transform().isIdentity()  # on the screen as it was
 
 
+def test_a_label_without_room_at_the_right_is_at_the_left(make_view, tmp_path):
+    v = make_view(_write(tmp_path / "o.tif", _grey(400, 300, 255), from_origin(X0, Y0, 0.005, 0.005)))
+    v.add_point(X0 + 1.0, Y0 - 0.7, "#ff0000", "HH", layer="L")
+    v.set_layer_label_style("L", {"size": 18.0, "bold": True, "color": "#0000ff"})
+    wide = _sheet(v, 10, centre=(X0 + 1.0, Y0 - 0.6))
+    half = (ps.window(wide).x1 - ps.window(wide).x0) / 2
+    px = 25.4 / 96
+
+    def columns(dot, side):
+        """The blue columns, mm from the dot, when it is ``dot`` mm from the edge at that side."""
+        x = X0 + 1.0 - side * (half - dot / 100)
+        sheet = _sheet(v, 10, centre=(x, Y0 - 0.6))
+        img = _image(v, sheet, 300).astype(int)
+        blue = np.nonzero(((img[..., 2] > 128) & (img[..., 0] < 100) & (img[..., 1] < 100)).any(0))[0]
+        return _mm(blue[[0, -1]] - _at(sheet, 300, X0 + 1.0, 0)[0], 300)
+
+    first, last = columns(60.0, 1)
+    whole = last - first
+    assert first > 5 * px  # room at the right
+    for dot in (2.0, 8.0):
+        first, last = columns(dot, 1)
+        assert last < -5 * px - 0.3 and last - first == pytest.approx(whole, abs=0.2)
+    assert columns(2.0, -1)[0] > 5 * px  # at the left edge it stays at the right
+    v.layers["L"]["features"][0][1].setText("H" * 200)  # longer than both sides: where more of it shows
+    assert columns(30.0, 1)[1] < 0 < columns(30.0, -1)[0]
+
+
 def test_a_pale_label_on_the_white_paper_is_outlined(make_view, tmp_path):
     path = _write(tmp_path / "o.tif", _grey(400, 300, 90), from_origin(X0, Y0, 0.005, 0.005))
     v = make_view(path)
