@@ -9,6 +9,7 @@ ever written, nor the words of an error about it."""
 from __future__ import annotations
 
 import io
+import json
 import logging
 from dataclasses import dataclass
 
@@ -46,18 +47,24 @@ class Plates:
 
 
 def _name(entry) -> str:
-    """The name of a plate on one line; "" when it has none that is a text."""
+    """The name of a plate on one line, that any file can hold; "" when it has none that is a text."""
     name = entry.get("name") if isinstance(entry, dict) else None
-    return " ".join(name.split()) if isinstance(name, str) else ""
+    return " ".join(name.split()).encode("utf-8", "replace").decode("utf-8") if isinstance(name, str) else ""
+
+
+def hides_coordinates(document) -> bool:
+    """Whether a plate of the project hides its coordinates: the other pages of the report give those of the survey."""
+    return any(e["sheet"].get("show_coordinates") is False for e in print_plates.entries(document))
 
 
 def _open(document, entry: dict) -> tuple:
     """The sheet of a plate, its image and their resolution; ``ValueError`` or the like when it cannot be drawn."""
     if not isinstance(entry["sheet"].get("block") or {}, dict):
         raise ValueError("block")
-    sheet = print_plates.sheet_of(document, entry)
-    if not isinstance(sheet.show_coordinates, bool):  # whether they are hidden is not known
+    if not isinstance(entry["sheet"].get("show_coordinates"), bool):  # whether they are hidden is not known
         raise ValueError("show_coordinates")
+    json.dumps(entry["sheet"], ensure_ascii=False).encode("utf-8")  # half a character cannot be written in a PDF
+    sheet = print_plates.sheet_of(document, entry)
     dpi = entry.get("dpi")
     if isinstance(dpi, bool) or not isinstance(dpi, (int, float)) or not 1 <= dpi <= 2400:
         raise ValueError("dpi")  # taken for another one, the image would be at a false scale
@@ -138,4 +145,4 @@ def section(plates: Plates, w: Words, progress=None) -> Section:
     return out
 
 
-__all__ = ["LeftOut", "Plates", "choose", "draw", "section"]
+__all__ = ["LeftOut", "Plates", "choose", "draw", "hides_coordinates", "section"]

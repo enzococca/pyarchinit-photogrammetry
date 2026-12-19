@@ -3704,32 +3704,41 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       refresh=False, save=False)
 
     def generate_report(self) -> None:
+        from ..io.report_plates import hides_coordinates
+
         if not self._need_chunk(aligned=True):
             return
         path, _ = QFileDialog.getSaveFileName(self, "Report", self._last_dir() + "/report.html", "HTML (*.html)")
         if path:
-            ch, language, out = self.chunk, i18n.current(), []
+            ch, language, out, plates = self.chunk, i18n.current(), [], True
+            if hides_coordinates(self.doc):
+                answer = choice(self, "warning", "Report", tr(
+                    "Una tavola del progetto nasconde le coordinate, ma il rapporto scrive il sistema di riferimento e le "
+                    "coordinate del rilievo."), [tr("Con le tavole"), tr("Senza le tavole")], default=1)
+                if answer is None:
+                    return
+                plates = answer == 0
 
             def done(written):
                 self._tell_plates_left_out(out)
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(written)))
 
-            self.run_task("Report", lambda p: ch.generate_report(path, language=language, progress=p, plates=True,
+            self.run_task("Report", lambda p: ch.generate_report(path, language=language, progress=p, plates=plates,
                                                                  left_out=out), done, refresh=False, save=False)
 
     def _plates_field(self) -> Field:
         """The tick *Tavole* of the report: on when the project has some, else off with its reason."""
         from ..io import print_plates
+        from ..io.report_plates import hides_coordinates
 
         plates = print_plates.entries(self.doc)
         if not plates:
             return Field("plates", tr("Tavole"), False, enabled=False,
                          tip=tr("Il progetto non ha tavole: si aggiungono con File > Stampa vista..., «Aggiungi alle tavole»."))
         tip = tr("Le tavole del progetto dopo l'ultima pagina, nell'ordine della lista, ognuna sul suo foglio")
-        if any(e["sheet"].get("show_coordinates") is False for e in plates):
-            tip += ". " + tr("Attenzione: una tavola nasconde le coordinate, ma le altre pagine del rapporto scrivono il "
-                             "sistema di riferimento e le coordinate del rilievo.")
-        return Field("plates", tr("Tavole ({0})", len(plates)), True, tip=tip)
+        note = tr("Attenzione: una tavola nasconde le coordinate, ma le altre pagine del rapporto scrivono il sistema di "
+                  "riferimento e le coordinate del rilievo.") if hides_coordinates(self.doc) else ""
+        return Field("plates", tr("Tavole ({0})", len(plates)), True, tip=tip, note=note)
 
     def _tell_plates_left_out(self, plates: list) -> None:
         """The message for the plates a report could not take."""

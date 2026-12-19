@@ -17,6 +17,7 @@ The plates of the project (:mod:`.report_plates`) follow the last page, each on 
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +34,8 @@ MARGIN = 16.0
 FAMILY = "ppgsans"
 BODY, SMALL, TABLE = 9.0, 7.5, 7.6  # font sizes (points)
 MAX_FIGURE_HEIGHT = 150.0  # mm
+log = logging.getLogger("pyarchinit_photogrammetry")
+
 TOC_LINE = 5.4  # mm
 
 
@@ -57,24 +60,28 @@ def generate_pdf_report(target, path, language: str | None = None, chunks=None, 
     if chosen is not None and left_out is not None:
         left_out += chosen.left_out
     progress(0.8, "Writing the PDF")
-    out = write_pdf(report, path, chosen, progress.sub(0.8, 0.15))
-    progress(1.0, f"Report written: {out}")
+    out = write_pdf(report, path, chosen, progress.sub(0.8, 0.2))
+    log.info("Report written: %s", out)  # no call of progress: a cancel would come when the file is already the new one
     return out
 
 
 def write_pdf(report: Report, path, plates=None, progress=None) -> Path:
     """``report`` laid out as a PDF at ``path`` (written to a temporary file, then moved), with ``plates``
     (:class:`.report_plates.Plates`) at the end."""
+    from ..core.progress import as_progress
+
+    progress = as_progress(progress)
     fonts = font_files()
     first = _render(report, fonts, None, plates)
     pdf = _render(report, fonts, first.toc_pages, plates)
     if plates is not None and plates.entries:
-        pdf.draw_plates(progress)
+        pdf.draw_plates(progress.sub(0.0, 0.9))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     try:
         pdf.output(str(tmp))
+        progress(1.0)  # the last moment to cancel
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from ..archaeo.stratigraphy import US_TYPES
+from .icons import PALETTE
 from .i18n import NO_TRANSLATE, decimal_comma, engine, number, thousands_points, tr, translate
 
 
@@ -31,6 +32,7 @@ class Field:
     enabled: bool = True  # False: shown greyed out (the tip says why)
     # (name of another field, test of its value): enabled while the test holds, checked again as that field changes
     enabled_if: tuple | None = None
+    note: str = ""  # a warning always visible under the field
 
 
 class _ColorButton(QPushButton):
@@ -116,6 +118,11 @@ class ParamDialog(QDialog):
             w.setEnabled(f.enabled)
             form.addRow(f.label, w)
             self.widgets[f.name] = (f, w)
+            if f.note:
+                lab = QLabel(f.note)
+                lab.setWordWrap(True)
+                lab.setStyleSheet(f"color: {PALETTE['amber']};")
+                form.addRow(lab)
         for f, w in list(self.widgets.values()):
             if f.enabled_if:
                 self._follow(w, *f.enabled_if)

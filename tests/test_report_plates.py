@@ -176,6 +176,8 @@ BROKEN = {"un testo": lambda e: "un testo", "niente": lambda e: None, "senza fog
           "dpi": lambda e: {**e, "dpi": "tanti"}, "dpi infiniti": lambda e: {**e, "dpi": float("inf")},
           "dpi sotto zero": lambda e: {**e, "dpi": -3},
           "senza dpi": lambda e: {k: v for k, v in e.items() if k != "dpi"}, "immagine": lambda e: {**e, "image": "../../foto.jpg"},
+          "senza show_coordinates": lambda e: {**e, "sheet": {k: v for k, v in e["sheet"].items() if k != "show_coordinates"}},
+          "mezzo carattere": lambda e: {**e, "sheet": {**e["sheet"], "block": {**e["sheet"]["block"], "title": "a\ud800"}}},
           **{f"{k}={v!r}": (lambda e, k=k, v=v: {**e, "sheet": {**e["sheet"], k: v}}) for k, v in (
               ("paper", "B1"), ("paper", ["A4"]), ("scale", "x"), ("scale", None), ("centre", "qui"), ("block", [1]),
               ("legend", {"colours": 3}), ("kind", {}), ("transform", "abc"), ("show_coordinates", "no"))}}
@@ -206,6 +208,43 @@ def test_a_name_that_is_no_text(doc, tmp_path):
     doc.meta[pp.KEY][1]["name"] = "due\nrighe"
     pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf"))
     assert [m.title for _l, m in _marks(pdf.outline)][-3:] == ["1", "due righe", "Gamma"]
+
+
+def test_a_name_with_half_a_character(doc, tmp_path):
+    first, *_ = _three(doc)
+    doc.meta[pp.KEY][0]["name"] = "Alfa\ud800"
+    doc.meta[pp.KEY][1]["name"] = "Beta\ud800"
+    (pp.folder(doc) / first["image"]).unlink()
+    out = []
+    pdf = _read(generate_pdf_report(doc, tmp_path / "r.pdf", language="it", left_out=out))
+    assert [m.title for _l, m in _marks(pdf.outline)][-2:] == ["Beta?", "Gamma"] and "«Alfa?»" in _text(pdf.pages[0])
+    assert [p.name for p in out] == ["Alfa?"]
+    page = generate_report(doc, tmp_path / "r.html", language="it").read_text("utf-8")
+    assert "Beta? - A3, 1:50" in page and "«Alfa?»" in page
+
+
+@pytest.mark.parametrize("plates", [False, True])
+def test_cancelled_at_any_call_the_old_report_stays(doc, tmp_path, plates):
+    """Whatever the call a cancel comes at: said as cancelled, the file is the one of before."""
+    _add(doc, "Alfa")
+    calls = []
+    generate_pdf_report(doc, tmp_path / "prova.pdf", progress=lambda f, t: calls.append(f), plates=plates)
+    for at in range(max(len(calls) - 6, 0), len(calls)):
+        target, n = tmp_path / "r.pdf", []
+        target.write_bytes(b"di prima")
+
+        def stop(_fraction, _text):
+            n.append(1)
+            if len(n) == at + 1:
+                progress.cancel()
+
+        progress = Progress(stop)
+        try:
+            generate_pdf_report(doc, target, progress=progress, plates=plates)
+        except Cancelled:
+            assert target.read_bytes() == b"di prima"
+        else:
+            assert at == len(calls) - 1 and target.read_bytes() != b"di prima"
 
 
 def test_cancelled_in_the_plates_nothing_is_written(doc, tmp_path):
@@ -265,6 +304,22 @@ def test_the_command_takes_them_unless_told(doc, tmp_path):
     res = CliRunner().invoke(app, [*args, "--no-plates"])
     assert res.exit_code == 0, res.output
     assert "Alfa" not in res.output and _sizes(_read(pdf))[-1] == (210, 297) and "Tavole" not in html.read_text("utf-8")
+
+
+def test_the_command_says_that_the_report_has_coordinates_a_plate_hides(doc, tmp_path):
+    from typer.testing import CliRunner
+
+    from pyarchinit_photogrammetry.cli import app
+
+    _add(doc, "Alfa")
+    doc.save()
+    args = ["report", str(doc.path), "--html", str(tmp_path / "r.html")]
+    assert "coordinates" not in CliRunner().invoke(app, args).stderr
+    _add(doc, "Beta", show_coordinates=False)
+    doc.save()
+    res = CliRunner().invoke(app, args)
+    assert res.exit_code == 0 and "coordinates" in res.stderr and "--no-plates" in res.stderr and "Beta" not in res.stderr
+    assert "coordinates" not in CliRunner().invoke(app, [*args, "--no-plates"]).stderr
 
 
 # ---------------------------------------------------------------------------------------- the window
@@ -329,11 +384,52 @@ def test_the_tick_is_on_with_plates_and_the_message_names_those_left_out(window,
 
 
 def test_the_window_says_that_the_report_has_coordinates_a_plate_hides(window, doc, monkeypatch):
+    from PySide6.QtWidgets import QLabel
+
+    from pyarchinit_photogrammetry.gui import main_window as mwmod
+
+    said = []
+
+    def ask(parent, title, fields, intro=""):
+        dialog = mwmod.ParamDialog(title, fields, parent, intro)
+        said.append([lab.text() for lab in dialog.findChildren(QLabel) if "coordinate" in lab.text() and not lab.isHidden()])
+
+    monkeypatch.setattr(mwmod.ParamDialog, "ask", ask)
     _add(doc, "Alfa")
-    seen = _field(monkeypatch)
     window.generate_pdf_report()
-    window.runner.wait()
     _add(doc, "Beta", show_coordinates=False)
     window.generate_pdf_report()
-    window.runner.wait()
-    assert "coordinate" not in seen[0].tip and "coordinate" in seen[1].tip
+    assert said[0] == [] and len(said[1]) == 1 and "nasconde le coordinate" in said[1][0]
+
+
+def test_the_html_asks_about_the_coordinates_a_plate_hides(window, doc, monkeypatch, tmp_path):
+    from pyarchinit_photogrammetry.gui import dialogs
+    from pyarchinit_photogrammetry.gui import main_window as mwmod
+
+    asked, answers = [], []
+
+    def choice(parent, kind, title, text, options, default=0, cancel="Annulla"):
+        asked.append((text, options, default))
+        return answers.pop(0)
+
+    monkeypatch.setattr(dialogs, "choice", choice)
+    monkeypatch.setattr(mwmod, "choice", choice)
+    monkeypatch.setattr(mwmod.MainWindow, "_need_chunk", lambda self, *a, **k: True)
+    window.path = tmp_path / "r.html"
+
+    def written():
+        window.path.unlink(missing_ok=True)
+        window.generate_report()
+        window.runner.wait()
+        return window.path.read_text("utf-8") if window.path.exists() else None
+
+    _add(doc, "Alfa")
+    assert "Alfa - A4" in written() and not asked
+    _add(doc, "Beta", show_coordinates=False)
+    answers[:] = [0, 1, None]
+    assert "Beta - A4" in written()
+    text, options, default = asked[0]
+    assert "coordinate" in text and len(options) == 2 and default == 1  # Enter leaves the plates out
+    page = written()
+    assert "Alfa" not in page and "Beta" not in page
+    assert written() is None and len(asked) == 3

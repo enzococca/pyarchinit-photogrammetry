@@ -2417,6 +2417,7 @@ def report(project: Path,
     products with their figures, multispectral and thermal products, measuring points, and the plates of the project."""
     from .io.pdf_report import generate_pdf_report
     from .io.report import generate_report
+    from .io.report_plates import hides_coordinates
 
     language = _language(lang)
     doc = Document.open(project)
@@ -2430,6 +2431,9 @@ def report(project: Path,
         chunks = [found]
     if pdf is None and html is None:
         pdf = project.with_name(project.stem + "_report.pdf")
+    if plates and hides_coordinates(doc):
+        typer.echo("a plate hides its coordinates, but the other pages of the report give the coordinate system and the "
+                   "coordinates of the survey: --no-plates leaves the plates out", err=True)
     out: list = []
     if pdf is not None:
         typer.echo(str(generate_pdf_report(doc, pdf, language=language, chunks=chunks, title=title,
