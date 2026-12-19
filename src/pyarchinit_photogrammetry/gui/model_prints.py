@@ -154,12 +154,22 @@ def _seen(sd, plane: _Plane) -> tuple[float, float]:
     return tuple(float(v) for v in np.maximum(found, limits * 1e-3))
 
 
-def _title(view) -> str:
+def title_of(view, kind: str, forward, known: bool) -> str:
+    """What the view is, for the title of a plate: from where it looks (``forward``, the side only where the north is
+    ``known``), or the name of the file or of the version shown."""
     if view.paths:
         return view.version_label.text()
-    from .model_view import VIEW_LABELS
-
-    return tr(VIEW_LABELS.get(view.kind, view.kind or ""))
+    if kind == "perspective":
+        return tr("Prospettiva")
+    if kind == "plan":
+        return tr("Vista dall'alto")
+    if kind != "elevation":
+        return tr("Assonometria")
+    if not known:
+        return tr("Vista di lato")
+    sides = (tr("Vista da nord"), tr("Vista da nord-est"), tr("Vista da est"), tr("Vista da sud-est"), tr("Vista da sud"),
+             tr("Vista da sud-ovest"), tr("Vista da ovest"), tr("Vista da nord-ovest"))
+    return sides[round(math.degrees(math.atan2(-forward[0], -forward[1])) / 45.0) % 8]
 
 
 def shown_model(view) -> Shown | None:
@@ -186,7 +196,8 @@ def shown_model(view) -> Shown | None:
     unit = 1.0 / system.metres(*at[:2])[0] if system.known else 1.0
     tr_ = (R[0][0] * unit, 0.0, 0.0, R[0][1] * unit, 0.0, 0.0) if kind == "plan" else (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     plane = _Plane(tr_, R[0], -R[1], R[2], middle, unit, cam, size, offset)
-    base = Shown(kind, None, (0.0, 0.0), None, None, own.name, own.known, _title(view), None, kind in ("plan", "elevation"),
+    base = Shown(kind, None, (0.0, 0.0), None, None, own.name, own.known, title_of(view, kind, R[2], own.known),
+                 None, kind in ("plan", "elevation"),
                  refused, _legend(view), view.canvas.vertical_exaggeration(), False, view.chunk.crs, plane, system)
     if kind == "perspective":
         return base
@@ -621,7 +632,8 @@ class _VtkScene:
         return out
 
     def close(self) -> None:
-        _STAGE.leave(self)
+        if _STAGE is not None:  # Python ends with a print open: the module is emptied already
+            _STAGE.leave(self)
         self.copies = []
 
 
@@ -870,4 +882,4 @@ def _strips(drawn, frame: _Frame, size: tuple, k: float, over: _Over | None, row
         drawn.close()
 
 
-__all__ = ["kind_of", "north_of", "shown_model", "model_source"]
+__all__ = ["kind_of", "north_of", "shown_model", "title_of", "model_source"]

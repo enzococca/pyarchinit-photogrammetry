@@ -98,7 +98,8 @@ def model(qapp, monkeypatch):
         faces = np.vstack([np.column_stack([q.ravel() for q in t]) for t in ((a, b, c), (b, d, c))])
         sd = SceneData(np.array([X0, Y0, 100.0]), mesh_vertices=xyz, mesh_faces=faces,
                        mesh_colors=np.full((n, 3), 120, np.uint8), kind="model")
-    v.chunk = SimpleNamespace(crs=UTM, meta={}, label="Saggio 1", markers=[], is_local=False)
+    v.chunk = SimpleNamespace(crs=UTM, meta={}, label="Saggio 1", markers=[], is_local=False,
+                              product_path=lambda *_a: None)
     v.kind = sd.kind
     v.base_sd = v.sd = sd
     v.canvas.set_scene(sd)
@@ -340,9 +341,15 @@ def test_an_elevation_out_of_metres_is_printed_without_a_scale(make, doc, plan, 
 
 
 def test_a_coarse_raster_is_said(make, doc, plan):
+    from pyarchinit_photogrammetry.gui.icons import PALETTE
+
     dlg = make(doc, _plan(plan))
     dlg.set_scale(10)
-    assert dlg.resolution_note.text() and "300" in dlg.resolution_note.text()
+    assert dlg.source.shown.paper_dpi(10) < 150  # 2 cm a pixel: 13 dots per inch
+    text, style = dlg.resolution_note.text(), dlg.resolution_note.styleSheet()
+    assert PALETTE["amber"] in style and "1:200" in text
+    dlg.set_scale(200)  # the one it proposes: 254 dots per inch
+    assert "254" in dlg.resolution_note.text() and PALETTE["grey"] in dlg.resolution_note.styleSheet()
     dlg.set_scale(1000)
     assert not dlg.resolution_note.text()
 
@@ -654,19 +661,171 @@ def test_a_project_never_saved(make, plan, asked, tmp_path, monkeypatch):
     assert dlg.add_plate() and d.path is not None and len(pp.entries(d)) == 1
 
 
+def _bad(doc):
+    """Three plates of which the second holds a wrong scale, and something that is no plate."""
+    doc.meta[pp.KEY][1]["sheet"]["scale"] = "1:50"
+    doc.meta[pp.KEY].append("boh")
+
+
+def test_bad_plates_do_not_stop_the_window(make, doc, plan, monkeypatch, tmp_path):
+    _three(make, doc, plan)
+    _bad(doc)
+    doc.meta[pp.KEY][2]["dpi"] = None
+    dlg = make(doc, _plan(plan))
+    assert [dlg.plates.item(i).text().split("\n")[0] for i in range(dlg.plates.count())] == ["1. Prima", "3. Terza"]
+    assert dlg.plates_bad.text() == "2 tavole non leggibili da questa versione."
+    dlg.tabs.setCurrentIndex(1)
+    dlg._plate_chosen(1)
+    assert dlg.plate_page.pixmap is not None and not dlg.plate_page.text
+    dlg.plates.setCurrentRow(1)
+    dlg.move_plate(-1)
+    assert len(doc.meta[pp.KEY]) == 4 and "boh" in doc.meta[pp.KEY]  # kept for the version that reads them
+
+
+def test_a_plate_of_unsure_scale_is_said_and_not_printed(make, doc, plan, monkeypatch, tmp_path, asked):
+    _three(make, doc, plan)
+    doc.meta[pp.KEY][1]["dpi"] = 999
+    dlg = make(doc, _plan(plan))
+    dlg.tabs.setCurrentIndex(1)
+    dlg._plate_chosen(1)
+    assert dlg.plates.count() == 3 and dlg.plate_page.pixmap is None and "la scala non sarebbe" in dlg.plate_page.text
+    _to(monkeypatch, tmp_path / "t.pdf")
+    assert dlg.save_plates() is None and "2. Seconda: " in asked[0] and "la scala non sarebbe" in asked[0]
+
+
+def test_a_wrong_title_block_does_not_stop_the_window(make, doc, plan):
+    doc.meta[pp.BLOCK] = {"logos": 4, "author": ["x"], "paper": "A9", "language": "zz"}
+    dlg = make(doc, _plan(plan))
+    assert dlg.logos == [] and dlg.fields["author"].text() == "" and dlg.paper.currentData() == "A4"
+
+
+def test_save_all_without_the_bad_ones(make, doc, plan, monkeypatch, tmp_path, asked, said):
+    pypdf = pytest.importorskip("pypdf")
+    dlg = _three(make, doc, plan)
+    (pp.folder(doc) / pp.entries(doc)[1]["image"]).unlink()
+    _to(monkeypatch, tmp_path / "t.pdf")
+    assert dlg.save_plates() is None and "2. Seconda" in asked[0] and not (tmp_path / "t.pdf").exists()
+    asked.answers = [0]
+    assert dlg.save_plates() and len(pypdf.PdfReader(str(tmp_path / "t.pdf")).pages) == 2
+    for e in pp.entries(doc):
+        (pp.folder(doc) / e["image"]).unlink(missing_ok=True)
+    assert dlg.save_plates() is None and "1. Prima" in said[-1] and "3. Terza" in said[-1]
+
+
+def test_a_list_of_another_version_is_said(make, doc, plan, said):
+    doc.meta[pp.KEY] = {"x": 1}
+    dlg = make(doc, _plan(plan))
+    assert dlg.add_plate() is None and "elenco delle tavole" in said[0] and doc.meta[pp.KEY] == {"x": 1}
+
+
+def test_logos_of_a_project_never_saved_are_not_lost_in_silence(make, plan, asked, tmp_path, monkeypatch):
+    d = ppg.Document()
+    d.add_chunk("Saggio 1")
+    Image.new("RGB", (60, 30), (10, 90, 160)).save(tmp_path / "l.png")
+    dlg = make(d, _plan(plan), save=lambda: d.save(tmp_path / "nuovo.ppg"))
+    dlg.add_logo(tmp_path / "l.png")
+    dlg.dpi.setCurrentIndex(0)
+    _to(monkeypatch, tmp_path / "a.pdf")
+    assert dlg.save_file(".pdf") and "loghi" in dlg.said.text()
+    asked.answers = [0]  # remember; then: save the project? no
+    dlg.reject()
+    assert len(asked) == 2 and dlg.isVisible() and d.path is None
+    asked.answers = [0, 0]
+    dlg.reject()
+    assert not dlg.isVisible() and pp.block(d)["logos"] == dlg.logos and (pp.folder(d) / dlg.logos[0]).exists()
+
+
+@pytest.mark.parametrize("forward, up, it, en", [
+    ((0, 0, -1), (0, 1, 0), "Vista dall'alto", "View from above"), ((0, 1, 0), (0, 0, 1), "Vista da sud", "View from the south"),
+    ((-1, 0, 0), (0, 0, 1), "Vista da est", "View from the east"), ((0, -1, 0), (0, 0, 1), "Vista da nord", "View from the north"),
+    ((1, 1, 0), (0, 0, 1), "Vista da sud-ovest", "View from the south-west"), ((1, 1, -1), (0, 0, 1), "Assonometria", "Axonometric view")])
+def test_the_title_of_a_3d_view(make, doc, model, forward, up, it, en):
+    from pyarchinit_photogrammetry.gui.scene import OrbitCamera
+
+    cam = model.canvas.get_cam()
+    cam.ortho, cam.R = True, OrbitCamera.looking(np.asarray(forward, float), np.asarray(up, float))
+    model.canvas._put_cam(cam)
+    dlg = make(doc, _model(model))
+    assert dlg.fields["title"].text() == f"Saggio 1 - {it}"
+    dlg.language.setCurrentIndex(dlg.language.findData("en"))
+    assert dlg.fields["title"].text() == f"Saggio 1 - {en}"
+
+
+def test_the_title_of_a_perspective_and_of_a_local_side(make, doc, model):
+    from pyarchinit_photogrammetry.gui.scene import OrbitCamera
+
+    cam = model.canvas.get_cam()
+    cam.ortho, cam.R = True, OrbitCamera.looking(np.array([0.0, 1, 0]), np.array([0.0, 0, 1]))
+    model.canvas._put_cam(cam)
+    model.chunk.crs = "LOCAL"
+    assert make(doc, _model(model)).fields["title"].text() == "Saggio 1 - Vista di lato"  # its north is not known
+    model.set_ortho(False, save=False)
+    assert make(doc, _model(model)).fields["title"].text() == "Saggio 1 - Prospettiva"
+
+
+def _right(canvas, *points):
+    """The right button pressed at the first of ``points``, moved to the others and released at the last."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    right, none = Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
+
+    def event(kind, p, b, bs):
+        at = QPointF(*p)
+        return QMouseEvent(kind, at, canvas.mapToGlobal(at), b, bs, Qt.KeyboardModifier.NoModifier)
+
+    canvas.mousePressEvent(event(QMouseEvent.Type.MouseButtonPress, points[0], right, right))
+    for p in points[1:]:
+        canvas.mouseMoveEvent(event(QMouseEvent.Type.MouseMove, p, none, right))
+    canvas.mouseReleaseEvent(event(QMouseEvent.Type.MouseButtonRelease, points[-1], right, none))
+
+
+def test_a_right_click_is_no_drag_and_a_drag_is_no_click(model):
+    canvas, asked = model.canvas, []
+    canvas.menu_requested.connect(asked.append)
+    at = np.array(canvas.get_cam().target)
+    _right(canvas, (100, 100), (102, 101))
+    assert len(asked) == 1 and (canvas.get_cam().target == at).all()  # a hand that trembles moves nothing
+    _right(canvas, (100, 100), (180, 100), (101, 100))  # away and back
+    assert len(asked) == 1
+    _right(canvas, (100, 100), (160, 100))
+    assert len(asked) == 1 and not np.allclose(canvas.get_cam().target, at)
+
+
+@pytest.mark.parametrize("how", ["drawing", "measure", "selection"])
+def test_no_menu_while_something_is_being_done(model, how):
+    asked = []
+    model.canvas.menu_requested.connect(asked.append)
+    if how == "drawing":
+        model.start_drawing("line")
+    elif how == "measure":
+        model.start_measure("line")
+    else:
+        model.start_lasso()
+    _right(model.canvas, (100, 100))
+    assert not asked
+
+
 # ---------------------------------------------------------------------------------------------------- how it looks
 @pytest.mark.parametrize("factor", [1.0, 1.3, 1.6])
 @pytest.mark.parametrize("language", ["it", "en"])
-def test_nothing_is_cut(make, doc, plan, qapp, factor, language):
+def test_nothing_is_cut(make, doc, plan, qapp, tmp_path, factor, language):
     from PySide6.QtWidgets import QAbstractButton, QLabel
+
+    from pyarchinit_photogrammetry.gui import theme
 
     font = qapp.font()
     larger = qapp.font()
     larger.setPointSizeF(font.pointSizeF() * factor)
     i18n.set_current(language)
+    style, palette = qapp.styleSheet(), qapp.palette()
+    theme.apply(qapp, "light")
     qapp.setFont(larger)
     try:
         dlg = make(doc, _plan(plan, "LOCAL"))
+        Image.new("RGB", (900, 300), (10, 90, 160)).save(tmp_path / "largo.png")
+        for _ in range(3):
+            dlg.add_logo(tmp_path / "largo.png")
         dlg.hide_box.click()
         dlg.resize(1280, 760)
         _wait(qapp, dlg)
@@ -674,6 +833,13 @@ def test_nothing_is_cut(make, doc, plan, qapp, factor, language):
         assert dlg.page.width() >= 320 and dlg.page.height() >= 280
         inner = dlg.column.widget()
         assert inner.width() <= dlg.column.viewport().width()
+        assert len(dlg.logos) == 3
+        right = dlg.column.viewport().mapToGlobal(dlg.column.viewport().rect().topRight()).x()
+        logos = [b for b in inner.findChildren(QAbstractButton) if not b.icon().isNull() and not b.text()
+                 and b.isVisible()]  # not those taken away, deleted later
+        for w in (dlg.b_fit, dlg.b_logo, *logos):
+            assert w.mapToGlobal(w.rect().topRight()).x() <= right, w.text()
+        assert len(logos) == 3
         for w in inner.findChildren(QAbstractButton) + inner.findChildren(QLabel):
             if not w.isVisible() or not w.text():
                 continue
@@ -683,6 +849,8 @@ def test_nothing_is_cut(make, doc, plan, qapp, factor, language):
             else:
                 assert w.width() >= w.minimumSizeHint().width(), w.text()
     finally:
+        qapp.setStyleSheet(style)
+        qapp.setPalette(palette)
         qapp.setFont(font)
         i18n.set_current("it")
 

@@ -101,6 +101,30 @@ class _TrackballCanvas:
     def view_size(self) -> tuple[int, int]:
         return max(self.width(), 1), max(self.height(), 1)
 
+    # the right button: a click asks for the menu, a drag pans; which one is known at the first movement larger than
+    # that of a hand pressing a button
+    menu_allowed = staticmethod(lambda: True)  # the view says when nothing else is being done (ModelView)
+    _right_from = None  # where it was pressed, until it is a drag
+
+    def _right_pressed(self, x: float, y: float) -> None:
+        self._right_from = (x, y)
+
+    def _right_is_click(self, x: float, y: float) -> bool:
+        """Whether the right button, down, may still be a click at (x, y); when it is no more, the drag begins."""
+        if self._right_from is None:
+            return False
+        x0, y0 = self._right_from
+        if abs(x - x0) + abs(y - y0) < QApplication.startDragDistance():
+            return True
+        self._right_from = None
+        self.trackball.press(x0, y0, "pan")
+        return False
+
+    def _right_released(self, x: float, y: float) -> bool:
+        """Whether it was a click, and the menu can be shown."""
+        click, self._right_from = self._right_is_click(x, y), None
+        return click and bool(self.menu_allowed())
+
     def set_ortho(self, on: bool) -> None:
         """The orthographic (parallel) projection, or the perspective one: what is at the distance of the middle
         of the view keeps its size, so the view does not jump. A photo looked through stays in perspective (it is
@@ -706,10 +730,13 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
     def mousePressEvent(self, ev) -> None:
         pos = ev.position()
         self._last = pos
-        self._right = pos if ev.button() == Qt.MouseButton.RightButton else None
-        rotate = ev.button() == Qt.MouseButton.LeftButton and not (
-            ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        self.trackball.press(pos.x(), pos.y(), "rotate" if rotate else "pan")
+        self._right_from = None
+        if ev.button() == Qt.MouseButton.RightButton:
+            self._right_pressed(pos.x(), pos.y())
+        else:
+            rotate = ev.button() == Qt.MouseButton.LeftButton and not (
+                ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            self.trackball.press(pos.x(), pos.y(), "rotate" if rotate else "pan")
         self._dragging = True
 
     def mouseMoveEvent(self, ev) -> None:
@@ -718,15 +745,15 @@ class SoftwareCanvas(_TrackballCanvas, QWidget):
             self._mouse_seen(pos.x(), pos.y())
             return
         self._last = pos
-        self.trackball.move(pos.x(), pos.y())
+        if not self._right_is_click(pos.x(), pos.y()):
+            self.trackball.move(pos.x(), pos.y())
 
     def mouseReleaseEvent(self, ev) -> None:
         self._last = None
+        click = ev.button() == Qt.MouseButton.RightButton and self._right_released(ev.position().x(), ev.position().y())
         self.trackball.release()
         self._full_timer.start(120)
-        start, self._right = getattr(self, "_right", None), None
-        if start is not None and ev.button() == Qt.MouseButton.RightButton and \
-                (ev.position() - start).manhattanLength() < QApplication.startDragDistance():
+        if click:
             self.menu_requested.emit(ev.globalPosition().toPoint())
 
     def mouseDoubleClickEvent(self, ev) -> None:
@@ -846,25 +873,24 @@ def _trackball_style(canvas):
         def _pan(self, _obj, _ev):
             canvas.trackball.press(*self._xy(), "pan")
 
-        def _right(self, obj, ev):
-            self._from = self._xy()
-            self._pan(obj, ev)
+        def _right(self, _obj, _ev):
+            canvas._right_pressed(*self._xy())
 
         def _up(self, _obj, _ev):
             canvas.trackball.release()
             canvas.redraw()
 
         def _right_up(self, obj, ev):
-            self._up(obj, ev)
-            start, self._from = getattr(self, "_from", None), None
             x, y = self._xy()
-            if start is not None and abs(x - start[0]) + abs(y - start[1]) < QApplication.startDragDistance():
+            click = canvas._right_released(x, y)
+            self._up(obj, ev)
+            if click:
                 where = canvas.mapToGlobal(QPoint(int(x), int(y)))  # shown once the event of VTK is over
                 QTimer.singleShot(0, canvas, lambda: canvas.menu_requested.emit(where))
 
         def _move(self, _obj, _ev):
             x, y = self._xy()
-            if not canvas.trackball.move(x, y):
+            if not canvas._right_is_click(x, y) and not canvas.trackball.move(x, y):
                 canvas._mouse_seen(x, y)
 
         def _wheel(self, _obj, ev):
@@ -2063,6 +2089,7 @@ class ModelView(QWidget, LookThrough):
         b_top.clicked.connect(lambda: self.canvas.top_view())
         self.b_center.clicked.connect(lambda: self.canvas.centre_on_pivot())
         self.canvas.pivot_requested.connect(self._pivot_at)
+        self.canvas.menu_allowed = self._idle
         self.canvas.ortho_key.connect(self.a_ortho.toggle)
         self._init_look()
         for part in self.look_parts:
@@ -2955,6 +2982,11 @@ class ModelView(QWidget, LookThrough):
             QTimer.singleShot(0, self._look_resized)
         if getattr(self, "editor", None) is not None and self.stack.currentWidget() is self.editor:
             self.stack.setCurrentWidget(self.canvas)  # the frozen frame and its handles are of the old size
+
+    def _idle(self) -> bool:
+        """Whether nothing is being drawn, measured or selected on the view: the right click asks for its menu."""
+        return self._draw_kind is None and not getattr(self, "_select_on", False) and \
+            self.stack.currentWidget() is self.canvas
 
     @property
     def drawing_kind(self) -> str | None:

@@ -890,3 +890,15 @@ def test_the_program_lives_through_its_prints_and_ends(qapp, tmp_path, how):
     done = subprocess.run([sys.executable, str(script), how], env={**os.environ, "PPG_RENDERER": "vtk", "PYTHONPATH": path},
                           capture_output=True, text=True, timeout=120)
     assert done.returncode == 0 and "the end" in done.stdout, done.stderr[-2000:]
+
+
+def test_a_print_left_open_closes_when_the_module_is_emptied(monkeypatch):
+    """At the end of Python the names of a module are None before the prints still open are closed."""
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.gui import model_prints as mp
+
+    monkeypatch.setattr(mp, "_STAGE", None)
+    scene = SimpleNamespace(copies=[1])
+    mp._VtkScene.close(scene)
+    assert scene.copies == []

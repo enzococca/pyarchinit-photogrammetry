@@ -41,6 +41,8 @@ ROWS = 96  # rows of a strip of the preview
 BUDGET = 0.03  # seconds of drawing between two looks at the events
 FINER = 2.0  # pixels of the preview in one of an ordinary screen: its small texts can be read
 DPI = (150, 200, 300)
+SHARP = 150  # dots per inch of a raster under which its pixels are seen on paper
+LOGO_ICON = QSize(52, 30)
 LADDER = (1, 2, 5, *print_sheet.SCALES, *(f * p for p in (1000, 10_000, 100_000) for f in (2, 5, 10)))
 GRID, NORTH, LEGEND, MARKERS = "grid", "north", "legend", "markers"
 
@@ -75,10 +77,13 @@ class PlanSource:
     def title(self) -> str:
         from .image_views import RASTER_TITLES
 
+        generic = RASTER_TITLES.get(self.view.kind, "Raster")
         if self.elevation is not None:
             name = self.elevation.get("name") or ""
             return tr("Sezione «{0}»", name) if self.elevation.get("kind") == "section" else tr("Prospetto «{0}»", name)
-        return self.shown.title or tr(RASTER_TITLES.get(self.view.kind, "Raster"))
+        # what the view calls a raster without a name of its own, in the language asked for now
+        plain = self.shown.title in ("", generic, i18n.catalog().get(generic))
+        return tr(generic) if plain else self.shown.title
 
 
 class ModelSource:
@@ -97,7 +102,8 @@ class ModelSource:
         return model_prints.model_source(self.view, sheet, dpi, shown=shown, markers=markers, strip=strip)
 
     def title(self) -> str:
-        return self.shown.title
+        plane = self.shown._view
+        return model_prints.title_of(self.view, self.shown.kind, plane.forward, self.shown.crs_known)
 
 
 # ------------------------------------------------------------------------------------------------ small parts
@@ -488,12 +494,12 @@ class PrintDialog(QDialog):
             self._row(title, e)
         self._propose()
         self._row(tr("Lingua della tavola:"), self.language)
-        box = QWidget()
-        self._logo_row = QHBoxLayout(box)
-        self._logo_row.setContentsMargins(0, 0, 0, 0)
-        self._row(tr("Loghi:"), box)
         self.b_logo = self._button("add", tr("Aggiungi un logo..."), self.choose_logo)
-        self._grid.addWidget(self.b_logo, self._grid.rowCount(), 1)
+        self._row(tr("Loghi:"), self.b_logo)
+        box = QWidget()
+        self._logo_row = QHBoxLayout(box)  # under them, the whole column: three wide ones stay in it
+        self._logo_row.setContentsMargins(0, 0, 0, 0)
+        self._wide(box)
         self.logos = list(kept["logos"])
         self._show_logos()
 
@@ -535,7 +541,7 @@ class PrintDialog(QDialog):
             reader = QImageReader(str(self.logo_path(name)))
             size = reader.size()
             if size.isValid():
-                reader.setScaledSize(size.scaled(QSize(64, 34), Qt.AspectRatioMode.KeepAspectRatio))
+                reader.setScaledSize(size.scaled(LOGO_ICON, Qt.AspectRatioMode.KeepAspectRatio))
             image = reader.read()
             if image.isNull():
                 b.setText("?")
@@ -546,7 +552,7 @@ class PrintDialog(QDialog):
                 b.setToolTip(tr("Clic per togliere il logo"))
             self._logo_row.addWidget(b)
         if not self.logos:
-            self._logo_row.addWidget(_note(tr("nessun logo")))
+            self._logo_row.addWidget(_note(tr("nessun logo")), 1)
         self._logo_row.addStretch(1)
         full = len(self.logos) >= print_plates.LOGOS
         self.b_logo.setEnabled(not full)
@@ -695,10 +701,7 @@ class PrintDialog(QDialog):
                                      scale_text(self.scale)), "red")
         else:
             _put(self.scale_note, tr("In scala sul piano della vista.") if s.kind == "ortho3d" else "")
-        have, want = s.paper_dpi(self.scale) if self.scaled else None, self.dpi.currentData()
-        _put(self.resolution_note, tr("A questa scala il raster ha {0} punti per pollice, meno dei {1} della stampa: si vedrà "
-                                      "meno nitido.", number(have), want) if have is not None and have < want * 0.98 else "",
-             "amber")
+        self._say_resolution()
         for key, tick in self.ticks.items():
             why = self.why_not(key)
             tick.setVisible(key != MARKERS or self.source.markers is not None)
@@ -717,6 +720,36 @@ class PrintDialog(QDialog):
             said += " " + tr("I testi scritti da te (titolo, nomi, etichette) restano come sono: controllali.")
         _put(self.hide_note, said)
         self.fields["heights"].setEnabled(not self.hide_box.isChecked())
+
+    def _say_resolution(self) -> None:
+        """What the raster gives at this scale: nothing to say when it is enough for the print, a fact down to
+        :data:`SHARP` dots per inch, under them a warning with the scale that would be sharp and its paper."""
+        have, want = self.shown.paper_dpi(self.scale) if self.scaled else None, self.dpi.currentData()
+        if have is None or have >= want * 0.98:
+            _put(self.resolution_note, "")
+            return
+        if round(have) >= SHARP:
+            _put(self.resolution_note, tr("A questa scala il raster ha {0} punti per pollice, la stampa {1}.", number(have),
+                                          want))
+            return
+        text = tr("Il raster ha solo {0} punti per pollice: a questa scala si vedrà sgranato.", number(have))
+        least = self.scale * SHARP / have
+        sharp = next((v for v in LADDER if v >= least * 0.998 and v >= print_sheet.SCALES[0]), None)
+        if sharp is not None:
+            papers = list(print_sheet.PAPERS)
+            paper = next((p for p in papers[:papers.index(self.paper.currentData())] if self._holds(p, sharp)), None)
+            text += " " + (tr("Nitido da {0}, dove basta un foglio {1}.", scale_text(sharp), paper) if paper else
+                           tr("Nitido da {0}.", scale_text(sharp)))
+        _put(self.resolution_note, text, "amber")
+
+    def _holds(self, paper: str, scale: float) -> bool:
+        """Whether all that the view shows is on ``paper`` at ``scale``."""
+        w = self.source.shown.window
+        try:
+            return print_sheet.propose_scale(w.x1 - w.x0, w.y1 - w.y0, paper, bool(self.orientation.currentData()),
+                                             self.sheet()) <= scale
+        except ValueError:
+            return False
 
     def sheet(self) -> print_sheet.Sheet:
         """The plate as the window says it."""
@@ -905,16 +938,19 @@ class PrintDialog(QDialog):
         out = self._run(tr("Stampa vista"),
                         lambda p: print_sheet.write([sheet], (self._strips(sheet, dpi) for _ in (0,)), path, dpi, p))
         if out is not None:
-            self.remember()
-            self._say(tr("Salvata: {0}", path.name), path)
+            kept = self.remember()
+            said = tr("Salvata: {0}", path.name)
+            if not kept:
+                said += " - " + tr("i loghi non restano nel progetto finché non lo salvi")
+            self._say(said, path)
         return out
 
-    def _has_folder(self) -> bool:
-        """Whether the project has a place for the plates: one never saved is offered to be."""
+    def _has_folder(self, why: str = "") -> bool:
+        """Whether the project has a place for the plates and the logos: one never saved is offered to be."""
         if self.document.path is None:
-            if choice(self, "question", tr("Stampa vista"),
-                      tr("Il progetto non è ancora salvato. Le tavole si tengono accanto al progetto: salvalo prima di "
-                         "aggiungerne una."), [tr("Salva il progetto")]) is None:
+            why = why or tr("Il progetto non è ancora salvato. Le tavole si tengono accanto al progetto: salvalo prima di "
+                            "aggiungerne una.")
+            if choice(self, "question", tr("Stampa vista"), why, [tr("Salva il progetto")]) is None:
                 return False
             try:
                 if self.save is not None:
@@ -953,20 +989,22 @@ class PrintDialog(QDialog):
         return {"author": self.fields["author"].text().strip(), "institution": self.fields["institution"].text().strip(),
                 "logos": list(self.logos), "language": self.language.currentData(), "paper": self.paper.currentData()}
 
-    def remember(self) -> None:
-        """Author, institution, logos, language and paper kept in the project, for the next plate."""
-        block = self._block()
-        if block == {**dict.fromkeys(block, ""), **print_plates.block(self.document)}:
-            return
+    def remember(self) -> bool:
+        """Author, institution, logos, language and paper kept in the project, for the next plate. False when the logos are
+        not: a project never saved has no folder for them."""
+        block, kept = self._block(), True
         if self.document.path is None and any(n in self._new for n in self.logos):
-            block["logos"] = []  # there is no folder for them yet
+            block["logos"], kept = [], False
+        if block == {**dict.fromkeys(block, ""), **print_plates.block(self.document)}:
+            return kept
         try:
             print_plates.copy_logos([n for n in block["logos"] if n in self._new], self.work, self.document)
         except OSError as exc:
             message(self, "warning", tr("Stampa vista"), tr("I loghi non sono stati copiati nel progetto: {0}", reason(exc)))
-            return
+            return kept
         self.document.meta[print_plates.BLOCK] = block
         self.modified()
+        return kept
 
     # -------------------------------------------------------------- the plates of the project
     def _plates_tab(self) -> QWidget:
@@ -981,6 +1019,8 @@ class PrintDialog(QDialog):
         left.addWidget(self.plates, 1)
         self.plates_note = _note()
         left.addWidget(self.plates_note)
+        self.plates_bad = _note("", True)
+        left.addWidget(self.plates_bad)
         grid = QGridLayout()
         self.b_up = self._button(None, tr("Su"), lambda: self.move_plate(-1))
         self.b_down = self._button(None, tr("Giù"), lambda: self.move_plate(1))
@@ -1024,11 +1064,14 @@ class PrintDialog(QDialog):
         row = min(max(row, 0), len(plates) - 1)
         self.plates.blockSignals(True)
         self.plates.clear()
-        self.plates.addItems([self._line(n, e) for n, e in enumerate(plates, 1)])
+        self.plates.addItems([self._line(print_plates.number_of(self.document, e), e) for e in plates])
         self.plates.setCurrentRow(row)
         self.plates.blockSignals(False)
         self.plates_note.setText(tr("Le tavole sono documenti del giorno in cui sono state fatte: non cambiano con il rilievo.")
                                  if plates else tr("Ancora nessuna: «Aggiungi alle tavole» ne tiene una nel progetto."))
+        bad = print_plates.unreadable(self.document)
+        _put(self.plates_bad, tr("Una tavola non leggibile da questa versione.") if bad == 1 else
+             tr("{0} tavole non leggibili da questa versione.", bad) if bad else "", "red")
         self._plate_chosen(row)
 
     def _plate_chosen(self, row: int) -> None:
@@ -1050,7 +1093,8 @@ class PrintDialog(QDialog):
         try:
             sheet = print_plates.sheet_of(self.document, entry)
             size = print_sheet.page_size(sheet)
-            dpi = min(self.plate_page.place(size)[1] * 25.4 * max(FINER, self.devicePixelRatioF()), float(entry["dpi"]))
+            dpi = min(self.plate_page.place(size)[1] * 25.4 * max(FINER, self.devicePixelRatioF()),
+                      print_plates.resolution_of(self.document, entry))
             page = print_sheet.render(sheet, print_plates.image_of(self.document, entry, dpi), dpi)
             self.plate_page.show_page(_pixmap(page), size, print_sheet.drawing_area(sheet))
             self.plate_page.say("")
@@ -1100,9 +1144,24 @@ class PrintDialog(QDialog):
         return self._save_plates(plates[row:row + 1], str(plates[row].get("name") or "")) if 0 <= row < len(plates) else None
 
     def save_plates(self) -> Path | None:
-        """Every plate in one PDF, in the order of the list."""
+        """Every plate in one PDF, in the order of the list; those that cannot be printed are said first, and left out if
+        the user agrees."""
+        plates = print_plates.entries(self.document)
+        bad = self._run(tr("Stampa vista"), lambda p: print_plates.problems(self.document, plates, p))
+        if bad is None:
+            return None
+        if bad:
+            lines = "\n".join(f"{print_plates.number_of(self.document, plates[n])}. {plates[n].get('name') or ''}: {engine(why)}"
+                              for n, why in bad.items())
+            if len(bad) == len(plates):
+                message(self, "warning", tr("Stampa vista"), tr("Nessuna tavola si può stampare:") + "\n\n" + lines)
+                return None
+            if choice(self, "question", tr("Stampa vista"), tr("Queste tavole non si possono stampare:") + "\n\n" + lines,
+                      [tr("Salva le altre")]) is None:
+                return None
+            plates = [e for n, e in enumerate(plates) if n not in bad]
         name = self.document.path.stem if self.document.path is not None else ""
-        return self._save_plates(print_plates.entries(self.document), tr("{0} tavole", name).strip())
+        return self._save_plates(plates, tr("{0} tavole", name).strip())
 
     def _save_plates(self, plates: list[dict], name: str) -> Path | None:
         path = self._ask_path(name, ".pdf") if plates else None
@@ -1141,6 +1200,9 @@ class PrintDialog(QDialog):
             if answer is None:
                 return
             if answer == 0:
+                if any(n in self._new for n in self.logos) and not self._has_folder(
+                        tr("Il progetto non è ancora salvato. I loghi si tengono accanto al progetto: salvalo per ricordarli.")):
+                    return
                 self.remember()
         super().reject()
 

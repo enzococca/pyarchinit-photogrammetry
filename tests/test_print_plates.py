@@ -124,9 +124,9 @@ def test_a_page_with_another_room_keeps_the_scale(doc):
     entry = _add(doc, few=True)
     path = pp.folder(doc) / entry["image"]
     w, h = Image.open(path).size
-    small = np.full((h - 6, w + 4, 3), 200, np.uint8)
-    small[:, w // 2 + 2] = (255, 0, 0)  # the middle
-    Image.fromarray(small).save(path)
+    small = np.full((h - 2, w + 2, 3), 200, np.uint8)
+    small[:, w // 2 + 1] = (255, 0, 0)  # the middle
+    Image.fromarray(small).save(path, dpi=(50, 50))
     out = np.asarray(pp.image_of(doc, entry))
     assert out.shape == (h, w, 3) and (out[h // 2, w // 2] == (255, 0, 0)).all()
     assert (out[0] == 255).all() and (out[-1] == 255).all() and (out[10, 0] == 200).all()
@@ -163,3 +163,190 @@ def test_the_classes_left_out_of_a_legend_are_counted():
     # what the page really has
     drawn = sum(1 for n in names if any(getattr(i, "text", None) == n[0] for i in ps.layout(_sheet(legend=many)).items))
     assert out == 40 - drawn
+
+
+# ------------------------------------------------------------------------------------------- the review of the window
+def _kept(doc):
+    return {e["image"]: pp.size_on_disk(doc, e) is not None for e in pp.entries(doc)}
+
+
+def test_a_command_saving_the_project_leaves_the_plates_of_the_window(doc):
+    """The window has a plate not saved yet; a command opens the file and saves it."""
+    entry = _add(doc)
+    command = ppg.Document.open(doc.path)
+    command.meta["note"] = 1
+    command.save()
+    assert _files(doc) == [entry["image"]]
+    doc.save()
+    assert _kept(ppg.Document.open(doc.path)) == {entry["image"]: True}
+
+
+def test_a_long_batch_saving_late_leaves_the_plates_made_meanwhile(doc):
+    batch = ppg.Document.open(doc.path)
+    entry = _add(doc)
+    doc.save()
+    batch.meta["note"] = 1
+    batch.save()  # its file does not name the plate, which the window still has
+    assert _files(doc) == [entry["image"]]
+    doc.save()
+    assert _kept(ppg.Document.open(doc.path)) == {entry["image"]: True}
+
+
+def test_what_another_put_back_in_the_file_is_not_deleted(doc, monkeypatch):
+    """Between the writing of the project and the sweep another program writes the file, with the plate."""
+    entry = _add(doc)
+    doc.save()
+    text = doc.path.read_text()
+    doc.meta[pp.KEY] = []
+    real = pp.remove_unused
+    monkeypatch.setattr(pp, "remove_unused", lambda d: (d.path.write_text(text), real(d)))
+    doc.save()
+    assert _files(doc) == [entry["image"]]
+
+
+def test_a_plate_read_from_the_file_and_removed_goes(doc):
+    entry = _add(doc)
+    doc.save()
+    again = ppg.Document.open(doc.path)
+    again.meta[pp.KEY] = []
+    again.save()
+    assert entry["image"] not in _files(again)
+
+
+BAD = [("scale", "1:50"), ("scale", "abc"), ("scale", [50]), ("paper", 4), ("centre", "qui"), ("block", 7), ("kind", None),
+       ("logos", 5), ("legend", 3), ("north", "su")]
+
+
+@pytest.mark.parametrize("key, value", BAD)
+def test_one_wrong_value_is_one_plate_left_out(doc, key, value):
+    good, bad = _add(doc, "Buona"), _add(doc, "Guasta")
+    if key == "logos":
+        bad["sheet"]["block"]["logos"] = value
+    else:
+        bad["sheet"][key] = value
+    assert pp.entries(doc) == ([good, bad] if key == "logos" else [good])
+    assert pp.unreadable(doc) == (0 if key == "logos" else 1)
+    if key == "logos":
+        assert pp.sheet_of(doc, bad).block.logos == ()
+
+
+def _bar(doc, dpi, **kw):
+    """A plate with a bar of 40 mm on its paper."""
+    sheet = _sheet(**kw)
+    w, h = ps.pixels(sheet, dpi)
+    image, n = np.full((h, w, 3), 255, np.uint8), round(40 / 25.4 * dpi)
+    image[h // 2:h // 2 + 5, 60:60 + n] = (255, 0, 0)
+    return pp.add(doc, sheet, image, dpi, "Con la barra", "2026-12-19")
+
+
+def _length(doc, entry, path) -> float:
+    """The bar on the PDF, mm."""
+    pypdf = pytest.importorskip("pypdf")
+    from test_print_sheet import read_pdf
+
+    out = pp.write(doc, [entry], path)
+    x, y, w, h, pw, ph = max(read_pdf(out)[0]["images"], key=lambda i: i[4])
+    image = max((i.image for i in pypdf.PdfReader(out).pages[0].images), key=lambda i: i.size[0])
+    row = np.asarray(image.convert("RGB"), int)[ph // 2 + 2]
+    return float(((row[:, 0] > 200) & (row[:, 1] < 90)).sum()) / pw * w
+
+
+PAPERS = [("A4", 150), ("A1", 150), ("A4", 300), ("A3", 200)]
+
+
+@pytest.mark.parametrize("dpi", ["none", None, 0, "x", -3, True, float("nan")])
+def test_the_resolution_is_the_one_of_the_image(doc, tmp_path, dpi):
+    """Without a valid one in the project a bar of 40 mm stays 40: never the default of the paper."""
+    for paper, kept in PAPERS if dpi == "none" else PAPERS[:1]:
+        entry = _bar(doc, kept, paper=paper)
+        assert _length(doc, entry, tmp_path / "a.pdf") == pytest.approx(40, abs=0.2)
+        if dpi == "none":
+            del entry["dpi"]
+        else:
+            entry["dpi"] = dpi
+        assert _length(doc, entry, tmp_path / "b.pdf") == pytest.approx(40, abs=0.2)
+        assert pp.resolution_of(doc, entry) == kept and not pp.problems(doc, [entry])
+
+
+def _strip_dpi(doc, entry):
+    path = pp.folder(doc) / entry["image"]
+    with Image.open(path) as im:
+        im.load()
+        Image.fromarray(np.asarray(im.convert("RGB"))).save(path)
+
+
+@pytest.mark.parametrize("wrong", ["entry", "file", "both", "neither", "pixels", "a little"])
+def test_a_resolution_that_is_not_sure_is_not_printed(doc, tmp_path, wrong):
+    good, bad = _bar(doc, 150), _bar(doc, 150)
+    path = pp.folder(doc) / bad["image"]
+    if wrong == "entry":
+        bad["dpi"] = 200
+    elif wrong == "a little":
+        bad["dpi"] = 151
+    elif wrong == "neither":
+        _strip_dpi(doc, bad)
+        del bad["dpi"]
+    elif wrong in ("file", "both"):  # both: they agree, and the image says otherwise
+        with Image.open(path) as im:
+            im.load()
+        im.save(path, dpi=(300, 300))
+        bad["dpi"] = 300 if wrong == "both" else 150
+    else:
+        with Image.open(path) as im:
+            im = im.convert("RGB").resize((im.width + 8, im.height + 8))
+        im.save(path, dpi=(150, 150))
+    with pytest.raises(ValueError, match="scale"):
+        pp.resolution_of(doc, bad)
+    with pytest.raises(ValueError, match="scale"):
+        pp.write(doc, [good, bad], tmp_path / "a.pdf")
+    assert not list(tmp_path.glob("*.pdf"))
+    assert list(pp.problems(doc, [good, bad])) == [1] and pp.entries(doc) == [good, bad]
+
+
+def test_an_image_without_its_resolution_is_believed_when_the_project_fits_it(doc, tmp_path):
+    entry = _bar(doc, 150)
+    _strip_dpi(doc, entry)
+    assert pp.resolution_of(doc, entry) == 150 and _length(doc, entry, tmp_path / "a.pdf") == pytest.approx(40, abs=0.2)
+
+
+def test_a_list_this_version_cannot_read_is_not_written_over(doc):
+    doc.meta[pp.KEY] = {"di": "un'altra versione"}
+    with pytest.raises(ValueError, match="cannot be read"):
+        _add(doc)
+    assert doc.meta[pp.KEY] == {"di": "un'altra versione"} and _files(doc) == []
+    assert pp.entries(doc) == []
+
+
+def test_the_plates_that_cannot_be_printed_are_found(doc):
+    a, b, c = _add(doc, "A"), _add(doc, "B"), _add(doc, "C")
+    (pp.folder(doc) / a["image"]).unlink()
+    (pp.folder(doc) / c["image"]).write_bytes((pp.folder(doc) / c["image"]).read_bytes()[:900])  # cut
+    found = pp.problems(doc, pp.entries(doc))
+    assert list(found) == [0, 2] and "missing" in found[0] and "cannot be read" in found[2] and b
+
+
+def test_a_png_is_written_while_the_window_answers(doc, tmp_path, monkeypatch):
+    """The writer tells of itself while Pillow compresses, and a cancel then leaves nothing."""
+    import threading
+    import time
+
+    sheet, seen, real = _sheet(), [], Image.Image.save
+
+    def slow(self, fp, *a, **k):
+        seen.append(threading.current_thread() is threading.main_thread())
+        time.sleep(0.3)
+        return real(self, fp, *a, **k)
+
+    monkeypatch.setattr(Image.Image, "save", slow)
+    ticks = []
+    ps.write([sheet], [_noise(sheet, 50)], tmp_path / "a.png", 50, lambda f, t: ticks.append(f))
+    assert seen == [False] and sum(0.9 <= f < 0.99 for f in ticks) >= 3
+
+    def stop(fraction, _text):
+        if len(seen) == 2:
+            progress.cancel()
+
+    progress = Progress(stop)
+    with pytest.raises(Cancelled):
+        ps.write([sheet], [_noise(sheet, 50)], tmp_path / "b.png", 50, progress)
+    assert [p.name for p in tmp_path.glob("*.p*") if p.is_file()] == ["a.png"] and not list(tmp_path.glob(".*"))

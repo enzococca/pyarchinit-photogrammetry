@@ -4508,7 +4508,25 @@
   "Si stampa quello che mostrano le viste «Modello» e «Ortofoto / DEM»: aprine una.": "What is printed is what the views “Model” and “Orthophoto / DEM” show: open one of them.",
   "Un'elaborazione è in corso: la vista si stampa quando è finita.": "A processing step is running: the view can be printed when it is done.",
   "La vista non mostra niente.": "The view shows nothing.",
-  "La vista non si può stampare": "The view cannot be printed"
+  "La vista non si può stampare": "The view cannot be printed",
+  "Prospettiva": "Perspective",
+  "Vista dall'alto": "View from above",
+  "Assonometria": "Axonometric view",
+  "Vista di lato": "Side view",
+  "Vista da nord": "View from the north",
+  "Vista da nord-est": "View from the north-east",
+  "Vista da est": "View from the east",
+  "Vista da sud-est": "View from the south-east",
+  "Vista da sud": "View from the south",
+  "Vista da sud-ovest": "View from the south-west",
+  "Vista da ovest": "View from the west",
+  "Vista da nord-ovest": "View from the north-west",
+  "i loghi non restano nel progetto finché non lo salvi": "the logos are not kept in the project until you save it",
+  "Il progetto non è ancora salvato. I loghi si tengono accanto al progetto: salvalo per ricordarli.": "The project is not saved yet. The logos are kept beside the project: save it to remember them.",
+  "Una tavola non leggibile da questa versione.": "One plate this version cannot read.",
+  "Nessuna tavola si può stampare:": "None of the plates can be printed:",
+  "Queste tavole non si possono stampare:": "These plates cannot be printed:",
+  "Salva le altre": "Save the others"
  },
  "formats": {
   "Con l'esagerazione verticale x{0} la vista non è in scala: togli l'esagerazione, guarda dall'alto, o stampa la tavola non in scala.": "With the vertical exaggeration x{0} the view is not to scale: take the exaggeration off, look from above, or print the plate not to scale.",
@@ -5876,7 +5894,6 @@
   "L'anteprima non è riuscita: {0}": "The preview failed: {0}",
   "{0} punti per pollice": "{0} dots per inch",
   "Scrivi un numero da 1 a {0}: resta {1}.": "Write a number from 1 to {0}: it stays {1}.",
-  "A questa scala il raster ha {0} punti per pollice, meno dei {1} della stampa: si vedrà meno nitido.": "At this scale the raster has {0} dots per inch, fewer than the {1} of the print: it will look less sharp.",
   "Non c'è posto per tutte le classi: ne restano fuori {0}. Prova un foglio più grande.": "There is no room for all the classes: {0} are left out. Try a larger sheet.",
   "La tavola non è stata salvata: {0}": "The plate was not saved: {0}",
   "{0} c'è già. Sostituirlo?": "{0} is already there. Replace it?",
@@ -5887,7 +5904,12 @@
   "Aggiunta alle tavole del progetto: {0} ({1}). Resta quando salvi il progetto.": "Added to the plates of the project: {0} ({1}). It is kept when you save the project.",
   "I loghi non sono stati copiati nel progetto: {0}": "The logos were not copied into the project: {0}",
   "Tavole del progetto ({0})": "Plates of the project ({0})",
-  "Togliere «{0}» dalle tavole? Il suo file si cancella quando salvi il progetto; Modifica > Annulla non la riporta.": "Remove “{0}” from the plates? Its file is deleted when you save the project; Edit > Undo does not bring it back."
+  "Togliere «{0}» dalle tavole? Il suo file si cancella quando salvi il progetto; Modifica > Annulla non la riporta.": "Remove “{0}” from the plates? Its file is deleted when you save the project; Edit > Undo does not bring it back.",
+  "A questa scala il raster ha {0} punti per pollice, la stampa {1}.": "At this scale the raster has {0} dots per inch, the print {1}.",
+  "Il raster ha solo {0} punti per pollice: a questa scala si vedrà sgranato.": "The raster has only {0} dots per inch: at this scale its pixels will be seen.",
+  "Nitido da {0}, dove basta un foglio {1}.": "Sharp from {0}, where {1} paper is enough.",
+  "Nitido da {0}.": "Sharp from {0}.",
+  "{0} tavole non leggibili da questa versione.": "{0} plates this version cannot read."
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",
@@ -6430,7 +6452,10 @@
   "Stampa: scrittura del file": "Print: writing the file",
   "Stampa scritta": "Print written",
   "l'immagine della tavola {0} non c'è più: {1}": "the image of the plate {0} is missing: {1}",
+  "l'immagine della tavola {0} non corrisponde al suo foglio: la scala non sarebbe quella vera": "the image of the plate {0} does not agree with its sheet: its scale would not be true",
   "l'immagine della tavola {0} non si legge: {1}": "the image of the plate {0} cannot be read: {1}",
-  "{0} x {1} pixel sono troppi: usa meno punti per pollice o un foglio più piccolo": "{0} x {1} pixels are too many: a lower resolution"
+  "{0} x {1} pixel sono troppi: usa meno punti per pollice o un foglio più piccolo": "{0} x {1} pixels are too many: a lower resolution",
+  "Stampa: lettura delle tavole": "Print: reading the plates",
+  "l'elenco delle tavole del progetto non è leggibile da questa versione: non è stato aggiunto niente": "the list of the plates of the project cannot be read by this version: nothing was added to it"
  }
 }

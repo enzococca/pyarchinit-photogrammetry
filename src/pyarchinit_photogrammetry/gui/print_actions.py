@@ -119,11 +119,11 @@ class PrintActions:
             source = make() if make is not None else None
             if source is not None and source.shown is None:
                 source, why = None, tr("La vista non mostra niente.")
-        except Exception as exc:  # noqa: BLE001 - a raster whose file is gone, a system that cannot be read
+            dialog = PrintDialog(doc, source, why, label=self.chunk.label if self.chunk is not None else "",
+                                 modified=lambda: self.setWindowModified(True), save=self.save_document, parent=self)
+        except Exception as exc:  # noqa: BLE001 - a raster whose file is gone, a system or a project that cannot be read
             self._exc(tr("La vista non si può stampare"), exc)
             return
-        dialog = PrintDialog(doc, source, why, label=self.chunk.label if self.chunk is not None else "",
-                             modified=lambda: self.setWindowModified(True), save=self.save_document, parent=self)
         dialog.setModal(True)
         try:
             dialog.exec()

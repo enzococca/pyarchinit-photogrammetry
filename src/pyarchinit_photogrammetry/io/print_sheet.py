@@ -24,6 +24,7 @@ import math
 import os
 import re
 import stat
+import threading
 import uuid
 import warnings
 from dataclasses import dataclass, field, replace
@@ -1243,6 +1244,29 @@ def _check_target(target: Path) -> None:
         raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(target))
 
 
+def _save_png(page, part: Path, progress, **options) -> None:
+    """``page`` compressed in a thread of its own, seconds for a large one, while ``progress`` goes on being told (the window
+    answers). Cancelled, it ends first: the file is then deleted."""
+    failed = []
+
+    def save():
+        try:
+            page.save(part, "PNG", **options)
+        except BaseException as exc:  # noqa: BLE001 - raised again by the caller
+            failed.append(exc)
+
+    worker = threading.Thread(target=save, name="ppg-png", daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
+            worker.join(0.05)
+            progress(0.95)
+    finally:
+        worker.join()
+    if failed:
+        raise failed[0]
+
+
 def write(sheets, images, path, dpi=None, progress=None) -> Path:
     """The plates as a file: a PDF with a page for each, on its own paper, or a PNG (``.png``, one plate only).
 
@@ -1305,7 +1329,7 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
             if title:
                 info.add_itxt("Title", title)
             info.add_text("Software", _program())
-            page.save(part, "PNG", dpi=(each[0], each[0]), pnginfo=info)
+            _save_png(page, part, progress, dpi=(each[0], each[0]), pnginfo=info)
         progress(0.99)
         os.replace(part, target)
         done = True
