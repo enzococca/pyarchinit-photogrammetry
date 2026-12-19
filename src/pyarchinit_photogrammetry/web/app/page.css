@@ -42,8 +42,11 @@ h2 { margin: 0 0 22px; font: 600 30px/1.2 var(--serif); }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .cards.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .card { text-decoration: none; }
-.card img { display: block; width: 100%; height: 210px; margin-bottom: 12px; border-radius: 4px; object-fit: cover; }
-.four .card img { height: 170px; }
+.card img, .card .blank {
+  display: block; width: 100%; height: 210px; margin-bottom: 12px; border-radius: 4px; object-fit: cover;
+}
+.card .blank { background: var(--line); }
+.four .card img, .four .card .blank { height: 170px; }
 .card b { display: block; color: var(--accent); font-size: 19px; }
 .card:hover b { text-decoration: underline; }
 .card span { color: var(--soft); font-size: 16px; }
@@ -66,7 +69,7 @@ footer p + p { margin-top: 4px; }
 
 @media (max-width: 1000px) {
   .cards.four, .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .four .card img { height: 210px; }
+  .four .card img, .four .card .blank { height: 210px; }
 }
 @media (max-width: 760px) {
   .wide { padding-left: 20px; padding-right: 20px; }
@@ -78,6 +81,7 @@ footer p + p { margin-top: 4px; }
   h1 { font-size: 36px; }
   section { padding: 36px 0; }
   .cards, .cards.four { grid-template-columns: minmax(0, 1fr); }
+  .cards .card .blank { display: none; }
   .surveys { flex-direction: column; gap: 16px; }
   .surveys div { max-width: none; }
 }

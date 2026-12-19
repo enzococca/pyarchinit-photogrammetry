@@ -221,7 +221,7 @@ def _private_roots(document, others=()) -> list[str]:
 
 
 # a text that holds the path of a computer whatever its folder: a home, a volume, a drive, a share, a file URL
-_PATH = re.compile(r"""(?:^|[\s"'(\[=:;,])(?:~[/\\]|/(?:Users|home|Volumes|private|tmp|var|mnt|media|root|opt"""
+_PATH = re.compile(r"""(?:^|[\s"'(\[=:;,<|«“‘])(?:~[/\\]|/(?:Users|home|Volumes|private|tmp|var|mnt|media|root|opt"""
                    r"""|Library|Applications)/|[A-Za-z]:[/\\]|\\\\[^\\\s])|file:/""")
 
 
@@ -647,11 +647,19 @@ def _remove_tree(path: Path) -> None:
         shutil.rmtree(path, onerror=gone)
 
 
+PAGE_STYLE = "page.css"  # in app/: only of the sites with a page that presents them
+
+
+def _viewer_size() -> int:
+    """The bytes of the viewer as :func:`_copy_viewer` copies it."""
+    return _size(VIEWER) - _size(VIEWER / "app" / PAGE_STYLE)
+
+
 def _copy_viewer(folder: Path, title: str, language: str) -> None:
     if not (VIEWER / "index.html").exists():
         raise RuntimeError(f"the viewer is missing from this installation ({VIEWER})")
     # page.css is of the page that presents the site: :func:`.site_page.write_page` copies it, when there is one
-    shutil.copytree(VIEWER / "app", folder / "app", ignore=shutil.ignore_patterns("page.css"))
+    shutil.copytree(VIEWER / "app", folder / "app", ignore=shutil.ignore_patterns(PAGE_STYLE))
     page = (VIEWER / "index.html").read_text(encoding="utf-8")
     page = page.replace("{{title}}", html.escape(title)).replace("{{language}}", html.escape(language))
     (folder / "index.html").write_text(page, encoding="utf-8")
@@ -1224,7 +1232,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         entries.append(entry)
 
     # then the model and the cloud, in what the budget leaves them
-    viewer = _size(VIEWER)
+    viewer = _viewer_size()
     fixed = _size(folder) + viewer
     wants = []
     for item in plan:

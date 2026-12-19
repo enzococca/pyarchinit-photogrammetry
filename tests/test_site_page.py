@@ -208,7 +208,7 @@ def test_surveys_dates_labels_and_lines(tmp_path):
                           {"id": "2", "label": "Dopo", "date": "2024-05-12", "layers": []},
                           {"id": "3", "label": "Prima", "date": "2018-03-01", "layers": []}]
     page, notes = _write(tmp_path, {"surveys": {"Prima": _both("Prima dei lavori"), "Altro": _both("Perso")}}, manifest)
-    assert re.search(r"2018-03-01 Prima Prima dei lavori 2024-05-12 Dopo Senza data", page.text)
+    assert re.search(r"1 marzo 2018 Prima Prima dei lavori 12 maggio 2024 Dopo Senza data", page.text)
     assert [a["datetime"] for t, a in page.tags if t == "time"] == ["2018-03-01", "2024-05-12"]
     assert len(notes) == 1 and "Altro" in notes[0]
     # the id of the manifest is a position, not the key of the chunk: never taken for it
@@ -447,3 +447,130 @@ def test_names_public():
                        {"name": " ", "photo": "b.jpg"}],
             "contacts": {"en": "nome@ente.example"}}
     assert names_public(page) == {"people": ["Nome Cognome", "Altro Nome"], "photos": 1, "contacts": True}
+
+
+# ---------------------------------------------------------------------------------------------- first review
+def test_a_link_in_the_folder_of_the_images_is_not_followed(tmp_path):
+    secret, images = tmp_path / "altrove", tmp_path / "images"
+    images.mkdir()
+    _image(secret / "privata.jpg")
+    for name, target in (("a.jpg", secret / "privata.jpg"), ("b.jpg", images / "vera.jpg")):
+        try:
+            (images / name).symlink_to(target)
+        except OSError:
+            pytest.skip("no symbolic links here")
+    _image(images / "vera.jpg")
+    page, notes = _write(tmp_path, {"hero": "a.jpg", "logo": "b.jpg"}, images=images)
+    assert page.images == [] and not list((tmp_path / "site" / "page").glob("*.jpg"))
+    assert len(notes) == 2 and "a.jpg" in notes[0] and "b.jpg" in notes[1]
+    assert not any("privata" in n or "altrove" in n for n in notes)
+    doc = _document(tmp_path / "p")  # chosen by the user: what the link leads to is copied
+    assert not (image_folder(doc) / add_image(doc, images / "a.jpg")).is_symlink()
+    linked = tmp_path / "linked"  # a whole folder behind a link is still the folder of the project
+    linked.symlink_to(images, target_is_directory=True)
+    page, notes = _write(tmp_path, {"hero": "vera.jpg"}, images=linked)
+    assert page.images == ["page/hero.jpg"] and notes == []
+
+
+def test_the_budget_of_a_site_without_a_page_does_not_count_its_style():
+    from pyarchinit_photogrammetry.io import site
+
+    css = (site.VIEWER / "app" / "page.css").stat().st_size
+    assert css > 0 and site._viewer_size() == site._size(site.VIEWER) - css
+
+
+@pytest.mark.parametrize("page", [
+    {"people": [{"name": "Nome Cognome", "link": "mailto:nome@ente.example"}]},
+    {"logos": [{"name": "Ente", "link": "mailto:info@ente.example"}]},
+    {"description": {"it": "Scrivere a nome@ente.example."}}, {"citation": {"en": "N. C., nome@ente.example"}},
+    {"people": [{"name": "Nome Cognome", "role": {"it": "Restauro, nome@ente.example"}}]},
+    {"people": [{"name": "Nome Cognome", "institution": "nome@ente.example"}]},
+    {"logos": [{"name": "info@ente.example"}]}, {"surveys": {"1": {"it": "nome@ente.example"}}}])
+def test_contacts_published_elsewhere(page):
+    assert names_public(page)["contacts"] is True
+
+
+def test_contacts_not_published():
+    assert names_public({
+        "people": [{"name": "", "link": "mailto:nome@ente.example"},
+                   {"name": "Nome", "link": "https://ente.example/@nome"}],
+        "logos": [{"link": "mailto:info@ente.example"}], "title": {"it": "Torre @ prova"}})["contacts"] is False
+
+
+def test_brackets_of_an_address(tmp_path):
+    page, _ = _write(tmp_path, {"contacts": _both(
+        "https://e.example/Tower_(castle) (https://e.example/a), "
+        "(vedi https://e.example/T_(c)). https://e.example/b.")})
+    assert [x for x in page.links if x.startswith("https:")] == [
+        "https://e.example/Tower_(castle)", "https://e.example/a", "https://e.example/T_(c)", "https://e.example/b"]
+
+
+@pytest.mark.parametrize("before", ["<", "\u00ab", "\u201c", "\u2018", "|"])
+def test_a_path_after_a_mark_is_cut(before):
+    from pyarchinit_photogrammetry.io.site import _scrub
+
+    for path in ("/Users/nome/rilievi/nota.txt", r"C:\dati\nota.txt"):
+        assert _scrub(f"vedi {before}{path}", []) == "nota.txt"
+
+
+def test_a_link_with_a_private_folder_is_left_out(tmp_path):
+    project = tmp_path / "Lavoro mio"
+    images = project / "p.ppg.files" / "site_page"
+    images.mkdir(parents=True)
+    links = [f"https://e.example/?f={str(project).replace(' ', '%20')}/a",
+             f"https://e.example{Path.home().as_posix()}/a"]
+    page, notes = _write(tmp_path, {"people": [{"name": "Nome Cognome", "link": x} for x in links],
+                                    "logos": [{"name": "Ente", "link": links[0]}]}, images=images)
+    assert not [x for x in page.links if x.startswith("https:")]
+    assert len(notes) == 3 and all("link" in n for n in notes) and not any("Lavoro" in n for n in notes)
+
+
+def test_the_note_of_an_unmatched_survey_holds_no_path(tmp_path):
+    _, notes = _write(tmp_path, {"surveys": {f"{Path.home()}/rilievi/Saggio 9": _both("Riga")}})
+    assert len(notes) == 1 and "Saggio 9" in notes[0] and str(Path.home()) not in notes[0]
+
+
+def test_notes_count_the_people_as_the_user_sees_them(tmp_path):
+    _, notes = _write(tmp_path, {"people": [
+        {"name": "Nome Cognome"}, {"name": " ", "photo": "x.jpg", "link": "http://no.example"},
+        {"name": "Altro Nome", "photo": "persa.jpg", "link": "http://no.example"}]})
+    assert len(notes) == 2 and all("person 3" in n for n in notes)
+
+
+@pytest.mark.parametrize("text", ["a" * 200_000, "a@" * 100_000, "(" * 100_000 + ")" * 100_000])
+def test_a_very_long_word_is_quick(text):
+    import time
+
+    start = time.perf_counter()
+    site_page._linked(text)
+    site_page._linked("https://e.example/" + text)
+    assert time.perf_counter() - start < 3
+
+
+def test_dates_for_a_reader(tmp_path):
+    manifest = _manifest("ortho")
+    manifest["chunks"] = [{"label": "A", "date": "2018-03-01"}, {"label": "B", "date": "2024-12-25"},
+                          {"label": "C", "date": "2024-13-45"}, {"label": "D", "date": "estate 2025"}]
+    page, _ = _write(tmp_path, {}, manifest)
+    other = _Page(tmp_path / "site" / "en.html")
+    assert "1 marzo 2018 A 25 dicembre 2024 B 2024-13-45 C estate 2025 D" in page.text
+    assert "1 March 2018 A 25 December 2024 B 2024-13-45 C estate 2025 D" in other.text
+    assert [a["datetime"] for t, a in page.tags if t == "time"] == ["2018-03-01", "2024-12-25"]  # valid dates only
+
+
+def test_surveys_drawn_only_with_a_date_or_a_line(tmp_path):
+    manifest = _manifest("ortho")
+    del manifest["chunks"][0]["date"]
+    page, _ = _write(tmp_path, {}, manifest)
+    assert "surveys" not in page.ids() and "#surveys" not in page.links and "Saggio 1" not in page.text
+    page, _ = _write(tmp_path, {"surveys": {"Saggio 1": _both("Riga")}}, manifest)
+    assert "surveys" in page.ids() and "#surveys" in page.links and "Saggio 1 Riga" in page.text
+
+
+def test_a_card_without_a_picture_beside_others(tmp_path):
+    images = tmp_path / "images"
+    manifest = _manifest("ortho", "model", sections=("A",))
+    page, _ = _write(tmp_path, {"cards": {"plan": _image(images / "a.jpg"), "3d": "persa.jpg"}}, manifest, images)
+    assert len(page.having("card")) == 3 and len(page.having("blank")) == 2
+    page, _ = _write(tmp_path, {}, manifest)
+    assert page.having("blank") == []

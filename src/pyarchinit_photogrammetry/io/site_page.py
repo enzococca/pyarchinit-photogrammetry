@@ -25,8 +25,9 @@ import html
 import re
 import shutil
 import uuid
+from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 KEY = "site_page"  # ``document.meta[KEY]``: the content of the page; the name of the folder of its images as well
 THEMES = ("light", "warm")
@@ -54,6 +55,12 @@ _WORDS = {
     "citation": {"it": "Come citare:", "en": "How to cite:"},
     "contacts": {"it": "Contatti:", "en": "Contacts:"},
     "made": {"it": "Realizzato con pyarchinit-photogrammetry.", "en": "Made with pyarchinit-photogrammetry."},
+}
+_MONTHS = {
+    "it": ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+           "novembre", "dicembre"),
+    "en": ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+           "November", "December"),
 }
 _BUTTONS = {"plan": {"it": "Apri la mappa", "en": "Open the map"}, "3d": {"it": "Apri il 3D", "en": "Open the 3D"},
             "sections": {"it": "Apri i prospetti", "en": "Open the elevations"}}
@@ -124,11 +131,18 @@ def _shown_people(page: dict) -> list[dict]:
 
 
 def names_public(page: dict | None) -> dict:
-    """What the page makes public of people, for the consent: the names, how many photos, whether there are contacts."""
+    """What the page makes public of people, for the consent: the names, how many photos, whether there are contacts
+    (the field of that name, an e-mail address in any text typed, the ``mailto:`` link of a person or of a logo)."""
     page = normalise(page)
     people = _shown_people(page)
+    logos = [x for x in page["logos"] if x["name"].strip() or x["image"]]
+    texts = [v for key in TEXTS for v in page[key].values()] + [v for x in page["surveys"].values() for v in x.values()]
+    texts += [v for p in people for v in (p["name"], p["institution"], *p["role"].values())]
+    texts += [x["name"] for x in logos]
+    links = [x["link"] for x in people + logos if _link(x["link"])]
     return {"people": [p["name"].strip() for p in people], "photos": sum(bool(p["photo"]) for p in people),
-            "contacts": any(v.strip() for v in page["contacts"].values())}
+            "contacts": any(v.strip() for v in page["contacts"].values()) or any(map(_EMAIL.search, texts + links))
+            or any(x.lower().startswith("mailto:") for x in links)}
 
 
 # ---------------------------------------------------------------------------------------------- the images
@@ -222,14 +236,26 @@ def _anchor(link: str, inner: str, cls: str = "") -> str:
     return f'<a{cls and f" class={chr(34)}{cls}{chr(34)}"} href="{html.escape(link)}"{rel}>{inner}</a>'
 
 
-_LINKS = re.compile(r"https://[^\s<>\"']+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# an address starts a word and its parts have a length: a long unbroken word is read once, not once a letter
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
+_LINKS = re.compile(r"https://[^\s<>\"']+|" + _EMAIL.pattern)
+
+
+def _trimmed(found: str) -> str:
+    """The address ``found`` in a text without the punctuation that follows it; a closing bracket stays when the
+    address opens it."""
+    end, more = len(found), found.count(")") - found.count("(")
+    while end and (found[end - 1] in ".,;:!?" or (found[end - 1] == ")" and more > 0)):
+        more -= found[end - 1] == ")"
+        end -= 1
+    return found[:end]
 
 
 def _linked(text: str) -> str:
     """``text`` escaped, its https addresses and its e-mail addresses made links, its lines kept."""
     out, last = [], 0
     for m in _LINKS.finditer(text):
-        found = m.group().rstrip(".,;:!?)")
+        found = _trimmed(m.group())
         link = _link(found if found.startswith("https://") else f"mailto:{found}")
         if link is None:
             continue
@@ -243,14 +269,20 @@ def _paragraphs(text: str) -> str:
                    for p in re.split(r"\n\s*\n", text) if p.strip())
 
 
-def _without_paths(page: dict, images: Path) -> dict:
-    """``page`` with its texts cut of the paths of this computer as the title of the site is, a line at a time (a
-    path in a long description does not take the rest with it)."""
-    from .site import _private_roots, _scrub
+def _roots(images: Path) -> list[str]:
+    """The folders of this computer the page may not name: those of the site and, from ``images``, the project's."""
+    from .site import _private_roots
 
     roots = _private_roots(None)
-    if images.parent.name.endswith(".files"):  # the folder of the project
+    if images.parent.name.endswith(".files"):
         roots += [str(images.parent.parent), str(images.parent.resolve().parent)]
+    return roots
+
+
+def _without_paths(page: dict, roots: list[str]) -> dict:
+    """``page`` with its texts cut of the paths of this computer as the title of the site is, a line at a time (a
+    path in a long description does not take the rest with it)."""
+    from .site import _scrub
 
     def cut(value):
         if isinstance(value, dict):
@@ -287,16 +319,20 @@ def _views(manifest: dict) -> list[str]:
     return [s for s in SECTIONS if s in found]
 
 
-def _surveys(page: dict, manifest: dict, notes: list[str]) -> list[dict]:
+def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> list[dict]:
     """The chunks of the site by date (those without one last), each with its line of ``page["surveys"]``: that of
     its ``key`` when the manifest gives one, else of its label. Never of its ``id``, which is only its position in the
     site: the line of another survey would be shown."""
+    from .site import _scrub
+
     chunks = list(manifest.get("chunks") or [])
     keys = [str(c["key"] if "key" in c else c.get("label", "")) for c in chunks]
     for key, line in page["surveys"].items():
         if key not in keys and any(v.strip() for v in line.values()):
-            notes.append(f"page: the text of the survey {key!r} is left out, the site has no such survey")
-    out = [{"date": c.get("date") or "", "label": str(c.get("label") or ""), "line": page["surveys"].get(key) or {}}
+            notes.append(f"page: the text of the survey {_scrub(key, roots)!r} is left out, "
+                         "the site has no such survey")
+    out = [{"date": str(c.get("date") or ""), "label": str(c.get("label") or ""),
+            "line": page["surveys"].get(key) or {}}
            for c, key in zip(chunks, keys)]
     return sorted(out, key=lambda s: (not s["date"], s["date"]))
 
@@ -313,7 +349,11 @@ class _Images:
         if not name:
             return ""
         try:
-            return f"{FOLDER}/{_clean(self.source / name, self.folder / stem, SIDES[kind]).name}"
+            src = self.source / name
+            # only what is in the folder of the project: what a link there leads to was never chosen for the page
+            if src.is_symlink() or src.resolve().parent != self.source.resolve():
+                raise ValueError(f"{name}: a link to another file is not published")
+            return f"{FOLDER}/{_clean(src, self.folder / stem, SIDES[kind]).name}"
         except (ValueError, OSError) as e:
             why = e if isinstance(e, ValueError) else f"{name}: {type(e).__name__}"
             self.notes.append(f"page: {what} left out - {why}")
@@ -336,6 +376,16 @@ class _Writer:
             if (value.get(lang) or "").strip():
                 return value[lang].strip(), "" if lang == self.lang else f' lang="{lang}"'
         return "", ""
+
+    def date(self, value: str) -> str:
+        """The date ``value`` (``YYYY-MM-DD``) as it is written in the language; any other text as it is."""
+        try:
+            day = date.fromisoformat(value) if re.fullmatch(r"\d{4}-\d\d-\d\d", value, re.ASCII) else None
+        except ValueError:
+            day = None
+        if day is None:
+            return html.escape(value)
+        return f'<time datetime="{value}">{day.day} {_MONTHS[self.lang][day.month - 1]} {day.year}</time>'
 
     def view(self, section: str) -> str:
         view = "3d" if section == "looks" else section
@@ -378,20 +428,24 @@ class _Writer:
         return "".join(out) + "</div>\n"
 
     def explore(self, views: list[str]) -> str:
-        cards = []
+        cards, pictures = [], self.page["cards"]
+        # beside cards with a picture, a plain block where there is none: the titles stay in line
+        blank = '<i class="blank" aria-hidden="true"></i>' if any(pictures.get(v) for v in views) else ""
         for v in views:
-            picture = self.page["cards"].get(v)
-            picture = f'<img src="{picture}" alt="" loading="lazy">' if picture else ""
+            picture = f'<img src="{pictures[v]}" alt="" loading="lazy">' if pictures.get(v) else blank
             name, what = (html.escape(words[self.lang], quote=False) for words in _CARDS[v])
             cards.append(f'<a class="card" href="{self.view(v)}">{picture}<b>{name}</b> <span>{what}</span></a>\n')
         return f'<div class="cards{" four" if len(cards) == 4 else ""}">\n{"".join(cards)}</div>' if cards else ""
 
     def surveys(self, surveys: list[dict]) -> str:
+        """The surveys; nothing when they are only names, without a date or a line typed for any of them."""
+        if not any(s["date"] or self.text(s["line"])[0] for s in surveys):
+            return ""
         out = []
         for s in surveys:
-            date, label = html.escape(str(s["date"])), html.escape(s["label"])
+            label = html.escape(s["label"])
             line, lang = self.text(s["line"])
-            rows = [f'<dt><time datetime="{date}">{date}</time></dt>', f"<dd>{label}</dd>" if label else ""] if date \
+            rows = [f"<dt>{self.date(s['date'])}</dt>", f"<dd>{label}</dd>" if label else ""] if s["date"] \
                 else [f"<dt>{label}</dt>" if label else ""]
             rows.append(f"<dd{lang}>{html.escape(line)}</dd>" if line else "")
             if any(rows):
@@ -473,7 +527,8 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path) -> list[s
     from .site import VIEWER
 
     folder, images, notes = Path(folder), Path(images), []
-    page = _without_paths(normalise(page), images)
+    roots = _roots(images)
+    page = _without_paths(normalise(page), roots)
     target = folder / FOLDER
     if target.is_dir():
         shutil.rmtree(target)
@@ -484,18 +539,22 @@ def write_page(folder: Path, page: dict, manifest: dict, images: Path) -> list[s
     shutil.copyfile(VIEWER / "app" / "page.css", folder / "app" / "page.css")
     (target / "colours.css").write_text(_colours(page), encoding="utf-8")
 
-    views, surveys = _views(manifest), _surveys(page, manifest, notes)
+    views, surveys = _views(manifest), _surveys(page, manifest, notes, roots)
     pictures = _Images(images, target, notes)
     page["hero"] = pictures.put(page["hero"], "hero", "hero", "the large image")
     page["logo"] = pictures.put(page["logo"], "logo", "logo", "the logo")
     page["cards"] = {s: pictures.put(page["cards"].get(s, ""), f"card-{s}", "card", f"the picture of {s!r}")
                      for s in views}
-    page["people"] = _shown_people(page)
+    shown = _shown_people(page)
     for kind, items, key in (("person", page["people"], "photo"), ("logo", page["logos"], "image")):
-        for n, item in enumerate(items, 1):
+        for n, item in enumerate(items, 1):  # the position in the list of the user, for the notes
+            if kind == "person" and not any(item is p for p in shown):
+                continue
             item[key] = pictures.put(item[key], f"{kind}-{n}", kind, f"the image of {kind} {n}")
-            if item["link"] and _link(item["link"]) is None:
-                notes.append(f"page: the link of {kind} {n} left out, only https:// and mailto: links are published")
+            private = any(r in text for r in roots for text in (item["link"], unquote(item["link"])))
+            if item["link"] and (private or _link(item["link"]) is None):
+                notes.append(f"page: the link of {kind} {n} left out, only https:// and mailto: links without a folder "
+                             "of this computer are published")
                 item["link"] = ""
     languages = [x for x in manifest.get("languages") or LANGUAGES if x in LANGUAGES] or list(LANGUAGES)
     for n, lang in enumerate(languages):
