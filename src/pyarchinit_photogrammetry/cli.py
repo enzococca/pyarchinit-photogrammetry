@@ -988,7 +988,7 @@ def field_check(project: Path, min_photos: int = typer.Option(3, help="photos a 
 def relief(project: Path, method: str = typer.Option("svf", help="svf, openness_pos, openness_neg, slrm, msrm, "
                                                                 "multi_hillshade"),
            radius: Optional[float] = typer.Option(None, help="search radius in metres (default about 20 cells)"),
-           directions: int = typer.Option(16, help="directions of the horizon and of the light"),
+           directions: int = typer.Option(16, help="directions of the horizon"),
            min_size: Optional[float] = typer.Option(None, help="msrm: smallest feature (metres)"),
            max_size: Optional[float] = typer.Option(None, help="msrm: largest feature (metres)"),
            chunk: Optional[str] = None):

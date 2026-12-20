@@ -2131,7 +2131,8 @@ with `--method`, `--resolution`, `--tile`, `--points-per-side`, `--iou`, `--stab
 `svf` sky-view factor (1 - mean sin of the horizon angle), `openness_pos` / `openness_neg` (mean
 zenith angle of the horizon, degrees), `slrm` (DEM minus its mean over the radius, metres), `msrm`
 (multi-scale relief: mean difference of low-pass levels of radius `k ** scaling` from `min_size` to
-`max_size`), `multi_hillshade` (0-1); radius default about 20 cells.
+`max_size`), `multi_hillshade` (four lights weighed by the aspect, 0-1, level ground 0.5;
+`directions` does not apply); radius default about 20 cells.
 
 ## Diagnostics of the alignment, calibration, markers
 

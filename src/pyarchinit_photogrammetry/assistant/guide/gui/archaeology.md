@@ -279,7 +279,7 @@ become comparable. It needs colour-science (in `[gui]`, `[all]` or `[munsell]`).
 | **Positive and negative openness** | ridges and walls, ditches and pits |
 | **Local relief** | the DEM minus its mean around: red above, blue below |
 | **Multi-scale relief** (MSRM) | features from a few cells to the search diameter at once |
-| **Multi-directional hillshade** | a hillshade lit from 16 directions |
+| **Multi-directional hillshade** | four lights, from the south-west to the north, each weighed by the fall of the ground: no wall hides by running along the light; level ground is a middle grey |
 
 The window proposes a search radius of about 20 cells; the raster is shown at once (grey stretched on the whole raster,
 flat ground in the middle for the openness), it stays in the workspace and the value under the cursor is in the bar at

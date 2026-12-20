@@ -40,6 +40,36 @@ def test_features_stand_out():
     assert np.nanmin(hs) >= 0 and np.nanmax(hs) <= 1
 
 
+def test_the_multidirectional_hillshade_keeps_the_direction_of_the_ground():
+    """The plain mean of lights all round is ``sin(altitude) cos(slope)``: the directions cancel out, and slopes that fall to
+    opposite sides look the same. With the weights of Mark (1992) they do not, and level ground is a middle grey."""
+    import math
+
+    y, x = np.mgrid[0:40, 0:40] * 1.0
+
+    def expected(s, falls):  # a plane of slope ``s`` that falls towards the azimuth ``falls``
+        return sum(math.sin(math.radians(falls - az)) ** 2 / 2
+                   * max(0.0, (math.sin(math.radians(30)) + math.cos(math.radians(30)) * s
+                               * math.cos(math.radians(az - falls))) / math.hypot(1, s)) for az in (225, 270, 315, 360))
+
+    got = {}
+    for falls, z in ((90, -0.2 * x), (270, 0.2 * x), (0, 0.2 * y), (180, -0.2 * y)):  # rows grow towards the south
+        got[falls] = relief.compute(50 + z, 1.0, "multi_hillshade")[20, 20]
+        assert got[falls] == pytest.approx(expected(0.2, falls), abs=1e-9), falls
+    assert got[270] > got[90] + 0.1  # lit from the west and the north
+    assert relief.compute(np.full((20, 20), 7.0), 1.0, "multi_hillshade")[10, 10] == pytest.approx(0.5)
+
+
+def test_the_hillshade_of_gentle_ground_is_not_stretched_to_a_white_nothing_has():
+    pytest.importorskip("PySide6")
+    from pyarchinit_photogrammetry.gui.image_views import relief_limits
+
+    z = relief.compute(_dem(), RES, "multi_hillshade")
+    lo, hi = relief_limits(z, "multi_hillshade")
+    v = z[np.isfinite(z)]
+    assert (lo, hi) == pytest.approx(tuple(np.percentile(v, [2, 98]))) and lo < 0.5 < hi
+
+
 def test_no_data_stays_no_data():
     z = _dem(120)
     z[:20, :] = np.nan

@@ -9346,13 +9346,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       ("openness_neg", "Openness negativa (fossati, buche)"),
                       ("slrm", "Rilievo locale (DEM meno la sua media)"),
                       ("msrm", "Rilievo multiscala (MSRM)"),
-                      ("multi_hillshade", "Ombreggiatura da 16 direzioni")]
+                      ("multi_hillshade", "Ombreggiatura da più direzioni")]
     RELIEF_HINTS = {"svf": "Sky-view factor: bianco cielo aperto, scuro nei fossati e al piede dei muri",
                     "openness_pos": "Openness positiva: chiari creste e muri, scuri i fondi (gradi sotto il cursore)",
                     "openness_neg": "Openness negativa: scuri fossati e buche (gradi sotto il cursore)",
                     "slrm": "Rilievo locale: rosso sopra i dintorni, blu sotto (cm sotto il cursore)",
                     "msrm": "Rilievo multiscala: rosso sopra i dintorni, blu sotto (cm sotto il cursore)",
-                    "multi_hillshade": "Ombreggiatura da 16 direzioni: nessun elemento nascosto dalla luce"}
+                    "multi_hillshade": "Ombreggiatura da più direzioni: nessun elemento nascosto dalla luce"}
 
     def relief_visualisation(self, method: str | None = None) -> None:
         """Strumenti > DEM e terreno > Visualizzazioni del rilievo (:mod:`archaeo.relief`), shown at once."""

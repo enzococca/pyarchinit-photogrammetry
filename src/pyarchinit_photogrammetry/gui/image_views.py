@@ -211,7 +211,7 @@ def aspect_colors(a: np.ndarray) -> np.ndarray:
 def relief_limits(z: np.ndarray, kind: str) -> tuple[float, float]:
     """The stretch of a relief visualisation: its 2nd and 98th percentiles; symmetric around zero
     for the local relief models and around 90 degrees (flat ground) for the openness, so that
-    flat ground is a middle grey; up to 1 for the hillshade."""
+    flat ground is a middle grey."""
     v = z[np.isfinite(z)]
     if not v.size:
         return 0.0, 1.0
@@ -222,8 +222,6 @@ def relief_limits(z: np.ndarray, kind: str) -> tuple[float, float]:
     if kind in ("slrm", "msrm"):
         lim = max(abs(lo), abs(hi), 1e-6)
         return -lim, lim
-    if kind == "multi_hillshade":
-        hi = 1.0
     return lo, max(hi, lo + 1e-9)
 
 
@@ -316,7 +314,7 @@ RASTER_TITLES = {"ortho": "Ortofoto", "dem": "DEM", "reflectance": "Ortofoto di 
                  "calc": "Calcolatore raster", "svf": "Rilievo: sky-view factor",
                  "openness_pos": "Rilievo: openness positiva", "openness_neg": "Rilievo: openness negativa",
                  "slrm": "Rilievo locale (SLRM)", "msrm": "Rilievo multiscala (MSRM)",
-                 "multi_hillshade": "Ombreggiatura da 16 direzioni"}
+                 "multi_hillshade": "Ombreggiatura da più direzioni"}
 
 
 class _DetailRelay(QObject):
