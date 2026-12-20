@@ -235,7 +235,7 @@ function volumesOf(gltf, data, stencilled) {
   });
   for (const [object, volume, name, onLook] of volumes) { // once the scene is walked: it gets a mesh more each
     const twin = stencilled ? again(object, onLook, 1) : null;
-    found.set(name, {id: name, mesh: object, twin, data: volume, outline: null});
+    found.set(name, {id: name, mesh: object, twin, data: volume, outline: null, shown: true});
   }
   return found;
 }
@@ -432,7 +432,7 @@ export async function createView(container, models) {
 
   const view = {
     renderer, camera, controls, scene, centre, models: loaded, active: false, mode: null, points: [],
-    closed: false, onPick: null, onMeasure: null, onMark: null, marked: [],
+    closed: false, onPick: null, onMeasure: null, onMark: null, onSurvey: null, marked: [],
   };
 
   // ------------------------------------------------------------------ remains, reconstruction, phases
@@ -442,12 +442,29 @@ export async function createView(container, models) {
   // whether the hypothesis ``key`` of ``chunk`` has a look that can be shown (one that failed: its volume instead)
   const hasLook = (chunk, key) => loaded.some((m) => m.looks && m.chunk === chunk && m.looks.has(key)
     && !m.looks.get(key).failed);
+  // whether the survey model itself shows the measured units of ``chunk``, so that their volumes are not painted over
+  // it: in a site with the looks of hypotheses (and then the box Volumes, off), the model shown
+  view.inSurvey = (chunk) => !recon.volumesOnly && recon.mode !== 'reconstruction' && loaded.some((m) => m.looks)
+    && loaded.some((m) => m.tiles && !m.points && m.chunk === chunk && m.wanted && m.opacity !== 0);
+  const ofSurvey = (m, v) => v.data.virtual !== true && view.inSurvey(m.chunk);
   function volumeShown(m, v) {
-    if (m.hidden.has(v.id) || !inPhase(v.data.group)) return false;
+    if (!inPhase(v.data.group)) return false;
+    if (ofSurvey(m, v)) return true; // seen in the survey, hidden by hand or not
+    if (m.hidden.has(v.id)) return false;
     if (v.data.virtual === true) {
       return recon.mode !== 'remains' && (recon.volumesOnly || !hasLook(m.chunk, v.data.key));
     }
     return recon.mode !== 'reconstruction';
+  }
+  // ``shown``: there, for a click; its mesh visible: painted too (of what the survey shows, the one marked alone)
+  function paintVolumes() {
+    for (const m of loaded) {
+      if (!m.volumes) continue;
+      for (const v of m.volumes.values()) {
+        v.shown = volumeShown(m, v);
+        v.mesh.visible = v.shown && (!ofSurvey(m, v) || view.marked.includes(v));
+      }
+    }
   }
   function lookShown(m, look) {
     if (recon.mode === 'remains' || recon.volumesOnly || look.failed || !inPhase(look.data.group)) return false;
@@ -481,13 +498,14 @@ export async function createView(container, models) {
     });
   }
   // what is shown of every layer: the switches of the page (setVisible, setHidden) and the mode, the phase
+  let inSurvey = '';
   function refresh() {
+    paintVolumes();
     for (const m of loaded) {
       if (m.tiles) {
         m.holder.visible = m.wanted && recon.mode !== 'reconstruction';
       } else if (m.volumes) {
         m.holder.visible = m.wanted;
-        for (const v of m.volumes.values()) v.mesh.visible = volumeShown(m, v);
       } else if (m.looks) {
         m.holder.visible = m.wanted;
         for (const look of m.looks.values()) {
@@ -516,6 +534,10 @@ export async function createView(container, models) {
       if (!m.holder.visible) for (const tile of m.tiles.usedSet) m.tiles.lruCache.markUnused(tile);
     }
     for (const cache of caches) cache.scheduleUnload();
+    const now = loaded.filter((m) => m.volumes && view.inSurvey(m.chunk)).map((m) => m.chunk.id).join('|');
+    if (now === inSurvey) return;
+    inSurvey = now;
+    if (view.onSurvey) view.onSurvey(); // which units the survey shows has changed
   }
   view.setMode = (mode) => {
     if (!['remains', 'reconstruction', 'both'].includes(mode)) return;
@@ -582,7 +604,8 @@ export async function createView(container, models) {
     let volume = null;
     for (const m of loaded) {
       if (!m.volumes || !m.holder.visible) continue;
-      const meshes = [...m.volumes.values()].filter((v) => v.mesh.visible).map((v) => v.mesh);
+      const meshes = [...m.volumes.values()] // painted, or seen in the survey: a measure is then of the survey
+        .filter((v) => (ofSurvey(m, v) ? preferVolumes && v.shown : v.mesh.visible)).map((v) => v.mesh);
       const hits = ray.intersectObjects(meshes, false);
       if (hits.length && (!volume || hits[0].distance < volume.hit.distance)) {
         const item = [...m.volumes.values()].find((v) => v.mesh === hits[0].object);
@@ -666,7 +689,9 @@ export async function createView(container, models) {
   view.setOpacity = (index, opacity) => {
     const m = loaded[index];
     if (!m || !m.tiles) return;
+    const gone = m.opacity === 0;
     m.opacity = opacity;
+    if (gone !== (opacity === 0)) refresh();
     // every tile loaded, those in the scene and those the renderer keeps aside for now
     m.tiles.forEachLoadedModel((content) => content.traverse((object) => fade(object, opacity)));
   };
@@ -729,6 +754,7 @@ export async function createView(container, models) {
       }
     }
     view.marked = items;
+    paintVolumes();
     if (view.onMark) view.onMark();
   }
   // the volumes ``ids`` of the layer ``index`` marked

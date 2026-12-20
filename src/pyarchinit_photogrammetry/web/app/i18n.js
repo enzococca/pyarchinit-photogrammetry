@@ -42,6 +42,8 @@ export const WORDS = {
     remains: 'Resti', reconstruction: 'Ricostruzione', both: 'Entrambi', volumesOnly: 'Volumi',
     phaseAll: 'tutte', phaseOne: 'una alla volta', phases: 'Fasi',
     elements: 'Elementi', hypotheses: 'Ipotesi', part: 'parte', parts: 'parti', hide: 'Nascondi', show: 'Mostra',
+    inSurvey: 'È nel rilievo: si vede con il modello 3D e non si nasconde da sola.',
+    inSurveyMany: 'Le unità misurate si vedono nel rilievo: non si nascondono una per una.',
     onlyThis: 'Solo questo', showAll: 'Mostra tutto', hiddenOne: 'nascosto', hiddenMany: 'nascosti',
   },
   en: {
@@ -85,6 +87,8 @@ export const WORDS = {
     remains: 'Remains', reconstruction: 'Reconstruction', both: 'Both', volumesOnly: 'Volumes',
     phaseAll: 'all', phaseOne: 'one at a time', phases: 'Phases',
     elements: 'Elements', hypotheses: 'Hypotheses', part: 'part', parts: 'parts', hide: 'Hide', show: 'Show',
+    inSurvey: 'It is in the survey: the 3D model shows it, and it cannot be hidden alone.',
+    inSurveyMany: 'The measured units are seen in the survey: they cannot be hidden one by one.',
     onlyThis: 'Only this', showAll: 'Show all', hiddenOne: 'hidden', hiddenMany: 'hidden',
   },
 };

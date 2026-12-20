@@ -628,6 +628,112 @@ def test_only_what_is_in_view_can_be_shown_alone(tmp_path):
             browser.close()
 
 
+def test_the_survey_shows_the_measured_units(tmp_path):
+    """With the survey model in view and Volumes off the measured units are not painted over it: they are clicked and named
+    all the same, the one marked is painted, their boxes say that the survey shows them. Painted with Volumes on or
+    without the model. A number of the list stays on one line beside a long name."""
+    from test_site import Browser, _serving, find_browser
+    from test_site_reconstructions import _give_look
+    from test_site_sharp import _chunk, _flat
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    ch = _chunk(tmp_path, *_flat(300))  # a flat ground with a block in the middle, half a metre high
+    (ch.data_dir / "proxies").mkdir(parents=True, exist_ok=True)
+    ch.meta["proxies"] = []
+    _add(ch, 1, _joined(_wall(1.9, 1.9, 2.9, 4.1, (-0.1, 0.52)), _wall(3.1, 1.9, 4.1, 4.1, (-0.1, 0.52))), "USM")
+    _add(ch, 3, _wall(0.2, 0.2, 1.2, 1.2, (-0.1, 0.1)))
+    _add(ch, 2, _wall(4.6, 4.6, 5.6, 5.6, (0.0, 1.0)), "USVs")
+    _give_look(ch, ch.meta["proxies"][-1])
+    ch.document.save()
+
+    def said(_chunk):
+        return [{"kind": "unit_names", "id": "n", "units": [
+            {"tipo": t, "us": us, "family": f"Una famiglia {f} dal nome molto lungo che va a capo"}
+            for t, us, f in (("USM", "1", "a"), ("US", "3", "b"))]}]
+
+    entry = site_plugins.register(said, owner="em")
+    try:
+        site = ch.document.export_site(tmp_path / "site", products=("model", "proxies", "looks")).parent
+    finally:
+        site_plugins.unregister(entry)
+    view = "ppgSite.state.view3d"
+    centre = (f"((id) => {{ const v = {view}; const m = v.models.find((x) => x.volumes).volumes.get(id).mesh;"
+              " m.geometry.computeBoundingBox(); const c = v.controls.target.clone(); m.geometry.boundingBox.getCenter(c);"
+              " c.z; m.localToWorld(c); return v.project(c.x + v.centre.x, c.y + v.centre.y, c.z + v.centre.z); })")
+    hides = "[...document.querySelectorAll('[data-part=hide]')].map((b) => b.disabled)"
+    hint = "(() => { const p = document.querySelector('#layers .in-survey'); return Boolean(p) && !p.hidden; })()"
+    remains = '[data-group="#remains"]'
+    boxes = f"[...document.querySelectorAll('#layers {remains} input')].map((b) => [b.checked, b.disabled])"
+    with _serving(site) as port:
+        browser = Browser(executable, tmp_path / "profilo", size=(1180, 820))
+        url = f"http://127.0.0.1:{port}/?view=3d&lang=it"
+        try:
+            _open(browser, url)
+            # not painted: the picture is the one without the layer of the volumes
+            assert browser.js(SHOWN) == ["USVs2"]
+            at = browser.js(f"{centre}('USM1#1')")
+            assert browser.js(f"{view}.pick({at[0]}, {at[1]}).volume.id") == "USM1#1"
+            assert browser.js(f"{view}.pick({at[0]}, {at[1]}, {{preferVolumes: false}}).volume") is None  # a measure
+            assert browser.js(hint) is True
+            assert browser.js(boxes) and all(b == [True, True] for b in browser.js(boxes))
+            # clicked: named, painted alone, not to be hidden
+            browser.click(*at)
+            browser.wait("document.querySelector('#info .part-buttons button') !== null", 10)
+            assert browser.js(SHOWN) == ["USM1", "USVs2"] and browser.js(hides) == [True, True]
+            assert "USM 1, parte 1" in browser.js("document.querySelector('.part-bar').innerText")
+            assert "rilievo" in browser.js("document.querySelector('#info .part-buttons').innerText")
+            _press(browser, ".part-bar [data-part=only]")
+            assert browser.js(SHOWN) == ["USM1"]
+            assert browser.js("document.querySelector('.part-hidden').innerText").startswith("1 nascosto")
+            # all the hypotheses hidden, the remains in view: some of each
+            assert browser.js(BOX.format("[data-layer=volumes]")) == "some"
+            _press(browser, ".part-bar [data-part=all]")
+            # in Remains the same, and nothing else to hide: no buttons that do nothing
+            browser.js("ppgSite.setMode('remains')")
+            assert browser.js(SHOWN) == ["USM1"] and browser.js(hides) == []
+            browser.js("ppgSite.setMode('both')")
+            browser.js(f"{view}.highlight(null, null)")
+            assert browser.js(SHOWN) == ["USVs2"]
+
+            # Volumes on: painted, hidden one by one
+            browser.js("document.querySelector('#layers [data-volumes-only]').click()")
+            assert browser.js(SHOWN) == ["US3", "USM1", "USVs2"] and browser.js(hint) is False
+            _press(browser, "#layers [data-volume=US3] input")
+            assert browser.js(SHOWN) == ["USM1", "USVs2"]
+            browser.js("document.querySelector('#layers [data-volumes-only]').click()")
+            # hidden before, in the survey now: seen, so clicked, and not counted among the hidden
+            assert browser.js(f"{view}.pick(...{centre}('US3')).volume.id") == "US3"
+            assert browser.js("document.querySelector('.part-bar').hidden") is True
+            # the survey off, by its box or at 0 %: painted, the choice kept
+            _press(browser, "#layers [data-layer=model] input")
+            assert browser.js(SHOWN) == ["USM1", "USVs2"] and browser.js(hint) is False
+            assert browser.js(BOX.format("[data-volume=US3]")) is False
+            _press(browser, "#layers [data-layer=model] input")
+            assert browser.js(SHOWN) == ["USVs2"] and browser.js(hint) is True
+            browser.js(f"{view}.setOpacity(0, 0)")
+            assert browser.js(SHOWN) == ["USM1", "USVs2"] and browser.js(hint) is False
+            browser.js(f"{view}.setOpacity(0, 1)")
+            assert browser.js(SHOWN) == ["USVs2"]
+
+            # one line for a number, the name beside it on as many as it takes
+            lines = ("[...document.querySelectorAll('#layers .part .count')].map((c) => { const r = document.createRange();"
+                     " r.selectNodeContents(c); return r.getClientRects().length; })")
+            browser.js("document.querySelectorAll('#layers .part .count').forEach((c) => {"
+                       " if (/^[0-9]+$/.test(c.textContent)) c.textContent = '84'; })")
+            assert browser.js("[...document.querySelectorAll('#layers .part .count')].some((c) =>"
+                              " c.closest('.part').offsetHeight > 40)") is True
+            assert set(browser.js(lines)) == {1}
+            widths = "[...document.querySelectorAll('#layers .part .count')].map((c) => c.scrollWidth - c.clientWidth)"
+            assert max(browser.js(widths)) <= 0
+            assert browser.js("Math.max(...[...document.querySelectorAll('#layers .part .count')].map((c) =>"
+                              " c.getBoundingClientRect().height))") < 25
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()
+
+
 def test_the_colour_of_a_phase_is_in_the_list(tmp_path):
     """A family of one colour has it at its head when the phase over it, of several, has none; not twice."""
     from test_site import Browser, _serving, find_browser

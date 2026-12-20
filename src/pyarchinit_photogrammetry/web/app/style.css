@@ -99,7 +99,7 @@ label.layer.group { padding-left: 20px; }
 div.layer.legend { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 20px; }  /* a raster's ends and ramp */
 .legend .count { margin-left: 0; font-size: 12px; }
 .ramp { flex: 1; height: 10px; border-radius: 2px; min-width: 40px; }
-.count { color: var(--soft); margin-left: auto; font-variant-numeric: tabular-nums; }
+.count { flex: none; white-space: nowrap; color: var(--soft); margin-left: auto; font-variant-numeric: tabular-nums; }
 .loading { color: var(--soft); font-size: 12px; }  /* the drawings of a layer on their way */
 /* the looks of a layer: a line with the label of its switch, then its button (24 px at least, to be hit); its panel
    under the line */
@@ -163,6 +163,9 @@ button.folds[aria-expanded="true"]::after { content: "\25BE\FE0E"; }
 .part.off button.part-name { color: var(--soft); }
 .part.on { background: var(--ground); box-shadow: inset 3px 0 0 var(--mark); }
 .part-buttons { margin: 4px 0; }
+.part-buttons .note { flex-basis: 100%; margin: 0; }
+.part-buttons:empty { display: none; }
+button:disabled { color: var(--soft); opacity: .6; cursor: default; }
 /* on the model: the element marked with its buttons, and what is hidden with the way back */
 .part-bar { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 20px); display: flex; flex-direction: column;
   align-items: flex-start; gap: 6px; pointer-events: none; }

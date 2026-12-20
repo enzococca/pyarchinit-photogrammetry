@@ -1066,6 +1066,16 @@ function elementLayers() {
     .filter(({chunk, def}) => def.type === 'volumes' && shown(chunk));
 }
 
+// the ids of the measured units of ``chunk`` that the survey itself shows in the 3D view: a wall cannot be taken out of the
+// survey model, so they are not hidden one by one (view3d.js: inSurvey)
+function surveyedIds(chunk) {
+  const model = state.models.find((m) => m.chunk === chunk && m.def.type === 'volumes');
+  if (state.tab !== '3d' || !state.view3d || !model || model.def.visible === false || !state.view3d.inSurvey(chunk)) {
+    return new Set();
+  }
+  return new Set(volumesOfChunk(chunk).filter((v) => v.virtual !== true).flatMap(idsOf));
+}
+
 // the ids ``ids`` of the layer ``def`` hidden or shown, kept, and everything drawn again
 function hideParts(changes) {
   for (const {def, ids, on} of changes) {
@@ -1108,34 +1118,54 @@ function markedPart() {
   return {def, chunk, ids, name: nameOf(v, state.language) + piece};
 }
 
+// the ids of the elements of ``chunk`` in view that can be hidden, but for those of ``part``
+function othersOf(part, chunk, def) {
+  const surveyed = surveyedIds(chunk);
+  return elementsOf(chunk).flatMap(idsOf)
+    .filter((id) => !surveyed.has(id) && (def !== part.def || !part.ids.includes(id)));
+}
+
 // only the elements marked, of those the mode and the phase show
 function onlyPart(part) {
   hideParts(elementLayers().flatMap(({chunk, def}) => {
-    const others = elementsOf(chunk).flatMap(idsOf).filter((id) => def !== part.def || !part.ids.includes(id));
+    const others = othersOf(part, chunk, def);
     return [{def, ids: others, on: false}, ...(def === part.def ? [{def, ids: part.ids, on: true}] : [])];
   }));
 }
 
-// Hide (Show) and Only this for the elements marked
-function partButtons(part) {
+// Hide (Show) and Only this for the elements marked; for a unit that the survey shows Hide is off (``why``: and the
+// reason is written), and without anything else to hide there is neither
+function partButtons(part, why = false) {
   const box = el('div', null, 'buttons part-buttons');
-  const off = part.ids.every((id) => hiddenOf(part.def).has(id));
+  const surveyed = surveyedIds(part.chunk);
+  const inSurvey = part.ids.every((id) => surveyed.has(id));
+  const note = inSurvey && why ? [el('p', word('inSurvey'), 'note')] : [];
+  if (inSurvey && !elementLayers().some(({chunk, def}) => othersOf(part, chunk, def).length)) {
+    box.append(...note);
+    return box;
+  }
+  const off = !inSurvey && part.ids.every((id) => hiddenOf(part.def).has(id));
   const hide = el('button', word(off ? 'show' : 'hide'));
   hide.type = 'button';
   hide.dataset.part = 'hide';
+  hide.disabled = inSurvey;
+  if (inSurvey) hide.title = word('inSurvey');
   hide.addEventListener('click', () => hideParts([{def: part.def, ids: part.ids, on: off}]));
   const only = el('button', word('onlyThis'));
   only.type = 'button';
   only.dataset.part = 'only';
   only.addEventListener('click', () => onlyPart(part));
-  box.append(hide, only);
+  box.append(hide, only, ...note);
   return box;
 }
 
 // how many elements are hidden, and the way back; null when none is
 function hiddenLine() {
   let count = 0;
-  for (const {chunk, def} of elementLayers()) count += countHidden(elementsOf(chunk), hiddenOf(def));
+  for (const {chunk, def} of elementLayers()) {
+    const surveyed = surveyedIds(chunk);
+    count += countHidden(elementsOf(chunk).filter((v) => !surveyed.has(idsOf(v)[0])), hiddenOf(def));
+  }
   if (!count) return null;
   const line = el('div', null, 'part-hidden');
   const all = el('button', word('showAll'));
@@ -1167,7 +1197,7 @@ function paintParts() {
   const within = (box) => box && box.contains(document.activeElement);
   const places = [];
   const info = $('info').querySelector('.part-buttons');
-  if (info) places.push([info, part ? partButtons(part) : el('div', null, 'buttons part-buttons')]);
+  if (info) places.push([info, part ? partButtons(part, true) : el('div', null, 'buttons part-buttons')]);
   sayHidden();
   const bar = state.bar;
   for (const [old, made] of places) {
@@ -1224,12 +1254,19 @@ function elementList(box, model, index) {
   }
   const head = el('label', null, 'layer');
   head.dataset.layer = def.id;
-  const whole = check(true, (on) => hideParts([{def, on, ids: elementsOf(model.chunk).flatMap(idsOf)}]));
+  // what the survey shows is never hidden here, but shown with the others
+  const change = (ids, on) => {
+    const surveyed = surveyedIds(model.chunk);
+    hideParts([{def, on, ids: on ? ids : ids.filter((id) => !surveyed.has(id))}]);
+  };
+  const whole = check(true, (on) => change(elementsOf(model.chunk).flatMap(idsOf), on));
   const name = el('span');
   const total = el('span', null, 'count');
   head.append(whole, name, total);
   const list = el('div', null, 'parts');
-  box.append(head, list);
+  const hint = el('p', word('inSurveyMany'), 'note in-survey');
+  hint.id = `in-survey-${index}`;
+  box.append(head, hint, list);
   const fill = () => {
     const elements = loaded ? elementsOf(model.chunk) : [];
     const tree = treeOf(elements, def.groups, {language: state.language, word});
@@ -1245,7 +1282,7 @@ function elementList(box, model, index) {
       li.dataset[attribute] = key;
       const line = el('div', null, 'part');
       const label = el('label', null, 'part-check');
-      const box_ = check(true, (on) => hideParts([{def, ids, on}]));
+      const box_ = check(true, (on) => change(ids, on));
       box_.setAttribute('aria-label', text);
       label.append(box_);
       line.append(label);
@@ -1322,10 +1359,15 @@ function elementList(box, model, index) {
       const hidden = hiddenOf(def);
       const marked = new Set(state.view3d ? state.view3d.marked.filter((v) => loaded && loaded.volumes.get(v.id) === v)
         .map((v) => v.id) : []);
+      const surveyed = surveyedIds(model.chunk);
+      hint.hidden = !elements.some((v) => surveyed.has(idsOf(v)[0]));
       const state3 = (input, ids) => { // ticked, not ticked, or some of each; gives whether all are hidden
-        const off = ids.filter((id) => hidden.has(id)).length;
+        const off = ids.filter((id) => hidden.has(id) && !surveyed.has(id)).length;
         input.checked = off === 0;
         input.indeterminate = off > 0 && off < ids.length;
+        input.disabled = ids.length > 0 && ids.every((id) => surveyed.has(id)); // the survey shows them, whatever is asked
+        if (input.disabled) input.setAttribute('aria-describedby', hint.id);
+        else input.removeAttribute('aria-describedby');
         return off > 0 && off === ids.length;
       };
       state3(whole, elements.flatMap(idsOf));
@@ -1676,7 +1718,7 @@ function showInfo() {
   }
   const part = last.tab === '3d' ? markedPart() : null; // the element it is about: hidden or shown alone from here too
   if (last.selected) {
-    if (part) box.append(partButtons(part));
+    if (part) box.append(partButtons(part, true));
     box.append(recordOf(last.selected.chunk, last.selected.key));
     return;
   }
@@ -1689,7 +1731,7 @@ function showInfo() {
   }
   box.append(table);
   if (last.model && state.site.chunks.length > 1) box.append(el('p', `${word('model')}: ${last.model}`, 'note'));
-  if (part && last.features.length) box.append(partButtons(part));
+  if (part && last.features.length) box.append(partButtons(part, true));
   for (const {properties, fields, chunk, def} of last.features) {
     // of the drawing, not for reading (``virtual``: a reconstructive hypothesis, said in a note; ``approximate``: the
     // volume of a unit is an estimate, said beside the number and in a note - an attribute so named of anything else
@@ -1982,6 +2024,7 @@ async function openModel() {
   state.bar.hidden = true;
   $('view3d').append(state.bar);
   view.onMark = paintParts;
+  view.onSurvey = paintParts;
   if (state.recon) {
     view.setMode(state.recon.mode);
     view.setVolumesOnly(state.recon.volumesOnly);
