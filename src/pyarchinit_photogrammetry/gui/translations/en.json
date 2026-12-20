@@ -3852,7 +3852,7 @@
   "Con le coordinate vere le pagine del sito scrivono la posizione reale del sito: chi apre il sito sa dove si trova. Sceglile solo se vuoi pubblicarla.": "With the real coordinates the pages of the site write the real position of the site: whoever opens the site knows where it is. Choose them only if you want to publish it.",
   "Qualità del WebP dell'ortofoto: più alta, più fedele e più pesante": "Quality of the WebP of the orthophoto: higher, more faithful and heavier",
   "Qualità dell'ortofoto": "Quality of the orthophoto",
-  "Il lato più lungo di una pagina di texture del modello 3D": "The longest side of a texture page of the 3D model",
+  "Il lato più lungo della texture di un riquadro del modello 3D": "The longest side of the texture of a tile of the 3D model",
   "Nuova, vuota o un sito costruito prima: una cartella con altri file non viene mai toccata": "New, empty or a site built before: a folder with other files is never touched",
   "Scegli i contenuti": "Choose the contents",
   "Costruisci il sito": "Build the site",

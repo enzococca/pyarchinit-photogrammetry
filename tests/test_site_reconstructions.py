@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import struct
 
 import numpy as np
@@ -220,7 +221,7 @@ def test_look_in_the_frame_of_the_site(tmp_path):
 
 
 def test_looks_under_the_caps(tmp_path, monkeypatch):
-    for n, kw in enumerate(({"side": 2048}, {"subdivide": 6}, {"png_side": 2048})):
+    for n, kw in enumerate(({"side": 4098}, {"subdivide": 6}, {"png_side": 4098})):
         doc, _ch = _doc(tmp_path / str(n), **kw)
         site, manifest = _build(doc, tmp_path / str(n) / "site")
         volumes = _volumes(site)
@@ -246,6 +247,46 @@ def test_looks_under_the_caps(tmp_path, monkeypatch):
     looks = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"]
     assert [x["key"] for x in looks] == [first]
     assert any(second in note and "look left out" in note for note in manifest["build"]["notes"])
+
+
+def test_large_looks_fit_the_memory_of_a_tablet(tmp_path, monkeypatch):
+    """A texture over 1024 pixels goes as it is; the looks of a chunk that together have too many pixels for the
+    graphics card of a tablet have the largest halved, with a note."""
+    doc, _ch = _doc(tmp_path, both=True, side=2048)
+
+    def sides(site) -> list[int]:
+        return sorted(site_reconstructions._texture_side(p.read_bytes()) for p in (site / "data/looks").glob("*.glb"))
+
+    site, manifest = _build(doc, tmp_path / "site")
+    assert sides(site) == [512, 2048] and not any("reduced" in n for n in manifest["build"]["notes"])
+    monkeypatch.setattr(site_reconstructions, "LOOK_PIXELS", 1_500_000)
+    site, manifest = _build(doc, tmp_path / "small")
+    assert sides(site) == [512, 1024]
+    assert any("USVs14" in n and "from 2048 to 1024 pixels" in n for n in manifest["build"]["notes"])
+
+
+def test_the_looks_of_all_the_chunks_share_the_memory(tmp_path, monkeypatch):
+    """The page shows the chunks together: what is bounded is the sum, and what a chunk does not need goes to the next."""
+    doc = _volumes_document(tmp_path / "progetto")
+    first = doc.chunk
+    second = doc.add_chunk("Dopo")
+    second.crs = first.crs
+    second.meta["proxies"] = json.loads(json.dumps(first.meta["proxies"]))
+    shutil.copytree(site_reconstructions._folder(first), site_reconstructions._folder(second), dirs_exist_ok=True)
+    _give_look(first, first.meta["proxies"][1], side=512)
+    _give_look(second, second.meta["proxies"][1], side=2048)
+    doc.save()
+
+    def pixels(site) -> int:
+        return sum(site_reconstructions._texture_pixels(p.read_bytes()) for p in (site / "data").glob("*/looks/*.glb"))
+
+    monkeypatch.setattr(site_reconstructions, "LOOK_PIXELS", 2048 ** 2 + 512 ** 2)
+    site, manifest = _build(doc, tmp_path / "site")
+    assert pixels(site) == 2048 ** 2 + 512 ** 2 and not any("texture of the look" in n for n in manifest["build"]["notes"])
+    monkeypatch.setattr(site_reconstructions, "LOOK_PIXELS", 2048 ** 2)
+    site, manifest = _build(doc, tmp_path / "small")
+    assert 0 < pixels(site) <= 2048 ** 2
+    assert any(n.startswith("Dopo: texture of the look") for n in manifest["build"]["notes"])
 
 
 def test_a_look_away_from_its_volume_is_left_out(tmp_path):
@@ -695,3 +736,107 @@ def test_reconstruction_in_the_page(tmp_path):
             assert not browser.errors, browser.errors
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize("stencil", [True, False])
+def test_a_volume_on_the_survey_and_on_a_look(tmp_path, stencil):
+    """Where a volume lies on the surface of the survey, a little before it or behind it, it tints all of it; where it
+    lies on a look only the look is seen, also with the survey beside it; a click gives its unit all the same. In a browser that gives
+    no stencil the volume is drawn once all the same, not twice as dark."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc, _ch = _doc(tmp_path)
+    site, _manifest = _build(doc, tmp_path / "site")
+    browser = Browser(executable, tmp_path / "profilo", size=(1000, 700))
+    try:
+        with _serving(site) as port:
+            if not stencil:
+                browser.call("Page.addScriptToEvaluateOnNewDocument", {"source": """(() => {
+                  const get = HTMLCanvasElement.prototype.getContext;
+                  HTMLCanvasElement.prototype.getContext = function (kind, options) {
+                    return get.call(this, kind, options ? {...options, stencil: false} : options); }; })()"""})
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            browser.js("document.getElementById('tab-3d').click()")
+            browser.wait("ppgSite.state.view3d && ppgSite.state.view3d.ready()", 60)
+            assert browser.js("ppgSite.state.view3d.renderer.getContext().getContextAttributes().stencil") is stencil
+            # a survey made by hand: the top of the volume, grey, in strips 2 cm over it and 2 cm under it
+            browser.js("""(() => {
+              const v = ppgSite.state.view3d;
+              const t = window.t = {v, volume: v.models.find((m) => m.volumes).volumes.get('USVs14')};
+              t.look = v.models.find((m) => m.looks).looks.get('USVs14').object;
+              t.volume.mesh.geometry.computeBoundingBox();
+              t.volume.mesh.updateWorldMatrix(true, false);
+              const b = t.volume.mesh.geometry.boundingBox.clone().applyMatrix4(t.volume.mesh.matrixWorld);
+              const n = 10, at = [];
+              for (let i = 0; i < n; i++) {
+                const [x0, x1] = [i, i + 1].map((k) => b.min.x + (b.max.x - b.min.x) * k / n);
+                const z = b.max.z + (i % 2 ? 0.02 : -0.02);
+                at.push(x0, b.min.y, z, x1, b.min.y, z, x1, b.max.y, z, x0, b.min.y, z, x1, b.max.y, z, x0, b.max.y, z);
+              }
+              const g = t.volume.mesh.geometry.clone();
+              const Attribute = g.attributes.position.constructor;
+              g.setIndex(null);
+              for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+              g.setAttribute('position', new Attribute(new Float32Array(at), 3));
+              const Mesh = t.volume.mesh.constructor, Plain = t.volume.mesh.material.constructor;
+              t.survey = new Mesh(g, new Plain({color: 0x808080, side: 2}));
+              v.scene.add(t.survey);
+              t.show = (look, survey, volume) => {
+                t.look.visible = look; t.survey.visible = survey; t.volume.mesh.visible = volume;
+              };
+              const c = b.getCenter(v.controls.target);
+              v.camera.position.set(c.x, c.y - 0.5, b.max.z + 5);
+              v.controls.update();
+              v.camera.updateMatrixWorld();
+              const corner = (x, y) => { const p = c.clone(); p.set(x, y, b.max.z).project(v.camera);
+                const r = v.renderer.domElement.getBoundingClientRect();
+                return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; };
+              const e = 0.08 * (b.max.x - b.min.x);
+              t.box = [corner(b.min.x + e, b.max.y - e), corner(b.max.x - e, b.min.y + e)];
+            })()""")
+            (x0, y0), (x1, y1) = browser.js("t.box")
+
+            def seen(look, survey, volume) -> np.ndarray:
+                import time
+
+                browser.js(f"t.show({json.dumps(look)}, {json.dumps(survey)}, {json.dumps(volume)})")
+                time.sleep(0.5)
+                shot = browser.screenshot()
+                k = shot.shape[1] / browser.js("window.innerWidth")
+                return shot[round(y0 * k):round(y1 * k), round(x0 * k):round(x1 * k), :3].astype(int)
+
+            def changed(a, b) -> float:
+                return float((np.abs(a - b).sum(2) > 12).mean())
+
+            bare = seen(False, True, False)
+            ground = np.abs(bare - 128).max(2) <= 2                  # the survey alone (a slit between two strips)
+            assert bare.size > 3 * 100 * 100 and ground.mean() > 0.95
+            tinted = seen(False, True, True)[ground]
+            assert changed(bare[ground][None], tinted[None]) > 0.99
+            even = np.abs(tinted - np.median(tinted, axis=0)).max(1) <= 4
+            assert even.mean() > 0.99                                                # over the volume and under it
+            colour, opacity = browser.js("""[t.volume.mesh.material.color.getHexString(), t.volume.mesh.material.opacity]""")
+            colour = np.array(list(bytes.fromhex(colour)))[::-1]  # BGR, as the screenshot
+
+            def once(under):
+                return under + opacity * (colour - under)
+
+            def twice(under):
+                return once(once(under))
+
+            assert np.abs(np.median(tinted, axis=0) - once(128)).max() <= 3           # one coat of its colour
+            empty, alone = (np.median(seen(False, False, x)[ground], axis=0) for x in (False, True))
+            assert np.abs(alone - twice(empty)).max() <= 3                            # its top and its bottom
+            if stencil:
+                assert changed(seen(True, False, False), seen(True, False, True)) < 0.01  # the look wins
+                assert changed(seen(True, True, False), seen(True, True, True)) < 0.01    # and the survey in its place
+            hit = browser.js(f"(() => {{ const h = t.v.pick({(x0 + x1) / 2}, {(y0 + y1) / 2});"
+                             " return h && h.volume && (h.volume.data || h.volume).key; })()")
+            assert hit == "USVs14", hit
+            assert not browser.errors, browser.errors
+    finally:
+        browser.close()

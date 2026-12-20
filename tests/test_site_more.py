@@ -663,12 +663,12 @@ def test_a_field_named_with_a_path_has_a_title_cut_as_its_name(tmp_path):
 
 
 def test_a_published_picture_keeps_nothing_but_its_pixels(tmp_path):
-    """The pictures a plugin gives and the texture pages of the model are written again from their pixels alone:
+    """The pictures a plugin gives and the textures of the model are written again from their pixels alone:
     what the file says beside them - its comment, where a camera or a program writes a name - stays out (the
     comment followed the picture)."""
     from PIL import Image
 
-    from pyarchinit_photogrammetry.io import web
+    from pyarchinit_photogrammetry.io import tile_texture, web
 
     name = PEOPLE["disegnatore"].encode()
     src = tmp_path / "foto.jpg"
@@ -683,9 +683,10 @@ def test_a_published_picture_keeps_nothing_but_its_pixels(tmp_path):
     site = tmp_path / "site"
     _layers, listed, notes = _written(provider, site)
     assert not notes and [x["id"] for x in listed] == ["reperti", "note"]
-    pages, _pixels = web._page_images([src], site / "model", 4096)
+    (site / "model").mkdir()
+    (site / "model/tile.jpg").write_bytes(tile_texture.encode(web._page_images([src])[0], 85))
     for picture in (site / "plugins/prova/reperti-1.jpg", site / "plugins/prova/note-1.jpg",
-                    site / "model" / pages[0]):
+                    site / "model/tile.jpg"):
         assert name not in picture.read_bytes(), picture.name
         with Image.open(picture) as im:
             assert im.format == "JPEG" and im.size == (64, 48) and not im.info.get("comment"), picture.name
@@ -757,26 +758,6 @@ def test_budget_thins_the_model_and_the_cloud(processed, tmp_path):
     from pyarchinit_photogrammetry.io import site as site_mod
 
     assert site_mod.build_notes(path) == small["build"]["notes"]
-
-
-def test_a_model_thinned_keeps_its_texture(processed, tmp_path):
-    """export_3dtiles with max_total_faces: fewer faces, the texture coordinates of the new faces read the same
-    colours of the texture as the faces of the model under them."""
-    from pyarchinit_photogrammetry.io.web import _thinned, _world_mesh
-
-    _doc, ch, _ = processed
-    world, faces, colors, uv, pages, tex = _world_mesh(ch)
-    v, f, c, uv2, page = _thinned(world, faces, colors, uv, tex, len(faces) // 4)
-    assert len(f) < len(faces) / 2 and uv2.shape == (len(f), 3, 2)
-    assert 0.0 <= uv2.min() and uv2.max() <= 1.0
-    from scipy.spatial import cKDTree
-
-    # the centre of each new face: its texture coordinate close to the one of the old face nearest to it
-    centres = v[f].mean(1)
-    tri = world[faces]
-    near = cKDTree(tri.mean(1)).query(centres)[1]
-    old = np.asarray(uv, float).reshape(-1, 3, 2)[near].mean(1)
-    assert np.median(np.linalg.norm(uv2.mean(1) - old, axis=1)) < 0.01
 
 
 # ------------------------------------------------------------------------------------------------ several dates

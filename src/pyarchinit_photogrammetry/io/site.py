@@ -14,7 +14,7 @@
         rasters/<name>.tif other rasters asked for (:mod:`.site_rasters`), in their colours: WebP COG
         units.geojson     the stratigraphic units of the plan with their attributes
         drawings.geojson  spot heights, break lines, measuring points and free drawings, each with its ``layer``
-        model/            the 3D model as 3D Tiles 1.1 (tileset.json, tiles/*.glb, textures/*.jpg): the 3D view
+        model-<tag>/      the 3D model as 3D Tiles 1.1 (tileset.json, tiles/*.glb with their textures): the 3D view
         proxies.glb       the volumes of the units (:mod:`.site_volumes`), one named node each, thinned
         proxies.json      what the viewer shows of each volume: label, unit, volume, top and bottom, colour, record
 
@@ -56,6 +56,7 @@ GeoTIFF.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import logging
@@ -91,17 +92,22 @@ PRODUCTS = ("orthomosaic", "dem", "units", "drawings", "model", "cloud", "sectio
             "proxies", "looks")
 DEFAULT_PRODUCTS = ("orthomosaic", "dem", "units", "drawings", "model", "sections",  # the cloud only when asked
                     "proxies", "looks")
-MODEL_TEXTURE = 4096  # the side of a texture page of the model on the site: a trench stays within a few hundred MB
+MODEL_TEXTURE = 1024  # the largest side of the texture of a tile of the model: 5.6 MB on a graphics card, so that
+# little of its memory goes to what is out of the view
 MODEL_FACES = 150_000  # faces of a tile of the model
 BUDGET_MB = 500.0  # the size of a whole site the build keeps to by thinning the model and the cloud
 CLOUD_POINTS = 3_000_000  # points of a cloud at most: what a browser draws smoothly
 MAX_MODEL_FACES = 4_000_000  # faces of a model at full detail a browser takes
-MAX_TEXTURE = 8192  # side of a texture page a browser takes everywhere
+MAX_TEXTURE = 2048  # of the texture of a tile: larger ones would fill the memory of a tablet with a few tiles
+MIN_TEXTURE = 256  # a smaller one is cut in too many tiles
 MAX_TILE_FACES = 500_000  # faces of one tile
 MIN_MODEL_FACES = 50_000  # the fewest a model is thinned to
 MIN_CLOUD_POINTS = 100_000
 MODEL_FACE_BYTES = 80.0  # bytes of a face of the model on the site (leaves and coarser levels), measured
-TEXTURE_PIXEL_BYTES = 0.3  # bytes of a pixel of a texture page (JPEG 85), about
+TEXTURED_FACE_BYTES = 42.0  # the same with textures: its vertices are shared and its coordinates short
+TEXEL_BYTES = 0.82  # bytes of a texel on the model (the room between the charts and the coarser levels), measured
+SHARPER = 1.2  # texels of the finest level for one of the project, along a side: what reading it again would lose
+TEXTURE_SHARE = 0.6  # of the bytes of a model that the texture keeps when both it and the faces have to give
 LANGUAGES = ("it", "en")
 MANIFEST = "site.json"
 REPORT = ".ppg-site-report.json"  # what the build did with the paradata and the attachments: never published
@@ -110,6 +116,7 @@ VIEWER_PAGE = "map.html"  # the viewer of a site whose index.html is the page th
 PAGE_OWN = (VIEWER_PAGE, "it.html", "en.html", "page")
 OWN = ("index.html", MANIFEST, "app", "data", REPORT)  # what a site folder holds: rewritten when built again
 WORK = ".ppg-site-"  # the temporary folder of a build, inside the site folder (left behind when the build is stopped)
+BUILDING = WORK + "building"  # an empty file, there from the first file of a build to its manifest
 PUBLISH_STATE = ".ppg-publish.json"  # the record of the publications (:data:`.site_publish.STATE`): kept by a build
 LEFTOVERS = 3  # of the files in the way of a build (:func:`build_leftovers`), how many a message names
 VIEWER = Path(__file__).resolve().parents[1] / "web"  # index.html and app/, copied as they are
@@ -180,25 +187,37 @@ def _model(chunk) -> Path | None:
 
 def _model_extent(chunk) -> tuple[tuple[float, float, float, float], float]:
     """The plan box of the model in the coordinates of the chunk and its lowest height."""
-    return _model_info(chunk)[:2]
+    return _model_info(chunk, [])[:2]
 
 
-def _model_info(chunk) -> tuple[tuple[float, float, float, float], float, int, list[int]]:
-    """The plan box of the model, its lowest height, its faces and the largest side of each texture page."""
+def _model_info(chunk, notes: list[str]
+                ) -> tuple[tuple[float, float, float, float], float, int, tuple[float, float] | None]:
+    """The plan box of the model, its lowest height, its faces and, with a texture, the area of its surface and the
+    size of a texel on it, on average (square metres and metres, in units of the chunk). A texture that cannot be read
+    is none, said in ``notes``."""
     from PIL import Image
 
-    from .web import _world_mesh
+    from .tile_texture import native_texel, surface
+    from .web import _world_mesh, unreadable_page
 
-    world, faces, _c, uv, pages, _t = _world_mesh(chunk)
+    world, faces, _c, uv, pages, number = _world_mesh(chunk)
     lo, hi = world.min(0), world.max(0)
-    sides = []
-    for p in pages if uv is not None else []:
-        try:
-            with Image.open(p) as im:
-                sides.append(max(im.size))
-        except OSError:
-            pass
-    return (float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])), float(lo[2]), int(len(faces)), sides
+    texture = None
+    first = chunk.product_path("model_textured")
+    if not pages and first is not None and not first.exists():
+        notes.append(f"{chunk.label}: {unreadable_page(first)}")
+    sizes = []
+    if uv is not None:
+        for p in pages:
+            try:
+                with Image.open(p) as im:
+                    sizes.append(im.size)
+            except Exception:  # noqa: BLE001 - whatever Pillow raises on a broken file
+                notes.append(f"{chunk.label}: {unreadable_page(p)}")
+                break
+    if pages and len(sizes) == len(pages):
+        texture = float(surface(world, faces).sum()), native_texel(world, faces, uv, number, sizes)
+    return (float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])), float(lo[2]), int(len(faces)), texture
 
 
 def _cloud(chunk) -> Path | None:
@@ -946,19 +965,49 @@ def chunk_date(chunk) -> str | None:
     return d.date().isoformat() if d is not None else None
 
 
-def _model_bytes(faces: int, sides: list[int], side: int | None) -> float:
-    tex = sum(min(s, side) ** 2 for s in sides) * TEXTURE_PIXEL_BYTES if side else 0.0
-    return faces * MODEL_FACE_BYTES + tex
+def _model_bytes(faces: int, texture: tuple[float, float] | None) -> float:
+    """What a model takes on the site: ``texture`` the area of its surface and the size of a texel (None: without)."""
+    if texture is None:
+        return faces * MODEL_FACE_BYTES
+    return faces * TEXTURED_FACE_BYTES + texture[0] / texture[1] ** 2 * TEXEL_BYTES
 
 
-def _fit_model(share: float, faces: int, sides: list[int], side: int | None) -> tuple[int, int | None]:
-    """The faces and the side of the texture pages of a model that fit in ``share`` bytes: the texture halved
-    first (down to 1024 pixels) while it takes more than half of the share, then the faces."""
-    while side and side > 1024 and sides and \
-            sum(min(s, side) ** 2 for s in sides) * TEXTURE_PIXEL_BYTES > share / 2:
-        side //= 2
-    left = share - _model_bytes(0, sides, side)
-    return int(min(faces, max(MIN_MODEL_FACES, left / MODEL_FACE_BYTES))), side
+def _fit_model(share: float, faces: int, texture: tuple[float, float] | None) -> tuple[int, float | None]:
+    """The faces and the size of a texel of a model that fit in ``share`` bytes: the texture keeps
+    :data:`TEXTURE_SHARE` of them, or what the faces leave; the faces the rest, :data:`MIN_MODEL_FACES` at least."""
+    if texture is None:
+        return int(min(faces, max(MIN_MODEL_FACES, share / MODEL_FACE_BYTES))), None
+    area, texel = texture
+    want = area / texel ** 2 * TEXEL_BYTES
+    share = max(share, 0.0)
+    least = min(faces, MIN_MODEL_FACES) * TEXTURED_FACE_BYTES
+    mine = min(want, max(TEXTURE_SHARE * share, share - faces * TEXTURED_FACE_BYTES, least))
+    left = int(min(faces, max(MIN_MODEL_FACES, (share - mine) / TEXTURED_FACE_BYTES)))
+    return left, float(np.sqrt(area * TEXEL_BYTES / mine)) if mine < want else texel
+
+
+def _metres_a_unit_of(crs: str | None) -> float:
+    """Metres in a unit of the plan of ``crs`` (1 in a local frame)."""
+    if crs is None or crs_mod.is_local(crs):
+        return 1.0
+    from pyproj import CRS
+
+    return float(CRS.from_user_input(crs_mod.horizontal(crs)).axis_info[0].unit_conversion_factor or 1.0)
+
+
+def _tagged(folder: Path) -> Path:
+    """``folder`` renamed with a tag made of its files: a browser that keeps the data of a site for a while never pairs
+    the tiles of one build with the tileset of another, and the same tiles built again keep their address."""
+    digest = hashlib.sha256()
+    for f in sorted(x for x in folder.rglob("*") if x.is_file() and not _system_file(x.name)):
+        digest.update(f.relative_to(folder).as_posix().encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+    out = folder.with_name(f"{folder.name}-{digest.hexdigest()[:10]}")
+    try:
+        os.replace(folder, out)
+    except OSError as e:  # a file held open by another program (Windows): the same site, its address the same as before
+        log.warning("%s keeps its name: %s", folder, e)
+        return folder
+    return out
 
 
 def _size(path: Path) -> int:
@@ -1142,17 +1191,18 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     ``frame``: ``"local"`` (default: shifted coordinates, no reference system written) or ``"crs"``;
     ``title`` and ``description``: of the page (default: the site of the project, else the name of its file);
     ``language``: the languages of the page among :data:`LANGUAGES`, the first shown first; ``quality``: of the
-    WebP of the orthophotos; ``model_texture``: the largest side of a texture page of the model (None or 0: the
-    vertex colours alone); ``model_faces``: the faces of a tile of the model; ``ortho_resolution``: the
+    WebP of the orthophotos; ``model_texture``: the largest side of the texture of a tile of the model, at most
+    :data:`MAX_TEXTURE` and not under :data:`MIN_TEXTURE` (None or 0: the vertex colours
+    alone); ``model_faces``: the faces of a tile of the model; ``ortho_resolution``: the
     orthophotos made coarser to about this size of a pixel (in metres whatever the reference system, a whole number
     of their pixels averaged; never finer than they are), to fit what wrangler sends to R2 in one go: None, as they
     are.
 
     ``budget_mb``: the size of the whole site in MB (None or 0: no limit). The rasters, the sections and the
-    drawings go as they are; the model and the cloud share what is left: the texture pages are made smaller and the
-    model has fewer faces (:func:`.web.export_3dtiles` ``max_total_faces``), the cloud fewer points. A model is
-    never above :data:`MAX_MODEL_FACES` faces, :data:`MAX_TEXTURE` pixels a page, :data:`MAX_TILE_FACES` faces a
-    tile, a cloud above ``cloud_points`` points (default :data:`CLOUD_POINTS`), whatever the budget. What was
+    drawings go as they are; the model and the cloud share what is left: the pixels of its texture are made larger
+    and the model has fewer faces (:func:`.web.export_3dtiles` ``texel``, ``max_total_faces``), the cloud fewer points. A
+    model is never above :data:`MAX_MODEL_FACES` faces, :data:`MAX_TEXTURE` pixels a side and :data:`MAX_TILE_FACES`
+    faces a tile, a cloud above ``cloud_points`` points (default :data:`CLOUD_POINTS`), whatever the budget. What was
     reduced is said in ``build`` of ``site.json`` (``notes``, ``reduced``). ``cloud_copc``: the cloud also as COPC
     to download.
 
@@ -1234,11 +1284,12 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     roots = _private_roots(document, chosen)
     budget = float(budget_mb) * 1e6 if budget_mb else None
     tile_faces = int(min(max(int(model_faces), 1000), MAX_TILE_FACES))
+    if model_texture and not model_texture >= MIN_TEXTURE:
+        raise ValueError(f"model_texture: {model_texture} is too small, {MIN_TEXTURE} pixels at least (None: the "
+                         "colours of the vertices)")
     texture = int(min(model_texture, MAX_TEXTURE)) if model_texture else None
     notes: list[str] = []
     reduced: list[dict] = []
-    if model_texture and model_texture > MAX_TEXTURE:
-        notes.append(f"texture pages capped at {MAX_TEXTURE} pixels a side, the largest every browser takes")
 
     # what every chunk gives, measured in its own coordinates: the origin of the local frame comes from all of them
     plan = []
@@ -1248,7 +1299,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         raw = _Shift()
         units = _unit_features(ch, raw, roots, people) if "units" in products else []
         drawn = _drawing_features(ch, raw, roots, people)[0] if "drawings" in products else []
-        model = _model_info(ch) if "model" in products and _model(ch) is not None else None
+        model = _model_info(ch, notes if texture else []) if "model" in products and _model(ch) is not None else None
         cloud = _cloud(ch) if "cloud" in products else None
         sections = site_sections.entries(ch) if "sections" in products else []
         volumes = site_volumes.load(ch, notes) if "proxies" in products else []
@@ -1326,8 +1377,13 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         paradata_build = _Paradata(paradata, unit_records, people, scrub)
     # from here on the folder is written: everything that can be refused was, above (or is, before a file is touched)
     _prepare(folder, page_languages=languages if page is not None else None)
+    (folder / BUILDING).touch()  # until the manifest is there: what a stopped build leaves is known as its own
     entries = []
     several = len(plan) > 1
+    # the textures of the looks of all the chunks together: an equal part for each, and what one leaves to the others
+    look_pixels = site_reconstructions.LOOK_PIXELS
+    with_looks = sum(bool(p["volumes"]) and bool(site_reconstructions.present(p["chunk"])) for p in plan) \
+        if "looks" in products else 0
     # first what goes as it is: the rasters, the sections, the drawings, what the plugins add
     for n, item in enumerate(plan):
         ch = item["chunk"]
@@ -1437,8 +1493,11 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 return records.key(*unit) if unit is not None else None
 
             # the looks decided before the volumes are written: only those that go give their volume ``look``
-            checked = site_reconstructions.check(ch, volumes["kept"], notes, scrub) \
+            checked = site_reconstructions.check(ch, volumes["kept"], notes, scrub, look_pixels // max(with_looks, 1)) \
                 if "looks" in products else []
+            if checked:
+                look_pixels -= site_reconstructions.pixels(checked)
+                with_looks -= 1
             layer = site_volumes.write(ch, volumes, data, rel, shift, scrub,
                                        None if records is None else volume_record,
                                        unit_groups[0] if unit_groups else None, notes,
@@ -1501,8 +1560,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 reduced.append({"chunk": item["chunk"].label, "product": "model", "what": "faces",
                                 "from": faces, "to": MAX_MODEL_FACES, "why": "browser"})
                 faces = MAX_MODEL_FACES
-            item["model_plan"] = [faces, texture if model[3] else None]
-            wants.append(("model", item, _model_bytes(faces, model[3], item["model_plan"][1])))
+            surface = (model[3][0], model[3][1] / SHARPER) if texture and model[3] else None
+            item["model_plan"] = [faces, surface]
+            wants.append(("model", item, _model_bytes(faces, surface)))
         if item["cloud"] is not None:
             per = site_cloud.POINT_BYTES + (site_cloud.COPC_BYTES if cloud_copc else 0)
             n_all = len(item["cloud"][0])
@@ -1524,15 +1584,12 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
             share = max(left, 0.0) * want / total
             label = item["chunk"].label
             if kind == "model":
-                faces, side = item["model_plan"]
-                new_faces, new_side = _fit_model(share, faces, item["model"][3], side)
-                if new_side != side:
-                    reduced.append({"chunk": label, "product": "model", "what": "texture", "from": side,
-                                    "to": new_side, "why": "budget"})
+                faces, surface = item["model_plan"]
+                new_faces, new_texel = _fit_model(share, faces, surface)
                 if new_faces < faces:
                     reduced.append({"chunk": label, "product": "model", "what": "faces", "from": faces,
                                     "to": new_faces, "why": "budget"})
-                item["model_plan"] = [new_faces, new_side]
+                item["model_plan"] = [new_faces, (surface[0], new_texel) if surface else None]
             else:
                 per = site_cloud.POINT_BYTES + (site_cloud.COPC_BYTES if cloud_copc else 0)
                 points = int(max(MIN_CLOUD_POINTS, share / per))
@@ -1546,18 +1603,38 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         layers, boxes = entry["layers"], entry.pop("boxes")
         if item["model"] is not None:
             sub(0.0, f"{ch.label}: 3D model")
-            faces, side = item["model_plan"]
+            faces, surface = item["model_plan"]
             tiles = data / "model"
             # local frame: the tiles in the metres of the plan, nothing that places them on the globe; crs frame:
             # the tileset of the program, around the centre of the model, whose coordinates the viewer adds
+            unread: list[str] = []
             tileset = export_3dtiles(ch, tiles, max_faces=tile_faces, progress=sub.sub(0.0, 0.6),
                                      origin=(shift.dx, shift.dy, shift.dz) if frame == "local" else None,
-                                     texture_size=side if model_texture else None,
-                                     max_total_faces=faces if faces < item["model"][2] else None)
+                                     texture_size=texture if surface else None,
+                                     max_total_faces=faces if faces < item["model"][2] else None,
+                                     texel=surface[1] if surface else None, notes=unread)
+            notes.extend(f"{ch.label}: {x}" for x in unread)
             ts = json.loads(tileset.read_text(encoding="utf-8"))
-            layer = {"id": "model", "type": "tiles", "url": f"{rel}/model/tileset.json", "title": TITLES["model"],
-                     "visible": True, "faces": _model_faces(tiles, ts),
-                     "textured": bool((ts.get("extras") or {}).get("textures"))}
+            extras = ts.get("extras") or {}
+            texel = extras.get("texel")  # what it came to, on average
+            if texel:
+                metres = 1000 * _metres_a_unit_of(ch.crs)
+                mine, worst, asked, theirs = (round(x * metres, 2) for x in (texel, extras["texel_max"], surface[1],
+                                                                            item["model"][3][1]))
+                uneven = extras["enlarged"] > 1.5  # some tile lost detail: not one as coarse as the project is there
+                if mine > theirs * 1.05 or uneven:
+                    # the larger of the two steps: from the project to what the budget leaves, from that to the tiles
+                    why = "budget" if mine > theirs * 1.05 and asked / theirs >= mine / asked else "tile"
+                    reduced.append({"chunk": ch.label, "product": "model", "what": "texture", "from": theirs,
+                                    "to": mine, "why": why} | ({"worst": worst} if uneven else {}))
+            tiles = _tagged(tiles)
+            layer = {"id": "model", "type": "tiles", "url": f"{rel}/{tiles.name}/tileset.json",
+                     "title": TITLES["model"], "visible": True, "faces": extras.get("faces") or _model_faces(tiles, ts),
+                     "textured": bool(texel)}
+            if texel:
+                layer["texel_mm"] = mine
+                if uneven:
+                    layer["texel_max_mm"] = worst
             if frame == "crs":
                 layer["origin"] = (ts.get("extras") or {}).get("origin")
             lo, hi = _tiles_box(ts["root"])
@@ -1645,9 +1722,11 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
     _copy_viewer(folder, manifest["title"], languages[0], VIEWER_PAGE if page is not None else "index.html")
     size = _size(folder)
     for r in reduced:
-        what = {"faces": "faces", "texture": "pixels a side of the texture", "points": "points"}[r["what"]]
-        why = "the size budget" if r["why"] == "budget" else "what a browser takes"
-        notes.append(f"{r['chunk']}: {r['product']} reduced from {r['from']} to {r['to']} {what} ({why})")
+        what = {"faces": "faces", "texture": "mm a pixel of the texture", "points": "points"}[r["what"]]
+        why = {"budget": "the size budget", "tile": "the largest texture of a tile"}.get(
+            r["why"], "what a browser takes")
+        most = f", up to {r['worst']} in places" if "worst" in r else ""
+        notes.append(f"{r['chunk']}: {r['product']} reduced from {r['from']} to {r['to']} {what}{most} ({why})")
     if budget and size > budget:
         notes.append(f"the site is {size / 1e6:.0f} MB, over the budget of {budget / 1e6:.0f} MB")
     manifest["build"] = {"budget": int(budget) if budget else None, "size": size,
@@ -1656,6 +1735,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                          "notes": [scrub(x) for x in notes]}
     path = folder / MANIFEST
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    (folder / BUILDING).unlink(missing_ok=True)
     if paradata_build is not None:  # last, after site.json: neither the size of the site nor its budget counts it
         report = paradata_build.report()
         for problem in report["problems"]:

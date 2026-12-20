@@ -145,11 +145,13 @@ def face_count(path: str | Path) -> int | None:
 
 
 def cluster_decimate(xyz: np.ndarray, face_chunks, colors: np.ndarray | None = None, target_faces: int = 600_000,
-                     progress=None):
+                     progress=None, fixed: np.ndarray | None = None):
     """Vertex clustering of a mesh to about ``target_faces`` faces. ``face_chunks`` is a
-    function returning an iterator of (k, 3) index arrays (called once per pass). Returns
+    function returning an iterator of (k, 3) index arrays (called once per pass). ``fixed`` (N, bool):
+    vertices that stay as they are, joined with no other (the border with a neighbour). Returns
     vertices, faces and colours (or None)."""
     xyz = np.asarray(xyz, np.float64)
+    held = np.zeros(0, np.int64) if fixed is None else np.flatnonzero(fixed)
     lo, hi = xyz.min(axis=0), xyz.max(axis=0)
     span = np.maximum(hi - lo, 1e-9)
     area = 0.0
@@ -162,6 +164,7 @@ def cluster_decimate(xyz: np.ndarray, face_chunks, colors: np.ndarray | None = N
         dims = np.floor(span / voxel).astype(np.int64) + 1
         q = np.minimum(np.floor((xyz - lo) / voxel).astype(np.int64), dims - 1)
         keys = q[:, 0] + dims[0] * (q[:, 1] + dims[1] * q[:, 2])
+        keys[held] = -1 - held  # a cluster of their own
         uniq, inv = np.unique(keys, return_inverse=True)
         inv = inv.ravel()
         parts = []

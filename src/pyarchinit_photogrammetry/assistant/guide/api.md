@@ -1663,7 +1663,7 @@ point (2 % tolerance).
 | `engine.normalmap.light_model(chunk, target_faces=50000, texture_size=4096, folder=None)` | a light model for the web and game engines: `light.glb`, `light.obj` + `.mtl`, `light_color.jpg`, `light_normal.png` |
 | `engine.normalmap.bake_maps(full_verts, full_faces, light_verts, light_faces, ...)` | the baking alone |
 | `io.flythrough.orbit_video(chunk, path, kind=None, seconds=12, fps=25, size=(1280, 720), pitch=35, zoom=1, turns=1, backend="auto")` | an MP4 of a camera orbiting the model or the cloud |
-| `chunk.export_3dtiles(folder, max_faces=150000, origin=None, texture_size=None)` | Cesium 3D Tiles 1.1: `tileset.json` and GLB tiles in a quadtree in plan |
+| `chunk.export_3dtiles(folder, max_faces=150000, origin=None, texture_size=None, texel=None)` | Cesium 3D Tiles 1.1: `tileset.json` and GLB tiles in a quadtree in plan |
 | `io.web.export_3dtiles` | the same as a module function |
 | `chunk.export_i3s(path, mode="global", max_faces=20000, texture_size=2048)` | I3S 1.7 Integrated Mesh scene layer package (`.slpk`: ArcGIS Pro, ArcGIS Online and Earth, CesiumJS, loaders.gl) |
 | `io.i3s.export_slpk(chunk, path, ...)` | the same as a module function |
@@ -1699,12 +1699,17 @@ MPEG-4).
 the leaves at full detail; the root transform from east-north-up at the centre of the model to
 earth-centred coordinates (pyproj; heights as they are). `origin` (x, y, z in the coordinates of the
 chunk): the tiles in a frame of their own instead, the coordinates less `origin`, with no transform to the
-globe and no reference system or origin written (the model of a web site). `texture_size`: the leaves keep
-the texture, its pages written in `textures/` with at most that many pixels a side and listed in
-`extras.textures` of the tileset; a leaf has the texture coordinates and its page in `extras.page` of its
-material, not the image, so that a viewer loads each page once for all the tiles (the viewer of a site does;
-another 3D Tiles viewer shows the leaves without colour); the coarser levels keep vertex colours, and such
-tiles have no lights (`KHR_materials_unlit`).
+globe and no reference system or origin written (the model of a web site). `texture_size`: every tile
+of a model with a texture, the coarse ones too, has a texture of its own in its GLB, of at most that many pixels a side
+made from the whole texture of the project for the faces of that tile, at the sharpness
+of the project; `texel` the average size of a pixel instead, in units of the model. Where the texture of the project is denser or
+coarser than its average so are the tiles, by the same factor all over. The size it came to is in the `extras` of
+the tileset: `texel` on average over the surface, `texel_max` that of the coarsest tile, `enlarged` how many times larger
+than wanted the pixels of some tile are (1: nothing lost). A face longer than a fifth of a texture (a
+simplified model, a box) is cut along the edges it shares, so that nothing opens between two faces; `extras.faces` is
+then how many there were. A tile meets its neighbours at every level, a face no photo saw has the colour of its
+vertices, and such tiles have no lights (`KHR_materials_unlit`). A page of the texture that is missing or cannot be
+read leaves the model with the colours of its vertices, with a warning in the log.
 
 **`chunk.export_i3s(...)`** builds a quadtree in plan with levels of detail (leaves with at most
 `max_faces` faces, the other nodes clustered to that many, a root without mesh), every node with a
@@ -1723,14 +1728,14 @@ and the page asks nothing outside its own folder (no CDN).
 
 | Call | Description |
 | --- | --- |
-| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None, page=None)` | the site of the chunks (objects, keys or labels, or chunk objects of other projects; default every chunk with something to publish); returns the path of `site.json`. Since 1.10.0 the cloud, the sections, the dates, the budget (below); since 2.1.0 the names of people (`people`), the records of the units (`unit_records`, `usm_heights`) and the product `proxies` (below); since 2.4.0 the paradata, the attachments and the licence (`paradata`) and the product `looks` (below); since 2.5.0 the page that presents the site (`page`, below) |
+| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=1024, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None, page=None)` | the site of the chunks (objects, keys or labels, or chunk objects of other projects; default every chunk with something to publish); returns the path of `site.json`. Since 1.10.0 the cloud, the sections, the dates, the budget (below); since 2.1.0 the names of people (`people`), the records of the units (`unit_records`, `usm_heights`) and the product `proxies` (below); since 2.4.0 the paradata, the attachments and the licence (`paradata`) and the product `looks` (below); since 2.5.0 the page that presents the site (`page`, below) |
 | `io.site.build_notes(manifest)` | since 1.10.0: what the build reduced or left out (`build.notes` of `site.json`, published with the site; since 2.0.0 they give the kind alone of the error of a plugin, whose text is in the log of the program) |
 | `io.site.chunk_date(chunk)` | since 1.10.0: the date of a survey, `YYYY-MM-DD`: the one set on the chunk (`archaeo.timeline.set_phase_date`), else the earliest of its photos |
 | `io.site.export_site(document, folder, ...)` | the same as a module function |
 | `io.site.server(folder, host="127.0.0.1", port=0, ranges=True)` | a static server with HTTP range requests for a site folder, not started (`serve_forever()`, `shutdown()`, `server_close()`); `port=0` a free port, in `server_address`; `ranges=False` answers with whole files, as a host without range requests |
 | `io.site.Preview(folder, host="127.0.0.1", port=0, ranges=True)` | the same server in a thread of its own: `.start()`, `.url`, `.port`, `.stop()` (the thread joined, the port freed); the window's preview |
 | `io.site.record_site(document, manifest, options, sources)`, `site_record(document)`, `site_stale(document, record)` | the site built last kept in `document.meta["web_site"]` (folder relative to the project when it lies there, options, time, size, the state of its products from `site_sources(document, chunks, products)` taken before the build); `site_stale` lists the products built again or changed since |
-| `ppg web build project.ppg FOLDER [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=YYYY-MM-DD]... [--label CHUNK=TEXT]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute] [--page\|--no-page]` | command line: the site written, and what the build reduced; `--chunk OTHER.ppg:LABEL` takes a chunk of another project; since 2.1.0 `--pyarchinit` the records of the units from the database of PyArchInit's `config.cfg` (or `--url`: a SQLite path or an SQLAlchemy URL), with `records: N of M units` and the units without one printed - exit code 1, nothing built, when the database cannot be read; `--people` the names of people; `--usm-heights` the heights of the masonry units (default `none`); since 2.4.0 `--paradata` (off by default) the paradata, the attachments and the licence, with what was published, left out and held back printed; since 2.5.0 the page the project holds goes with the site, when it is on, `--no-page` leaves it out |
+| `ppg web build project.ppg FOLDER [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 1024] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=YYYY-MM-DD]... [--label CHUNK=TEXT]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute] [--page\|--no-page]` | command line: the site written, and what the build reduced; `--chunk OTHER.ppg:LABEL` takes a chunk of another project; since 2.1.0 `--pyarchinit` the records of the units from the database of PyArchInit's `config.cfg` (or `--url`: a SQLite path or an SQLAlchemy URL), with `records: N of M units` and the units without one printed - exit code 1, nothing built, when the database cannot be read; `--people` the names of people; `--usm-heights` the heights of the masonry units (default `none`); since 2.4.0 `--paradata` (off by default) the paradata, the attachments and the licence, with what was published, left out and held back printed; since 2.5.0 the page the project holds goes with the site, when it is on, `--no-page` leaves it out |
 | `io.site_page.normalise(data)`, `add_image(document, src)`, `image_folder(document)`, `names_public(page)` | since 2.5.0: the content of the page that presents the site with every key present (below); an image copied into the project without its metadata, its name returned (`ValueError` for an SVG, an unreadable or too large file, a project never saved); where those images are; the names, the number of photos of people and whether there are contacts |
 | `io.site.preview_page(document, folder, page, images, options, built=None)`, `page_clash(folder, languages)` | since 2.5.0: the page alone written in `folder`, to look at it before a build (returns the notes of what was left out); the files of the user's in a site folder where the page would go |
 | `io.site_records.published_columns(people=False)` | since 2.1.0: the columns of `us_table` a site publishes (101, then `schedatore`, `direttore_us`, `responsabile_us` with `people`); `RECORD_FIELDS` (the groups), `PEOPLE_COLUMNS`, `NEVER_COLUMNS` (27), `USM_HEIGHTS` (`"none"`, `"relative"`, `"absolute"`) |
@@ -1757,15 +1762,16 @@ chunks): `ortho.tif` (Cloud Optimized GeoTIFF, WebP with its alpha), `dem.tif` (
 `dem_hillshade.tif` (the shaded relief, COG 8 bit, transparent where the DEM is empty), `units.geojson`
 (the stratigraphic units of the plan with their attributes, a `label` and `area_m2`), `drawings.geojson`
 (spot heights, break lines, measuring points and the free drawings, each feature with its `layer`),
-`model/` (the 3D model as 3D Tiles 1.1: `tileset.json`, `tiles/*.glb`, `textures/*.jpg`), since 1.10.0
+`model/` (the 3D model as 3D Tiles 1.1: `tileset.json`, `tiles/*.glb`, each with its own texture), since 1.10.0
 `cloud/` and `cloud.copc.laz` (the point cloud), `sections/` and `sections.geojson` (the sections and elevations)
 and `plugins/<plugin>/` (what plugins add), since 2.1.0 `records.json` (the records of the units) and `proxies.glb`
 with `proxies.json` (the volumes of the units).
 `products` chooses among `"orthomosaic"`, `"dem"` (with its relief), `"units"`, `"drawings"`, `"model"`, `"cloud"`,
 `"sections"`, `"proxies"` (since 2.1.0); by default all the chunk has but the cloud, which goes only when asked for.
-`model_texture` is the largest side of a texture page of the model (default 4096: a few MB of JPEG a page,
-so that a normal trench stays within a few hundred MB; `None` or `--model-texture 0` for vertex colours
-alone); `model_faces` the faces of a tile. A chunk without a model has no 3D view.
+`model_texture` is the largest side of the texture of a tile of the model (default 1024, at most 2048: about 6 and
+22 MB on a graphics card; under 256 it is refused; the sharpness is that of the project either way, a smaller tile only shows less; `None` or `--model-texture 0` for vertex colours
+alone); `model_faces` the faces of a tile. A chunk without a model has no 3D view. The folder of the tiles is
+named after their content (`data/model-<tag>`): a model that changed, even a little, is published again whole, all its tiles.
 
 **`frame="local"`** (default) takes an origin at the centre of the survey (whole metres) off every
 coordinate and the whole metre under the lowest cell of the DEMs off every height (the DEMs are read
@@ -1849,10 +1855,11 @@ sections, the view kept where it is (one local origin for all the dates).
 
 **The size budget** (since 1.10.0): `budget_mb` (500 MB, `--budget`; `None` or 0 no limit) is the size of the whole
 site. The rasters, the sections, the drawings and the page go as they are; the model and the cloud share what is
-left in proportion to what they would take: the texture pages are halved first (down to 1024 pixels) while they take
-more than half of the share of the model, then the model is reduced to fewer faces (vertex clustering, its texture
-kept: `export_3dtiles(..., max_total_faces=N)`), and the cloud gets fewer points. Whatever the budget, a model is
-never above 4 million faces at full detail, 8192 pixels a texture page or 500 000 faces a tile, nor a cloud above
+left in proportion to what they would take: the pixels of the texture of the model get larger and its faces fewer
+(vertex clustering, the texture made again for them: `export_3dtiles(..., texel=T, max_total_faces=N)`), the note says
+how many millimetres a pixel has on average (and the largest, where some part is much coarser) and whether the budget or
+the size of the tiles is the reason, and the cloud gets fewer points. Whatever the budget, a model is
+never above 4 million faces at full detail, 2048 pixels the texture of a tile or 500 000 faces a tile, nor a cloud above
 `cloud_points`. What was reduced is in `site.json` (`build`: `budget`, `size`, `reduced` - chunk, product, what,
 from, to, why - and `notes`), printed by `ppg web build` and written in the Log pane.
 
@@ -1940,8 +1947,10 @@ entry["look"] = {
 The GLB is Y up (as glTF), its positions relative to `origin` (float32 cannot hold true coordinates: a position
 farther than 100 km from it refuses the look), self-contained (no `uri`), its textures JPEG or PNG inside it, no
 extension the page cannot read without a decoder (no Draco, meshopt, Basis or WebP). A look goes when it has at most
-20,000 faces and textures and plan picture of at most 1024 pixels a side, meets the box of its volume grown by 10 %,
-each file is under 25 MiB and the looks of the chunk stay under 60 MiB; any other is left out with a note and its
+20,000 faces and textures and plan picture of at most 4096 pixels a side, meets the box of its volume grown by 10 %,
+each file is under 25 MiB and the looks of the chunk stay under 60 MiB (the largest textures are halved, with a note, while the looks of a chunk
+have more than its share of the 32 million pixels all the chunks have together; what a chunk does not need goes to the
+next ones); any other is left out with a note and its
 volume stays translucent. Each look is cleaned (`repack_glb`) and written as `data/[<n>/]looks/<k>.glb` and
 `looks/<k>.png` with `looks.json` (`key`, `model`, `plan`, `bounds`, `footprint`, `group`, `record`); its volume in
 `proxies.json` gets `"look": true`.

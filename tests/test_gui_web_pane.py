@@ -142,6 +142,16 @@ def test_pane_from_the_menu_and_from_vista_pannelli(win, qapp):
     assert not dock.isHidden() and menu["Pubblica sul web"].isChecked()
 
 
+def test_the_texture_of_a_site_of_another_version(win, qapp):
+    """Up to 2.5.0 a page of 4096 pixels could be chosen: the largest there is now, not the default."""
+    pane = _front(win, qapp)
+    for saved, now in ((4096, 2048), (8192, 2048), (2048, 2048), (1500, 1024), (200, 512), (0, 0), (None, 0)):
+        win.doc.meta["web_site"] = {"folder": "s", "options": {"products": ["model"],
+                                                                 "model_texture": saved}}
+        pane.set_document(win.doc)
+        assert (pane.options()["model_texture"] or 0) == now, saved
+
+
 def test_only_the_products_a_chunk_has(win, qapp):
     w = win
     pane = _front(w, qapp)
@@ -152,7 +162,7 @@ def test_only_the_products_a_chunk_has(win, qapp):
     assert pane.options()["products"] == ["orthomosaic", "dem", "model"]
     assert pane.frame_local.isChecked() and pane.options()["frame"] == "local"
     assert pane.options()["languages"] == ["it", "en"] and pane.options()["quality"] == 85
-    assert pane.options()["model_texture"] == 4096
+    assert pane.options()["model_texture"] == 1024
     assert Path(pane.folder.text()) == Path(w.doc.path).parent / "project_sito_web"  # beside the project
     assert pane.step_states == {"contents": "done", "build": "todo", "preview": "todo", "publish": "todo"}
     assert not pane.b_preview.isEnabled() and not pane.b_stop.isEnabled() and not pane.b_open_folder.isEnabled()

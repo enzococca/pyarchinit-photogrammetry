@@ -228,14 +228,14 @@ class Document:
     # ---------------------------------------------------------------- I/O
     def export_site(self, folder, chunks=None, products=None, frame: str = "local", title: str | None = None,
                     description: str | None = None, language=("it", "en"), quality: int = 85,
-                    model_texture: int | None = 4096, model_faces: int = 150_000, progress=None, **options) -> Path:
+                    model_texture: int | None = 1024, model_faces: int = 150_000, progress=None, **options) -> Path:
         """The survey as a web site in ``folder``: the orthophoto, the DEM with its shaded relief, the stratigraphic
         units, the drawings, the sections and elevations, the 3D model and (when asked for) the point cloud of
         ``chunks`` (objects, keys or labels, or chunks of other projects; default: every chunk that has some), with
         a page that shows them on a plan, in 3D and section by section - a folder any static server can publish
         (``ppg web serve`` to look at it). ``frame``: ``"local"`` (default) shifts the coordinates to the centre of
         the survey and writes no reference system: the place of the site is not in the folder; ``"crs"`` keeps the
-        real coordinates. ``model_texture``: the largest side of a texture page of the model (None: vertex colours).
+        real coordinates. ``model_texture``: the largest side of the texture of a tile of the model (None: vertex colours).
         ``options``: ``budget_mb``, ``cloud_points``, ``cloud_copc``, ``labels``, ``dates``, ``timeline``,
         ``people``, ``ortho_resolution`` and - the records of the units from PyArchInit's ``us_table`` -
         ``unit_records``, ``usm_heights`` and, with them, ``paradata`` (the paradata, the attachments and the licence

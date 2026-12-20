@@ -1262,12 +1262,12 @@ class Chunk:
 
     def export_3dtiles(self, folder: str | os.PathLike, max_faces: int = 150_000,
                        progress: ProgressCallback | None = None, *, origin=None,
-                       texture_size: int | None = None) -> Path:
+                       texture_size: int | None = None, texel: float | None = None) -> Path:
         """The model as Cesium 3D Tiles (``folder/tileset.json``, see :func:`io.web.export_3dtiles`)."""
         from ..io.web import export_3dtiles
 
         return export_3dtiles(self, folder, max_faces=max_faces, progress=as_progress(progress), origin=origin,
-                              texture_size=texture_size)
+                              texture_size=texture_size, texel=texel)
 
     def export_i3s(self, path: str | os.PathLike, mode: str = "global", max_faces: int = 20_000,
                    texture_size: int = 2048, progress: ProgressCallback | None = None) -> Path:
