@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from ..core.progress import as_progress
+from . import drawing_legend
 from .report_content import LANGUAGES, Words, font_files, nice_length
 
 log = logging.getLogger("pyarchinit_photogrammetry")
@@ -60,6 +61,12 @@ FIELD_LIMIT = 1000  # characters of a text of the title block, more than any pap
 NORTH_TOLERANCE = 0.1  # degrees between the arrow and the north of the grid
 LEGEND_MM = 62.0  # the legend of the colours in the title block
 BLOCK_LIMIT = 45.0  # mm: how high long texts can make the title block
+DRAWINGS_PART = 0.24  # of the height inside the margins: the most the legend of the drawings takes
+COLUMN_MM = (46.0, 64.0)  # its columns at their narrowest, when there is no room for all, and at their widest
+SIGN_MM = (8.0, 3.2)  # the room of a sign
+PALE = 200  # a sign as light as this has a grey behind it: the paper is white
+CHIP = (138, 143, 150)
+SIGNS_SHOWN = 4  # of one entry
 
 TEXT = {
     "scale": ("Scala {}", "Scale {}"),
@@ -77,6 +84,10 @@ TEXT = {
     "heights": ("Quote", "Heights"),
     "from_low": ("Quota dal limite inferiore", "Height above the lower limit"),
     "above_low": ("{}, dal limite inferiore", "{}, from the lower limit"),
+    "more_units": ("e altre {} unità", "and {} more units"),
+    "more": ("e altre {} voci", "and {} more entries"),
+    "one_more_units": ("e un'altra unità", "and 1 more unit"),
+    "one_more": ("e un'altra voce", "and 1 more entry"),
 }
 
 
@@ -149,7 +160,9 @@ class Sheet:
     ``X = a x + b y + c`` and ``Y = d x + e y + f``; None when they are the same. A grid in feet, in degrees, or of a
     plan that is not north up; on an elevation it may only shift. ``grid`` draws the crosses and, unless ``show_coordinates`` is False, the values on the
     frame. ``language``: ``it`` or ``en`` (default: that of the interface). ``legend``: of a raster of values, in the
-    title block unless ``show_legend`` is False; a dictionary of its fields will do."""
+    title block unless ``show_legend`` is False; a dictionary of its fields will do. ``drawings``: the legend of the drawings
+    (:class:`~.drawing_legend.Drawings`, or its plain data), in a band over the title block unless ``show_drawings`` is
+    False."""
 
     kind: str = "plan"
     paper: str = "A3"
@@ -164,10 +177,14 @@ class Sheet:
     transform: tuple | None = None
     legend: Legend | None = None
     show_legend: bool = True
+    drawings: drawing_legend.Drawings | None = None
+    show_drawings: bool = True
 
     def __post_init__(self):
         if isinstance(self.legend, dict):
             object.__setattr__(self, "legend", Legend(**self.legend))
+        if isinstance(self.drawings, dict):
+            object.__setattr__(self, "drawings", drawing_legend.read(self.drawings))
 
 
 def _affine(transform) -> tuple:
@@ -206,6 +223,8 @@ def _check(s: Sheet) -> None:
             raise ValueError("legend: a label for each colour")
         if not lg.labels and not (_finite(lg.low, lg.high) and lg.low <= lg.high):
             raise ValueError(f"legend: from a value to a higher one, not {lg.low!r}, {lg.high!r}")
+    if _has_drawings(s):
+        drawing_legend.check(s.drawings)
     if _unscaled(s):
         return
     if isinstance(s.scale, bool) or not _finite(s.scale) or not SCALE_RANGE[0] <= float(s.scale) <= SCALE_RANGE[1]:
@@ -275,6 +294,10 @@ def _has_legend(s: Sheet) -> bool:
     return s.show_legend and s.legend is not None
 
 
+def _has_drawings(s: Sheet) -> bool:
+    return s.show_drawings and s.drawings is not None
+
+
 def _has_grid_north(s: Sheet) -> bool:
     """The arrow says it is the north of the grid."""
     return _has_north(s) and bool(_clean(s.block.crs))
@@ -308,6 +331,7 @@ class Outline:
     points: list
     fill: tuple | None = INK
     width: float = THIN
+    stroke: tuple | None = INK
 
 
 @dataclass
@@ -682,6 +706,180 @@ def legend_left_out(sheet: Sheet) -> int:
     return len(sheet.legend.labels) - sum(isinstance(i, Rect) for i in items)
 
 
+# ------------------------------------------------------------------------------------------ the legend of the drawings
+def _pale(*colours) -> bool:
+    return all(min(c) >= PALE for c in colours if c)
+
+
+def _sign(sign: drawing_legend.Sign, w: float, h: float) -> list:
+    """A sign in a box ``w`` by ``h`` mm from the top left corner, its widths, dashes and hatch as they are on the view."""
+    stroke, fill, ink = (_rgb(c) if c else None for c in (sign.stroke, sign.fill, sign.ink))
+    thick = min(sign.width, h / 2)
+    items: list = []
+    if sign.kind == "line":
+        if stroke is not None:
+            if _pale(stroke):
+                items.append(Rect(0.0, 0.0, w, h, CHIP, None))
+            items += [Line(a, h / 2, b, h / 2, thick, stroke) for a, b in drawing_legend.dashes(sign.dash, w)]
+        return items
+    if sign.kind == "point":
+        radius, colour = min(sign.size, h * 1.15) / 2, fill or stroke
+        if colour is not None:
+            if _pale(colour):
+                items.append(Rect((w - h) / 2, 0.0, h, h, CHIP, None))
+            ring = [(w / 2 + radius * math.cos(a), h / 2 + radius * math.sin(a)) for a in np.arange(32) * math.pi / 16]
+            items.append(Outline(ring, colour, thick, stroke if fill else None))
+        return items
+    if fill is None and _pale(stroke, ink) and (stroke or ink):
+        fill = CHIP
+    if fill is not None:
+        items.append(Rect(0.0, 0.0, w, h, fill, None))
+    if sign.hatch and ink is not None:
+        items += [Line(*line, drawing_legend.HATCH_WIDTH, ink)
+                  for line in drawing_legend.hatch_lines(sign.hatch, (0.0, 0.0, w, h), drawing_legend.HATCH_MM)]
+    if stroke is not None and thick > 0:
+        e = thick / 2  # inside the box
+        if not sign.dash:
+            items.append(Rect(e, e, w - thick, h - thick, None, stroke, thick))
+        else:
+            for x1, y1, x2, y2 in ((0, e, w, e), (w - e, 0, w - e, h), (w, h - e, 0, h - e), (e, h, e, 0)):
+                n = math.hypot(x2 - x1, y2 - y1)
+                items += [Line(x1 + (x2 - x1) * a / n, y1 + (y2 - y1) * a / n, x1 + (x2 - x1) * b / n, y1 + (y2 - y1) * b / n,
+                               thick, stroke) for a, b in drawing_legend.dashes(sign.dash, n)]
+    if fill not in (None, CHIP) and _pale(stroke, fill, ink):
+        items.append(Rect(0.1, 0.1, w - 0.2, h - 0.2, None, CHIP, 0.2))  # white on white paper: its edge, over its stroke
+    return items
+
+
+def _flow(sizes: list[int], rows: int) -> tuple[list[tuple[int, int]], int]:
+    """Groups of ``sizes`` lines (the first is a heading, never alone at the foot of a column) in columns of ``rows``: the
+    place ``(column, row)`` of every line in turn, and how many columns they take."""
+    at, out = 0, []
+    for n in sizes:
+        if n > 1 and at % rows == rows - 1 and rows > 1:
+            at += 1
+        out += [divmod(at + i, rows) for i in range(n)]
+        at += n
+    return out, math.ceil(at / rows)
+
+
+def _shares(counts: list[int], rows: int, columns: int) -> list[int]:
+    """How many entries of each group are shown in so many ``columns`` of ``rows`` lines: all of them, or equal parts of the
+    room, at least one each and a line for what is left out (never for one entry: it would take its place)."""
+    def whole(shown):
+        return [n if n - k <= 1 else k for n, k in zip(counts, shown)]
+
+    def fits(shown):
+        return _flow([1 + k + (k < n) for n, k in zip(counts, shown)], rows)[1] <= columns
+
+    level = min(max(counts), rows * columns)
+    while level > 1 and not fits(whole([min(n, level) for n in counts])):
+        level -= 1
+    shown = whole([min(n, level) for n in counts])
+    grown = fits(shown)
+    while grown:  # what is left of the room
+        grown = False
+        for i, n in enumerate(counts):
+            more = whole([k + (j == i) if k < counts[j] else k for j, k in enumerate(shown)])
+            if shown[i] < n and fits(more):
+                shown, grown = more, True
+    return shown
+
+
+def _left_out(key: str, n: int, language: str) -> str:
+    """The line for ``n`` entries of the group ``key`` that have no room."""
+    units, lang = key == "units", 0 if language == "it" else 1
+    return TEXT[("one_" if n == 1 else "") + ("more_units" if units else "more")][lang].format(n)
+
+
+@lru_cache(maxsize=64)
+def _drawings_cell(drawings: drawing_legend.Drawings, language: str, k: float, width: float, limit: float) -> tuple:
+    """The legend of the drawings from its top left corner, in columns: ``(height, items, entries left out)``. Its texts are
+    never smaller than the others of the plate: what has no room is counted."""
+    w = Words(language)
+    size, pad, gap = VALUE_SIZE * k, 4.0 * k, 5.0 * k
+    step, (sw, sh), space = 4.5 * k, (v * k for v in SIGN_MM), 1.6 * k
+    groups = [g for g in drawings.groups if g.entries]
+    if not groups:
+        return drawings.room, (), 0
+    items: list = []
+    title, top = _said(w, drawings.title), 2.2 * k
+    if title:
+        items.append(Text(pad, top + INFO * k * PT, _fit(title, width - 2 * pad, INFO * k, True), INFO * k, True))
+        top += INFO * k * PT * 1.3 + 0.8 * k
+
+    def said(key: str, n: int) -> str:
+        return _left_out(key, n, language)
+
+    texts = [(_said(w, g.title), [_said(w, e.text) for e in g.entries]) for g in groups]
+    need = max([text_width(head, size, True) for head, _t in texts]
+               + [min(len(e.signs), SIGNS_SHOWN) * (sw + space) + text_width(t, size)
+                  for g, (_h, lines) in zip(groups, texts) for e, t in zip(g.entries, lines)]
+               + [text_width(said(g.key, len(g.entries)), size) for g in groups if len(g.entries) > 1])
+    across = width - 2 * pad
+    wide = min(need, COLUMN_MM[1] * k, across)
+    columns, narrow = (max(1, math.floor((across + gap) / (v + gap) + 1e-6)) for v in (wide, min(wide, COLUMN_MM[0] * k)))
+    most = max(2, math.floor((limit - top - 1.4 * k) / step))
+    while columns < narrow and _flow([1 + len(g.entries) for g in groups], most)[1] > columns:
+        columns += 1  # longer texts are cut before entries are left out
+        wide = (across + gap) / columns - gap
+    left_out, counts = 0, [len(g.entries) for g in groups]
+    dropped = 0
+    while len(counts) > 1 and _flow([min(n + 1, 3) for n in counts] + [1] * bool(dropped), most)[1] > columns:
+        dropped += counts.pop()  # not even an entry of each group: the last ones are only counted
+    room = most * columns - bool(dropped)
+    shown = _shares(counts, most, columns) if room else [0] * len(counts)
+    sizes = [1 + a + (a < n) for n, a in zip(counts, shown)] + [1] * bool(dropped)
+    while dropped and max(shown) > 1 and _flow(sizes, most)[1] > columns:  # the line of the groups left out: a place for it
+        i = max(range(len(shown)), key=shown.__getitem__)
+        shown[i] = max(1, shown[i] - (2 if shown[i] == counts[i] else 1))
+        sizes = [1 + a + (a < n) for n, a in zip(counts, shown)] + [1]
+    rows = next((r for r in range(1, most) if _flow(sizes, r)[1] <= columns), most)
+    places = iter(_flow(sizes, rows)[0])
+
+    def place() -> tuple[float, float]:
+        column, row = next(places)
+        return pad + column * (wide + gap), top + row * step
+
+    base = (sh + size * PT * 0.73) / 2  # of a text in the middle of its sign
+    for g, (head, lines), n, a in zip(groups, texts, counts, shown):
+        x, y = place()
+        items.append(Text(x, y + base, _fit(head, wide, size, True), size, True))
+        for entry, text in zip(g.entries[:a], lines):
+            x, y = place()
+            for sign in entry.signs[:SIGNS_SHOWN]:
+                items += [_moved(i, x, y, math.inf) for i in _sign(sign, sw, sh)]
+                x += sw + space
+            used = min(len(entry.signs), SIGNS_SHOWN) * (sw + space)
+            items.append(Text(x, y + base, _fit(text, wide - used + 1e-6, size), size))
+        if a < n:
+            left_out += n - a
+            x, y = place()
+            items.append(Text(x, y + base, _fit(said(g.key, n - a), wide, size), size, False, GREY))
+    if dropped:
+        left_out += dropped
+        x, y = place()
+        items.append(Text(x, y + base, _fit(said("", dropped), wide, size), size, False, GREY))
+    used = max(1, max(r for _c, r in _flow(sizes, rows)[0]) + 1)
+    return max(drawings.room, top + used * step + 0.9 * k), tuple(items), left_out
+
+
+def _drawings(s: Sheet, w: Words) -> tuple:
+    (W, H), m = page_size(s), _margin(s)
+    return _drawings_cell(s.drawings, w.language, _k(s), W - 2 * m, DRAWINGS_PART * (H - 2 * m)) if _has_drawings(s) \
+        else (0.0, (), 0)
+
+
+def drawings_height(sheet: Sheet) -> float:
+    """The height of the legend of the drawings on the page, mm; 0 without one."""
+    return _drawings(sheet, Words(sheet.language))[0]
+
+
+def drawings_left_out(sheet: Sheet) -> int:
+    """How many entries of the legend of the drawings have no room (the plate says how many)."""
+    return _drawings(sheet, Words(sheet.language))[2]
+
+
 def _moved(item, dx: float, dy: float, bottom: float):
     """``item`` of a cell at its place on the page; an endless line stops at ``bottom``."""
     if isinstance(item, Line):
@@ -717,11 +915,17 @@ def _block(s: Sheet, w: Words) -> tuple[tuple, list]:
             break
     high = max(left_h, metric_h, legend_h)
     top, bottom = H - m - high - row_h, H - m
-    cells = top + row_h
+    cells, row_top = top + row_h, top
+    draw_h, drawings, _out = _drawings(s, w)
     items = [Rect(m, top, W - 2 * m, high + row_h, None, INK, FRAME)]
+    if draw_h:  # a band of its own, over the title block
+        top -= draw_h
+        if drawings:
+            items.append(Rect(m, top, W - 2 * m, draw_h, None, INK, FRAME))
+            items += [_moved(i, m, top, top + draw_h) for i in drawings]
     if row_h:
         items.append(Line(m, cells, W - m, cells))
-        items += [_moved(i, m, top, cells) for i in legend]
+        items += [_moved(i, m, row_top, cells) for i in legend]
     elif legend:
         items.append(Line(m + left_w, cells, m + left_w, bottom))
         items += [_moved(i, m + left_w, cells, bottom) for i in legend]
@@ -1028,7 +1232,8 @@ class _Png:
             elif isinstance(i, Outline):
                 pts = [(x * self.f, y * self.f) for x, y in i.points]
                 self.draw_.polygon(pts, fill=i.fill)
-                self.draw_.line(pts + pts[:2], fill=INK, width=max(1, round(i.width * self.f)), joint="curve")
+                if i.stroke is not None:
+                    self.draw_.line(pts + pts[:2], fill=i.stroke, width=max(1, round(i.width * self.f)), joint="curve")
             elif isinstance(i, Text):
                 self._text(i)
             elif i.image is not None:
@@ -1182,9 +1387,9 @@ def _pdf_page(pdf, sheet: Sheet, strips, dpi: float, progress) -> None:
             pdf.rect(i.x, i.y, i.w, i.h, style=("D" if i.stroke is not None else "") + ("F" if i.fill is not None else ""))
         elif isinstance(i, Outline):
             pdf.set_line_width(i.width)
-            pdf.set_draw_color(*INK)
+            pdf.set_draw_color(*(i.stroke or INK))
             pdf.set_fill_color(*i.fill)
-            pdf.polygon(i.points, style="DF")
+            pdf.polygon(i.points, style="DF" if i.stroke is not None else "F")
         elif isinstance(i, Text):
             pdf.set_font(pdf.ppg_family, "B" if i.bold else "", i.size)
             pdf.set_text_color(*i.colour)
@@ -1354,4 +1559,4 @@ def write(sheets, images, path, dpi=None, progress=None) -> Path:
 
 
 __all__ = ["PAPERS", "SCALES", "KINDS", "Window", "TitleBlock", "Legend", "Sheet", "drawing_area", "window", "pixels",
-           "propose_scale", "legend_left_out", "default_dpi", "page_size", "grid_north", "grid_steps", "layout", "render", "write"]
+           "propose_scale", "legend_left_out", "drawings_left_out", "drawings_height", "default_dpi", "page_size", "grid_north", "grid_steps", "layout", "render", "write"]

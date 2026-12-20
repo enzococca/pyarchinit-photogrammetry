@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 import numpy as np
+import shiboken6
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
@@ -108,19 +109,26 @@ def measures_text(rec: dict, model=None, toward=None) -> str:
     return measures_words(rec, _measures(rec, model, toward))
 
 
+_WAITING: set = set()  # the relays whose measures have not come yet
+
+
 class _MeasuresRelay(QObject):
-    """Hands the measures taken in a worker thread to the interface thread (queued)."""
+    """Hands the measures taken in a worker thread to the interface thread (queued); dropped when ``parent`` is gone.
+    Not a child of it: see :class:`.look_view._LookRelay`."""
 
     ready = Signal(object)
 
     def __init__(self, parent, rec: dict, done, words=None):
-        super().__init__(parent)
+        super().__init__()
+        self._parent = parent
+        _WAITING.add(self)  # until the measures come: the thread lets it go before
         self._rec, self._done, self._words = rec, done, words or measures_words
         self.ready.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
 
     def _deliver(self, m) -> None:
-        self._done(self._words(self._rec, m))
-        self.deleteLater()
+        _WAITING.discard(self)
+        if self._parent is None or shiboken6.isValid(self._parent):
+            self._done(self._words(self._rec, m))
 
 
 def measure_later(parent, chunk, rec: dict, toward, done, words=None) -> bool:

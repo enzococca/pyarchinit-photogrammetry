@@ -57,7 +57,8 @@ def test_kind_of():
     assert kind_of(Path("a.bin"), "Immagine") == "image" and kind_of(Path("a"), "image/png") == "image"
     assert kind_of(Path("a.dat"), "FOTO") == "image"
     assert kind_of(Path("a.pdf")) == "pdf" and kind_of(Path("a.PDF"), "image") == "pdf"
-    assert kind_of(Path("a.mp4"), "video") == "file"
+    assert all(kind_of(Path(n), m) == "video" for n in ("a.mp4", "a.WEBM", "a.m4v", "a.mov") for m in ("video", "image"))
+    assert kind_of(Path("a.avi"), "video") == "file"  # no browser plays it: a link
     for ext in (".html", ".htm", ".xhtml", ".svg", ".js", ".mjs", ".xml", ".svgz", ".xht", ".xsl", ".xslt", ".shtml",
                 ".cjs", ".mht", ".mhtml"):
         assert kind_of(Path("a" + ext.upper()), "image") == "active" and kind_of(Path("a" + ext)) == "active"
@@ -169,7 +170,7 @@ def test_files_by_size(tmp_path):
     mp4.parent.mkdir()
     mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 64)
     k = a.add(_item(1, mp4, mediatype="video", descrizione="Ripresa"))
-    assert a.items[k] == {"type": "file", "file": "data/2/media/1.mp4", "thumb": None, "caption": "Ripresa",
+    assert a.items[k] == {"type": "video", "file": "data/2/media/1.mp4", "thumb": None, "caption": "Ripresa",
                           "bytes": mp4.stat().st_size}
     assert a.uncleaned == [{"type": "mp4", "caption": "Ripresa", "file": "data/2/media/1.mp4"}]
 
@@ -219,6 +220,51 @@ def test_pdf_thumbnail_from_pyarchinit(tmp_path, monkeypatch):
     k = a.add(_item(1, src, thumb=thumb, mediatype="documento"))
     assert a.items[k]["thumb"] == "data/media/1-t.jpg"
     assert b"Exif" not in (tmp_path / "data" / "media" / "1-t.jpg").read_bytes()
+
+
+def _film(path: Path, size=(960, 540), frames=20) -> Path:
+    """A video of a grey ground that turns lighter; the test is left out where OpenCV has no codec for it."""
+    import cv2
+    import numpy as np
+
+    film = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, size)
+    if not film.isOpened():
+        pytest.skip("no codec to write a video")
+    for i in range(frames):
+        film.write(np.full((size[1], size[0], 3), 40 + 8 * i, np.uint8))
+    film.release()
+    return path
+
+
+def test_video_with_its_poster(tmp_path):
+    """A video is published as it is and said uncleaned, with a picture of 640 px: PyArchInit's copy, else - that too
+    small, or the video itself - a frame of it; without a frame the small thumbnail, or none."""
+    film = _film(tmp_path / "giro.mp4")
+    large, small = tmp_path / "grande.png", tmp_path / "piccola.png"
+    Image.new("RGB", (2000, 1000), (200, 10, 10)).save(large)
+    Image.new("RGB", (150, 84), (10, 10, 200)).save(small)
+    broken = tmp_path / "rotto.mp4"
+    broken.write_bytes(b"\0\0\0\x18ftypmp42")
+    att = Attachments(tmp_path / "data", "data", scrub)
+    ks = [att.add(_item(n, src, resize=resize, thumb=thumb, mediatype="video", descrizione="Un giro"))
+          for n, (src, resize, thumb) in enumerate([(film, large, small), (film, film, small), (broken, None, small),
+                                                    (broken, None, None)], 1)]
+    assert ks == ["1", "2", "3", "4"]
+    item = att.items["1"]
+    assert item["type"] == "video" and item["file"] == "data/media/1.mp4" and item["thumb"] == "data/media/1-t.jpg"
+    assert [u["type"] for u in att.uncleaned] == ["mp4"] * 4
+
+    def seen(k):
+        with Image.open(tmp_path / att.items[k]["thumb"]) as im:
+            return im.size, im.convert("RGB").getpixel((im.width // 2, im.height // 2))
+
+    size, colour = seen("1")
+    assert size == (640, 320) and colour[0] > 150 and colour[2] < 60
+    size, colour = seen("2")
+    assert size == (640, 360) and max(colour) - min(colour) < 20      # grey: a frame, not the small blue thumbnail
+    size, colour = seen("3")
+    assert size == (150, 84) and colour[2] > 150
+    assert att.items["4"]["thumb"] is None
 
 
 def test_one_file_per_media_however_many_nodes(tmp_path):

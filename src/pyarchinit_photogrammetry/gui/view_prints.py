@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (QAbstractGraphicsShapeItem, QGraphicsEllipseItem,
 
 from ..core import crs as crs_mod
 from ..core.progress import as_progress
-from ..io import print_sheet
+from ..io import drawing_legend, print_sheet
 from .i18n import tr
 from .image_views import NOT_PRINTED, SegmentsItem, polyline_path
 
@@ -50,6 +50,8 @@ RAMP = 96  # colours of the bar of a legend
 MANY = 500  # vertices: a path of more is cut to the strip
 HEIGHT_KEYS = ("quota_q", "quota", "elevation", "height", "z")  # the attributes of a feature that are its height
 DASHES = 4000  # repetitions of a dash in one part
+HATCHES = {Qt.BrushStyle.HorPattern: "-", Qt.BrushStyle.VerPattern: "|", Qt.BrushStyle.CrossPattern: "+",
+           Qt.BrushStyle.BDiagPattern: "/", Qt.BrushStyle.FDiagPattern: "\\", Qt.BrushStyle.DiagCrossPattern: "x"}
 
 
 # ------------------------------------------------------------------------------------------------ the plane of the sheet
@@ -710,6 +712,9 @@ class _Drawn:
         drawn, dashed = pen.style() != Qt.PenStyle.NoPen, pen.style() not in (Qt.PenStyle.NoPen, Qt.PenStyle.SolidLine)
         cut = drawn and pen.isCosmetic() and (dashed or path.elementCount() > MANY)
         brush = self.item.brush() if isinstance(self.item, QAbstractGraphicsShapeItem) else QBrush()
+        if brush.style() in HATCHES:
+            self._hatch(p, move, path, brush, top, rows)
+            brush = QBrush()
         if not cut or brush.style() != Qt.BrushStyle.NoBrush:
             p.setBrush(brush)
             QPainter.setPen(p, QPen(Qt.PenStyle.NoPen) if cut else pen)
@@ -743,6 +748,22 @@ class _Drawn:
             stroker.setDashOffset(pen.dashOffset() + start / pen.widthF())
             out.addPath(stroker.createStroke(polyline_path(points.tolist())))
         p.fillPath(out, pen.brush())
+
+    def _hatch(self, p: _PaperPainter, move: QTransform, path: QPainterPath, brush: QBrush, top: int, rows: int) -> None:
+        """A hatch, as large on paper as on the screen: the pattern of Qt is in pixels of the print, finer the more there
+        are. Its lines are at their place on the page, the same in every strip."""
+        m = 4.0 * self.k + 4.0  # the ends of the lines are out of the strip
+        box = max(self.left, -m), max(self.top, top - m), min(self.right, self.size[0] + m), min(self.bottom, top + rows + m)
+        if box[2] <= box[0] or box[3] <= box[1]:
+            return
+        mm = self.k * SCREEN_DPI / 25.4
+        lines = drawing_legend.hatch_lines(HATCHES[brush.style()], box, drawing_legend.HATCH_MM * mm)
+        p.save()
+        p.setClipPath(path, Qt.ClipOperation.IntersectClip)
+        p.setWorldTransform(move)
+        QPainter.setPen(p, QPen(brush.color(), max(drawing_legend.HATCH_WIDTH * mm, THINNEST)))
+        p.drawLines([QLineF(*line) for line in lines])
+        p.restore()
 
     def _segments(self, p: _PaperPainter, move: QTransform, top: int, rows: int) -> None:
         """The segments and the dots of the strip: a TIN has hundreds of thousands elsewhere."""
@@ -837,23 +858,34 @@ def _draw_rgba(p: QPainter, rgba: np.ndarray, x: int, y: int) -> None:
     p.drawImage(QPointF(x, y), image)
 
 
-def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], heights: bool = True) -> list[_Drawn]:
+def printed_items(view, heights: bool = True) -> list:
     """The items of the scene that go on the print, from the lowest; without ``heights`` not the labels that say one."""
-    text = _text_factor()
     tools = {id(it) for it in view.editing_items() + ([] if heights else _height_labels(view))}
     if view._detail_item is not None:  # the raster is read again where its reduced copy is
         tools.add(id(view._detail_item))
+    return [it for it in view.scene().items(Qt.SortOrder.AscendingOrder)
+            if it.isVisible() and id(it) not in tools and not it.data(NOT_PRINTED)]
+
+
+def _items(view, to_paper: QTransform, k: float, raster, size: tuple[int, int], heights: bool = True) -> list[_Drawn]:
+    """:func:`printed_items` as they are on the print."""
+    text = _text_factor()
     under = raster if view.raster_opacity >= 1.0 else None
     # the name of a point starts in its middle: on paper beside its dot and inside the frame, it can be read whole
     beside = {id(label): item.boundingRect().right() + BESIDE / 25.4 * SCREEN_DPI
               for layer in view.layers.values() for item, label, _attrs in layer["features"]
               if label is not None and isinstance(item, QGraphicsEllipseItem)}
-    return [_Drawn(it, to_paper, k, text, under, size, beside.get(id(it), 0.0))
-            for it in view.scene().items(Qt.SortOrder.AscendingOrder)
-            if it.isVisible() and id(it) not in tools and not it.data(NOT_PRINTED)]
+    return [_Drawn(it, to_paper, k, text, under, size, beside.get(id(it), 0.0)) for it in printed_items(view, heights)]
 
 
 # ------------------------------------------------------------------------------------------------ the strips
+def unscaled_window(now: print_sheet.Window, w: float, h: float) -> print_sheet.Window:
+    """What a plate without a ratio shows in a room ``w`` by ``h``: all of ``now``, in the middle."""
+    half = max((now.x1 - now.x0) / w, (now.y1 - now.y0) / h) / 2
+    x, y = (now.x0 + now.x1) / 2, (now.y0 + now.y1) / 2
+    return print_sheet.Window(x - half * w, y - half * h, x + half * w, y + half * h, now.transform)
+
+
 def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, strip: int = STRIP,
                 elevation: dict | None = None) -> Iterator:
     """The image of ``sheet`` drawn from what ``view`` shows now: ``(top, array)``, RGB, ``strip`` rows at a time, for
@@ -883,10 +915,7 @@ def plan_source(view, sheet, dpi: float, crs: str | None = None, progress=None, 
         raise ValueError("strip: one row at least")
     w, h = print_sheet.pixels(sheet, dpi)
     if unscaled:
-        now = shown(view, crs, elevation).window
-        pixel = max((now.x1 - now.x0) / w, (now.y1 - now.y0) / h) / 2
-        x, y = (now.x0 + now.x1) / 2, (now.y0 + now.y1) / 2
-        win = print_sheet.Window(x - pixel * w, y - pixel * h, x + pixel * w, y + pixel * h, now.transform)
+        win = unscaled_window(shown(view, crs, elevation).window, w, h)
     else:
         win = print_sheet.window(sheet)
         _check_metres(sheet, _system(view, crs, sheet.kind == "elevation"))
@@ -928,4 +957,4 @@ def _strips(view, to_paper: QTransform, k: float, raster, size: tuple[int, int],
     progress(1.0)
 
 
-__all__ = ["Shown", "shown", "plan_source"]
+__all__ = ["Shown", "shown", "plan_source", "printed_items", "unscaled_window"]

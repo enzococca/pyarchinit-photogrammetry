@@ -1909,7 +1909,7 @@ not publish `x1`, `x2`... with no record; `edges`: `[from, to, type]`; `rests_on
 resting on it), their records after those of the units in `records.json` (`records.count` still counts the units),
 and the attachments of every unit with a record and of every paradata node cleaned (`io.site_media.Attachments`) in
 `data/[<n>/]media/<k>.<ext>` (with their thumbnails `<k>-t.jpg` or `.png`) and `media.json` (`{"media": {k: {"type", "file",
-"thumb", "caption", "bytes"}}}`); a record or a node lists its attachments in `media`, and the chunk in `site.json`
+"thumb", "caption", "bytes"}}}`; `type` is `image`, `video`, `pdf` or `file`, the thumbnail of a video 640 pixels wide); a record or a node lists its attachments in `media`, and the chunk in `site.json`
 gains `paradata` and `media` (`url`, `count`, and the `bytes` of the attachments). Active content and images that
 cannot be read are left out, files without a cleaner published as they are. The paradata of a site under an embargo
 in force, or whose store could not be placed or read, are left out; the attachments of its units are not.
@@ -2131,7 +2131,8 @@ with `--method`, `--resolution`, `--tile`, `--points-per-side`, `--iou`, `--stab
 `svf` sky-view factor (1 - mean sin of the horizon angle), `openness_pos` / `openness_neg` (mean
 zenith angle of the horizon, degrees), `slrm` (DEM minus its mean over the radius, metres), `msrm`
 (multi-scale relief: mean difference of low-pass levels of radius `k ** scaling` from `min_size` to
-`max_size`), `multi_hillshade` (0-1); radius default about 20 cells.
+`max_size`), `multi_hillshade` (four lights weighed by the aspect, 0-1, level ground 0.5;
+`directions` does not apply); radius default about 20 cells.
 
 ## Diagnostics of the alignment, calibration, markers
 

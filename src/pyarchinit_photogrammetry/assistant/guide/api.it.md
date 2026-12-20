@@ -1977,7 +1977,7 @@ paradati con le chiavi `p1`, `p2`..., le unità raggiunte che il sito non pubbli
 dopo quelle delle unità in `records.json` (`records.count` conta ancora le unità), e gli allegati di ogni unità con
 la scheda e di ogni nodo dei paradati puliti (`io.site_media.Attachments`) in `data/[<n>/]media/<k>.<ext>` (con le
 loro miniature `<k>-t.jpg` o `.png`) e `media.json` (`{"media": {k: {"type", "file", "thumb", "caption",
-"bytes"}}}`); una scheda o un nodo elenca i suoi allegati in `media`, e il chunk in `site.json` riceve `paradata` e
+"bytes"}}}`; `type` è `image`, `video`, `pdf` o `file`, la miniatura di un video larga 640 pixel); una scheda o un nodo elenca i suoi allegati in `media`, e il chunk in `site.json` riceve `paradata` e
 `media` (`url`, `count`, e i `bytes` degli allegati). Il contenuto attivo e le immagini che non si leggono restano
 fuori, i file senza pulitore sono pubblicati come sono. I paradati di un sito sotto un embargo in vigore, o il cui
 archivio non si è potuto collocare o leggere, restano fuori; gli allegati delle sue unità no. `site.json` riceve
@@ -2203,7 +2203,8 @@ spiegati in [Disegno pietra per pietra](gui/drawing.md#disegno-pietra-per-pietra
 sky-view factor (1 - seno medio dell'angolo dell'orizzonte), `openness_pos` / `openness_neg`
 (angolo zenitale medio dell'orizzonte, gradi), `slrm` (DEM meno la sua media sul raggio, metri),
 `msrm` (rilievo multiscala: differenza media dei livelli passa-basso di raggio `k ** scaling` da
-`min_size` a `max_size`), `multi_hillshade` (0-1); raggio predefinito circa 20 celle.
+`min_size` a `max_size`), `multi_hillshade` (quattro luci pesate secondo l'esposizione, 0-1,
+terreno piano 0.5; `directions` non vale); raggio predefinito circa 20 celle.
 
 ## Diagnostica dell'allineamento, calibrazione, marker
 

@@ -84,7 +84,7 @@ def _row(us, tipo, links=(), area="1", **extra):
 
 
 def _graph_rows() -> list[dict]:
-    """USVS 101 -> prop1 -> C.1 -> E.1/E.2 -> D.1/D.2; US 12 -> D.3; D.9 alone; D.7 twice; D.4 -> D.5 alone."""
+    """USVs 101 -> prop1 -> C.1 -> E.1/E.2 -> D.1/D.2; US 12 -> D.3; D.9 alone; D.7 twice; D.4 -> D.5 alone."""
     rows = [
         _row("101", "USVs", [(">>", "prop1"), ("Si appoggia a", "12"), (">>", "D.7")], d_stratigrafica="Muro"),
         _row("12", "US", [(">>", "D.3")], d_stratigrafica="Strato"),
@@ -138,21 +138,21 @@ def test_chain_typed_and_kept():
     records, g = _paradata(_graph_rows())
     k = _by_label(g)
     assert sorted(g.edges) == sorted([
-        [k["USVS 101"], k["property prop1"], "has_property"],
+        [k["USVs 101"], k["property prop1"], "has_property"],
         [k["property prop1"], k["Combinar C.1"], "has_data_provenance"],
         [k["Combinar C.1"], k["Extractor E.1"], "combines"],
         [k["Combinar C.1"], k["Extractor E.2"], "combines"],
         [k["Extractor E.1"], k["DOC D.1"], "extracted_from"],
         [k["Extractor E.2"], k["DOC D.2"], "extracted_from"],
         [k["US 12"], k["DOC D.3"], "has_documentation"]])
-    assert k["USVS 101"] == "u2" and k["US 12"] == "u1"
+    assert k["USVs 101"] == "u2" and k["US 12"] == "u1"
     assert g.rests_on[k["DOC D.1"]] == g.rests_on[k["DOC D.2"]] == ["u2"]
     assert g.rests_on[k["DOC D.3"]] == []
     assert set(g.rests_on) == {k["DOC D.1"], k["DOC D.2"], k["DOC D.3"]}
     for gone in ("DOC D.9", "DOC D.7", "DOC D.4", "DOC D.5"):
         assert gone not in k
     assert {n["label"] for n in g.nodes.values()} == {
-        "USVS 101", "US 12", "property prop1", "Combinar C.1", "Extractor E.1", "Extractor E.2", "DOC D.1",
+        "USVs 101", "US 12", "property prop1", "Combinar C.1", "Extractor E.1", "Extractor E.2", "DOC D.1",
         "DOC D.2", "DOC D.3"}
     units = {key for key, n in g.nodes.items() if n["kind"] in ("unit", "hypothesis")}
     assert units == set(records.records) == {"u1", "u2"}
@@ -165,13 +165,13 @@ def test_chain_typed_and_kept():
     assert g.records[k["DOC D.1"]]["title"] == "DOC D.1 - Pianta di scavo"
     assert g.records[k["DOC D.2"]]["title"] == "DOC D.2" and g.records[k["DOC D.2"]]["relations"] == []
     assert all(n["record"] == key and n["media"] == [] for key, n in g.nodes.items())
-    assert g.nodes[k["USVS 101"]]["kind"] == "hypothesis" and g.nodes[k["US 12"]]["kind"] == "unit"
+    assert g.nodes[k["USVs 101"]]["kind"] == "hypothesis" and g.nodes[k["US 12"]]["kind"] == "unit"
     assert g.nodes[k["Combinar C.1"]]["kind"] == "combiner"
     assert g.media_of[k["DOC D.1"]] == 907 and g.media_of["u2"] == 901 and g.media_of["u1"] == 902
     reasons = [(r["what"], r["label"], r["reason"]) for r in g.report]
-    assert ("link", "USVS 101 >> D.7", "several rows") in reasons
+    assert ("link", "USVs 101 >> D.7", "several rows") in reasons
     assert not any("12" in r["label"] and "Si appoggia" in r["label"] for r in g.report)
-    assert all(r["label"] != "USVS 101 >> 12" for r in g.report)
+    assert all(r["label"] != "USVs 101 >> 12" for r in g.report)
     assert g.generic == 0
     assert records.rows == {"u1": _row_of(records, "12"), "u2": _row_of(records, "101")}
 
@@ -246,7 +246,7 @@ def test_a_unit_is_never_a_way_through():
 
     _records, g = _paradata(rows, units=(("12", "US"), ("14", "US"), ("101", "USVs")))
     k = _by_label(g)
-    assert k["US 14"] == "u2" and k["USVS 101"] == "u3"
+    assert k["US 14"] == "u2" and k["USVs 101"] == "u3"
     assert [k["Extractor E.3"], "u2", "extracted_from"] in g.edges
     assert [k["US 14"], k["DOC D.8"], "has_documentation"] in g.edges
     assert g.rests_on[k["DOC D.8"]] == []                              # a unit is not a hypothesis
@@ -312,12 +312,12 @@ def test_unpublished_nodes_carry_no_attachments_no_rests_no_report():
              _row("102", "USVs", [(">>", "D.1"), (">>", "D.99")], id_us=991)]
     _records, g = _paradata(rows)
     k = _by_label(g)
-    x = k["USVS 102"]
+    x = k["USVs 102"]
     assert x == "x1" and g.nodes[x]["record"] is None and g.nodes[x]["kind"] == "hypothesis"
     assert [k["Extractor E.3"], x, "extracted_from"] in g.edges
     assert x not in g.media_of and set(g.media_of) == {key for key, n in g.nodes.items() if n["record"]}
     assert g.rests_on[k["DOC D.1"]] == ["u2"]                          # the unpublished hypothesis is not listed
-    assert not any(r["label"].startswith("USVS 102") for r in g.report)  # never walked: its links not reported
+    assert not any(r["label"].startswith("USVs 102") for r in g.report)  # never walked: its links not reported
 
 
 def test_unreadable_relations_reported():
@@ -442,17 +442,17 @@ def test_paradata_json_and_records(tmp_path):
     assert set(graph) == {"nodes", "edges", "rests_on"}
     k = {n["label"]: key for key, n in graph["nodes"].items()}
     assert sorted(graph["edges"]) == sorted([
-        [k["USVS 101"], k["property prop1"], "has_property"],
+        [k["USVs 101"], k["property prop1"], "has_property"],
         [k["property prop1"], k["Combinar C.1"], "has_data_provenance"],
         [k["Combinar C.1"], k["Extractor E.1"], "combines"],
         [k["Combinar C.1"], k["Extractor E.2"], "combines"],
         [k["Extractor E.1"], k["DOC D.1"], "extracted_from"],
         [k["Extractor E.2"], k["DOC D.2"], "extracted_from"],
         [k["US 12"], k["DOC D.3"], "has_documentation"]])
-    assert graph["rests_on"][k["DOC D.1"]] == [k["USVS 101"]] and graph["rests_on"][k["DOC D.3"]] == []
+    assert graph["rests_on"][k["DOC D.1"]] == [k["USVs 101"]] and graph["rests_on"][k["DOC D.3"]] == []
     assert records[k["DOC D.1"]]["title"] == "DOC D.1 - Pianta di scavo"
     # one file per id_media in the order of the records: US 12's photo is 1 and D.1 links the same file
-    assert graph["nodes"][k["US 12"]]["media"] == ["1"] and graph["nodes"][k["USVS 101"]]["media"] == ["2"]
+    assert graph["nodes"][k["US 12"]]["media"] == ["1"] and graph["nodes"][k["USVs 101"]]["media"] == ["2"]
     assert graph["nodes"][k["DOC D.1"]]["media"] == ["1", "3"] and graph["nodes"][k["DOC D.2"]]["media"] == ["4"]
     assert graph["nodes"][k["DOC D.3"]]["media"] == []                 # the SVG is left out (active content)
     assert records[k["DOC D.1"]]["media"] == ["1", "3"]
@@ -466,10 +466,10 @@ def test_paradata_json_and_records(tmp_path):
                               "bytes": sum(i["bytes"] for i in media.values())}
     assert manifest["licence"] == LICENCE and "authors" not in manifest
     assert report["paradata"] == {"kept": len(graph["nodes"]), "records": 7, "generic": 0}
-    assert {"what": "link", "label": "USVS 101 >> D.7", "reason": "several rows", "chunk": "1"} in report["left_out"]
+    assert {"what": "link", "label": "USVs 101 >> D.7", "reason": "several rows", "chunk": "1"} in report["left_out"]
     assert {"what": "paradata", "reason": "not connected to a published unit", "count": 5} in report["left_out"]
     att = report["attachments"]
-    assert (att["image"], att["pdf"], att["file"], att["bytes"]) == (3, 0, 1, entry["media"]["bytes"])
+    assert (att["image"], att["pdf"], att["video"], att["file"], att["bytes"]) == (3, 0, 0, 1, entry["media"]["bytes"])
     assert att["uncleaned"] == [{"type": "txt", "caption": "Appunti D.2", "file": "data/media/4.txt", "chunk": "1"}]
     assert att["refused"] == [{"type": "svg", "caption": "Schema D.3", "reason": "active content", "chunk": "1"}]
     assert {"label": "Schema D.3", "type": "active", "reason": "active content", "chunk": "1"} in att["left_out"]
@@ -554,7 +554,7 @@ def test_embargo_keeps_units_drops_paradata(tmp_path):
         assert report["held"] == held and report["paradata"]["records"] == 0
         assert {"what": "paradata", "reason": "held back by an embargo", "count": 12} in report["left_out"]
         # the codes of the paradata stay in the relations of the unit records (ruling F18)
-        assert any(">>" in str(rel) for rel in records[_key(records, "USVS 101")]["relations"])
+        assert any(">>" in str(rel) for rel in records[_key(records, "USVs 101")]["relations"])
         if n == 2:
             assert NOT_PLACED in " ".join(report["problems"])
     assert "paradata store unreadable: broken" in " ".join(report["problems"])
@@ -627,8 +627,8 @@ def test_nothing_to_add_changes_nothing(tmp_path):
 
     report = json.loads((site / REPORT).read_text(encoding="utf-8"))
     assert report["paradata"] == {"kept": 0, "records": 0, "generic": 0}
-    assert report["attachments"] == {"image": 0, "pdf": 0, "file": 0, "bytes": 0, "uncleaned": [], "refused": [],
-                                     "over_pages": [], "left_out": [], "from_copies": []}
+    assert report["attachments"] == {"image": 0, "pdf": 0, "video": 0, "file": 0, "bytes": 0, "uncleaned": [],
+                                     "refused": [], "over_pages": [], "left_out": [], "from_copies": []}
     assert report["left_out"] == [] and report["licence_problem"] == ""
     assert (site / REPORT).stat().st_mtime_ns >= (site / MANIFEST).stat().st_mtime_ns
 
@@ -697,7 +697,7 @@ def test_card_in_the_page(tmp_path):
     site, _manifest, records, graph, media, _report = _built(doc, tmp_path / "site", unit_records=_site_rows(),
                                                             paradata=_source(tmp_path))
     k = {n["label"]: key for key, n in graph["nodes"].items()}
-    hyp, d1, us12 = k["USVS 101"], k["DOC D.1"], _key(records, "US 12")
+    hyp, d1, us12 = k["USVs 101"], k["DOC D.1"], _key(records, "US 12")
     chain = {k[x] for x in ("property prop1", "Combinar C.1", "Extractor E.1", "Extractor E.2", "DOC D.1", "DOC D.2")}
     # by hand: a caption holding markup, a video of US 12, an unpublished unit an extractor reads
     data = site / "data"
@@ -720,7 +720,7 @@ def test_card_in_the_page(tmp_path):
         return browser.js("document.getElementById('info').textContent")
 
     def node(key):
-        return f"document.querySelector('#info svg [data-key=\"{key}\"]')"
+        return f"document.querySelector('#info .paradata [data-key=\"{key}\"]')"
 
     def title(browser):
         return browser.js("(document.querySelector('#info .record h3') || {}).textContent || ''")
@@ -739,26 +739,34 @@ def test_card_in_the_page(tmp_path):
             assert "Licenza" in browser.js("document.getElementById('foot').innerText")
 
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
-            browser.wait("document.querySelector('#info svg [data-key]') !== null", 10)
-            keys = set(browser.js("[...document.querySelectorAll('#info svg [data-key]')].map((g) => g.dataset.key)"))
-            assert chain | {hyp, us12, "x1"} <= keys, keys
-            assert browser.js(node(d1) + ".getAttribute('role')") \
-                == "button"
-            assert browser.js(node("x1") + ".getAttribute('role')") is None
+            browser.wait("document.querySelector('#info .paradata [data-key]') !== null", 10)
+            keys = set(browser.js("[...document.querySelectorAll('#info .paradata [data-key]')].map((g) => g.dataset.key)"))
+            assert keys == chain | {"x1"}, keys                     # the outline: what it comes from, not itself
+            parent = node("{}") + ".parentElement.parentElement.parentElement.firstElementChild.dataset.key"
+            for child, above in (("DOC D.1", "Extractor E.1"), ("Extractor E.2", "Combinar C.1"),
+                                 ("Combinar C.1", "property prop1")):
+                assert browser.js(parent.format(k[child])) == k[above]
+            assert browser.js(node(d1) + ".tagName") == "BUTTON" and browser.js(node("x1") + ".tagName") == "SPAN"
+            assert "Pianta di scavo" in browser.js(node(d1) + ".textContent")           # what its record says it is
+            assert browser.js(node(d1) + ".querySelector('.clip').getAttribute('aria-label')") == "2 allegati"
+            assert browser.js(node("x1") + ".querySelector('.clip')") is None
             assert browser.js(node("x1") + ".tabIndex") == -1
-            assert "Paradati" in info(browser) and "Proprietà" in info(browser)
+            assert "Paradati" in info(browser)
+            # a relation toward a property, which PyArchInit writes by its code alone, opens its record
+            linked = browser.js("[...document.querySelectorAll('#info .relations button')].map((b) => b.dataset.record)")
+            assert k["property prop1"] in linked, linked
             # the caption with markup: text, no element made of it
             assert MARKUP in info(browser)
             assert browser.js("document.querySelectorAll('#info img[src=x]').length") == 0
             assert browser.js("document.querySelectorAll('#info img[onerror]').length") == 0
 
-            # the keyboard opens a node: D.1, its record, the hypothesis resting on it
-            browser.js(node(d1) + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))")
+            # a node opens its record: D.1, its record, the hypothesis resting on it
+            browser.js(node(d1) + ".click()")
             browser.wait(f"(document.querySelector('#info .record h3') || {{}}).textContent === "
                          f"{records[d1]['title']!r}", 10)
             assert "Ipotesi che si basano su questo documento" in info(browser)
             resting = browser.js("[...document.querySelectorAll('#info .resting button')].map((b) => b.textContent)")
-            assert resting == ["USVS 101"], resting
+            assert resting == ["USVs 101"], resting
             thumbs = browser.js("[...document.querySelectorAll('#info .attachments img')].map((i) => i.src)")
             assert [t.rsplit("/", 1)[1] for t in thumbs] == ["1-t.jpg", "3-t.jpg"], thumbs
             browser.js("document.querySelector('#info .resting button').click()")
@@ -771,12 +779,14 @@ def test_card_in_the_page(tmp_path):
             # the card opened wide: a dialog over the page, the focus kept in it and given back when it closes
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
             browser.wait("document.querySelector('#info .paradata button.wide') !== null", 10)
-            assert browser.js("document.querySelector('#info .paradata button.wide').textContent") == "Apri in grande"
+            assert browser.js("document.querySelector('#info .paradata button.wide').textContent") == "Apri lo schema"
             browser.js("document.querySelector('#info .paradata button.wide').click()")
             browser.wait("document.querySelector('.overlay [role=dialog]') !== null", 10)
             assert browser.js("document.querySelector('.overlay [role=dialog]').getAttribute('aria-modal')") == "true"
             wide = set(browser.js("[...document.querySelectorAll('.overlay svg [data-key]')].map((g) => g.dataset.key)"))
-            assert chain <= wide, wide
+            assert chain | {hyp, us12, "x1"} <= wide, wide
+            assert "Proprietà" in browser.js("document.querySelector('.overlay').textContent")
+            assert browser.js("document.querySelector('.overlay [data-key=x1]').getAttribute('role')") is None
             assert browser.js("document.querySelector('.overlay').contains(document.activeElement)")
             trap = ("(() => {{ const f = [...document.querySelectorAll('.overlay button, .overlay [tabindex=\"0\"]')];"
                     " const at = f[{0}]; at.focus(); at.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Tab',"
@@ -800,18 +810,15 @@ def test_card_in_the_page(tmp_path):
             # the focus on the heading of the record opened (the panel was made again under it)
             browser.wait("document.activeElement === document.querySelector('#info .record h3')", 10)
 
-            # the record of a unit: its photo, its video as a link that opens apart
+            # the record of a unit: its photo and its video, which an older site calls a file, are tiles
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {us12!r})")
             browser.wait("document.querySelector('#info .attachments') !== null", 10)
             src = browser.js("document.querySelector('#info .attachments img').src")
             assert src.endswith("media/1-t.jpg"), src
-            links = browser.js("[...document.querySelectorAll('#info .attachments a')]"
-                               ".map((a) => [a.getAttribute('href'), a.rel, a.target, a.textContent])")
-            assert links == [["data/media/5.mp4", "noopener", "_blank", "Allegato 5"]], links
-            browser.js("document.querySelector('#info .attachments button').click()")
-            browser.wait("document.querySelector('#info .preview img') !== null", 10)
-            assert browser.js("document.querySelector('#info .preview img').src").endswith("media/1.jpg")
-            assert "Foto della US 12" in info(browser)
+            tiles = browser.js("[...document.querySelectorAll('#info .attachments .thumb')]"
+                               ".map((b) => [b.tagName, b.className, b.querySelector('.thumb-caption').textContent])")
+            assert tiles == [["BUTTON", "thumb image", "Foto della US 12"],
+                             ["BUTTON", "thumb video", "Allegato 5"]], tiles
 
             # a hypothesis drawn in the project but not in PyArchInit
             browser.js("ppgSite.state.last = {tab: 'plan', features: [{properties: {label: 'USVs 7', virtual: true},"
@@ -823,9 +830,9 @@ def test_card_in_the_page(tmp_path):
             assert "not yet in PyArchInit" in info(browser)
             assert "Licence" in browser.js("document.getElementById('foot').innerText")
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
-            browser.wait("document.querySelector('#info svg [data-key]') !== null", 10)
+            browser.wait("document.querySelector('#info .paradata [data-key]') !== null", 10)
             text = info(browser)
-            assert "Paradata" in text and "Property" in text and "Attachments" in text, text
+            assert "Paradata" in text and "Attachments" in text, text
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {d1!r})")
             browser.wait("document.querySelector('#info .resting') !== null", 10)
             assert "Hypotheses resting on this document" in info(browser)

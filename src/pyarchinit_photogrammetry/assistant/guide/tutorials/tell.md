@@ -119,7 +119,7 @@ as a layer over the DEM.
 
 Heights in colours and a single hillshade hide what is a few centimetres high or deep: walls under
 the surface, terraces, pits, tracks. *Tools > DEM and terrain > Relief visualisations...* offers the sky-view factor,
-positive and negative openness, local and multi-scale relief and a hillshade lit from 16 directions.
+positive and negative openness, local and multi-scale relief and a hillshade lit from several directions.
 Here the local relief model (SLRM): the DEM minus its mean over the search radius, red where the
 ground stands above its surroundings, blue where it lies below.
 

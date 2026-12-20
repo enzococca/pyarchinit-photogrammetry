@@ -1050,7 +1050,7 @@ class _Paradata:
         self.kept = self.records = self.generic = 0
         self.kept_rows: set[int] = set()
         self.left_out: list[dict] = []
-        self.attachments = {"image": 0, "pdf": 0, "file": 0, "bytes": 0, "uncleaned": [], "refused": [],
+        self.attachments = {"image": 0, "pdf": 0, "video": 0, "file": 0, "bytes": 0, "uncleaned": [], "refused": [],
                             "over_pages": [], "left_out": [], "from_copies": []}
 
     def chunk(self, records, data: Path, rel: str, chunk_id: str, **options) -> tuple[dict, dict]:
@@ -1118,7 +1118,7 @@ class _Paradata:
 
     @property
     def has_attachments(self) -> bool:
-        return self.attachments["bytes"] > 0 or any(self.attachments[k] for k in ("image", "pdf", "file"))
+        return self.attachments["bytes"] > 0 or any(self.attachments[k] for k in ("image", "pdf", "video", "file"))
 
     def manifest(self, manifest: dict) -> None:
         """``licence`` (published even under an embargo) and, with the names of people, ``authors`` of the sites
@@ -1781,7 +1781,9 @@ _TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=
           ".json": "application/json; charset=utf-8", ".geojson": "application/geo+json; charset=utf-8",
           ".tif": "image/tiff", ".tiff": "image/tiff", ".svg": "image/svg+xml", ".png": "image/png",
           ".jpg": "image/jpeg", ".webp": "image/webp", ".txt": "text/plain; charset=utf-8",
-          ".md": "text/plain; charset=utf-8", ".glb": "model/gltf-binary", ".laz": "application/octet-stream"}
+          ".md": "text/plain; charset=utf-8", ".glb": "model/gltf-binary", ".laz": "application/octet-stream",
+          ".pdf": "application/pdf", ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm",
+          ".mov": "video/quicktime"}
 
 
 def _byte_range(header: str, size: int) -> tuple[int, int] | None:

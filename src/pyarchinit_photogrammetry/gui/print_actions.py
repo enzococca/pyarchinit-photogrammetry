@@ -63,7 +63,8 @@ class PrintActions:
         if view is self.ortho_view:
             if view.tr is None:
                 return None, tr("Costruisci prima l'ortofoto o il DEM.")
-            return lambda: PlanSource(view, self._print_crs(), self._frame_entry(), self._zone_names()), ""
+            return lambda: PlanSource(view, self._print_crs(), self._frame_entry(), self._zone_names(),
+                                      self._unit_definitions(), self._layer_names()), ""
         return None, tr("Si stampa quello che mostrano le viste «Modello» e «Ortofoto / DEM»: aprine una.")
 
     def _update_print_action(self, *_args) -> None:
@@ -107,6 +108,36 @@ class PrintActions:
             out += [(f"{it[i]} – {it[i + 1]}", f"{en[i]} – {en[i + 1]}") for i in range(len(breaks) - 1)]
             return [*out, (f"> {it[-1]}", f"> {en[-1]}")]
         return None
+
+    def _unit_definitions(self) -> dict:
+        """The short definition of the units drawn, from their records in PyArchInit: ``(type, area, number)`` -> text. Empty
+        without a database, or when it does not answer: the legend has the numbers then."""
+        units = [u for u in self.shown_units if u.us and u.tipo != "UT"]
+        site = self.project_site()
+        if self.pa is None or not units:
+            return {}
+        out: dict = {}
+        try:
+            for row in self.pa.us_rows(dict.fromkeys(u.sito or site for u in units)):
+                said = str(row.get("d_stratigrafica") or row.get("d_interpretativa") or "").strip()
+                if said:
+                    tipo, area, us = (str(row.get(k) or "").strip() for k in ("unita_tipo", "area", "us"))
+                    out.setdefault(((tipo or "US").upper(), area, us), set()).add(said)
+        except Exception as exc:  # noqa: BLE001 - a database that does not answer is no reason not to print
+            log.warning("print: the records of the units were not read (%s)", type(exc).__name__)
+            return {}
+        return {key: said.pop() for key, said in out.items() if len(said) == 1}  # one number in two sites: not said which
+
+    def _layer_names(self) -> dict:
+        """The names, in Italian and in English, that the plugins give their layers in the register of the chunk."""
+        from ..core import layers
+
+        out = {}
+        for record in layers.stored(self.chunk) if self.chunk is not None else ():
+            if isinstance(record.get("name"), dict):
+                pair = layers.title(record, "it"), layers.title(record, "en")
+                out.update(dict.fromkeys(pair, pair))
+        return out
 
     def print_view(self) -> None:
         """*Stampa vista...* (Ctrl+P)."""

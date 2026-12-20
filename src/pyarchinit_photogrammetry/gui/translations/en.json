@@ -1692,8 +1692,8 @@
   "Ogni unità senza numero riceve una US: le più alte per prime, USM dove la nuvola classificata dice muratura, con area, quote e colore misurati. I rapporti vengono dai contatti: chi è più alta lungo il contatto copre l'altra, un'unità chiusa in un'altra e non più alta è il riempimento di un taglio (proposto anch'esso), gli strati si appoggiano ai muri. Numero, tipo e definizione si correggono nella tabella; doppio clic per vedere l'unità sull'ortofoto. Le unità disegnate con il loro numero ma senza scheda in PyArchInit lo tengono; quelle che la scheda ce l'hanno contano solo per i rapporti.": "Every unit without a number gets a US: the highest first, USM where the classified cloud says masonry, with area, elevations and colour measured. The relationships come from the contacts: the unit higher along the contact covers the other, a unit enclosed in another and not higher is the fill of a cut (proposed too), layers abut walls. Number, type and definition can be corrected in the table; double click to see the unit on the orthomosaic. The units drawn with their number but without a form in PyArchInit keep it; those that have their form count only for the relations.",
   "Oltre 8192 pixel la texture è divisa in pagine, come in Metashape: ogni pagina resta leggibile dalle schede grafiche e dai visualizzatori. Automatica: tanti pixel quanti ne risolvono le foto sulla superficie del modello, fino a 32768 (16 pagine) secondo la memoria del computer": "Above 8192 pixels the texture is split into pages, as in Metashape: every page stays readable by graphics cards and viewers. Automatic: as many pixels as the photos resolve on the surface of the model, up to 32768 (16 pages) depending on the memory of the computer",
   "Ombreggiatura": "Hillshade",
-  "Ombreggiatura da 16 direzioni": "Hillshade from 16 directions",
-  "Ombreggiatura da 16 direzioni: nessun elemento nascosto dalla luce": "Hillshade from 16 directions: no feature hidden by the light",
+  "Ombreggiatura da più direzioni": "Hillshade from several directions",
+  "Ombreggiatura da più direzioni: nessun elemento nascosto dalla luce": "Hillshade from several directions: no feature hidden by the light",
   "Ondulazione del geoide (m, quote ortometriche)": "Geoid undulation (m, orthometric heights)",
   "OpenAI (esterno: passa solo ciò che il filtro lascia passare)": "OpenAI (external: only what the filter lets through goes out)",
   "PCSS, modelli aperti (esterno: passa solo ciò che il filtro lascia passare)": "PCSS, open models (external: only what the filter lets through goes out)",
@@ -4331,6 +4331,10 @@
   "1 PDF": "1 PDF",
   "{0} PDF": "{0} PDFs",
   "1 altro file": "1 other file",
+  "1 video": "1 video",
+  "{0} video": "{0} videos",
+  "File di una pubblicazione precedente ancora pubblici nel bucket {0}: {1}. Questa pubblicazione non li toglie: pubblicare con quel bucket, o prima rimuovere il sito dal web": "files of an earlier publication still public in the bucket {0}: {1}. This publication does not remove them: publish with that bucket, or remove the site from the web first",
+  "I video ({0}) restano su Cloudflare Pages, che manda un file solo intero: Safari (iPhone, iPad, Mac) può non riprodurli nella pagina; con un bucket vanno su R2": "the videos ({0}) stay on Cloudflare Pages, which sends a file only whole: Safari (iPhone, iPad, Mac) may not play them in the page; with a bucket they go to R2",
   "{0} altri file": "{0} other files",
   "{0} senza didascalia (allegato {1} del chunk {2}): metadati non rimossi": "{0} without caption (attachment {1} of chunk {2}): metadata not removed",
   "{0} senza didascalia (allegato {1} del chunk {2}): escluso ({3})": "{0} without caption (attachment {1} of chunk {2}): left out ({3})",
@@ -4528,7 +4532,12 @@
   "Queste tavole non si possono stampare:": "These plates cannot be printed:",
   "Salva le altre": "Save the others",
   "Un logo di questa tavola non si trova più: si stampa senza.": "A logo of this plate is gone: it is printed without it.",
-  "senza i loghi che non si trovano più": "without the logos that are gone"
+  "senza i loghi che non si trovano più": "without the logos that are gone",
+  "Legenda dei disegni": "Legend of the drawings",
+  "Stati del restauro": "States of the restoration",
+  "Aree": "Areas",
+  "Il titolo della legenda dei disegni; vuoto: nessun titolo": "The title of the legend of the drawings; empty: no title",
+  "La vista non ha disegni accesi.": "The view has no drawings turned on."
  },
  "formats": {
   "Con l'esagerazione verticale x{0} la vista non è in scala: togli l'esagerazione, guarda dall'alto, o stampa la tavola non in scala.": "With the vertical exaggeration x{0} the view is not to scale: take the exaggeration off, look from above, or print the plate not to scale.",
@@ -5912,7 +5921,8 @@
   "Nitido da {0}, dove basta un foglio {1}.": "Sharp from {0}, where {1} paper is enough.",
   "Nitido da {0}.": "Sharp from {0}.",
   "{0} tavole non leggibili da questa versione.": "{0} plates this version cannot read.",
-  "{0} loghi di questa tavola non si trovano più: si stampa senza.": "{0} logos of this plate are gone: it is printed without them."
+  "{0} loghi di questa tavola non si trovano più: si stampa senza.": "{0} logos of this plate are gone: it is printed without them.",
+  "Non c'è posto per tutte le voci: ne restano fuori {0}, e la tavola lo dice. Prova un foglio più grande o togli un gruppo.": "There is no room for all the entries: {0} are left out, and the plate says so. Try a larger sheet or take a group away."
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",

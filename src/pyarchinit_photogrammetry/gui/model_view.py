@@ -2148,10 +2148,10 @@ class ModelView(QWidget, LookThrough):
         self._noted = None  # the view whose notes went to the log last (chunk, kind, notes)
         self._surface = None  # (signature, DistanceSurface) of the active chunk, for the distances
         self._others_filling = False
-        self._caster_relay = _CasterRelay(self)
+        self._caster_relay = _CasterRelay()  # no parent: see look_view._LookRelay
         self._caster_relay.ready.connect(self._caster_built, Qt.ConnectionType.QueuedConnection)
         self._pick_cloud = None  # (key, CloudIndex) of the whole cloud a pick is refined on (pick_index)
-        self._cloud_relay = _CasterRelay(self)
+        self._cloud_relay = _CasterRelay()
         self._cloud_relay.ready.connect(self._cloud_index_built, Qt.ConnectionType.QueuedConnection)
         self._select_on = False  # Seleziona e modifica: a click selects a free drawing
         self._selected_id: str | None = None

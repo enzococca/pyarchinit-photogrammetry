@@ -517,14 +517,16 @@ def test_record_in_the_page(tmp_path):
             assert "US 14" in info and "US 12 - Strato" not in info
             assert browser.js("ppgSite.state.highlight.getSource().getFeatures().length") == 1
 
-            # a click on the plan again: the unit selected before is no longer drawn over it
+            # a click on the plan again: the unit clicked is drawn over it, the one before no longer
             browser.js("document.getElementById('fit').click()")  # the map went to US 14: the whole plan again
             time.sleep(0.5)
             px = browser.js(f"ppgSite.map.getPixelFromCoordinate([{ux!r}, {uy!r}])")
             browser.click(box[0] + px[0], box[1] + px[1])
             browser.wait("document.getElementById('info').innerText.includes('US 12 - Strato')", 10)
-            assert browser.js("ppgSite.state.highlight.getSource().getFeatures().length") == 0
-            assert browser.js("document.documentElement.dataset.highlight") is None
+            assert browser.js("ppgSite.state.highlight.getSource().getFeatures().length") == 1   # US 12 alone
+            assert browser.js("ppgSite.state.highlight.getSource().getFeatures()[0].getGeometry()"
+                              f".intersectsCoordinate([{ux!r}, {uy!r}])")
+            assert browser.js("document.documentElement.dataset.highlight") not in (None, k14)
             assert not browser.errors, browser.errors
             outside = [u for u in browser.requests if not u.startswith((origin, "about:", "blob:", "data:"))]
             assert not outside, outside
@@ -587,3 +589,10 @@ def test_web_build_with_pyarchinit(pa_db, tmp_path):
 
     r = run.invoke(app, base + [str(tmp_path / "bad"), *units, "--usm-heights", "all"])
     assert r.exit_code == 2
+
+
+def test_types_spelt_as_pyarchinit_does():
+    from pyarchinit_photogrammetry.io.site_records import spelt_type
+
+    assert [spelt_type(v) for v in ("USVs", "USVS", "usvn", "usm", "", None, " US ", "SERUSVS", "Muro")] == \
+        ["USVs", "USVs", "USVn", "USM", "US", "US", "US", "serUSVs", "Muro"]

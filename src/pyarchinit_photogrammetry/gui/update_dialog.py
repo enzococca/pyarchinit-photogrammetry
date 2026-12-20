@@ -11,7 +11,8 @@ import re
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal, Slot
+import shiboken6
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QTextBrowser,
                                QVBoxLayout)
 
@@ -42,9 +43,35 @@ def error_text(exc: Exception) -> str:
     return tr(ERROR_TEXTS.get(getattr(exc, "kind", ""), "Controllo degli aggiornamenti non riuscito."))
 
 
+class _CheckRelay(QObject):
+    """Hands the results of the checks to their checkers, in the interface thread. One for all the checks, made with the
+    first checker and never destroyed. A relay for each check, let go by its thread or connected to a checker that goes
+    with the window, crashed the program when the window was closed while a check ended."""
+
+    ready = Signal(object, object, object, bool)  # the key of the check, then what ``finished`` says
+    _one = None
+
+    def __init__(self):
+        super().__init__()
+        self.waiting: dict = {}  # key -> checker, kept until its result comes; touched only in the interface thread
+        self.ready.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
+
+    @classmethod
+    def one(cls) -> _CheckRelay:
+        if cls._one is None or not shiboken6.isValid(cls._one):
+            cls._one = cls()
+        return cls._one
+
+    @Slot(object, object, object, bool)
+    def _deliver(self, key, result, error, manual):
+        checker = self.waiting.pop(key, None)
+        if checker is not None and shiboken6.isValid(checker):  # else its window was closed meanwhile
+            checker._done(result, error, manual)
+
+
 class BackgroundCheck(QObject):
-    """A check that runs in a background thread, one at a time. ``finished(result, error, manual)`` is delivered in the
-    GUI thread: the checker lives there, so the connection to its receivers is queued."""
+    """A check that runs in a background thread, one at a time. ``finished(result, error, manual)`` is emitted in the
+    GUI thread. The checker is a child of the window and goes with it; its thread never holds it, only the relay."""
 
     finished = Signal(object, object, bool)
     thread_name = "ppg-check"
@@ -52,13 +79,15 @@ class BackgroundCheck(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.running = False
-        self.finished.connect(self._done)
+        self._relay = _CheckRelay.one()
 
     def _launch(self, manual: bool, check) -> bool:
         """Run ``check()`` in a thread of its own; False when a check is running already."""
         if self.running:
             return False
         self.running = True
+        relay, name, key = self._relay, self.thread_name, object()  # never the checker itself in the thread
+        relay.waiting[key] = self
 
         def work():
             result = error = None
@@ -67,16 +96,16 @@ class BackgroundCheck(QObject):
             except Exception as exc:  # a failed check must never break the interface
                 error = exc
             try:
-                self.finished.emit(result, error, manual)
-            except RuntimeError:  # the checker is gone - its window was closed - while the check went on
-                log.debug("%s: the window was closed before the check ended", self.thread_name)
+                relay.ready.emit(key, result, error, manual)  # a window closed meanwhile does not hear it
+            except RuntimeError:  # the program is closing
+                log.debug("%s: the program was closed before the check ended", name)
 
-        threading.Thread(target=work, name=self.thread_name, daemon=True).start()
+        threading.Thread(target=work, name=name, daemon=True).start()
         return True
 
-    @Slot(object, object, bool)
-    def _done(self, *_):
+    def _done(self, result, error, manual):
         self.running = False
+        self.finished.emit(result, error, manual)
 
 
 class UpdateChecker(BackgroundCheck):
@@ -90,7 +119,8 @@ class UpdateChecker(BackgroundCheck):
 
     def start(self, manual: bool = False, skip: str | None = None) -> bool:
         """``skip``: a version the user chose to skip (ignored when the check is ``manual``)."""
-        return self._launch(manual, lambda: self._check(skip=None if manual else skip))
+        check = self._check
+        return self._launch(manual, lambda: check(skip=None if manual else skip))
 
 
 class UpdateDialog(QDialog):
@@ -176,7 +206,8 @@ class PluginUpdateChecker(BackgroundCheck):
         """``seen``: the names of the index told so far (None: the first look, which tells no plugin as new);
         ``update``: download the newer versions (else only say they exist); ``folder``: the plugin folder.
         False when a look is running already."""
-        return self._launch(manual, lambda: (self._run or plugin_updates.run)(seen, folder=folder, update=update))
+        run = self._run or plugin_updates.run
+        return self._launch(manual, lambda: run(seen, folder=folder, update=update))
 
 
 def _told_items(result: plugin_updates.PluginUpdates):

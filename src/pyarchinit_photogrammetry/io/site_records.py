@@ -30,6 +30,8 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ..archaeo.stratigraphy import US_TYPES
+
 RECORD_FIELDS: tuple[tuple[str, dict[str, str], tuple[str, ...]], ...] = (
     ("identification", {"it": "Identificazione", "en": "Identification"},
      ("sito", "area", "us", "unita_tipo")),
@@ -326,6 +328,15 @@ def _type(value) -> str:
     return (unit_text(value) or "US").upper()  # a unit is "US" until someone sets its type
 
 
+_SPELLING = {kind.upper(): kind for kind in (*US_TYPES, "serUSVs", "serUSVn", "serVSF")}
+
+
+def spelt_type(value) -> str:
+    """The type ``value`` for reading, spelt as PyArchInit spells it whatever its case (``USVS`` -> ``USVs``), like
+    the labels of the drawings and of the volumes; a type it does not know as it is written."""
+    return _SPELLING.get(_type(value), unit_text(value))
+
+
 def match_unit(rows: list[dict], sito, area, tipo, us) -> Found:
     """The row of ``us_table`` a unit of the project stands for, or why there is none.
 
@@ -555,7 +566,7 @@ def chunk_records(chunk, rows: list[dict], project_site, *, frame: str = "local"
     columns = published_columns(people)
     records = {}
     for row in matched:
-        tipo, us = _type(row.get("unita_tipo")), unit_text(row.get("us"))
+        tipo, us = spelt_type(row.get("unita_tipo")), unit_text(row.get("us"))
         definition = field_value("d_stratigrafica", row.get("d_stratigrafica"), scrub)
         title = scrub(f"{tipo} {us} - {definition}" if definition not in (None, "") else f"{tipo} {us}")
         records[key_of[id(row)]] = {

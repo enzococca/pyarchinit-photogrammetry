@@ -210,6 +210,12 @@ prossimo avvio (`ppg plugin` elenca subito il suo comando).
 | `free_drawings(chunk=None, layer=None)` | dalla 1.7.2: i disegni liberi in 3D di `chunk` (quello attivo), solo di `layer` quando è dato: record `id`, `layer`, `kind` (line, polygon, point), `name`, `xyz` (coordinate del chunk), `attributes`, `created`, `modified`, `colour` quando ce l'ha; copie, in sola lettura (cambiarle non cambia niente nel progetto); le loro misure con `archaeo.measures.feature_measures` |
 | `on_transform_changed(callback, keys=())` | dalla 1.7.2: `callback(chunk, M)` dopo che la trasformazione di un chunk è cambiata del movimento `M` di un orientamento (o del suo annullamento e ripristino) - non dopo una georeferenziazione rifatta, un'ottimizzazione, il livellamento di un chunk locale, chunk allineati o un nuovo sistema del rilievo: i dati del plugin tenuti nelle coordinate del chunk si spostano lì di `M`; `keys`: le chiavi di `chunk.meta` che il plugin muove da sé (quelle dei plugin che non ascoltano risultano non spostate); anche dalla riga di comando, si ferma quando il plugin se ne va |
 
+**La legenda di una vista stampata.** La tavola spiega da sola ciò che il plugin disegna sulla vista 2D: il nome del livello e
+i colori, i tratti e i retini dei suoi elementi. Due attributi di un elemento (`attrs=` di `add_polygon`, `add_line`, `add_point`
+della vista) lo dicono meglio, se `supports("plate-legend")` (2.5.2): `"_legend"`, le parole della voce, un testo o una
+coppia `("italiano", "English")`, uguale per tutti gli elementi di una classe; `"_state"`, uno fra `original`, `restored`,
+`lost`, `hypothesis`, per metterlo fra gli stati del restauro. I programmi precedenti li ignorano. Mai il nome di una persona.
+
 
 **Su un prospetto o una sezione.** Mentre la vista 2D mostra un prospetto o una sezione, ciò che la finestra presta
 lavora nel suo sistema: `request_polygon`, `request_line` e `request_point` danno `(u, v)` - metri del prospetto, u
@@ -555,7 +561,7 @@ versione più vecchia del programma con cui un plugin funziona (`min_app`): un p
 indicati "dalla 1.3.2" chiede `min_app` 1.3.2, uno che usa `on_refresh` 1.3.3, uno che usa quelli "dalla 1.3.4"
 1.3.4, `add_rasters` e `rasters` 1.4.0, `add_units` 1.5.0, `orient`, `on_transform_changed` e `free_drawings` 1.7.2, `add_rail_group` e `add_action` dopo `activate` 1.7.4, `add_site_contributions` 1.10.0 (la 1.7.3 e le
 precedenti ignorano un'azione aggiunta dopo), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` e `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (US della pianta mentre è mostrato un prospetto: sono disegnate quando si torna alla pianta) e `supports(feature)` 1.10.1, i contributi al sito del tipo `unit_groups` (`site_hook` 3) 2.1.0 e
-`unit_names` (`site_hook` 4) dopo la 2.5.1, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (togliere un prospetto toglie i disegni tenuti con lui), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); con un programma precedente `getattr(context, "supports", None)` è None. I plugin scritti prima della 1.3.4 mettono il loro pannello fra le schede della
+`unit_names` (`site_hook` 4) 2.5.2, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (togliere un prospetto toglie i disegni tenuti con lui), `plan-units-while-elevation`, `plate-legend` (2.5.2), `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); con un programma precedente `getattr(context, "supports", None)` è None. I plugin scritti prima della 1.3.4 mettono il loro pannello fra le schede della
 finestra con `window.left_tabs.addTab(pane, icon, title)`, lo mostrano con
 `window.left_tabs.setCurrentWidget(pane)` seguito da `window.d_work.show()` e `window.d_work.raise_()`,
 e lo tolgono con `removeTab(indexOf(pane))`: dalla 1.3.4 ogni pannello è un dock a sé, e queste

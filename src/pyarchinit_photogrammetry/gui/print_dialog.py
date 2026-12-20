@@ -27,8 +27,8 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
                                QSizePolicy, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core.progress import Cancelled, Progress
-from ..io import print_plates, print_sheet
-from . import i18n, model_prints, view_prints
+from ..io import drawing_legend, print_plates, print_sheet
+from . import drawn_things, i18n, model_prints, view_prints
 from .dialogs import choice, message
 from .i18n import NO_TRANSLATE, decimal_comma, engine, number, tr
 from .icons import PALETTE, icon
@@ -44,7 +44,7 @@ DPI = (150, 200, 300)
 SHARP = 150  # dots per inch of a raster under which its pixels are seen on paper
 LOGO_ICON = QSize(52, 30)
 LADDER = (1, 2, 5, *print_sheet.SCALES, *(f * p for p in (1000, 10_000, 100_000) for f in (2, 5, 10)))
-GRID, NORTH, LEGEND, MARKERS = "grid", "north", "legend", "markers"
+GRID, NORTH, LEGEND, DRAWINGS, MARKERS = "grid", "north", "legend", "drawings", "markers"
 
 
 # ------------------------------------------------------------------------------------------------ the two views
@@ -53,8 +53,11 @@ class PlanSource:
 
     markers = None  # they are layers of the view, as it shows them
 
-    def __init__(self, view, crs: str | None = None, elevation: dict | None = None, classes=None):
+    def __init__(self, view, crs: str | None = None, elevation: dict | None = None, classes=None,
+                 definitions: dict | None = None, names: dict | None = None):
+        """``definitions``, ``names``: those of :class:`.drawn_things.DrawnThings`, for the legend of the drawings."""
         self.view, self.crs, self.elevation = view, crs, elevation
+        self.things = drawn_things.DrawnThings(view, definitions, names)
         self.shown = view_prints.shown(view, crs, elevation, classes)
         self.settle()
 
@@ -92,6 +95,8 @@ class PlanSource:
 
 class ModelSource:
     """What the 3D view shows."""
+
+    things = None  # no legend of its drawings
 
     def __init__(self, view):
         self.view, self.shown = view, model_prints.shown_model(view)
@@ -475,6 +480,7 @@ class PrintDialog(QDialog):
         self.tick_notes: dict[str, QLabel] = {}
         self._wanted: dict[str, bool] = {}  # what the user wants, also where this view cannot have it
         for key, text in ((GRID, tr("Griglia")), (NORTH, tr("Nord")), (LEGEND, tr("Legenda dei colori")),
+                          (DRAWINGS, tr("Legenda dei disegni")),
                           (MARKERS, tr("Marker e barre di scala"))):
             tick = self.ticks[key] = QCheckBox(text)
             self._wanted[key] = bool(getattr(self.source, "markers", None)) if key == MARKERS else \
@@ -483,6 +489,8 @@ class PrintDialog(QDialog):
             self._wide(tick)
             self.tick_notes[key] = self._wide(_plain())
             self.tick_notes[key].setContentsMargins(22, 0, 0, 2)
+            if key == DRAWINGS:
+                self._drawings_controls()
         self.hide_box = QCheckBox(tr("Nascondi le coordinate"))
         self.hide_box.setChecked(str(get("print/hide", "false")) == "true")
         self.hide_box.clicked.connect(lambda _on=False: self._changed())
@@ -518,6 +526,26 @@ class PrintDialog(QDialog):
         self.scale_box.lineEdit().textEdited.connect(self._scale_typed)
         self.language.currentIndexChanged.connect(lambda _i: (self._propose(), self._changed()))
 
+    def _drawings_controls(self) -> None:
+        """Under the tick of the legend of the drawings: its title and its groups, those the view has."""
+        off = str(self.settings.value("print/drawings_off", "") or "").split(",")
+        self.group_ticks: dict[str, QCheckBox] = {}
+        self.drawings_box = box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(22, 0, 0, 2)
+        for key, text in (("states", tr("Stati del restauro")), ("units", tr("Unità stratigrafiche")), ("areas", tr("Aree")),
+                          ("lines", tr("Linee")), ("points", tr("Punti"))):
+            tick = self.group_ticks[key] = QCheckBox(text)
+            tick.setChecked(key not in off)
+            tick.clicked.connect(lambda _on=False: self._changed())
+            lay.addWidget(tick)
+        self.drawings_title = QLineEdit()
+        self.drawings_title.setProperty(NO_TRANSLATE, True)
+        self.drawings_title.setToolTip(tr("Il titolo della legenda dei disegni; vuoto: nessun titolo"))
+        self.drawings_title.textEdited.connect(lambda _t: (self._typed.add(DRAWINGS), self._changed()))
+        lay.addWidget(self.drawings_title)
+        self._wide(box)
+
     def _propose(self) -> None:
         """The texts that come from the view, in the language of the plate; those the user wrote stay."""
         if self.shown is None:
@@ -529,6 +557,8 @@ class PrintDialog(QDialog):
         proposed = {"title": f"{self.label} - {title}" if self.label and title else self.label or title, "subtitle": subtitle,
                     "date": f"{today:%d/%m/%Y}" if lang == "it" else today.isoformat(),
                     "heights": self.shown.heights_text(lang)}
+        if DRAWINGS not in self._typed:
+            self.drawings_title.setText(drawing_legend.TITLE[0 if lang == "it" else 1])
         for key, text in proposed.items():
             if key not in self._typed:
                 self.fields[key].setText(text)
@@ -643,8 +673,14 @@ class PrintDialog(QDialog):
         w = self.source.shown.window
         try:
             self._put_scale(print_sheet.propose_scale(w.x1 - w.x0, w.y1 - w.y0, self.paper.currentData(),
-                                                      bool(self.orientation.currentData()), self.sheet()))
-        except ValueError:  # larger than any scale
+                                                      bool(self.orientation.currentData()), self.sheet(whole=True)))
+            for _ in range(3):  # around what the view shows there may be more drawings, and a higher legend
+                _x, _y, wide, high = print_sheet.drawing_area(self.sheet())
+                need = max((w.x1 - w.x0) / wide, (w.y1 - w.y0) / high) * 1000 * (1 - 1e-9)
+                if self.scale >= need:
+                    break
+                self._put_scale(next(v for v in LADDER if v >= need))
+        except (ValueError, StopIteration):  # larger than any scale
             self._put_scale(print_sheet.SCALE_RANGE[1])
 
     def fit(self) -> None:
@@ -682,6 +718,8 @@ class PrintDialog(QDialog):
             return ""
         if key == LEGEND:
             return "" if s.legend is not None else tr("I colori della vista non rappresentano valori.")
+        if key == DRAWINGS:
+            return "" if self._drawn_groups() else tr("La vista non ha disegni accesi.")
         if not self.scaled:
             return tr("Solo per una vista in scala.")
         if key == GRID:
@@ -712,7 +750,8 @@ class PrintDialog(QDialog):
         self._say_resolution()
         for key, tick in self.ticks.items():
             why = self.why_not(key)
-            tick.setVisible(key != MARKERS or self.source.markers is not None)
+            tick.setVisible(self.source.markers is not None if key == MARKERS else
+                            self.source.things is not None if key == DRAWINGS else True)
             tick.setEnabled(not why)
             tick.setChecked(not why and self._wanted[key])
             _put(self.tick_notes[key], why)
@@ -720,6 +759,14 @@ class PrintDialog(QDialog):
         if out:
             _put(self.tick_notes[LEGEND], tr("Non c'è posto per tutte le classi: ne restano fuori {0}. Prova un foglio più "
                                              "grande.", out), "amber")
+        on, groups = self.ticks[DRAWINGS].isChecked(), self._drawn_groups()
+        self.drawings_box.setVisible(on)
+        for key, tick in self.group_ticks.items():
+            tick.setVisible(key in groups)
+        out = print_sheet.drawings_left_out(self.sheet()) if on else 0
+        if out:
+            _put(self.tick_notes[DRAWINGS], tr("Non c'è posto per tutte le voci: ne restano fuori {0}, e la tavola lo dice. Prova "
+                                               "un foglio più grande o togli un gruppo.", out), "amber")
         said = ""
         if self.hide_box.isChecked():
             said = tr("Restano fuori il sistema di riferimento e i valori della griglia; le altezze diventano relative.")
@@ -759,18 +806,32 @@ class PrintDialog(QDialog):
         except ValueError:
             return False
 
-    def sheet(self) -> print_sheet.Sheet:
-        """The plate as the window says it."""
+    def _drawn_groups(self) -> set:
+        """The groups of drawings the view shows."""
+        things, w = self.source.things, self.source.shown.window
+        if things is None or w is None:
+            return set()
+        return {g.key for g in things.groups(w, (w.x1 - w.x0) / 250.0, not self.hide_box.isChecked())}
+
+    def sheet(self, whole: bool = False) -> print_sheet.Sheet:
+        """The plate as the window says it. ``whole``: with the legend of all the drawings the view shows, to propose a
+        scale; else of those in its frame."""
         s = self.shown
         fields = {"scale": self.scale, **s.sheet_fields()} if self.scaled else dict(s.unscaled_fields())
         if not self.ticks[NORTH].isChecked():
             fields["north"] = None
         texts = {k: e.text().strip() for k, e in self.fields.items()}
         block = print_sheet.TitleBlock(**texts, crs=s.crs, logos=tuple(str(self.logo_path(n)) for n in self.logos))
-        return print_sheet.Sheet(**{"paper": self.paper.currentData(), "landscape": bool(self.orientation.currentData()),
+        sheet = print_sheet.Sheet(**{"paper": self.paper.currentData(), "landscape": bool(self.orientation.currentData()),
                                     "block": block, "grid": self.ticks[GRID].isChecked(), "language": self.language.currentData(),
                                     "show_coordinates": not self.hide_box.isChecked(),
-                                    "show_legend": self.ticks[LEGEND].isChecked(), **fields})
+                                    "show_legend": self.ticks[LEGEND].isChecked(),
+                                    "show_drawings": self.ticks[DRAWINGS].isChecked(), **fields})
+        if self.source.things is None or not sheet.show_drawings:
+            return sheet
+        made = drawn_things.whole_legend if whole else drawn_things.with_legend
+        return made(sheet, self.source.things, self.source.shown if sheet.scale is None else s, self.drawings_title.text().strip(),
+                    tuple(k for k, tick in self.group_ticks.items() if not tick.isChecked()))
 
     # -------------------------------------------------------------- the preview
     def redraw(self) -> None:
@@ -1252,8 +1313,9 @@ class PrintDialog(QDialog):
                 put("print/paper", self.paper.currentData())
                 put("print/landscape", "true" if self.orientation.currentData() else "false")
                 put("print/hide", "true" if self.hide_box.isChecked() else "false")
-                for key in (GRID, NORTH, LEGEND):
+                for key in (GRID, NORTH, LEGEND, DRAWINGS):
                     put(f"print/{key}", "true" if self._wanted[key] else "false")
+                put("print/drawings_off", ",".join(k for k, t in self.group_ticks.items() if not t.isChecked()))
             self._tmp.cleanup()
         super().done(result)
 

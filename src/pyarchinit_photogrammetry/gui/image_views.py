@@ -211,7 +211,7 @@ def aspect_colors(a: np.ndarray) -> np.ndarray:
 def relief_limits(z: np.ndarray, kind: str) -> tuple[float, float]:
     """The stretch of a relief visualisation: its 2nd and 98th percentiles; symmetric around zero
     for the local relief models and around 90 degrees (flat ground) for the openness, so that
-    flat ground is a middle grey; up to 1 for the hillshade."""
+    flat ground is a middle grey."""
     v = z[np.isfinite(z)]
     if not v.size:
         return 0.0, 1.0
@@ -222,8 +222,6 @@ def relief_limits(z: np.ndarray, kind: str) -> tuple[float, float]:
     if kind in ("slrm", "msrm"):
         lim = max(abs(lo), abs(hi), 1e-6)
         return -lim, lim
-    if kind == "multi_hillshade":
-        hi = 1.0
     return lo, max(hi, lo + 1e-9)
 
 
@@ -316,7 +314,7 @@ RASTER_TITLES = {"ortho": "Ortofoto", "dem": "DEM", "reflectance": "Ortofoto di 
                  "calc": "Calcolatore raster", "svf": "Rilievo: sky-view factor",
                  "openness_pos": "Rilievo: openness positiva", "openness_neg": "Rilievo: openness negativa",
                  "slrm": "Rilievo locale (SLRM)", "msrm": "Rilievo multiscala (MSRM)",
-                 "multi_hillshade": "Ombreggiatura da 16 direzioni"}
+                 "multi_hillshade": "Ombreggiatura da più direzioni"}
 
 
 class _DetailRelay(QObject):
@@ -571,7 +569,7 @@ class RasterView(_ZoomView):
         self.thermal_palette = "iron"  # the ramp of the temperatures (engine.thermal.PALETTES)
         self.thermal_range: tuple[float, float] | None = None  # the user's limits in degrees; None: 2nd-98th percentile
         self._detail_pool = ThreadPoolExecutor(1, thread_name_prefix="raster-detail")
-        self._detail_relay = _DetailRelay(self)
+        self._detail_relay = _DetailRelay()  # no parent: see look_view._LookRelay
         self._detail_relay.ready.connect(self._show_detail)
         self._detail_timer = QTimer(self)
         self._detail_timer.setSingleShot(True)
@@ -999,12 +997,13 @@ class RasterView(_ZoomView):
         return gen, to_qimage(rgba), scene
 
     def _read_detail_async(self, job) -> None:
+        relay = self._detail_relay  # held while it emits
         try:
             result = self._read_detail(job)
         except Exception:  # pragma: no cover - a file replaced while reading: the next view change retries
             return
         try:
-            self._detail_relay.ready.emit(*result)
+            relay.ready.emit(*result)
         except RuntimeError:  # pragma: no cover - the view was closed meanwhile
             pass
 

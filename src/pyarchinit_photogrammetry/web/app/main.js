@@ -9,7 +9,8 @@
 
 import {open} from './cog.js';
 import {WORDS, pick, isWords} from './i18n.js';
-import {recordBlock, attachmentsBlock, imagePreview} from './records.js';
+import {recordBlock, attachmentsBlock, attachmentsOf, kindOf} from './records.js';
+import {closeViewer, openViewer} from './viewer.js';
 import {paradataCard, restingOn} from './paradata.js';
 import {countHidden, idsOf, nameOf, propertiesOf, settled, treeOf} from './parts.js';
 
@@ -20,7 +21,7 @@ const state = {site: null, language: 'it', map: null, entries: [], dems: [], hid
   epoch: -1, sections: [], section: null, sectionMap: null, sectionSketch: null, highlight: null, extras: [],
   sketch: null, drawMap: null, records: new Map(), paradata: new Map(), media: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
   lookVersion: new Map(), tuning: null, swatches: [], failed: [], recon: null, partLists: [], partPaints: [], partFolds: new Map(),
-  bar: null};
+  bars: {}};
 // ``state.recon``: the reconstructions and the phases of the site when a chunk has a "looks" layer or its volumes in
 // groups (else null): the mode shown (remains, reconstruction, both; only with looks), the hypotheses as volumes
 // only, the phase shown (null: all), and what the plan draws of them (see the section "the reconstructions").
@@ -29,6 +30,7 @@ const state = {site: null, language: 'it', map: null, entries: [], dems: [], hid
 // A new pick (a click on the plan, the model or a section, a record chosen): its number. A pick that waited on a
 // file (a records.json, a height) shows nothing when a later one came meanwhile: the panel shows the last one.
 function newPick() {
+  closeViewer(); // the pictures and the video of what was selected
   state.pick += 1;
   return state.pick;
 }
@@ -1199,27 +1201,73 @@ function paintParts() {
   const info = $('info').querySelector('.part-buttons');
   if (info) places.push([info, part ? partButtons(part, true) : el('div', null, 'buttons part-buttons')]);
   sayHidden();
-  const bar = state.bar;
   for (const [old, made] of places) {
     const had = within(old);
     old.replaceWith(made);
     const next = had && focus && made.querySelector(`[data-part="${focus}"]`);
     if (next) next.focus();
   }
-  if (!bar) return;
-  const had = within(bar);
+  for (const [tab, bar] of Object.entries(state.bars)) paintBar(tab, bar, tab === '3d' ? part : null);
+}
+
+// The bar over the plan, the model or a section (``tab``): what is selected, with the button that brings to its
+// attachments (and, of an element of the model, those that hide it), then what is hidden in 3D.
+function paintBar(tab, bar, part) {
+  const had = bar.contains(document.activeElement);
+  const focus = had ? document.activeElement.dataset.part : null;
+  const about = state.last && state.last.tab === tab ? selectedRecord() : null;
+  const count = about ? attachmentsOf(about.media, readOf(state.media, about.chunk)).length : 0;
   const row = el('div', null, 'part-marked');
-  if (part) {
-    const name = el('strong', part.name);
-    name.title = part.name; // cut on a narrow screen
-    row.append(name, partButtons(part));
+  if (part || count) {
+    const text = part ? part.name : about.record.title;
+    const name = el('strong', text);
+    name.title = text; // cut on a narrow screen
+    const buttons = part ? partButtons(part) : el('div', null, 'buttons part-buttons');
+    if (count) {
+      const open = el('button', `${word('attachments')} (${count})`);
+      open.type = 'button';
+      open.dataset.part = 'attachments';
+      open.addEventListener('click', toAttachments);
+      buttons.prepend(open);
+    }
+    row.append(name, buttons);
   }
-  bar.replaceChildren(...[part && row, hiddenLine()].filter(Boolean));
+  bar.replaceChildren(...[(part || count) && row, tab === '3d' && hiddenLine()].filter(Boolean));
   bar.hidden = !bar.childElementCount;
   if (had) { // the button pressed, or what is left
-    const next = bar.querySelector(`[data-part="${focus}"]`) || bar.querySelector('button') || $('view3d');
+    const next = bar.querySelector(`[data-part="${focus}"]`) || bar.querySelector('button') || bar.parentElement;
     next.focus();
   }
+}
+
+// a bar (see paintBar) over the view ``box`` of the tab ``tab``
+function addBar(tab, box) {
+  const bar = el('div', null, 'part-bar');
+  bar.hidden = true;
+  box.append(bar);
+  state.bars[tab] = bar;
+}
+
+// the panel moved so that ``node`` is at its top
+function bring(node) {
+  const side = $('side');
+  if (node) side.scrollTop += node.getBoundingClientRect().top - side.getBoundingClientRect().top - 6;
+}
+
+// the attachments of the record shown brought into view, the focus on their heading
+function toAttachments() {
+  const heading = document.querySelector('#info .attachments h4');
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({preventScroll: true});
+  bring(heading);
+}
+
+// what was picked shown in the panel, its record brought to the top of it
+function showPicked() {
+  showInfo();
+  bring(document.querySelector('#info .also-here') || document.querySelector('#info .record')
+    || document.querySelector('#info h3'));
 }
 
 // the element ``v`` (its ids ``ids``: all, or one piece) chosen in the list: marked, its record in the panel
@@ -1239,7 +1287,8 @@ async function showPart(n, model, v, at) {
   if (v.record) document.documentElement.dataset.highlight = v.record;
   else delete document.documentElement.dataset.highlight;
   state.last = {...at, features, tab: '3d', model: model.chunk.label};
-  showInfo();
+  if (at.x === undefined) showInfo(); // chosen in the list: it stays where it is
+  else showPicked();
 }
 
 const FEW = 8; // elements: more are folded at first
@@ -1537,11 +1586,20 @@ async function loadRecords(chunk) {
       console.error(error);
       return {};
     }).then((records) => {
+      for (const record of Object.values(records)) {
+        if (record && typeof record.title === 'string') record.title = spelt(record.title);
+      }
       state.records.set(chunk.id, records);
       return records;
     }));
   }
   return state.records.get(chunk.id);
+}
+
+// The type of a virtual unit at the start of ``text`` as PyArchInit writes it: the sites built before wrote the titles
+// of the records in capitals, and the drawings not.
+function spelt(text) {
+  return text.replace(/^(ser)?usv([sn])(?= )/i, (_, ser, kind) => `${ser ? 'ser' : ''}USV${kind.toLowerCase()}`);
 }
 
 // the records already read of ``chunk`` (null while they are being read, or when it has none)
@@ -1575,7 +1633,8 @@ function loadParadata(chunk) {
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value);
   return readOnce(state.paradata, chunk, chunk && chunk.paradata, (graph) => ({
     nodes: Object.fromEntries(Object.entries(object(graph) && object(graph.nodes) ? graph.nodes : {})
-      .filter(([key, node]) => key && object(node))),
+      .filter(([key, node]) => key && object(node))
+      .map(([key, node]) => [key, typeof node.label === 'string' ? {...node, label: spelt(node.label)} : node])),
     edges: (Array.isArray(graph && graph.edges) ? graph.edges : [])
       .filter((e) => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string'),
     rests_on: object(graph) && object(graph.rests_on) ? graph.rests_on : {},
@@ -1605,42 +1664,81 @@ function mediaUrl(path) {
   return dataUrl(path);
 }
 
-// the attachments of a record (or of a node of the paradata), with a picture opened whole under them
-function attachmentsOf(chunk, keys) {
-  const media = readOf(state.media, chunk);
-  if (!media || !Array.isArray(keys) || !keys.length) return null;
-  let block = null;
-  const options = {word, url: mediaUrl};
-  block = attachmentsBlock(keys, media, {...options, onImage: (item, k) => {
-    const shown = block.querySelector('.preview');
-    if (shown) shown.remove();
-    const figure = imagePreview(item, k, options);
-    if (figure) block.append(figure);
+// the tiles of the attachments ``keys`` of a record; its pictures and videos open large over the page
+function attachmentTiles(chunk, keys) {
+  const items = attachmentsOf(keys, readOf(state.media, chunk));
+  const options = {word, url: mediaUrl, number};
+  return attachmentsBlock(items, {...options, onOpen: (k, opener) => {
+    const seen = items.filter(([, item]) => ['image', 'video'].includes(kindOf(item)));
+    openViewer(seen, seen.findIndex(([key]) => key === k), {...options, opener});
   }});
-  return block;
+}
+
+// the node of the paradata of ``chunk`` that is the record ``key``, or null
+function vertexOf(chunk, key) {
+  const graph = readOf(state.paradata, chunk);
+  return (graph && graph.nodes[key]) || null;
+}
+
+// the keys of the attachments of the record ``key`` of ``chunk``
+function mediaOf(chunk, key) {
+  const record = (recordsOf(chunk) || {})[key];
+  const vertex = vertexOf(chunk, key);
+  return record && Array.isArray(record.media) ? record.media : (vertex && vertex.media) || [];
+}
+
+// the record the panel shows: {chunk, key, record, media}, or null
+function selectedRecord() {
+  const last = state.last;
+  if (!last) return null;
+  const top = last.selected ? null : topThing(last);
+  const [chunk, key] = last.selected ? [last.selected.chunk, last.selected.key]
+    : [top && top.chunk, top && top.properties.record];
+  const record = key ? (recordsOf(chunk) || {})[key] : null;
+  return record ? {chunk, key, record, media: mediaOf(chunk, key)} : null;
+}
+
+// The relations of the record ``key``, those toward its sources (a property, a document) with the key of their record:
+// PyArchInit keeps the code alone, the paradata say which record it is (only a node linked to this one, one for a code).
+function relationsOf(chunk, key, record) {
+  const graph = readOf(state.paradata, chunk);
+  const same = (text) => String(text).trim().toLowerCase();
+  return (record.relations || []).map((relation) => {
+    const [kind, us, area, to] = relation;
+    // only these are links of the paradata: another relation names a unit, whatever document has its number
+    if (to || !us || !graph || !['>>', '<<'].includes(kind)) return relation;
+    const [here, there] = kind === '>>' ? [0, 1] : [1, 0];
+    const linked = graph.edges.filter((e) => e[here] === key).map((e) => e[there]);
+    const found = [...new Set(linked)].filter((k) => graph.nodes[k] && graph.nodes[k].record
+      && same(String(graph.nodes[k].label || '').replace(/^\S*\s/, '')) === same(us)); // the label without its type
+    return found.length === 1 ? [kind, us, area, graph.nodes[found[0]].record] : relation;
+  });
 }
 
 function recordOf(chunk, key) {
   const block = recordsOf(chunk);
   const record = block && key ? block[key] : null;
   if (!record) return el('p', word('noRecord'), 'note');
-  const node = recordBlock(record, {
+  const node = recordBlock({...record, relations: relationsOf(chunk, key, record)}, {
     title: (name) => title((state.site.record_groups || {})[name]) || name,
     fieldName: (column) => fieldName(column, null),
     word,
     onRelation: (other) => selectRecord(chunk, other),
+    attachments: attachmentTiles(chunk, mediaOf(chunk, key)),
   });
   node.setAttribute('aria-label', word('record'));
   const graph = readOf(state.paradata, chunk);
-  const vertex = graph && graph.nodes[key] && typeof graph.nodes[key] === 'object' ? graph.nodes[key] : null;
-  const attachments = attachmentsOf(chunk, Array.isArray(record.media) ? record.media : vertex && vertex.media);
-  if (attachments) node.append(attachments);
+  const vertex = vertexOf(chunk, key);
   if (vertex && vertex.kind === 'hypothesis') {
-    // the units it rests on: its relations toward a published unit (the card's first column)
+    // the units it rests on: its relations toward a published unit (the first column of the wide graph)
     const units = (record.relations || []).map((r) => r[3]).filter((k) => typeof k === 'string');
-    node.append(el('h4', word('paradata')));
-    node.append(paradataCard(key, graph, {
-      label: (k) => (graph.nodes[k] ? graph.nodes[k].label : k),
+    const label = (k) => (graph.nodes[k] ? graph.nodes[k].label : k);
+    const card = paradataCard(key, graph, {
+      label,
+      detail: (k) => { // what its title says after its name
+        const name = ((block[(graph.nodes[k] || {}).record] || {}).title || '');
+        return name.startsWith(`${label(k)} - `) ? name.slice(label(k).length + 3) : '';
+      },
       word,
       units,
       onNode: (k) => {
@@ -1651,7 +1749,8 @@ function recordOf(chunk, key) {
           });
         }
       },
-    }));
+    });
+    if (card) node.append(el('h4', word('paradata')), card);
   }
   if (vertex && vertex.kind === 'document') {
     const resting = restingOn(key, graph).filter((k) => graph.nodes[k].record);
@@ -1695,7 +1794,7 @@ async function selectRecord(chunk, key) {
   if (state.tab === 'plan') markUnits(chunk, key);
   document.documentElement.dataset.highlight = key;
   state.last = {tab: state.tab, features: [], selected: {chunk, key}};
-  showInfo();
+  showPicked();
   return true;
 }
 
@@ -1704,10 +1803,65 @@ function focusRecord() {
   const heading = document.querySelector('#info .record h3');
   if (!heading) return;
   heading.tabIndex = -1;
-  heading.focus();
+  heading.focus({preventScroll: true});
+}
+
+// What was found at a point that has something to say (a unit, a hypothesis, anything with a record), the topmost
+// first, each once; the panel shows one of them (``last.top``), the others by a button.
+function thingsOf(last) {
+  const things = (last.features || []).filter((f) => f.properties.record || f.properties.virtual === true
+    || (f.def && (f.def.id === 'units' || f.def.id === 'volumes')));
+  return things.filter((f, i) => !f.properties.record
+    || things.findIndex((o) => o.chunk === f.chunk && o.properties.record === f.properties.record) === i);
+}
+
+function topThing(last) {
+  const things = thingsOf(last);
+  return things[last.top || 0] || things[0] || null;
+}
+
+// a thing (see thingsOf) marked: on the plan its outline, in 3D its element
+function markThing(thing) {
+  const key = thing && thing.properties.record;
+  mark3d(key ? thing.chunk : null, key || null);
+  state.highlight.getSource().clear();
+  delete document.documentElement.dataset.highlight;
+  if (!key) return;
+  document.documentElement.dataset.highlight = key;
+  if (state.tab === 'plan' && thing.shape) state.highlight.getSource().addFeature(new ol.Feature(thing.shape));
+}
+
+// the others at the same point, a button each
+function alsoHere(last) {
+  const top = topThing(last);
+  const others = thingsOf(last).filter((f) => f !== top);
+  if (!others.length) return null;
+  const line = el('div', null, 'also-here');
+  line.append(el('span', word('alsoHere')));
+  for (const thing of others) {
+    const record = (recordsOf(thing.chunk) || {})[thing.properties.record];
+    const name = text(thing.properties.label || '') || (record && record.title) || word('record');
+    const button = el('button', name);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      newPick();
+      last.top = thingsOf(last).indexOf(thing);
+      if (last.tab === 'plan') markThing(thing);
+      showPicked();
+      const again = document.querySelector('#info .also-here button');
+      if (again) again.focus({preventScroll: true});
+    });
+    line.append(button);
+  }
+  return line;
 }
 
 function showInfo() {
+  fillInfo();
+  for (const [tab, bar] of Object.entries(state.bars)) paintBar(tab, bar, tab === '3d' ? markedPart() : null);
+}
+
+function fillInfo() {
   const box = $('info');
   box.replaceChildren();
   const last = state.last;
@@ -1732,20 +1886,35 @@ function showInfo() {
   box.append(table);
   if (last.model && state.site.chunks.length > 1) box.append(el('p', `${word('model')}: ${last.model}`, 'note'));
   if (part && last.features.length) box.append(partButtons(part, true));
-  for (const {properties, fields, chunk, def} of last.features) {
+  const things = thingsOf(last);
+  const top = topThing(last);
+  const also = alsoHere(last);
+  if (also) box.append(also);
+  for (const feature of [top, ...last.features.filter((f) => !things.includes(f))]) {
+    if (!feature || (feature !== top && feature.properties.record)) continue; // the same record, drawn twice
+    const {properties, fields, chunk, def} = feature;
     // of the drawing, not for reading (``virtual``: a reconstructive hypothesis, said in a note; ``approximate``: the
     // volume of a unit is an estimate, said beside the number and in a note - an attribute so named of anything else
     // is shown as it is)
     const {label, colour, kind, section, record, virtual, fill_opacity: fillOpacity, ...others} = properties;
     const about = others.approximate === true && def && def.id === 'volumes';
     if (about) delete others.approximate;
-    box.append(el('h3', (label ? text(label) : '') || others.layer || ''));
-    if (virtual === true) box.append(el('p', word('hypothesis'), 'note'));
-    if (about) box.append(el('p', word('approximate'), 'note'));
+    const known = record && (recordsOf(chunk) || {})[record];
+    const notes = [virtual === true && el('p', word('hypothesis'), 'note'), about && el('p', word('approximate'), 'note')]
+      .filter(Boolean);
+    // with a record, only what it does not say and the site has a name for: not the columns of the drawing
+    const names = {...(fields || {}), ...(state.site.fields || {})};
     const list = el('table');
     rows(list, Object.entries(others).filter(([, v]) => v !== null && v !== '')
+      .filter(([k]) => !known || (names[k] && !['us', 'area', 'sito', 'tipo'].includes(k)))
       .map(([k, v]) => [fieldName(k, fields), about && k === 'volume_m3' ? `${word('about')} ${text(v)}` : text(v)]));
-    box.append(list);
+    if (known) { // under the title of the record
+      const block = recordOf(chunk, record);
+      block.querySelector('h3').after(...notes, list);
+      box.append(block);
+      continue;
+    }
+    box.append(el('h3', (label ? text(label) : '') || others.layer || ''), ...notes, list);
     if (record) box.append(recordOf(chunk, record));
     else if (virtual === true && chunk && chunk.records) { // a hypothesis drawn here, no row of it in PyArchInit
       box.append(el('p', word('notInPyArchInit'), 'note'));
@@ -1845,7 +2014,8 @@ function featuresAt(map, pixel, skip) {
     if (entry && inClearGroup(entry.def, feature)) return; // a group made invisible
     const onSection = state.tab === 'sections' && state.section; // the map of the sections shows one chunk
     const chunk = entry && entry.chunk ? entry.chunk : onSection ? state.section.chunk : null;
-    found.push({properties, fields: entry ? entry.def.fields : null, layer, def: entry ? entry.def : null, chunk});
+    found.push({properties, fields: entry ? entry.def.fields : null, layer, def: entry ? entry.def : null, chunk,
+      shape: geometry || null});
   }, {hitTolerance: 5});
   return found;
 }
@@ -1873,33 +2043,25 @@ async function clicked(event) {
   } catch (error) {
     console.error(error);
   }
-  // in the footprint of a look shown: the hypothesis (its record, else its volume)
-  const hit = state.recon ? state.recon.plan.find((item) => item.layer.getVisible()
-    && item.shape.intersectsCoordinate([x, y])) : null;
-  // a measured unit drawn over the look at that point: both, the unit first (the drawings lie over the looks)
-  const measured = hit ? features.filter((f) => f.def && f.def.id === 'units' && f.properties.virtual !== true) : [];
-  if (hit && hit.look.record && !measured.length) {
-    await selectRecord(hit.chunk, hit.look.record);
-    return;
-  }
-  if (hit) {
-    const volume = (state.recon.volumes.get(hit.chunk.id) || []).find((v) => v && v.key === hit.look.key) || {};
-    const properties = {label: volume.label || hit.look.key, us: volume.us, area: volume.area, tipo: volume.tipo,
+  // in the footprint of the looks shown: the hypotheses painted there, the last drawn (the topmost) first, then the
+  // drawings, whose outlines lie over them and let them be seen
+  const hits = state.recon ? state.recon.plan.filter((item) => item.layer.getVisible()
+    && item.shape.intersectsCoordinate([x, y])).reverse() : [];
+  const painted = hits.map(({chunk, look, shape}) => {
+    const volume = (state.recon.volumes.get(chunk.id) || []).find((v) => v && v.key === look.key) || {};
+    const properties = {label: volume.label || look.key, us: volume.us, area: volume.area, tipo: volume.tipo,
       volume_m3: volume.volume_m3, virtual: true};
-    if (hit.look.record) properties.record = hit.look.record;
-    const own = (f) => f.def && f.def.id === 'units' && hit.look.record && f.properties.record === hit.look.record;
-    const kept = features.filter((f) => !own(f)); // the plan of the hypothesis itself: once, as the hypothesis
-    features.splice(0, features.length, ...kept);
-    const item = {properties, fields: null, def: volumesDef(hit.chunk), chunk: hit.chunk};
-    if (measured.length) features.push(item);
-    else features.unshift(item);
-  }
+    if (look.record) properties.record = look.record;
+    return {properties, fields: null, def: volumesDef(chunk), chunk, shape};
+  });
+  features.unshift(...painted);
   await loadRecordsOf(features);
   if (n !== state.pick) return;
-  const unit = features.find((f) => f.def && f.def.id === 'units' && f.properties.record);
-  mark3d(unit && unit.chunk, unit && unit.properties.record); // the unit clicked marked in 3D too, or none
   state.last = {x, y, height, features, tab: 'plan'};
-  showInfo();
+  const top = topThing(state.last);
+  markThing(top);
+  if (top) showPicked();
+  else showInfo();
 }
 
 // ---------------------------------------------------------------------------------------------- measuring
@@ -2020,9 +2182,7 @@ async function openModel() {
     showMeasure3d(result);
   };
   state.view3d = view;
-  state.bar = el('div', null, 'part-bar');
-  state.bar.hidden = true;
-  $('view3d').append(state.bar);
+  addBar('3d', $('view3d'));
   view.onMark = paintParts;
   view.onSurvey = paintParts;
   if (state.recon) {
@@ -2052,7 +2212,8 @@ async function sectionPick(event) {
   await loadRecordsOf(features);
   if (n !== state.pick) return;
   state.last = {x: u, y: v, heights: state.section.section.heights, features, tab: 'sections'};
-  showInfo();
+  if (topThing(state.last)) showPicked();
+  else showInfo();
 }
 
 // ``item`` ({chunk, section}) on the map of the sections; ``keep``: the same place of the frame stays in view
@@ -2103,6 +2264,7 @@ async function openSection(item, keep = false) {
       view,
     });
     state.sectionMap.on('singleclick', sectionPick);
+    addBar('sections', $('section-map'));
   } else {
     state.sectionMap.setLayers(layers);
     state.sectionMap.setView(view);
@@ -2359,7 +2521,7 @@ async function start() {
   layers.sort((a, b) => (a instanceof ol.layer.Vector) - (b instanceof ol.layer.Vector));
   state.sketch = sketchLayer();
   state.highlight = new ol.layer.Vector({source: new ol.source.Vector(), style: new ol.style.Style({
-    stroke: new ol.style.Stroke({color: '#ffde00', width: 8}),
+    stroke: new ol.style.Stroke({color: '#ffde00', width: 5}),
   })});
   const pad = Math.max(extent[2] - extent[0], extent[3] - extent[1]);
   state.map = new ol.Map({
@@ -2375,6 +2537,7 @@ async function start() {
   const fit = () => state.map.getView().fit(extent, {padding: [24, 24, 24, 24]});
   fit();
   state.map.on('singleclick', clicked);
+  addBar('plan', $('map'));
   if (state.recon) await readReconstructions(projection);
   $('fit').addEventListener('click', () => {
     if (state.tab === '3d' && state.view3d) state.view3d.home();

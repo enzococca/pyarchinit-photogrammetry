@@ -99,7 +99,9 @@ the pane and the error messages name the folder when they find it (they only che
 
 Publishing again sends only what changed: Pages skips the files it already has, and the program remembers the files
 sent to R2 (`.ppg-publish.json` in the site folder, never published) so that it sends only new or changed ones and
-deletes those no longer in the site. When the site is built again after a publication, step 4 says *to redo*.
+deletes those no longer in the site. A connection lost for a moment does not end the publication: the file is tried
+again after 5, 20, 60 and 120 seconds, and if it still fails, publishing again goes on from the files already sent. When
+the site is built again after a publication, step 4 says *to redo*.
 
 ## When the data go to R2
 
@@ -365,15 +367,22 @@ modelled in Blender, the **paradata** that tell what a hypothesis rests on, and 
   property (`property`) are rows of `us_table` like the units, told apart by their type, and the links between them
   are written in their relations: these are the nodes of the Extended Matrix. Each node the site publishes has its
   record, opened like that of a unit (the same fields, no stratigraphic relations). The record of a hypothesis (a
-  virtual unit) ends with its **card**: a small graph in columns - the units it rests on, the hypothesis, its
-  properties, the combiners, the extractors, the documents - in which every node is a button that opens its record,
-  and a node the site does not publish is plain text. **Open wide** shows the same graph in a large window, for a
-  graph too wide for the side panel (*Close* or Esc closes it). The record of a document lists the **Hypotheses
+  virtual unit) ends with **where it comes from**: under each property and each document, indented, the combiners, the
+  extractors and the documents they rest on; every node is a button that opens its record (a paper clip says how many
+  attachments it has), and a node the site does not publish is plain text. **Open the diagram** shows the whole graph
+  in a window over the page, in columns - the units it rests on, the hypothesis, its properties, the combiners, the
+  extractors, the documents; a link that skips a column passes under its boxes (*Close* or Esc closes it). The record of a document lists the **Hypotheses
   resting on this document**, each a button. A hypothesis drawn in the program and not yet in PyArchInit says *not
   yet in PyArchInit*.
-- *The attachments.* Under a record (of a unit or of a node), **Attachments**: the pictures as thumbnails - a click
-  shows the picture whole in the panel, with its caption - and the PDFs and the other files as links that open
-  apart.
+- *The attachments.* A unit picked on the plan or in the 3D view has its record at the top of the panel, and the bar
+  over the view has a button **Attachments (8)** that brings to them: in the record they come after the fields, before
+  the relations. Each is a tile with its picture, its caption, what it is and its size. A picture or a video opens
+  large over the page, with the whole caption and *Open the original file*; the arrows (on the page or of the keyboard)
+  and a swipe go to the previous and the next; *Close*, Esc or a press beside the picture goes back. A video (`.mp4`,
+  `.m4v`, `.webm`, and `.mov` where the browser plays it) is played there, nothing of it downloaded before. A PDF and
+  any other file open apart.
+- *What is at a point.* A click on the plan gives what is painted on top there - a hypothesis over the remains - marked
+  by a yellow outline; what lies under it is named above the record (**Also at this point**), each a button.
 - *The licence.* At the foot of the page: its name, a link to its text when the address starts with `https://`,
   and the authors after it when the site is built with **Names of people**.
 - *The reconstructions.* A hypothesis with a look shows it in the 3D view in place of its translucent volume, and
@@ -412,7 +421,8 @@ of the build) and do not need the box.
 
 **The cleaning, and its limits.** Every image is made again: turned as its orientation says, its colours in sRGB, at
 most 2048 pixels on its long side (never enlarged) with a thumbnail of 256, without EXIF, XMP, IPTC, GPS position,
-colour profile or any other text of the original. A PDF is rewritten (with pypdf, the extra `pdf`, in `[all]` and in
+colour profile or any other text of the original. The picture of a video (640 pixels) is the preview PyArchInit keeps of
+it, or a frame of the video when that is missing or small. A PDF is rewritten (with pypdf, the extra `pdf`, in `[all]` and in
 the applications) without its document information, without the XMP of any of its parts, without the names of the
 authors of its notes, and its JPEG pictures without their EXIF, XMP and IPTC; the result is checked. A file is
 published under a number (`media/3.jpg`), never under its name or its path; its caption is the description of the
@@ -444,7 +454,11 @@ An attachment without a caption is named in the lists by its number and its chun
 the model and the cloud get what is left of the budget. Step 2 says how much of the size they take (*of which
 attachments 12.3 MB*). They go wherever the data go: on Pages when every file of the site fits (a file over 25 MiB,
 or more than 20,000 files in all, sends the data to R2), else in the bucket - all of them, even those small enough to stay on Pages, since the page
-reads every attachment at the address of the data.
+reads every attachment at the address of the data. A **video** sends the data to R2 as soon as a bucket is named,
+however small it is: Pages sends a file only whole, and Safari (iPhone, iPad, Mac) may then not play it in the page;
+without a bucket step 4 says so. While files of the site are in that bucket the data go on there, also when the video
+is taken out, so that what left the site is removed; with **Pages** chosen, or another bucket or none, step 4 says how
+many files stay public in the first one.
 
 **Licence and embargo.** PyArchInit keeps the licence, the embargoes and the authors of a site in its **paradata
 store**, a GraphML file `paradata_<site>.graphml` (the name of the site in lower case, each character that is not a

@@ -484,7 +484,7 @@ def test_a_look_under_an_embargo_keeps_its_unit_record(tmp_path):
     records = json.loads((site / "data" / "records.json").read_text(encoding="utf-8"))
     look = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"][0]
     assert look["key"] == "USVs101" and look["record"] in records and look["record"].startswith("u")
-    assert records[look["record"]]["title"].startswith("USVS 101")
+    assert records[look["record"]]["title"].startswith("USVs 101")
     assert _volumes(site)["USVs101"]["look"] is True
 
 
@@ -590,7 +590,7 @@ def test_reconstruction_in_the_page(tmp_path):
             browser.click(box[0] + px[0], box[1] + px[1])
             browser.wait("document.querySelector('#info .record') !== null", 10)
             info = browser.js("document.getElementById('info').innerText")
-            assert "USVS 14" in info.upper() and "Muro ipotizzato" in info, info
+            assert "USVs 14" in info and "Muro ipotizzato" in info, info
             assert browser.js("document.documentElement.dataset.highlight") == look["record"]
 
             # the top render drawn inside its footprint only (the drawings hidden to see it)
@@ -614,17 +614,21 @@ def test_reconstruction_in_the_page(tmp_path):
             assert browser.js("document.querySelector('#layers [data-mode=remains]').checked")
             browser.js("ppgSite.setMode('both')")
 
-            # a measured unit under the click in the footprint (a footprint over both units, by hand): both offered,
-            # the measured unit first
+            # a measured unit under the click in the footprint (a footprint over both units, by hand): what is painted
+            # on top, the hypothesis, and the unit by a button; then the hypothesis by a button
             browser.js("ppgSite.state.recon.plan[0].shape = new ol.geom.Polygon([[[-2.5, -1.5], [3.5, -1.5], "
                        "[3.5, 1.5], [-2.5, 1.5], [-2.5, -1.5]]])")
             browser.js("ppgSite.map.getView().fit([-3, -2, 4, 2]); ppgSite.map.renderSync()")   # both in view
             px = browser.js("ppgSite.map.getPixelFromCoordinate([-1.0, 0.0])")
             browser.click(box[0] + px[0], box[1] + px[1])
-            browser.wait("document.querySelectorAll('#info .record').length === 2", 10)
-            info = browser.js("document.getElementById('info').innerText")
-            assert "Strato" in info and "Muro ipotizzato" in info, info
-            assert info.index("Strato") < info.index("Muro ipotizzato"), info
+            browser.wait("document.querySelector('#info .also-here button') !== null", 10)
+            title = "document.querySelector('#info .record h3').textContent"
+            others = "[...document.querySelectorAll('#info .also-here button')].map((b) => b.textContent)"
+            assert "Muro ipotizzato" in browser.js(title)
+            assert browser.js(others) == ["US 12"]
+            browser.js("document.querySelector('#info .also-here button').click()")
+            assert browser.js("document.querySelectorAll('#info .record').length") == 1
+            assert "Strato" in browser.js(title) and browser.js(others) == ["USVs 14"]
 
             # one phase at a time on the plan: the look and the polygon of another phase hidden, the switch hidden
             # without groups (below, the plain site)

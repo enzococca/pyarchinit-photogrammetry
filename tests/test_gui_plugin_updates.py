@@ -824,7 +824,7 @@ def test_the_checker_reports_in_the_interface_thread(window, tmp_path):
 
 
 @pytest.mark.parametrize("which", ["program", "plugins"])
-def test_a_check_that_ends_after_the_window_closed_is_silent(tmp_path, windows, monkeypatch, caplog, which):
+def test_a_check_that_ends_after_the_window_closed_is_silent(tmp_path, windows, monkeypatch, which):
     import shiboken6
     from PySide6.QtCore import QObject
 
@@ -849,12 +849,10 @@ def test_a_check_that_ends_after_the_window_closed_is_silent(tmp_path, windows, 
         checker = update_dialog.PluginUpdateChecker(owner, run=slow_plugins)
         assert checker.start(False, None, True, tmp_path)
     thread = next(t for t in threading.enumerate() if t.name == checker.thread_name)
-    with caplog.at_level(logging.DEBUG, logger=update_dialog.__name__):
-        shiboken6.delete(owner)  # the window and its checker are gone
-        gate.set()
-        thread.join(10)
-    assert not thread.is_alive() and unhandled == []
-    assert any("closed" in record.getMessage() for record in caplog.records)  # said at the debug level, not lost
+    shiboken6.delete(owner)  # the window and its checker are gone; the thread holds the relay
+    gate.set()
+    thread.join(10)
+    assert not thread.is_alive() and unhandled == [] and not shiboken6.isValid(checker)
 
 
 def test_both_checkers_are_one_check_in_a_thread():

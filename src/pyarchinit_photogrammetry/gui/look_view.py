@@ -23,7 +23,11 @@ SETTING = "view3d/look_opacity"
 
 
 class _LookRelay(QObject):
-    """Hands the photo undistorted in a worker thread to the view (queued to the interface thread)."""
+    """Hands the photo undistorted in a worker thread to the view (queued to the interface thread).
+
+    No relay of a thread is a child of its window: Qt would delete it with the window, also while the thread is in
+    ``emit`` (which lets the interpreter go on), and the program crashes. Without a parent it lives as long as someone
+    holds it: the window, or the thread still at work. What comes for a window that is gone is dropped by Qt."""
 
     ready = Signal(object, object)  # (generation, camera key), (RGBA array or None, maps, error text)
 
@@ -49,7 +53,7 @@ class LookThrough:
         self._look_maps: OrderedDict = OrderedDict()  # (sensor signature, size, read size) -> maps
         self._look_running = False
         self._look_pending = None  # a photo asked while another one is read
-        self._look_relay = _LookRelay(self)
+        self._look_relay = _LookRelay()  # no parent: see the class
         self._look_relay.ready.connect(self._look_loaded, Qt.ConnectionType.QueuedConnection)
         # the row of the photo looked through, in parts the bar of the view wraps (none wider than the display
         # choices: the 3D view is never widened by it on a narrow screen); shown only while looking

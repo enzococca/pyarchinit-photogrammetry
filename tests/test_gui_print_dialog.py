@@ -356,6 +356,91 @@ def test_a_coarse_raster_is_said(make, doc, plan):
     assert not dlg.resolution_note.text()
 
 
+def _drawn(view, units=3):
+    for i in range(units):
+        x, y = X0 + 0.2 + (i % 20) * 0.35, Y0 - 0.3 - (i // 20) * 0.4
+        view.add_polygon([(x, y), (x + 0.3, y), (x + 0.3, y - 0.3), (x, y - 0.3)], f"US {i + 1}", "#e6194b",
+                         attrs={"us_s": str(i + 1), "unita_tipo_s": "US", "area_s": "", "_unit": i})
+    view.add_line([(X0 + 1, Y0 - 5), (X0 + 7, Y0 - 5)], layer="Sezioni")
+
+
+def _rows(dlg, language=0):
+    d = dlg.sheet().drawings
+    return [e.text if isinstance(e.text, str) else e.text[language] for g in d.groups for e in g.entries] if d else []
+
+
+def test_the_legend_of_the_drawings(make, doc, plan, qapp):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _plan(plan))
+    tick = dlg.ticks[D.DRAWINGS]
+    assert tick.isVisible() and not tick.isEnabled() and dlg.tick_notes[D.DRAWINGS].text() and dlg.sheet().drawings is None
+    _drawn(plan)
+    dlg = make(doc, _plan(plan, definitions={("US", "1", "2"): "crollo"}))
+    tick = dlg.ticks[D.DRAWINGS]
+    assert tick.isChecked() and not dlg.tick_notes[D.DRAWINGS].text()
+    assert _rows(dlg) == ["US 1", "US 2 – crollo", "US 3", "Sezioni"]
+    shown = {k for k, t in dlg.group_ticks.items() if t.isVisible()}
+    assert shown == {"units", "lines"}
+    w, full = ps.window(dlg.sheet()), dlg.source.shown.window  # the scale proposed holds the view and its legend
+    assert w.x0 <= full.x0 + 1e-6 and w.y0 <= full.y0 + 1e-6 and w.x1 >= full.x1 - 1e-6 and w.y1 >= full.y1 - 1e-6
+    dlg.group_ticks["units"].click()
+    assert _rows(dlg) == ["Sezioni"]
+    assert dlg.sheet().drawings.title == dlg.drawings_title.text() == "Legenda dei disegni"
+    dlg.language.setCurrentIndex(dlg.language.findData("en"))
+    assert dlg.sheet().drawings.title == "Legend of the drawings" and _rows(dlg, 1) == ["Sections"]
+    dlg.drawings_title.setText("What is drawn")
+    dlg.drawings_title.textEdited.emit("What is drawn")
+    dlg.language.setCurrentIndex(dlg.language.findData("it"))
+    assert dlg.sheet().drawings.title == "What is drawn"
+    _wait(qapp, dlg)
+    tick.click()
+    assert dlg.sheet().drawings is None and not dlg.drawings_box.isVisible()
+    dlg.done(0)
+    again = make(doc, _plan(plan))  # the choices come back
+    assert not again.ticks[D.DRAWINGS].isChecked()
+    again.ticks[D.DRAWINGS].click()
+    assert _rows(again) == ["Sezioni"]
+
+
+def test_the_legend_of_the_drawings_follows_the_frame(make, doc, plan, qapp):
+    _drawn(plan)
+    dlg = make(doc, _plan(plan))
+    dlg.set_scale(10)
+    _wait(qapp, dlg)
+    dlg.shown = dlg.shown.at((X0 + 4, Y0 - 5))
+    dlg._changed()
+    assert _rows(dlg) == ["Sezioni"]
+    _wait(qapp, dlg)
+
+
+def test_too_many_drawings_are_said(make, doc, plan):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    _drawn(plan, 200)
+    dlg = make(doc, _plan(plan))
+    out = ps.drawings_left_out(dlg.sheet())
+    assert out > 100 and str(out) in dlg.tick_notes[D.DRAWINGS].text()
+
+
+def test_the_legend_of_the_drawings_is_kept_with_the_plate(make, doc, plan, tmp_path):
+    _drawn(plan)
+    dlg = make(doc, _plan(plan))
+    before = dlg.sheet().drawings
+    assert dlg.add_plate() is not None
+    doc.save()
+    plan.remove_layer("Sezioni")
+    kept = pp.entries(ppg.Document.open(doc.path))[0]
+    assert pp.sheet_of(doc, kept).drawings == before
+
+
+def test_the_3d_view_has_no_legend_of_its_drawings(make, doc, model):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _model(model))
+    assert not dlg.ticks[D.DRAWINGS].isVisible() and not dlg.drawings_box.isVisible() and dlg.sheet().drawings is None
+
+
 def test_a_legend_too_long_is_said(make, doc, qapp, tmp_path):
     from pyarchinit_photogrammetry.gui import print_dialog as D
     from pyarchinit_photogrammetry.gui.image_views import RasterView
@@ -834,6 +919,57 @@ def _state(w, view):
             view.raster_visible, view.raster_opacity, t.m11(), view.mapToScene(0, 0).toTuple(), sorted(view.layers))
 
 
+def test_the_legend_of_what_the_program_draws(qapp, fresh, make):
+    """The units of the project with the definition of their record, and the marker: as the program itself draws them."""
+    from types import SimpleNamespace
+
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+
+    w = fresh
+    _show(w, "dem")
+    w.units = [UnitPolygon(box(X0 + 1 + i, Y0 - 2, X0 + 1.8 + i, Y0 - 1), us=str(i + 1), area="1", sito="Scavo",
+                           attributes={"disegnatore": "Maria Rossi"}) for i in range(3)]
+    rows = [dict(unita_tipo="US", area="1", us=1, d_stratigrafica="strato di crollo", schedatore="Maria Rossi"),
+            dict(unita_tipo="US", area="1", us=2, d_stratigrafica=None, d_interpretativa="taglio"),
+            dict(unita_tipo="US", area="1", us=3, d_stratigrafica="una"), dict(unita_tipo="US", area="1", us=3, d_stratigrafica="altra")]
+    w.pa = SimpleNamespace(us_rows=lambda sites: rows if "Scavo" in sites else [], close=lambda: None)
+    try:
+        for i, u in enumerate(w.units):
+            w._draw_unit(u, i)
+        dlg = make(w.doc, w._print_source()[0]())
+        assert _rows(dlg)[:3] == ["US 1 – strato di crollo", "US 2 – taglio", "US 3"]  # two records of one number: not said
+        assert "Rossi" not in repr(dlg.sheet().drawings)
+
+        def broken(_sites):
+            raise OSError("no answer")
+
+        w.pa.us_rows = broken
+        assert _rows(make(w.doc, w._print_source()[0]()))[:3] == ["US 1", "US 2", "US 3"]
+    finally:
+        w.pa = None
+
+
+def test_the_directions_are_asked_only_where_they_are_read(qapp, fresh, monkeypatch):
+    """*Visualizzazioni del rilievo*: the hillshade from several directions has its own four lights."""
+    from pyarchinit_photogrammetry.gui import dialogs
+
+    _show(fresh, "dem")
+    seen = {}
+
+    def look(dialog):
+        box, spin = dialog.widgets["method"][1], dialog.widgets["directions"][1]
+        for i in range(box.count()):
+            box.setCurrentIndex(i)
+            seen[box.itemData(i)] = spin.isEnabled()
+        return 0
+
+    monkeypatch.setattr(dialogs.ParamDialog, "exec", look)
+    fresh.relief_visualisation()
+    assert {k for k, on in seen.items() if on} == {"svf", "openness_pos", "openness_neg"} and "multi_hillshade" in seen
+
+
 SHOWN = ["dem", "index", "version", "elevation", "3d", "3d version"]
 
 
@@ -1028,6 +1164,8 @@ def test_nothing_is_cut(make, doc, plan, qapp, tmp_path, factor, language):
     theme.apply(qapp, "light")
     qapp.setFont(larger)
     try:
+        _drawn(plan, 200)
+        plan.add_point(X0 + 1, Y0 - 5.5)
         dlg = make(doc, _plan(plan, "LOCAL"))
         Image.new("RGB", (900, 300), (10, 90, 160)).save(tmp_path / "largo.png")
         for _ in range(3):
