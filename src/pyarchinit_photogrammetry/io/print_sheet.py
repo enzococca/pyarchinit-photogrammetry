@@ -86,6 +86,8 @@ TEXT = {
     "above_low": ("{}, dal limite inferiore", "{}, from the lower limit"),
     "more_units": ("e altre {} unità", "and {} more units"),
     "more": ("e altre {} voci", "and {} more entries"),
+    "one_more_units": ("e un'altra unità", "and 1 more unit"),
+    "one_more": ("e un'altra voce", "and 1 more entry"),
 }
 
 
@@ -732,6 +734,8 @@ def _sign(sign: drawing_legend.Sign, w: float, h: float) -> list:
         fill = CHIP
     if fill is not None:
         items.append(Rect(0.0, 0.0, w, h, fill, None))
+    if fill not in (None, CHIP) and _pale(stroke, fill, ink):
+        items.append(Rect(0.1, 0.1, w - 0.2, h - 0.2, None, CHIP, 0.2))  # white on white paper: its edge
     if sign.hatch and ink is not None:
         items += [Line(*line, drawing_legend.HATCH_WIDTH, ink)
                   for line in drawing_legend.hatch_lines(sign.hatch, (0.0, 0.0, w, h), drawing_legend.HATCH_MM)]
@@ -782,6 +786,12 @@ def _shares(counts: list[int], rows: int, columns: int) -> list[int]:
     return shown
 
 
+def _left_out(key: str, n: int, language: str) -> str:
+    """The line for ``n`` entries of the group ``key`` that have no room."""
+    units, lang = key == "units", 0 if language == "it" else 1
+    return TEXT[("one_" if n == 1 else "") + ("more_units" if units else "more")][lang].format(n)
+
+
 @lru_cache(maxsize=64)
 def _drawings_cell(drawings: drawing_legend.Drawings, language: str, k: float, width: float, limit: float) -> tuple:
     """The legend of the drawings from its top left corner, in columns: ``(height, items, entries left out)``. Its texts are
@@ -799,7 +809,7 @@ def _drawings_cell(drawings: drawing_legend.Drawings, language: str, k: float, w
         top += INFO * k * PT * 1.3 + 0.8 * k
 
     def said(key: str, n: int) -> str:
-        return TEXT["more_units" if key == "units" else "more"][0 if language == "it" else 1].format(n)
+        return _left_out(key, n, language)
 
     texts = [(_said(w, g.title), [_said(w, e.text) for e in g.entries]) for g in groups]
     need = max([text_width(head, size, True) for head, _t in texts]
@@ -820,7 +830,7 @@ def _drawings_cell(drawings: drawing_legend.Drawings, language: str, k: float, w
     room = most * columns - bool(dropped)
     shown = _shares(counts, most, columns) if room else [0] * len(counts)
     sizes = [1 + a + (a < n) for n, a in zip(counts, shown)] + [1] * bool(dropped)
-    if dropped and _flow(sizes, most)[1] > columns:  # the line of the groups left out takes the place of an entry
+    while dropped and max(shown) > 1 and _flow(sizes, most)[1] > columns:  # the line of the groups left out: a place for it
         i = max(range(len(shown)), key=shown.__getitem__)
         shown[i] = max(1, shown[i] - (2 if shown[i] == counts[i] else 1))
         sizes = [1 + a + (a < n) for n, a in zip(counts, shown)] + [1]

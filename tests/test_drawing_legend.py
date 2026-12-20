@@ -115,6 +115,37 @@ def test_the_signs_are_vectors_with_their_true_width_and_dash():
     assert pale[0].fill == ps.CHIP and pale[1].colour == (255, 255, 255)  # seen on white paper
 
 
+@pytest.mark.parametrize("sign", [dl.Sign("area", "#ffffff", 0.529, (), "#ffffff"), dl.Sign("area", "", 0.0, (), "#fdfdf0"),
+                                  dl.Sign("area", "#ffffff", 0.5, (1.0, 1.0), "#ffffff", "/", "#ffffff")])
+def test_a_white_area_is_seen_on_white_paper(sign):
+    items = ps._sign(sign, *ps.SIGN_MM)
+    assert any(isinstance(i, ps.Rect) and i.stroke == ps.CHIP for i in items)
+    dark = ps._sign(replace(sign, stroke="#101010", width=0.5), *ps.SIGN_MM)
+    assert not any(isinstance(i, ps.Rect) and i.stroke == ps.CHIP for i in dark)
+
+
+def test_no_line_falls_out_of_its_columns():
+    """Many groups of any size on any room: every text inside the band, every entry shown or counted."""
+    import random
+
+    rnd = random.Random(7)
+    for _ in range(6000):
+        sizes = [rnd.choice((1, 1, 2, 3, 4, 9, 40)) for _ in range(rnd.randint(1, 14))]
+        groups = tuple(dl.Group("areas", f"G{g}", tuple(dl.Entry(f"v{g}.{i}", (RED,)) for i in range(n))) for g, n in enumerate(sizes))
+        width, limit = rnd.uniform(60.0, 400.0), rnd.uniform(16.0, 90.0)
+        height, items, out = ps._drawings_cell.__wrapped__(dl.Drawings("", groups), "it", 1.0, width, limit)
+        texts = [i for i in items if isinstance(i, ps.Text)]
+        assert all(i.x + ps.text_width(i.text, i.size, i.bold) <= width and i.y <= height for i in texts), (sizes, width, limit)
+        assert sum(i.text.startswith("v") for i in texts) + out == sum(sizes), (sizes, width, limit)
+        assert height <= max(limit, 2.2 + 2 * 4.5 + 0.9) + 1e-6, (sizes, width, limit)
+
+
+def test_one_left_out_is_said_in_the_singular():
+    assert [ps._left_out(k, 1, lang) for k in ("units", "lines") for lang in ("it", "en")] == \
+        ["e un'altra unità", "and 1 more unit", "e un'altra voce", "and 1 more entry"]
+    assert ps._left_out("units", 34, "en") == "and 34 more units"
+
+
 @pytest.mark.parametrize("hatch", list(dl.HATCHES))
 def test_a_hatch_drawn_by_parts_joins(hatch):
     def on(lines, at=20.0):

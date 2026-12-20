@@ -239,3 +239,43 @@ def test_a_hatch_has_no_seams(view):
         item.setBrush(QBrush(QColor("#007a87"), getattr(Qt.BrushStyle, style)))
     s = _sheet(view, 50)
     assert np.abs(_image(view, s, 150, strip=37).astype(int) - _image(view, s, 150, strip=5000)).max() <= 8
+
+
+@pytest.mark.parametrize("state", [["lost"], {"it": "perso"}, 3, None, "unknown"])
+def test_a_state_that_is_none_is_not_one(view, state):
+    view.add_polygon(_box(1, 1), layer="Di un plugin", attrs={"_state": state})
+    assert _entries(_legend(view)) == ["Di un plugin"]
+
+
+def test_a_unit_without_a_type_has_a_title(view):
+    _unit(view, 0, 7, 1, 1, tipo="")
+    s = _legend(view)
+    assert s.drawings.groups[0].title == ("Unità stratigrafiche", "Stratigraphic units") and _entries(s) == ["7"]
+
+
+def test_the_legend_names_only_the_frame_also_when_fewer_entries_take_more_room():
+    """A view that shows less may have a higher legend (longer texts, fewer columns): the room grows until the two agree."""
+    from pyarchinit_photogrammetry.gui import drawn_things as dt
+
+    sheet = ps.Sheet(kind="plan", paper="A3", landscape=False, scale=20, centre=(0.0, 0.0), language="it")
+
+    def made(key, n, text):
+        sign = dl.Sign("area", "#e6194b", 0.5, (), "#fad2dc")
+        return (dl.Group("areas", "Aree", tuple(dl.Entry(f"{key}{i} {text}", (sign,)) for i in range(n))),)
+
+    short, long = made("a", 40, "x"), made("b", 36, "un testo molto piu' lungo degli altri, e di parecchio")
+    other = made("c", 35, "un testo molto piu' lungo degli altri, e di parecchio")
+    heights = [ps.drawings_height(replace(sheet, drawings=dl.Drawings("", g))) for g in (short, long, other)]
+    assert heights[0] < heights[1] >= heights[2]
+    full = ps.drawing_area(sheet)[3]
+
+    class Things:
+        def groups(self, win, mm, _heights):
+            taken = full - (win.y1 - win.y0) / mm
+            if taken < heights[0] - 0.01:
+                return short
+            return long if taken < heights[1] - 0.01 else short if taken > heights[1] + 0.01 else other
+
+    things = Things()
+    found = dt.with_legend(sheet, things, None, "")
+    assert found.drawings.groups == things.groups(*dt._window(found, None), True)

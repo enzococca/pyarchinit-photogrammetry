@@ -248,7 +248,7 @@ class DrawnThings:
 
     def _unit_text(self, attrs: dict, with_area: bool) -> tuple[str, str]:
         tipo, area, us = _unit_key(attrs)
-        text = str(attrs.get("etichetta") or "").strip() or f"{tipo} {us or '?'}"
+        text = str(attrs.get("etichetta") or "").strip() or f"{tipo} {us or '?'}".strip()
         said = next((str(v).strip() for v in (attrs.get("d_stratigrafica"), attrs.get("d_interpretativa"),
                                               self.definitions.get((tipo.upper(), area, us)),
                                               None if area else self._anywhere(tipo, us)) if v and str(v).strip()), "")
@@ -300,7 +300,7 @@ class DrawnThings:
             for k in found:
                 text = self._unit_text(units[k][0].attrs, same.count(k[0::2]) > 1)
                 entries.append(dl.Entry(text, tuple(dict.fromkeys(t.sign for t in units[k]))))
-            out.append(dl.Group("units", UNITS.get(tipo.upper(), (tipo, tipo)), tuple(entries)))
+            out.append(dl.Group("units", UNITS.get(tipo.upper(), (tipo, tipo)) if tipo else TITLES["units"], tuple(entries)))
         kinds = {"polygon": "areas", "line": "lines", "point": "points"}
         rows: dict = {"areas": [], "lines": [], "points": []}
         for name, things in layers.items():
@@ -346,7 +346,7 @@ def _state(t: _Thing) -> str | None:
     """The state of a restoration a feature is drawn for: the one it says, or that of the records of the *Conservation*
     plugin (a loss; a reintegration done: one still to do is dashed, and is no state of the wall)."""
     said = t.attrs.get("_state")
-    if said in STATES:
+    if isinstance(said, str) and said in STATES:
         return said
     if "fid" in t.attrs and t.layer == "Perso":
         return "lost"
@@ -366,8 +366,8 @@ def _window(sheet, shown) -> tuple[print_sheet.Window, float]:
 
 def with_legend(sheet, things: DrawnThings, shown, title=dl.TITLE, without=()):
     """``sheet`` with the legend of the drawings that are in its frame, as large as the legend leaves it; ``without``: the keys
-    of the groups not wanted. Where a drawing is in the frame only without the legend that names it, the legend keeps its
-    height and leaves it out."""
+    of the groups not wanted. Where a drawing is in the frame only without the legend that names it, the legend keeps the
+    room and leaves it out."""
     bare = replace(sheet, drawings=None)
     heights = bool(sheet.show_coordinates)
 
@@ -383,7 +383,12 @@ def with_legend(sheet, things: DrawnThings, shown, title=dl.TITLE, without=()):
             return made
         now = found
     room = print_sheet.drawings_height(replace(bare, drawings=first))
-    return replace(bare, drawings=legend(replace(bare, drawings=replace(first, room=room)), room))
+    while True:  # fewer entries may take more room (other texts, other columns): it only grows, up to the most there is
+        made = replace(bare, drawings=legend(replace(bare, drawings=dl.Drawings(title, (), room)), room))
+        height = print_sheet.drawings_height(made)
+        if height <= room + 1e-9:
+            return made
+        room = height
 
 
 def whole_legend(sheet, things: DrawnThings, shown, title=dl.TITLE, without=()):
