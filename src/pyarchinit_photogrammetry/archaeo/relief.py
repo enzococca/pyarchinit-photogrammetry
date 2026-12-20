@@ -27,6 +27,7 @@ georeference of the DEM (no data where the DEM has none).
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 import threading
@@ -37,6 +38,7 @@ import numpy as np
 
 from ..core.progress import Progress, as_progress
 from ..engine.dem import NODATA
+from ..io.files import replace_file
 
 METHODS = ("svf", "openness_pos", "openness_neg", "slrm", "msrm", "multi_hillshade")
 LIGHTS = (225.0, 270.0, 315.0, 360.0)  # azimuths of the multidirectional hillshade; their weights sum to 2
@@ -221,19 +223,31 @@ def build_relief(dem_path: str | os.PathLike, out_path: str | os.PathLike, metho
             out = compute(z, res, method, radius, directions, min_size, max_size, scaling)
             return t, out[r - r0:r - r0 + h, c - c0:c - c0 + w]
 
-        with rasterio.open(out_path, "w", **profile) as dst, \
-                ThreadPoolExecutor(max(1, workers or min(8, os.cpu_count() or 1))) as ex:
-            for i, ((c, r, w, h), out) in enumerate(ex.map(work, tiles)):
-                progress.check()
-                if out is None:
-                    block = np.full((h, w), NODATA, np.float32)
-                else:
-                    block = np.where(np.isfinite(out), out, NODATA).astype(np.float32)
-                    v = out[np.isfinite(out)]
-                    if v.size:
-                        sample.append(v[::max(1, v.size // 20000)])
-                dst.write(block, 1, window=Window(c, r, w, h))
-                progress((i + 1) / len(tiles), f"Relief ({method}): tile {i + 1}/{len(tiles)}")
+        # beside the map and then in its place: one stopped half-way never passes for a whole one, nor takes the old one away
+        part = out_path.with_name(f"{out_path.stem}.part{out_path.suffix}")
+        try:
+            with rasterio.open(part, "w", **profile) as dst, \
+                    ThreadPoolExecutor(max(1, workers or min(8, os.cpu_count() or 1))) as ex:
+                for i, ((c, r, w, h), out) in enumerate(ex.map(work, tiles)):
+                    progress.check()
+                    if out is None:
+                        block = np.full((h, w), NODATA, np.float32)
+                    else:
+                        block = np.where(np.isfinite(out), out, NODATA).astype(np.float32)
+                        v = out[np.isfinite(out)]
+                        if v.size:
+                            sample.append(v[::max(1, v.size // 20000)])
+                    dst.write(block, 1, window=Window(c, r, w, h))
+                    progress((i + 1) / len(tiles), f"Relief ({method}): tile {i + 1}/{len(tiles)}")
+            replace_file(part, out_path)  # in one move, also under a program reading the map (RustGIS, QGIS)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        for beside in (".aux.xml", ".ovr"):  # of the old map: its statistics would set the colours of this one
+            try:
+                Path(f"{out_path}{beside}").unlink(missing_ok=True)
+            except OSError as exc:  # Windows, held open: the map is made all the same
+                logging.getLogger("pyarchinit_photogrammetry").warning("%s%s not deleted: %s", out_path.name, beside, exc)
     values = np.concatenate(sample) if sample else np.zeros(1)
     lo, hi = (float(x) for x in np.percentile(values, [2, 98]))
     return {"path": out_path, "method": method, "radius_m": radius, "directions": int(directions),

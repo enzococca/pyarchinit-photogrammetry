@@ -133,3 +133,57 @@ def test_chunk_cli_and_view(tmp_path):
     assert rgba[0, 0, 0] == 0 and rgba[0, 1, 0] == 255 and rgba[0, 2, 3] == 0
     rgba = relief_colors(np.array([[-0.1, 0.1]]), "slrm", (-0.1, 0.1))  # diverging: blue below, red above
     assert rgba[0, 0, 2] > rgba[0, 0, 0] and rgba[0, 1, 0] > rgba[0, 1, 2]
+
+
+def test_a_map_stopped_half_way_leaves_the_one_there_was(tmp_path):
+    import rasterio
+    from pyarchinit_photogrammetry.core.progress import Cancelled, Progress
+
+    z = _dem(200).astype(np.float32)
+    dem, out = tmp_path / "dem.tif", tmp_path / "maps" / "slrm.tif"
+    with rasterio.open(dem, "w", driver="GTiff", height=200, width=200, count=1, dtype="float32", crs="EPSG:32633",
+                       transform=rasterio.transform.from_origin(5e5, 45e5, RES, RES)) as dst:
+        dst.write(z, 1)
+
+    def cancelled():
+        p = Progress(lambda f, m: p.cancel() if f > 0.4 else None)  # some tiles written, not all
+        with pytest.raises(Cancelled):
+            relief.build_relief(dem, out, "slrm", radius=1.0, tile=64, progress=p)
+
+    cancelled()
+    assert list(out.parent.iterdir()) == []
+    relief.build_relief(dem, out, "slrm", radius=1.0, tile=64)
+    before = out.read_bytes()
+    cancelled()
+    assert out.read_bytes() == before and list(out.parent.iterdir()) == [out]
+
+
+def test_a_map_held_open_is_replaced_and_its_old_statistics_go(tmp_path, monkeypatch):
+    """Windows refuses the plain replace under RustGIS or QGIS; the .aux.xml of the old map would set the colours."""
+    import rasterio
+    from pyarchinit_photogrammetry.io import files
+
+    dem, out = tmp_path / "dem.tif", tmp_path / "slrm.tif"
+    with rasterio.open(dem, "w", driver="GTiff", height=200, width=200, count=1, dtype="float32", crs="EPSG:32633",
+                       transform=rasterio.transform.from_origin(5e5, 45e5, RES, RES)) as dst:
+        dst.write(_dem(200).astype(np.float32), 1)
+    relief.build_relief(dem, out, "slrm", radius=1.0)
+    before, plain, used = out.read_bytes(), files.os.replace, []
+    beside = [tmp_path / "slrm.tif.aux.xml", tmp_path / "slrm.tif.ovr"]
+    for f in beside:
+        f.write_text("old")
+
+    def refused(*_):
+        raise PermissionError(13, "held open")
+
+    def posix(src, dst):  # the rename Windows does let through
+        used.append(dst.name)
+        plain(src, dst)
+        return True
+
+    monkeypatch.setattr(files.os, "replace", refused)
+    monkeypatch.setattr(files, "_replace", refused)
+    monkeypatch.setattr(files, "_windows", lambda: True)
+    monkeypatch.setattr(files, "_posix_rename", posix)
+    relief.build_relief(dem, out, "slrm", radius=2.0)
+    assert used == ["slrm.tif"] and out.read_bytes() != before and not any(f.exists() for f in beside)
