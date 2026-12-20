@@ -33,6 +33,7 @@ _FACE_SLACK = 1.1
 PIECE_GAP = 0.05  # metres: what is nearer than this on the ground is one piece of its unit
 PIECE_LEAST = 0.01  # of the plan of the unit: a smaller piece goes with the nearest one...
 PIECE_AREA = 0.25  # square metres: ...unless it is as large as this, a pillar or a block
+PIECE_FACES = 12  # at least, a piece: a box
 PIECE_MANY = 200  # pieces of a unit: of more, the smallest go with the nearest one, and a note says it
 NAME_CHARS = 80
 
@@ -247,7 +248,8 @@ def _part(mesh, faces):
 
 def _shares(counts: list[int], target: int) -> list[int]:
     """The faces each piece of a solid may have, of the ``target`` of the whole: a small piece keeps its own, the others
-    part what is left, half of it alike and half by their size."""
+    part what is left, half of it alike and half by their size; never less than :data:`PIECE_FACES`, even over the
+    target."""
     shares = [0] * len(counts)
     left, order = target, sorted(range(len(counts)), key=lambda i: counts[i])
     while order and counts[order[0]] <= left // len(order):
@@ -255,20 +257,28 @@ def _shares(counts: list[int], target: int) -> list[int]:
         left -= counts[order.pop(0)]
     total = sum(counts[i] for i in order)
     for i in order:
-        shares[i] = int(left / len(order) / 2 + left * counts[i] / total / 2)
+        shares[i] = max(PIECE_FACES, int(left / len(order) / 2 + left * counts[i] / total / 2))
     return shares
 
 
 def _thinned(chunk, loaded, parted, target: int, notes: list[str]) -> list[tuple[dict, list, list]]:
     """``[(entry, solids, pieces), ...]``: each volume thinned to ``target`` faces, whole (one solid, no pieces) or, for a
-    unit in :func:`pieces` (``parted``), a solid each. A piece that cannot be thinned leaves its unit whole."""
+    unit in :func:`pieces` (``parted``), a solid each. A piece that cannot be thinned leaves its unit whole,
+    with a note."""
+    def thin(mesh, faces):
+        new, _how = thin_volume(mesh, faces)
+        if new is None and faces < 4 * PIECE_FACES:  # so few that its shape cannot be kept: a few more
+            new, _how = thin_volume(mesh, 4 * PIECE_FACES)
+        return new
+
     out = []
     for (e, mesh), (solids, apart) in zip(loaded, parted):
         if apart:
-            new = [thin_volume(m, t)[0] for m, t in zip(solids, _shares([len(m.faces) for m in solids], target))]
+            new = [thin(m, t) for m, t in zip(solids, _shares([len(m.faces) for m in solids], target))]
             if all(m is not None for m in new):
                 out.append((e, new, apart))
                 continue
+            notes.append(f"{chunk.label}: volume {_name(e)} in one piece (a piece of it could not be thinned)")
         new, _how = thin_volume(mesh, target)
         if new is None:
             notes.append(f"{chunk.label}: volume {_name(e)} left out (it could not be thinned to {target} faces "
@@ -290,9 +300,12 @@ def _footprint(flat, faces, points):
     if whole > 0 and abs(whole + float(area[~up].sum())) <= 1e-6 * whole:
         edges = np.sort(np.vstack([faces[up][:, [0, 1]], faces[up][:, [1, 2]], faces[up][:, [2, 0]]]), axis=1)
         edges, times = np.unique(edges, axis=0, return_counts=True)
-        outline = shapely.build_area(shapely.multilinestrings(points[edges[times == 1]]))
+        try:
+            outline = shapely.build_area(shapely.multilinestrings(points[edges[times == 1]]))
+        except shapely.errors.GEOSException:  # lines that cross: the sides of a wall measured are not upright
+            outline = shapely.Polygon()
         box = (*flat.reshape(-1, 2).min(axis=0), *flat.reshape(-1, 2).max(axis=0))
-        if abs(outline.area - whole) <= 1e-6 * whole and np.allclose(outline.bounds, box, rtol=0, atol=1e-6):
+        if not outline.is_empty and abs(outline.area - whole) <= 1e-6 * whole and np.allclose(outline.bounds, box, rtol=0, atol=1e-6):
             return outline  # where two of them overlap, the areas would differ
     solid = flat[area != 0]
     return shapely.union_all(shapely.polygons(solid if len(solid) else flat[:1]))
@@ -313,6 +326,10 @@ def pieces(mesh, joined: list | None = None) -> list[dict]:
     faces, points = np.asarray(mesh.faces), np.asarray(mesh.vertices, float)
     if not len(faces) or not np.isfinite(points).all():
         return []
+
+    if len(points) > 2 * len(faces):  # loose triangles: a closed solid has half as many points as faces
+        points, one = np.unique(points, axis=0, return_inverse=True)
+        faces = one.reshape(-1)[faces]
 
     def groups(a, b, n):
         return connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), (n, n)), directed=False)[1]
@@ -422,6 +439,7 @@ def _parted(chunk, entry: dict, mesh, notes: list[str]) -> tuple[list, list[dict
         solids = [_part(mesh, p["faces"]) for p in apart]
     except Exception:  # noqa: BLE001 - a shape that cannot be parted stays whole
         log.exception("site: the volume %s of %s not parted in its pieces", _name(entry), chunk.label)
+        notes.append(f"{chunk.label}: volume {_name(entry)} in one piece (its separate pieces could not be found)")
         return [], []
     if joined:
         notes.append(f"{chunk.label}: volume {_name(entry)}: {joined[0] + PIECE_MANY} separate pieces, the {joined[0]} "

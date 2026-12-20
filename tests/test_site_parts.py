@@ -167,10 +167,86 @@ def test_near_walls_stay_apart_however_thinned(tmp_path, monkeypatch):
         assert np.ptp(positions, axis=0)[:2] == pytest.approx([2.0, 0.5], abs=0.03)
 
 
+def _rough(mesh, noise, seed):
+    """``mesh`` with each vertex moved by ``noise`` metres: sides not upright, as those measured from photographs."""
+    mesh = mesh.copy()
+    mesh.vertices = np.asarray(mesh.vertices) + np.random.default_rng(seed).normal(0, noise, (len(mesh.vertices), 3))
+    return mesh
+
+
+def _stone(x, y, seed):
+    """A closed rounded block, its surface uneven: parts of it overhang."""
+    import trimesh
+
+    ball = trimesh.creation.icosphere(subdivisions=4)
+    v = np.asarray(ball.vertices)
+    bumps = 1 + 0.08 * np.sin(5 * v[:, 0] + seed) * np.cos(7 * v[:, 1]) + 0.05 * np.sin(9 * v[:, 2])
+    ball.vertices = np.sign(v) * np.abs(v) ** 0.6 * bumps[:, None] * [0.9, 0.45, 0.5] + [x, y, 100.5]
+    return ball
+
+
+@pytest.mark.parametrize("noise", [0.0005, 0.002, 0.005, 0.02])
+def test_walls_with_rough_sides_are_parted(noise):
+    walls = [_wall(0, 2 * i, 4, 2 * i + 1).subdivide().subdivide().subdivide() for i in range(3)]
+    for seed in range(4):
+        found = site_volumes.pieces(_rough(_joined(*walls), noise, seed))
+        assert len(found) == 3
+        assert [p["area"] for p in found] == pytest.approx([4.0] * 3, abs=0.6)
+
+
+def test_uneven_blocks_are_parted():
+    for noise in (0.0, 0.003):
+        mesh = _rough(_joined(*[_stone(3 * i, 0, i) for i in range(3)]), noise, 1)
+        assert len(site_volumes.pieces(mesh)) == 3
+
+
+def test_loose_triangles_are_the_same_solid():
+    import trimesh
+
+    mesh = _joined(_wall(0, 0, 4, 1).subdivide(), _wall(0, 2, 4, 3).subdivide())
+    loose = trimesh.Trimesh(mesh.triangles.reshape(-1, 3), np.arange(3 * len(mesh.faces)).reshape(-1, 3), process=False)
+    assert [p["faces"].tolist() for p in site_volumes.pieces(loose)] == \
+        [p["faces"].tolist() for p in site_volumes.pieces(mesh)]
+
+
+def test_a_unit_that_stays_whole_is_said(tmp_path, monkeypatch):
+    """Whatever the reason: the parting that fails, or a piece that cannot be thinned."""
+    doc = _volumes_document(tmp_path / "progetto")
+    _add(doc.chunk, 20, _joined(_grid_wall(1006, 5000, 1008, 5000.5), _grid_wall(1006, 5002, 1008, 5002.5)), "USM")
+    doc.save()
+
+    def build(name):
+        path = doc.export_site(tmp_path / name, products=("proxies",))
+        assert "parts" not in _volumes(path.parent)["USM20"]
+        return json.loads(path.read_text(encoding="utf-8"))["build"]["notes"]
+
+    with monkeypatch.context() as m:
+        m.setattr(site_volumes, "pieces", lambda *_a: 1 / 0)
+        assert any("USM20 in one piece" in n for n in build("one"))
+    thin, whole = site_volumes.thin_volume, len(_grid_wall(0, 0, 2, 0.5).faces) * 2
+    monkeypatch.setattr(site_volumes, "VOLUME_FACES", 2000)
+    monkeypatch.setattr(site_volumes, "thin_volume",
+                        lambda mesh, t: thin(mesh, t) if len(mesh.faces) in (12, whole) else (None, "dropped"))
+    assert any("USM20 in one piece" in n for n in build("two"))
+
+
+def test_many_pieces_with_few_faces(tmp_path, monkeypatch):
+    """A budget smaller than twelve faces a piece does not lose the pieces, boxes or walls built on a DEM."""
+    doc = _volumes_document(tmp_path / "progetto")
+    _add(doc.chunk, 20, _joined(*[_wall(1006 + 2 * i, 5000, 1007 + 2 * i, 5001) for i in range(120)]), "USM")
+    _add(doc.chunk, 21, _joined(*[_grid_wall(1006 + 2 * i, 5004, 1007.5 + 2 * i, 5004.3, 0.1) for i in range(90)]), "USM")
+    doc.save()
+    for faces in (995, 497):
+        monkeypatch.setattr(site_volumes, "VOLUME_FACES", faces)
+        volumes = _volumes(doc.export_site(tmp_path / f"site{faces}", products=("proxies",)).parent)
+        assert len(volumes["USM20"]["parts"]) == 120 and len(volumes["USM21"]["parts"]) == 90
+
+
 def test_the_faces_of_a_unit_parted_among_its_pieces():
     assert site_volumes._shares([12, 12], 2000) == [12, 12]
     shares = site_volumes._shares([12, 100_000, 10_000], 2012)
     assert shares[0] == 12 and shares[1] > shares[2] > 400 and sum(shares) <= 2012
+    assert site_volumes._shares([12] * 5 + [5000], 12) == [12] * 6
 
 
 # ------------------------------------------------------------------------------------------------ what each is called
@@ -537,6 +613,57 @@ def test_only_what_is_in_view_can_be_shown_alone(tmp_path):
             assert browser.js(f"{shown}.holder.visible") is True
             _press(browser, "#layers [data-layer=volumes] input")
             assert browser.js(BOX.format("[data-layer=volumes]")) is True
+            # the choice made there outlasts a reload: all of it shown, then one of it hidden
+            for hidden in ([], ["US12"]):
+                for us in hidden:
+                    _press(browser, f"#layers [data-volume={us}] input")
+                browser.call("Page.navigate", {"url": url})
+                browser.wait("window.ppgSite && ppgSite.state.view3d"
+                             " && document.documentElement.dataset.state === 'ready'", 60)
+                browser.js("ppgSite.setEpoch(0)")
+                browser.wait("document.querySelector('#layers [data-volume=USVs5]') !== null", 10)
+                assert browser.js(f"[...{shown}.hidden]") == hidden and browser.js(f"{shown}.holder.visible") is True
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()
+
+
+def test_the_colour_of_a_phase_is_in_the_list(tmp_path):
+    """A family of one colour has it at its head when the phase over it, of several, has none; not twice."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc = _volumes_document(tmp_path / "progetto")
+    ch = doc.chunk
+    _add(ch, 5, _wall(1008, 5000, 1009, 5001), "USVs")
+    _add(ch, 15, _wall(1010, 5000, 1011, 5001))
+    _add(ch, 16, _wall(1012, 5000, 1013, 5001))
+    doc.save()
+
+    def said(_chunk):
+        one = [{"us": "12"}, {"us": "14"}, {"tipo": "USVs", "us": "5"}]
+        two = [{"us": "15"}, {"us": "16"}]
+        return [{"kind": "unit_groups", "id": "fasi", "title": "Fasi", "groups": [
+            {"name": "Fase 1", "title": "Fase 1", "colour": "#336699", "units": one},
+            {"name": "Fase 2", "title": "Fase 2", "colour": "#993333", "units": two}]},
+            {"kind": "unit_names", "id": "nomi", "units": [
+                {"us": "12", "family": "Muri"}, {"us": "14", "family": "Muri"}, {"us": "15", "family": "Fosse"}]}]
+
+    entry = site_plugins.register(said, owner="em")
+    try:
+        site = doc.export_site(tmp_path / "site", products=("proxies",)).parent
+    finally:
+        site_plugins.unregister(entry)
+    with _serving(site) as port:
+        browser = Browser(executable, tmp_path / "profilo", size=(1180, 820))
+        try:
+            _open(browser, f"http://127.0.0.1:{port}/?view=3d&lang=it")
+            assert browser.js("[...document.querySelectorAll('#layers .part-name')].filter((b) => b.querySelector('.swatch'))"
+                              ".map((b) => [b.querySelector('.swatch').nextElementSibling.textContent,"
+                              " b.querySelector('.swatch').style.backgroundColor]).filter(([n]) => n !== 'USVs 5')") == [
+                ["Muri", "rgb(51, 102, 153)"], ["Fase 2", "rgb(153, 51, 51)"]]
             assert not browser.errors, browser.errors
         finally:
             browser.close()

@@ -685,9 +685,8 @@ function cleanLook(value) {
   }
   if (colourOf(value.colour, null)) look.colour = value.colour;
   if (typeof value.fill === 'boolean') look.fill = value.fill;
-  if (Array.isArray(value.hidden)) { // the elements of the 3D view hidden (the key: their layer)
-    const hidden = value.hidden.filter((id) => typeof id === 'string' && id.length < 300).slice(0, 5000);
-    if (hidden.length) look.hidden = hidden;
+  if (Array.isArray(value.hidden)) { // the elements of the 3D view hidden (the key: their layer); none is a choice too
+    look.hidden = value.hidden.filter((id) => typeof id === 'string' && id.length < 300).slice(0, 5000);
   }
   return look;
 }
@@ -701,6 +700,11 @@ function loadLooks(site) {
       if (Object.keys(look).length) state.looks.set(key, look);
     }
   } catch (error) { /* no storage, or nothing readable in it: the looks of the site */ }
+  for (const def of site.chunks.flatMap((c) => c.layers || [])) { // a layer of elements that the site leaves off
+    if (def.type !== 'volumes' || def.visible !== false) continue;
+    def.off = true;
+    if ((state.looks.get(def.url) || {}).hidden) def.visible = true; // as this viewer left its elements
+  }
 }
 
 let unsaved = false; // a value chosen and not yet kept (a slider not let go)
@@ -1072,7 +1076,7 @@ function hideParts(changes) {
     }
     def.visible = true; // what is hidden of it is said one by one from here on
     const {hidden: before, ...look} = state.looks.get(def.url) || {};
-    if (hidden.size) state.looks.set(def.url, {...look, hidden: [...hidden]});
+    if (hidden.size || def.off) state.looks.set(def.url, {...look, hidden: [...hidden]});
     else if (Object.keys(look).length) state.looks.set(def.url, look);
     else state.looks.delete(def.url);
     const index = state.models.findIndex((m) => m.def === def);
@@ -1297,12 +1301,14 @@ function elementList(box, model, index) {
             choose: () => choosePart(model, index, v, [id])});
         })});
     };
-    const group = (ul, g, within = false) => {
+    const group = (ul, g, above = null) => { // ``above``: the colour said at the head of the group it is in
       const one = new Set(g.elements.map((v) => v.colour));
-      const same = one.size === 1 && g.elements.length > 1;
-      const own = (v) => (same ? null : v.colour); // one colour of all: once, at the head
+      const same = one.size === 1 && (g.elements.length > 1 || (def.groups && def.groups.length));
+      const colour = same && g.elements[0].colour !== above ? g.elements[0].colour : null;
+      const covered = same ? g.elements[0].colour : above;
+      const own = (v) => (v.colour === covered ? null : v.colour); // one colour of all: once, at the head
       const inside = (inner) => {
-        for (const family of g.groups) group(inner, family, true);
+        for (const family of g.groups) group(inner, family, covered);
         for (const v of g.groups.length ? g.rest : g.elements) element(inner, v, own(v));
       };
       if (!g.title) {
@@ -1310,7 +1316,7 @@ function elementList(box, model, index) {
         return;
       }
       row(ul, g.elements.flatMap(idsOf), g.title, {key: g.id, attribute: 'group', under: inside,
-        colour: !within && (one.size === 1 && (same || def.groups)) ? g.elements[0].colour : null, count: g.elements.length});
+        colour, count: g.elements.length});
     };
     const paint = () => {
       const hidden = hiddenOf(def);
