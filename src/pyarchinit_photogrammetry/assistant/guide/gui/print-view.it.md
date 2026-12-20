@@ -221,6 +221,7 @@ ridotto il foglio: la barra dice ancora il vero, il rapporto scritto no.
   metri.
 * Con coordinate in gradi una pianta molto estesa non è in scala ovunque: la finestra lo dice e propone un rapporto.
 * La vista 3D non ha la legenda dei suoi disegni.
+* I testi in cinese, giapponese o arabo e le emoji non sono disegnati bene nella legenda e nel cartiglio.
 * La legenda non sa quando un disegno è coperto del tutto da un altro: li nomina entrambi.
 * I colori delle unità si ripetono quando sono tante: a distinguerle è il numero sul disegno.
 * I disegni sono parte dell'immagine, non linee separate nel PDF. Per un disegno vettoriale ci sono le esportazioni in DXF.

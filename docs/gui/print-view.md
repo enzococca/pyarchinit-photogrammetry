@@ -222,6 +222,7 @@ reduced the sheet: the bar still tells the truth, the ratio written does not.
   into metres.
 * With coordinates in degrees a very wide plan is not to scale everywhere: the window says so and proposes a ratio.
 * The 3D view has no legend of its drawings.
+* Texts in Chinese, Japanese or Arabic and emoji are not drawn rightly in the legend and in the title block.
 * The legend does not know when a drawing is wholly covered by another one: it names both.
 * The colours of the units repeat when there are many: the number on the drawing tells them apart.
 * The drawings are part of the image, not separate lines in the PDF. For a vector drawing there are the DXF exports.
