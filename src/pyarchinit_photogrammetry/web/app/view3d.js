@@ -29,6 +29,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {TilesRenderer} from './vendor/3d-tiles-renderer/index.three.js';
+import {idsOf, propertiesOf} from './parts.js';
 
 const MARK = 0x0b6bcb;
 const POINT_SIZE = 2; // pixels of a point of a cloud
@@ -185,24 +186,31 @@ function gltfLoader(manager) {
   return loader;
 }
 
-// The bytes on the graphics card of the textures of ``object``, mipmaps included
-function textureBytes(object) {
+// ``visit`` called once for each texture of ``object``
+function eachTexture(object, visit) {
   const seen = new Set();
-  let total = 0;
   object.traverse((child) => {
     const map = child.material && child.material.map;
-    if (!map || !map.image || seen.has(map)) return;
+    if (!map || seen.has(map)) return;
     seen.add(map);
-    total += map.image.width * map.image.height * 4 * (map.generateMipmaps ? 4 / 3 : 1);
+    visit(map);
+  });
+}
+
+// The bytes on the graphics card of the textures of ``object``, mipmaps included
+function textureBytes(object) {
+  let total = 0;
+  eachTexture(object, (map) => {
+    if (map.image) total += map.image.width * map.image.height * 4 * (map.generateMipmaps ? 4 / 3 : 1);
   });
   return total;
 }
 
-// The volumes of a "volumes" layer: {key: {mesh, data}} with the mesh of each node of the glTF ``gltf`` named by a
-// volume of ``data`` (proxies.json), each with its own translucent material. Without a stencil (``stencilled``) the
+// The volumes of a "volumes" layer: {id: {id, mesh, data}} with the mesh of each node of the glTF ``gltf`` named by a
+// volume of ``data`` (proxies.json) or by a piece of one (parts.js), each with its own translucent material. Without a stencil (``stencilled``) the
 // looks are not marked: a volume is drawn once, on a look as on the survey.
 function volumesOf(gltf, data, stencilled) {
-  const byKey = new Map((data.volumes || []).map((v) => [v.key, v]));
+  const byKey = new Map((data.volumes || []).flatMap((v) => idsOf(v).map((id) => [id, v])));
   const nodes = (gltf.parser.json.nodes || []);
   const found = new Map();
   const volumes = [];
@@ -227,7 +235,7 @@ function volumesOf(gltf, data, stencilled) {
   });
   for (const [object, volume, name, onLook] of volumes) { // once the scene is walked: it gets a mesh more each
     const twin = stencilled ? again(object, onLook, 1) : null;
-    found.set(name, {mesh: object, twin, data: volume, outline: null});
+    found.set(name, {id: name, mesh: object, twin, data: volume, outline: null, shown: true});
   }
   return found;
 }
@@ -342,7 +350,7 @@ export async function createView(container, models) {
         data = null;
         failed = true;
       }
-      loaded.push({...model, holder, data, volumes, failed, hiddenGroups: new Set(),
+      loaded.push({...model, holder, data, volumes, failed, hidden: model.hidden || new Set(),
         shown: model.def.visible !== false, wanted: model.def.visible !== false});
       continue;
     }
@@ -424,7 +432,7 @@ export async function createView(container, models) {
 
   const view = {
     renderer, camera, controls, scene, centre, models: loaded, active: false, mode: null, points: [],
-    closed: false, onPick: null, onMeasure: null,
+    closed: false, onPick: null, onMeasure: null, onMark: null, onSurvey: null, marked: [],
   };
 
   // ------------------------------------------------------------------ remains, reconstruction, phases
@@ -434,18 +442,34 @@ export async function createView(container, models) {
   // whether the hypothesis ``key`` of ``chunk`` has a look that can be shown (one that failed: its volume instead)
   const hasLook = (chunk, key) => loaded.some((m) => m.looks && m.chunk === chunk && m.looks.has(key)
     && !m.looks.get(key).failed);
+  // whether the survey model itself shows the measured units of ``chunk``, so that their volumes are not painted over
+  // it: in a site with the looks of hypotheses (and then the box Volumes, off), the model shown
+  view.inSurvey = (chunk) => !recon.volumesOnly && recon.mode !== 'reconstruction' && loaded.some((m) => m.looks)
+    && loaded.some((m) => m.tiles && !m.points && m.chunk === chunk && m.wanted && m.opacity !== 0);
+  const ofSurvey = (m, v) => v.data.virtual !== true && view.inSurvey(m.chunk);
   function volumeShown(m, v) {
-    const group = v.data.group || '';
-    if (m.hiddenGroups.has(group) || !inPhase(v.data.group)) return false;
+    if (!inPhase(v.data.group)) return false;
+    if (ofSurvey(m, v)) return true; // seen in the survey, hidden by hand or not
+    if (m.hidden.has(v.id)) return false;
     if (v.data.virtual === true) {
       return recon.mode !== 'remains' && (recon.volumesOnly || !hasLook(m.chunk, v.data.key));
     }
     return recon.mode !== 'reconstruction';
   }
+  // ``shown``: there, for a click; its mesh visible: painted too (of what the survey shows, the one marked alone)
+  function paintVolumes() {
+    for (const m of loaded) {
+      if (!m.volumes) continue;
+      for (const v of m.volumes.values()) {
+        v.shown = volumeShown(m, v);
+        v.mesh.visible = v.shown && (!ofSurvey(m, v) || view.marked.includes(v));
+      }
+    }
+  }
   function lookShown(m, look) {
     if (recon.mode === 'remains' || recon.volumesOnly || look.failed || !inPhase(look.data.group)) return false;
     const volumes = volumesOf3d(m.chunk);
-    return !(volumes && volumes.hiddenGroups.has(look.data.group || ''));
+    return !(volumes && volumes.hidden.has(look.data.key)); // an element: its volume and its look
   }
   function loadLook(m, look) {
     look.loading = true;
@@ -473,25 +497,31 @@ export async function createView(container, models) {
       refresh();
     });
   }
-  // what is shown of every layer: the switches of the page (setVisible, setGroupVisible) and the mode, the phase
+  // what is shown of every layer: the switches of the page (setVisible, setHidden) and the mode, the phase
+  let inSurvey = '';
   function refresh() {
+    paintVolumes();
     for (const m of loaded) {
       if (m.tiles) {
         m.holder.visible = m.wanted && recon.mode !== 'reconstruction';
       } else if (m.volumes) {
         m.holder.visible = m.wanted;
-        for (const v of m.volumes.values()) v.mesh.visible = volumeShown(m, v);
       } else if (m.looks) {
         m.holder.visible = m.wanted;
         for (const look of m.looks.values()) {
           const on = m.wanted && lookShown(m, look);
           if (on && !look.object && !look.loading && !look.failed) loadLook(m, look); // read when first shown
-          if (look.object) look.object.visible = on;
+          if (!look.object) continue;
+          look.object.visible = on;
+          // off the graphics card while it is not seen (put there again when it is)
+          if (!on) eachTexture(look.object, (map) => map.dispose());
         }
       }
     }
-    let looks = 0; // their textures stay on the graphics card once shown
-    for (const m of loaded) if (m.looks) for (const look of m.looks.values()) looks += look.bytes || 0;
+    let looks = 0;
+    for (const m of loaded) {
+      if (m.looks) for (const look of m.looks.values()) if (look.object && look.object.visible) looks += look.bytes;
+    }
     for (const cache of caches) {
       cache.maxBytesSize = Math.max(LEAST_TILE_BYTES, TILE_BYTES - looks);
       cache.minBytesSize = cache.maxBytesSize * 0.75;
@@ -504,6 +534,10 @@ export async function createView(container, models) {
       if (!m.holder.visible) for (const tile of m.tiles.usedSet) m.tiles.lruCache.markUnused(tile);
     }
     for (const cache of caches) cache.scheduleUnload();
+    const now = loaded.filter((m) => m.volumes && view.inSurvey(m.chunk)).map((m) => m.chunk.id).join('|');
+    if (now === inSurvey) return;
+    inSurvey = now;
+    if (view.onSurvey) view.onSurvey(); // which units the survey shows has changed
   }
   view.setMode = (mode) => {
     if (!['remains', 'reconstruction', 'both'].includes(mode)) return;
@@ -523,7 +557,7 @@ export async function createView(container, models) {
     const out = {looks: [], volumes: []};
     for (const m of loaded) {
       if (!m.holder.visible) continue;
-      if (m.volumes) for (const v of m.volumes.values()) if (v.mesh.visible) out.volumes.push(v.data.key);
+      if (m.volumes) for (const v of m.volumes.values()) if (v.mesh.visible && !out.volumes.includes(v.data.key)) out.volumes.push(v.data.key);
       if (m.looks) {
         for (const look of m.looks.values()) if (look.object && look.object.visible) out.looks.push(look.data.key);
       }
@@ -570,7 +604,8 @@ export async function createView(container, models) {
     let volume = null;
     for (const m of loaded) {
       if (!m.volumes || !m.holder.visible) continue;
-      const meshes = [...m.volumes.values()].filter((v) => v.mesh.visible).map((v) => v.mesh);
+      const meshes = [...m.volumes.values()] // painted, or seen in the survey: a measure is then of the survey
+        .filter((v) => (ofSurvey(m, v) ? preferVolumes && v.shown : v.mesh.visible)).map((v) => v.mesh);
       const hits = ray.intersectObjects(meshes, false);
       if (hits.length && (!volume || hits[0].distance < volume.hit.distance)) {
         const item = [...m.volumes.values()].find((v) => v.mesh === hits[0].object);
@@ -596,13 +631,8 @@ export async function createView(container, models) {
     }
     if (volume && (preferVolumes || !best || volume.hit.distance < best.hit.distance)) {
       const p = volume.hit.point;
-      const d = volume.item.data;
-      const properties = {label: d.label, us: d.us, area: d.area, tipo: d.tipo, volume_m3: d.volume_m3};
-      if (d.record) properties.record = d.record;
-      if (d.virtual === true) properties.virtual = true;
-      if (d.approximate === true) properties.approximate = true;
       return {x: p.x + centre.x, y: p.y + centre.y, z: p.z + centre.z, chunk: volume.model.chunk,
-        feature: {properties, chunk: volume.model.chunk}, volume: volume.item};
+        feature: {properties: propertiesOf(volume.item.data), chunk: volume.model.chunk}, volume: volume.item};
     }
     if (!best) return null;
     const p = best.hit.point;
@@ -659,17 +689,17 @@ export async function createView(container, models) {
   view.setOpacity = (index, opacity) => {
     const m = loaded[index];
     if (!m || !m.tiles) return;
+    const gone = m.opacity === 0;
     m.opacity = opacity;
+    if (gone !== (opacity === 0)) refresh();
     // every tile loaded, those in the scene and those the renderer keeps aside for now
     m.tiles.forEachLoadedModel((content) => content.traverse((object) => fade(object, opacity)));
   };
-  // the volumes of the group ``name`` ('' or null: those in no group) of the volumes layer ``index`` shown or not
-  view.setGroupVisible = (index, name, visible) => {
+  // the volumes of the layer ``index`` hidden one by one: the ids (parts.js) of ``hidden``, their looks with them
+  view.setHidden = (index, hidden) => {
     const m = loaded[index];
     if (!m || !m.volumes) return;
-    const group = name || '';
-    if (visible) m.hiddenGroups.delete(group);
-    else m.hiddenGroups.add(group);
+    m.hidden = new Set(hidden);
     refresh();
   };
 
@@ -723,7 +753,12 @@ export async function createView(container, models) {
         }
       }
     }
+    view.marked = items;
+    paintVolumes();
+    if (view.onMark) view.onMark();
   }
+  // the volumes ``ids`` of the layer ``index`` marked
+  view.mark = (index, ids) => mark([...loaded[index].volumes.values()].filter((v) => ids.includes(v.id)));
   // the volumes of the record ``key`` of the chunk ``chunkId`` marked (null: none)
   view.highlight = (chunkId, key) => {
     const items = [];
@@ -733,8 +768,7 @@ export async function createView(container, models) {
     }
     mark(items);
   };
-  view.selected = () => loaded.flatMap((m) => (m.volumes ? [...m.volumes.values()] : []))
-    .filter((v) => v.outline).map((v) => v.data.key);
+  view.selected = () => [...new Set(view.marked.map((v) => v.data.key))];
 
   // the visible models and clouds, every tile they need loaded (the volumes are loaded with the view, their files
   // read before the view was made): a volumes layer shown never stands for the tiles of a model or a cloud still on

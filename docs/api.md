@@ -1882,12 +1882,12 @@ them has no `records.json`, no `record` and no `records` in `site.json`. What th
 **Unit volumes** (since 2.1.0, `"proxies"`, on by default for a chunk that has them): the volumes of
 `chunk.meta["proxies"]` thinned to about 20,000 faces each and 600,000 a chunk (each solid kept closed, a thin layer
 kept thick), in `proxies.glb` (one node a unit, named by its key, in the frame and axes of the model tiles, under
-25 MiB) and `proxies.json` (label, unit, volume, area, top and bottom in the frame of the site, colour, group,
+25 MiB) and `proxies.json` (label, unit, volume, area, top and bottom in the frame of the site, colour, group, `name`, `family`, `parts` - the pieces of a unit, each its own node,
 `record`, `approximate` when the volume is an estimate); no file path, no id, not the `sito` of an entry. A volume takes the record of the polygon of its chunk
 with the same type and number. A volume whose file is missing or unreadable, or that cannot be thinned, is left out
 with a note. In the local frame the volumes fix the base of the heights after the DEMs, the models and the clouds.
-The 3D tab has the layer *Unit volumes* with its legend; a plugin can group the units (`unit_groups`, site hook 3,
-[Plugins](plugins.md#on-the-web-site-of-a-survey)). Since 2.1.0 a volume made from drawn units records the site of
+The 3D tab has the layer *Unit volumes* with its legend; a plugin can group the units (`unit_groups`, site hook 3)
+and name them (`unit_names`, site hook 4; [Plugins](plugins.md#on-the-web-site-of-a-survey)). Since 2.1.0 a volume made from drawn units records the site of
 its unit, else the project's (no longer the first site of the database).
 
 ```python

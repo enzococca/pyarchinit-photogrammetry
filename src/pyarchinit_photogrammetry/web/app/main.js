@@ -11,6 +11,7 @@ import {open} from './cog.js';
 import {WORDS, pick, isWords} from './i18n.js';
 import {recordBlock, attachmentsBlock, imagePreview} from './records.js';
 import {paradataCard, restingOn} from './paradata.js';
+import {countHidden, idsOf, nameOf, propertiesOf, settled, treeOf} from './parts.js';
 
 const ol = window.ol;
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,8 @@ const state = {site: null, language: 'it', map: null, entries: [], dems: [], hid
   last: null, whole: false, left: [], tab: 'plan', models: [], view3d: null, opening: null, result3d: null,
   epoch: -1, sections: [], section: null, sectionMap: null, sectionSketch: null, highlight: null, extras: [],
   sketch: null, drawMap: null, records: new Map(), paradata: new Map(), media: new Map(), selected: null, pick: 0, looks: new Map(), looksKey: null,
-  lookVersion: new Map(), tuning: null, swatches: [], failed: [], recon: null};
+  lookVersion: new Map(), tuning: null, swatches: [], failed: [], recon: null, partLists: [], partPaints: [], partFolds: new Map(),
+  bar: null};
 // ``state.recon``: the reconstructions and the phases of the site when a chunk has a "looks" layer or its volumes in
 // groups (else null): the mode shown (remains, reconstruction, both; only with looks), the hypotheses as volumes
 // only, the phase shown (null: all), and what the plan draws of them (see the section "the reconstructions").
@@ -128,9 +130,6 @@ function applyVisibility() {
       // the looks follow the mode of the reconstructions (their layer has no switch of its own)
       const on = model.def.type === 'looks' || model.def.visible !== false;
       state.view3d.setVisible(index, on && shown(model.chunk));
-      for (const group of model.def.groups || []) {
-        state.view3d.setGroupVisible(index, group.name, !state.hidden.has(`${model.def.url}|${group.name}`));
-      }
     });
   }
 }
@@ -141,6 +140,7 @@ async function setEpoch(index) {
   if (index < 0 || index >= timeline.length || index === state.epoch) return;
   state.epoch = index;
   document.documentElement.dataset.epoch = String(index);
+  if (state.view3d) state.view3d.highlight(null, null); // the element marked is of the date left
   applyVisibility();
   if (state.section && !shown(state.section.chunk)) {
     // the section of the same name at the new date, else the first one there
@@ -378,7 +378,7 @@ function planLooks() {
   const recon = state.recon;
   for (const item of recon.plan) {
     const volumes = volumesDef(item.chunk);
-    const off = volumes && state.hidden.has(`${volumes.url}|${item.look.group || ''}`); // its group switched off
+    const off = volumes && hiddenOf(volumes).has(item.look.key); // hidden in the list of the elements
     item.layer.setVisible(recon.mode !== 'remains' && !recon.volumesOnly && shown(item.chunk)
       && inPhase(item.look.group) && !off);
   }
@@ -424,6 +424,8 @@ function applyRecon() {
   for (const select of document.querySelectorAll('#layers select[data-phase]')) {
     if (recon.phase) select.value = recon.phase;
   }
+  for (const fill of state.partLists) fill(); // the elements of the mode and of the phase
+  paintParts();
 }
 
 function setMode(mode) {
@@ -683,6 +685,9 @@ function cleanLook(value) {
   }
   if (colourOf(value.colour, null)) look.colour = value.colour;
   if (typeof value.fill === 'boolean') look.fill = value.fill;
+  if (Array.isArray(value.hidden)) { // the elements of the 3D view hidden (the key: their layer); none is a choice too
+    look.hidden = value.hidden.filter((id) => typeof id === 'string' && id.length < 300).slice(0, 5000);
+  }
   return look;
 }
 
@@ -695,6 +700,11 @@ function loadLooks(site) {
       if (Object.keys(look).length) state.looks.set(key, look);
     }
   } catch (error) { /* no storage, or nothing readable in it: the looks of the site */ }
+  for (const def of site.chunks.flatMap((c) => c.layers || [])) { // a layer of elements that the site leaves off
+    if (def.type !== 'volumes' || def.visible !== false) continue;
+    def.off = true;
+    if ((state.looks.get(def.url) || {}).hidden) def.visible = true; // as this viewer left its elements
+  }
 }
 
 let unsaved = false; // a value chosen and not yet kept (a slider not let go)
@@ -998,6 +1008,10 @@ function modelList(box) {
     if (!shown(model.chunk) || model.def.type === 'looks') return; // the looks: by the switches above
     if (several && last !== model.chunk) box.append(el('h3', model.chunk.label));
     last = model.chunk;
+    if (model.def.type === 'volumes') {
+      elementList(box, model, index);
+      return;
+    }
     const row = el('label', null, 'layer');
     row.dataset.layer = model.def.id;
     row.append(check(model.def.visible !== false, (on) => {
@@ -1007,9 +1021,7 @@ function modelList(box) {
     if (model.def.faces) row.append(el('span', `${Math.round(model.def.faces / 1000)}k △`, 'count'));
     if (model.def.points) row.append(el('span', `${(model.def.points / 1e6).toFixed(2)} M`, 'count'));
     // the opacity of a model or a cloud (the volumes have their own, lighter when not chosen)
-    if (model.def.type !== 'volumes') lookLine(box, row, {key: model.def.url, model: index}, title(model.def.title));
-    else box.append(row);
-    if (model.def.type === 'volumes') volumeLegend(box, model, index);
+    lookLine(box, row, {key: model.def.url, model: index}, title(model.def.title));
     if (model.def.download) {
       const link = el('a', word('downloadCloud'), 'download');
       link.href = model.def.download;
@@ -1019,42 +1031,372 @@ function modelList(box) {
   });
 }
 
-// the legend of the unit volumes: a row with a switch for each group a plugin gave (the last one, of the volumes in
-// no group, named by the page), else a row for each volume (its colour, its label) once the view has read them
-function volumeLegend(box, model, index) {
+// ---------------------------------------------------------------------------------------------- the elements
+// The unit volumes of the 3D view with their looks, one by one (parts.js): a list in the panel, by groups that fold,
+// with a box each (a group half hidden has the third state); the one marked has its buttons on the model and over
+// its record; what is hidden is said on the model, with the way back. Hidden: the ids in the look of the layer
+// (``state.looks``), kept in this browser with the other looks; all of them in a layer that the site leaves off, until
+// something of it is shown.
+function hiddenOf(def) {
+  const kept = new Set((state.looks.get(def.url) || {}).hidden || []);
+  const model = state.models.find((m) => m.def === def);
+  const volumes = model ? volumesOfChunk(model.chunk) : [];
+  if (!volumes.length) return kept; // not read yet
+  return def.visible === false ? new Set(volumes.flatMap(idsOf)) : settled(kept, volumes);
+}
+
+// the volumes of proxies.json of ``chunk``, as the view or the plan read them ([] before)
+function volumesOfChunk(chunk) {
+  const index = state.models.findIndex((m) => m.chunk === chunk && m.def.type === 'volumes');
+  const loaded = state.view3d && state.view3d.models[index];
+  const read = loaded && loaded.data ? loaded.data.volumes : state.recon && state.recon.volumes.get(chunk.id);
+  return (Array.isArray(read) ? read : []).filter((v) => v && typeof v.key === 'string');
+}
+
+// the elements of ``chunk`` that the mode and the phase show, hidden by hand or not
+function elementsOf(chunk) {
+  const {mode, phase} = state.recon || {mode: 'both', phase: null};
+  return volumesOfChunk(chunk).filter((v) => mode !== (v.virtual === true ? 'remains' : 'reconstruction')
+    && (!phase || !v.group || v.group === phase));
+}
+
+// the layers of volumes shown now: [{chunk, def, index}]
+function elementLayers() {
+  return state.models.map(({chunk, def}, index) => ({chunk, def, index}))
+    .filter(({chunk, def}) => def.type === 'volumes' && shown(chunk));
+}
+
+// the ids of the measured units of ``chunk`` that the survey itself shows in the 3D view: a wall cannot be taken out of the
+// survey model, so they are not hidden one by one (view3d.js: inSurvey)
+function surveyedIds(chunk) {
+  const model = state.models.find((m) => m.chunk === chunk && m.def.type === 'volumes');
+  if (state.tab !== '3d' || !state.view3d || !model || model.def.visible === false || !state.view3d.inSurvey(chunk)) {
+    return new Set();
+  }
+  return new Set(volumesOfChunk(chunk).filter((v) => v.virtual !== true).flatMap(idsOf));
+}
+
+// the ids ``ids`` of the layer ``def`` hidden or shown, kept, and everything drawn again
+function hideParts(changes) {
+  for (const {def, ids, on} of changes) {
+    const hidden = hiddenOf(def);
+    for (const id of ids) {
+      if (on) hidden.delete(id);
+      else hidden.add(id);
+    }
+    def.visible = true; // what is hidden of it is said one by one from here on
+    const {hidden: before, ...look} = state.looks.get(def.url) || {};
+    if (hidden.size || def.off) state.looks.set(def.url, {...look, hidden: [...hidden]});
+    else if (Object.keys(look).length) state.looks.set(def.url, look);
+    else state.looks.delete(def.url);
+    const index = state.models.findIndex((m) => m.def === def);
+    if (state.view3d) state.view3d.setHidden(index, hidden);
+  }
+  saveLooks();
+  applyVisibility();
+  paintParts();
+}
+
+function showAllParts() {
+  hideParts(elementLayers().map(({chunk, def}) => ({def, ids: elementsOf(chunk).flatMap(idsOf), on: true})));
+}
+
+// the volumes marked as one thing: their layer, their ids, what they are called; null when none is, or when the date,
+// the mode or the phase does not show them
+function markedPart() {
+  const all = state.view3d ? state.view3d.marked : [];
+  if (!all.length) return null;
+  const index = state.view3d.models.findIndex((m) => m.volumes && m.volumes.get(all[0].id) === all[0]);
+  const {def, chunk} = state.models[index];
+  if (!shown(chunk)) return null;
+  const there = new Set(elementsOf(chunk));
+  const items = all.filter((v) => there.has(v.data));
+  if (!items.length) return null;
+  const ids = items.map((v) => v.id);
+  const v = items[0].data;
+  const piece = ids.length === 1 && idsOf(v).length > 1 ? `, ${word('part')} ${idsOf(v).indexOf(ids[0]) + 1}` : '';
+  return {def, chunk, ids, name: nameOf(v, state.language) + piece};
+}
+
+// the ids of the elements of ``chunk`` in view that can be hidden, but for those of ``part``
+function othersOf(part, chunk, def) {
+  const surveyed = surveyedIds(chunk);
+  return elementsOf(chunk).flatMap(idsOf)
+    .filter((id) => !surveyed.has(id) && (def !== part.def || !part.ids.includes(id)));
+}
+
+// only the elements marked, of those the mode and the phase show
+function onlyPart(part) {
+  hideParts(elementLayers().flatMap(({chunk, def}) => {
+    const others = othersOf(part, chunk, def);
+    return [{def, ids: others, on: false}, ...(def === part.def ? [{def, ids: part.ids, on: true}] : [])];
+  }));
+}
+
+// Hide (Show) and Only this for the elements marked; for a unit that the survey shows Hide is off (``why``: and the
+// reason is written), and without anything else to hide there is neither
+function partButtons(part, why = false) {
+  const box = el('div', null, 'buttons part-buttons');
+  const surveyed = surveyedIds(part.chunk);
+  const inSurvey = part.ids.every((id) => surveyed.has(id));
+  const note = inSurvey && why ? [el('p', word('inSurvey'), 'note')] : [];
+  if (inSurvey && !elementLayers().some(({chunk, def}) => othersOf(part, chunk, def).length)) {
+    box.append(...note);
+    return box;
+  }
+  const off = !inSurvey && part.ids.every((id) => hiddenOf(part.def).has(id));
+  const hide = el('button', word(off ? 'show' : 'hide'));
+  hide.type = 'button';
+  hide.dataset.part = 'hide';
+  hide.disabled = inSurvey;
+  if (inSurvey) hide.title = word('inSurvey');
+  hide.addEventListener('click', () => hideParts([{def: part.def, ids: part.ids, on: off}]));
+  const only = el('button', word('onlyThis'));
+  only.type = 'button';
+  only.dataset.part = 'only';
+  only.addEventListener('click', () => onlyPart(part));
+  box.append(hide, only, ...note);
+  return box;
+}
+
+// how many elements are hidden, and the way back; null when none is
+function hiddenLine() {
+  let count = 0;
+  for (const {chunk, def} of elementLayers()) {
+    const surveyed = surveyedIds(chunk);
+    count += countHidden(elementsOf(chunk).filter((v) => !surveyed.has(idsOf(v)[0])), hiddenOf(def));
+  }
+  if (!count) return null;
+  const line = el('div', null, 'part-hidden');
+  const all = el('button', word('showAll'));
+  all.type = 'button';
+  all.dataset.part = 'all';
+  all.addEventListener('click', showAllParts);
+  line.append(el('span', `${count} ${word(count === 1 ? 'hiddenOne' : 'hiddenMany')}`), all);
+  return line;
+}
+
+// what is hidden, for who does not see it: one node that stays in the page, its text changed only when it changes
+function sayHidden() {
+  if (!state.said) {
+    state.said = el('div', null, 'only-said');
+    state.said.id = 'parts-said';
+    state.said.setAttribute('role', 'status');
+    document.body.append(state.said);
+  }
+  const line = hiddenLine();
+  const text = line ? line.firstElementChild.textContent : '';
+  if (state.said.textContent !== text) state.said.textContent = text;
+}
+
+// the boxes of the list, the buttons of the element marked and what is hidden, as they are now
+function paintParts() {
+  for (const paint of state.partPaints) paint();
+  const part = markedPart();
+  const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.part : null;
+  const within = (box) => box && box.contains(document.activeElement);
+  const places = [];
+  const info = $('info').querySelector('.part-buttons');
+  if (info) places.push([info, part ? partButtons(part, true) : el('div', null, 'buttons part-buttons')]);
+  sayHidden();
+  const bar = state.bar;
+  for (const [old, made] of places) {
+    const had = within(old);
+    old.replaceWith(made);
+    const next = had && focus && made.querySelector(`[data-part="${focus}"]`);
+    if (next) next.focus();
+  }
+  if (!bar) return;
+  const had = within(bar);
+  const row = el('div', null, 'part-marked');
+  if (part) {
+    const name = el('strong', part.name);
+    name.title = part.name; // cut on a narrow screen
+    row.append(name, partButtons(part));
+  }
+  bar.replaceChildren(...[part && row, hiddenLine()].filter(Boolean));
+  bar.hidden = !bar.childElementCount;
+  if (had) { // the button pressed, or what is left
+    const next = bar.querySelector(`[data-part="${focus}"]`) || bar.querySelector('button') || $('view3d');
+    next.focus();
+  }
+}
+
+// the element ``v`` (its ids ``ids``: all, or one piece) chosen in the list: marked, its record in the panel
+async function choosePart(model, index, v, ids) {
+  const n = newPick();
+  state.view3d.mark(index, ids);
+  await showPart(n, model, v, {});
+}
+
+// what the panel says of the element ``v`` of ``model`` clicked (``at``: where) or chosen
+async function showPart(n, model, v, at) {
+  const properties = propertiesOf(v);
+  if (!properties.record) properties.label = nameOf(v, state.language); // else its record says it
+  const features = [{properties, fields: null, def: model.def, chunk: model.chunk}];
+  await loadRecordsOf(features);
+  if (n !== state.pick) return; // a later pick: its volume is the one marked
+  if (v.record) document.documentElement.dataset.highlight = v.record;
+  else delete document.documentElement.dataset.highlight;
+  state.last = {...at, features, tab: '3d', model: model.chunk.label};
+  showInfo();
+}
+
+const FEW = 8; // elements: more are folded at first
+
+// The list of the elements of the volumes layer ``model``, made again by itself when the mode or the phase changes
+function elementList(box, model, index) {
   const def = model.def;
   const loaded = state.view3d ? state.view3d.models[index] : null;
   if (loaded && loaded.failed) { // its files could not be read: the view goes on without them
     box.append(el('p', word('volumesFailed'), 'note'));
     return;
   }
-  if (def.groups && def.groups.length) {
-    for (const group of def.groups) {
-      const key = `${def.url}|${group.name}`;
-      const sub = el('label', null, 'layer group');
-      sub.dataset.group = group.name;
-      const mark = check(!state.hidden.has(key), (on) => {
-        if (on) state.hidden.delete(key);
-        else state.hidden.add(key);
-        if (state.view3d) state.view3d.setGroupVisible(index, group.name, on);
-        if (state.recon) planLooks(); // the looks of the group on the plan too
-      });
-      const swatch = el('span', null, 'swatch');
-      swatch.style.background = colourOf(group.colour, '#888');
-      sub.append(mark, swatch, el('span', group.name ? title(group.title) : word('noGroup')),
-        el('span', group.count, 'count'));
-      box.append(sub);
+  const head = el('label', null, 'layer');
+  head.dataset.layer = def.id;
+  // what the survey shows is never hidden here, but shown with the others
+  const change = (ids, on) => {
+    const surveyed = surveyedIds(model.chunk);
+    hideParts([{def, on, ids: on ? ids : ids.filter((id) => !surveyed.has(id))}]);
+  };
+  const whole = check(true, (on) => change(elementsOf(model.chunk).flatMap(idsOf), on));
+  const name = el('span');
+  const total = el('span', null, 'count');
+  head.append(whole, name, total);
+  const list = el('div', null, 'parts');
+  const hint = el('p', word('inSurveyMany'), 'note in-survey');
+  hint.id = `in-survey-${index}`;
+  box.append(head, hint, list);
+  const fill = () => {
+    const elements = loaded ? elementsOf(model.chunk) : [];
+    const tree = treeOf(elements, def.groups, {language: state.language, word});
+    let mine = [];
+    const level = (parent) => {
+      const ul = el('ul');
+      parent.append(ul);
+      return ul;
+    };
+    // a row: its box, its name (a button: folds a group, chooses an element), what it has under it
+    const row = (ul, ids, text, {key, attribute, colour, count, under, choose}) => {
+      const li = el('li');
+      li.dataset[attribute] = key;
+      const line = el('div', null, 'part');
+      const label = el('label', null, 'part-check');
+      const box_ = check(true, (on) => change(ids, on));
+      box_.setAttribute('aria-label', text);
+      label.append(box_);
+      line.append(label);
+      li.append(line);
+      ul.append(li);
+      const fold = `${def.url}|${attribute}|${key}`;
+      const button = el('button', null, 'part-name');
+      button.type = 'button';
+      if (colour) {
+        const swatch = el('span', null, 'swatch');
+        swatch.style.background = colourOf(colour, '#888');
+        button.append(swatch);
+      }
+      button.append(el('span', text));
+      line.append(button);
+      let folder = null;
+      if (under) {
+        folder = choose ? el('button', null, 'part-fold') : button;
+        folder.type = 'button';
+        folder.classList.add('folds');
+        if (choose) folder.setAttribute('aria-label', `${text}: ${count}`);
+        folder.append(el('span', count, 'count'));
+        if (choose) line.append(folder);
+        let inner = null;
+        const open = (on) => {
+          folder.setAttribute('aria-expanded', String(on));
+          if (inner) inner.remove();
+          inner = null;
+          if (on) {
+            inner = level(li);
+            under(inner);
+          }
+        };
+        folder.addEventListener('click', () => {
+          const on = folder.getAttribute('aria-expanded') !== 'true';
+          state.partFolds.set(fold, on);
+          open(on);
+          paintParts();
+        });
+        open(state.partFolds.get(fold) ?? (!choose && elements.length <= FEW));
+      }
+      if (choose) button.addEventListener('click', choose);
+      mine.push({li, line, box: box_, ids, button: choose ? button : null});
+    };
+    const element = (ul, v, colour) => {
+      const ids = idsOf(v);
+      row(ul, ids, nameOf(v, state.language), {key: v.key, attribute: 'volume', colour,
+        choose: () => choosePart(model, index, v, ids),
+        count: `${ids.length} ${word('parts')}`,
+        under: ids.length < 2 ? null : (inner) => ids.forEach((id, k) => {
+          const size = Number.isFinite(v.parts[k].area_m2) ? ` · ${number(v.parts[k].area_m2, 0)} m²` : '';
+          row(inner, [id], `${word('part')} ${k + 1}${size}`, {key: id, attribute: 'piece',
+            choose: () => choosePart(model, index, v, [id])});
+        })});
+    };
+    const group = (ul, g, above = null) => { // ``above``: the colour said at the head of the group it is in
+      const one = new Set(g.elements.map((v) => v.colour));
+      const same = one.size === 1 && (g.elements.length > 1 || (def.groups && def.groups.length));
+      const colour = same && g.elements[0].colour !== above ? g.elements[0].colour : null;
+      const covered = same ? g.elements[0].colour : above;
+      const own = (v) => (v.colour === covered ? null : v.colour); // one colour of all: once, at the head
+      const inside = (inner) => {
+        for (const family of g.groups) group(inner, family, covered);
+        for (const v of g.groups.length ? g.rest : g.elements) element(inner, v, own(v));
+      };
+      if (!g.title) {
+        inside(ul);
+        return;
+      }
+      row(ul, g.elements.flatMap(idsOf), g.title, {key: g.id, attribute: 'group', under: inside,
+        colour, count: g.elements.length});
+    };
+    const paint = () => {
+      const hidden = hiddenOf(def);
+      const marked = new Set(state.view3d ? state.view3d.marked.filter((v) => loaded && loaded.volumes.get(v.id) === v)
+        .map((v) => v.id) : []);
+      const surveyed = surveyedIds(model.chunk);
+      hint.hidden = !elements.some((v) => surveyed.has(idsOf(v)[0]));
+      const state3 = (input, ids) => { // ticked, not ticked, or some of each; gives whether all are hidden
+        const off = ids.filter((id) => hidden.has(id) && !surveyed.has(id)).length;
+        input.checked = off === 0;
+        input.indeterminate = off > 0 && off < ids.length;
+        input.disabled = ids.length > 0 && ids.every((id) => surveyed.has(id)); // the survey shows them, whatever is asked
+        if (input.disabled) input.setAttribute('aria-describedby', hint.id);
+        else input.removeAttribute('aria-describedby');
+        return off > 0 && off === ids.length;
+      };
+      state3(whole, elements.flatMap(idsOf));
+      mine = mine.filter(({li}) => li.isConnected); // those of a group folded again are gone
+      for (const {line, box: input, ids, button} of mine) {
+        line.classList.toggle('off', state3(input, ids));
+        if (!button) continue;
+        const on = marked.size > 0 && marked.size === ids.length && ids.every((id) => marked.has(id));
+        line.classList.toggle('on', on);
+        button.setAttribute('aria-pressed', String(on));
+      }
+    };
+    const was = fill.paint;
+    state.partPaints = state.partPaints.filter((p) => p !== was);
+    fill.paint = paint;
+    state.partPaints.push(paint);
+    // a site of measured units has their volumes; with hypotheses, each is its volume and its look
+    const guessed = volumesOfChunk(model.chunk).some((v) => v.virtual === true);
+    name.textContent = guessed ? word('elements') : title(def.title);
+    total.textContent = elements.length || '';
+    list.replaceChildren();
+    if (elements.length) {
+      const top = level(list);
+      for (const g of tree) group(top, g);
     }
-    return;
-  }
-  for (const volume of (loaded && loaded.data && loaded.data.volumes) || []) {
-    const sub = el('div', null, 'layer group');
-    sub.dataset.volume = volume.key;
-    const swatch = el('span', null, 'swatch');
-    swatch.style.background = colourOf(volume.colour, '#888');
-    sub.append(swatch, el('span', volume.label));
-    box.append(sub);
-  }
+    paint();
+  };
+  state.partLists.push(fill);
+  fill();
 }
 
 function sectionList(box) {
@@ -1122,6 +1464,8 @@ function layerList() {
   const box = $('layers');
   box.replaceChildren();
   state.swatches = [];
+  state.partLists = [];
+  state.partPaints = [];
   if (state.tab === '3d') {
     modelList(box);
     return;
@@ -1132,6 +1476,16 @@ function layerList() {
   }
   if (state.tab.startsWith('x:')) return;
   reconSwitches(box);
+  if (state.recon && state.recon.plan.length) { // an element hidden in 3D has no picture here either
+    const place = el('div');
+    box.append(place);
+    state.partPaints.push(() => {
+      const had = place.contains(document.activeElement);
+      place.replaceChildren(...[hiddenLine()].filter(Boolean));
+      const next = had && (place.querySelector('button') || box.querySelector('input:checked, input, button'));
+      if (next) next.focus(); // the button pressed, or the first thing of the list
+    });
+  }
   const several = shownChunks().length > 1;
   for (const chunk of state.site.chunks) {
     if (!shown(chunk)) continue;
@@ -1362,19 +1716,22 @@ function showInfo() {
     box.append(el('p', word(hints[state.tab] || 'hint'), 'note'));
     return;
   }
+  const part = last.tab === '3d' ? markedPart() : null; // the element it is about: hidden or shown alone from here too
   if (last.selected) {
+    if (part) box.append(partButtons(part, true));
     box.append(recordOf(last.selected.chunk, last.selected.key));
     return;
   }
   const table = el('table');
   if (last.tab === 'sections') {
     rows(table, [[word('u'), number(last.x)], [last.heights ? word('height') : word('v'), number(last.y)]]);
-  } else {
+  } else if (last.x !== undefined) { // an element chosen in the list has no point
     rows(table, [[word('x'), number(last.x)], [word('y'), number(last.y)],
       [word('height'), last.height === null ? word('noHeight') : number(last.height)]]);
   }
   box.append(table);
   if (last.model && state.site.chunks.length > 1) box.append(el('p', `${word('model')}: ${last.model}`, 'note'));
+  if (part && last.features.length) box.append(partButtons(part, true));
   for (const {properties, fields, chunk, def} of last.features) {
     // of the drawing, not for reading (``virtual``: a reconstructive hypothesis, said in a note; ``approximate``: the
     // volume of a unit is an estimate, said beside the number and in a note - an attribute so named of anything else
@@ -1465,6 +1822,7 @@ function showWords() {
   showInfo();
   if (state.tab === '3d') showMeasure3d(state.result3d);
   else if (!state.draw) $('measure-out').textContent = '';
+  paintParts();
 }
 
 // ---------------------------------------------------------------------------------------------- reading
@@ -1637,6 +1995,7 @@ async function openModel() {
   if (state.view3d) return state.view3d;
   if (!state.opening) {
     for (const model of state.models) { // the looks of a chunk, their files at the data store of the site
+      if (model.def.type === 'volumes') model.hidden = hiddenOf(model.def); // as this viewer left them
       if (model.def.type !== 'looks') continue;
       model.looks = ((state.recon && state.recon.data.get(model.chunk.id)) || [])
         .map((look) => ({key: look.key, url: dataUrl(look.model), group: look.group, record: look.record}));
@@ -1646,16 +2005,13 @@ async function openModel() {
   const view = await state.opening;
   view.onPick = async (point) => {
     const n = newPick();
-    const features = [];
-    if (point.feature) { // a unit volume: its fields, its record
-      const def = (state.models.find((m) => m.chunk === point.chunk && m.def.type === 'volumes') || {}).def;
-      features.push({properties: point.feature.properties, fields: null, def, chunk: point.chunk});
-      await loadRecordsOf(features);
-      if (n !== state.pick) return; // a later pick: its volume is the one marked
-      if (point.feature.properties.record) document.documentElement.dataset.highlight = point.feature.properties.record;
-      else delete document.documentElement.dataset.highlight;
-    } else delete document.documentElement.dataset.highlight;
-    state.last = {x: point.x, y: point.y, height: point.z, features, tab: '3d', model: point.chunk.label};
+    const at = {x: point.x, y: point.y, height: point.z};
+    if (point.feature) { // an element: its fields, its record
+      await showPart(n, state.models.find((m) => m.chunk === point.chunk && m.def.type === 'volumes'), point.volume.data, at);
+      return;
+    }
+    delete document.documentElement.dataset.highlight;
+    state.last = {...at, features: [], tab: '3d', model: point.chunk.label};
     showInfo();
   };
   view.onMeasure = (result, ended) => {
@@ -1664,6 +2020,11 @@ async function openModel() {
     showMeasure3d(result);
   };
   state.view3d = view;
+  state.bar = el('div', null, 'part-bar');
+  state.bar.hidden = true;
+  $('view3d').append(state.bar);
+  view.onMark = paintParts;
+  view.onSurvey = paintParts;
   if (state.recon) {
     view.setMode(state.recon.mode);
     view.setVolumesOnly(state.recon.volumesOnly);
@@ -1673,8 +2034,12 @@ async function openModel() {
     const look = state.looks.get(model.def.url);
     if (look && look.opacity !== undefined && view.setOpacity) view.setOpacity(index, look.opacity);
   });
+  state.models.forEach(({def}, index) => { // the elements read: what this viewer left hidden of them
+    if (def.type === 'volumes') view.setHidden(index, hiddenOf(def));
+  });
   applyVisibility();
-  if (state.tab === '3d') layerList(); // the legend of the volumes, read with the view
+  if (state.tab === '3d') layerList(); // the elements, read with the view
+  paintParts();
   return view;
 }
 

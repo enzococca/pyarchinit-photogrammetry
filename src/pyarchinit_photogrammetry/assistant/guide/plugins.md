@@ -383,6 +383,22 @@ ignored. The names and titles are cleaned as every text, and nothing of it is wr
 groups go into `proxies.json` and the layer of the volumes in `site.json`. In this step the groups colour only the
 volumes: the polygons of the plan keep their style. The blender-em plugin uses it for the epochs of its `em.json`.
 
+**Names of the units** (`site_hook` 4). A contribution of the kind `"unit_names"` says what the units are called in the
+list of the elements of the 3D view ([Taking a reconstruction apart](gui/web-publish.md#taking-a-reconstruction-apart)):
+
+```python
+{"kind": "unit_names", "id": "em",
+ "units": [{"tipo": "USVs", "us": "5", "area": "1", "title": {"it": "Tetto", "en": "Roof"}},
+           {"tipo": "USVs", "us": "1", "title": {"it": "Muro sud", "en": "South wall"},
+            "family": {"it": "Muri", "en": "Walls"}}]}
+```
+
+The units are named as in the groups. `title`: what the unit is, in a few words (80 characters at most), used when the
+unit has no definition in a record of PyArchInit. `family` (optional): its kind, or the unit it completes; the
+elements of one family are together in the list, with a box for all of them. `sito` (optional, never published): the
+name is for the unit of that site only; give it when two sites of the project have the same number. Title and family are a text or a text in each
+language, cleaned as every text and published as written: never the name of a person. They go into `proxies.json`.
+
 An older program does not know this kind and leaves the contribution out with a note, so a plugin that may run on
 one gives it only when the hook says so:
 
@@ -528,7 +544,8 @@ now 1): a program with an older API refuses the plugin with a message. The index
 oldest version of the program a plugin works with (`min_app`): a plugin that uses the methods marked
 "since 1.3.2" asks for `min_app` 1.3.2, one that uses `on_refresh` 1.3.3, one that uses those "since 1.3.4"
 1.3.4, `add_rasters` and `rasters` 1.4.0, `add_units` 1.5.0, `orient`, `on_transform_changed` and `free_drawings` 1.7.2, `add_rail_group` and `add_action` after `activate` 1.7.4, `add_site_contributions` 1.10.0 (1.7.3 and older
-ignore an action added later), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` and `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (units of the plan while an elevation is shown: they are drawn when the plan is shown again) and `supports(feature)` 1.10.1, the site contributions of the kind `unit_groups` (`site_hook` 3) 2.1.0, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (removing an elevation removes the drawings kept with it), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); with an older program `getattr(context, "supports", None)` is None. The plugins written before 1.3.4 put their pane among the tabs of the window with
+ignore an action added later), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` and `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (units of the plan while an elevation is shown: they are drawn when the plan is shown again) and `supports(feature)` 1.10.1, the site contributions of the kind `unit_groups` (`site_hook` 3) 2.1.0 and
+`unit_names` (`site_hook` 4) after 2.5.1, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (removing an elevation removes the drawings kept with it), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); with an older program `getattr(context, "supports", None)` is None. The plugins written before 1.3.4 put their pane among the tabs of the window with
 `window.left_tabs.addTab(pane, icon, title)`, show it with `window.left_tabs.setCurrentWidget(pane)`
 followed by `window.d_work.show()` and `window.d_work.raise_()`, and take it away with
 `removeTab(indexOf(pane))`: since 1.3.4 every pane is a dock of its own, and these calls still work -
