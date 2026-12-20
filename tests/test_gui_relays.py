@@ -118,7 +118,7 @@ def test_measures_that_come_after_the_form_is_closed_are_dropped(qapp, monkeypat
 
 
 def _run(code):
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, close_fds=False)  # spawned, not forked: see test_env
     assert out.returncode == 0 and "alive" in out.stdout, out.stderr[-800:]
 
 
