@@ -849,10 +849,10 @@ def test_a_check_that_ends_after_the_window_closed_is_silent(tmp_path, windows, 
         checker = update_dialog.PluginUpdateChecker(owner, run=slow_plugins)
         assert checker.start(False, None, True, tmp_path)
     thread = next(t for t in threading.enumerate() if t.name == checker.thread_name)
-    shiboken6.delete(owner)  # the window is gone; the checker lives as long as its thread holds it
+    shiboken6.delete(owner)  # the window and its checker are gone; the thread holds the relay
     gate.set()
     thread.join(10)
-    assert not thread.is_alive() and unhandled == [] and shiboken6.isValid(checker)
+    assert not thread.is_alive() and unhandled == [] and not shiboken6.isValid(checker)
 
 
 def test_both_checkers_are_one_check_in_a_thread():

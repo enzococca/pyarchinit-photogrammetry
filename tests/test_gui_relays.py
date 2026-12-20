@@ -48,19 +48,37 @@ def test_the_relays_of_the_3d_view_outlive_it_while_a_thread_holds_them(qapp, na
 
 
 @pytest.mark.parametrize("name", ["UpdateChecker", "PluginUpdateChecker"])
-def test_a_check_is_not_a_child_of_the_window_that_started_it(qapp, name):
+def test_a_check_hands_its_result_to_a_relay_that_outlives_the_window(qapp, name):
+    """The checker receives its own signal: it goes with the window, in the interface thread; the thread holds the relay."""
     from PySide6.QtWidgets import QWidget
 
     from pyarchinit_photogrammetry.gui import update_dialog
 
-    owner, heard = QWidget(), []
+    owner, go = QWidget(), threading.Event()
     checker = getattr(update_dialog, name)(owner)
-    owner.destroyed.connect(lambda: heard.append("gone"))
+    relay = checker._relay
+    assert checker.parent() is owner and relay.parent() is None
+    assert checker._launch(False, lambda: go.wait(10))
+    thread = next(t for t in threading.enumerate() if t.name == checker.thread_name)
     shiboken6.delete(owner)
-    assert heard == ["gone"] and shiboken6.isValid(checker)
-    go = threading.Event()
-    assert checker._launch(False, lambda: go.wait(10))  # still at work without its window: nobody hears it
+    assert shiboken6.isValid(relay) and not shiboken6.isValid(checker)
     go.set()
+    thread.join(10)
+    qapp.processEvents()
+    assert checker not in relay.waiting.values()  # nothing of the closed window is kept
+
+
+def test_a_check_tells_its_result_in_the_interface_thread(qapp):
+    from pyarchinit_photogrammetry.gui import update_dialog
+
+    checker, heard = update_dialog.UpdateChecker(None, check=lambda skip=None: "2.9"), []
+    checker.finished.connect(lambda *a: heard.append((*a, checker.running, threading.current_thread())))
+    assert checker.start(True)
+    for t in threading.enumerate():
+        if t.name == checker.thread_name:
+            t.join(10)
+    qapp.processEvents()
+    assert heard == [("2.9", None, True, False, threading.main_thread())]
 
 
 def test_the_relay_of_the_raster_view_outlives_it(qapp):
@@ -104,26 +122,31 @@ def _run(code):
     assert out.returncode == 0 and "alive" in out.stdout, out.stderr[-800:]
 
 
-def test_closing_the_window_while_checks_end_does_not_crash():
-    _run("""
-import sys, threading, time
-from PySide6.QtCore import QCoreApplication, QObject
+@pytest.mark.parametrize("close", ["shiboken6.delete(owner)", "del owner",
+                                   "owner.deleteLater(); del owner; app.sendPostedEvents(None, QEvent.Type.DeferredDelete)"])
+@pytest.mark.parametrize("held", [True, False])
+def test_closing_the_window_while_checks_end_does_not_crash(close, held):
+    """However the window goes, and whether or not it keeps its checkers in an attribute."""
+    _run(f"""
+import threading, sys, time
+from PySide6.QtCore import QCoreApplication, QEvent, QObject
 import shiboken6
 from pyarchinit_photogrammetry.gui.update_dialog import UpdateChecker
 app = QCoreApplication([])
 sys.setswitchinterval(1e-6)
-end = time.time() + 3
+end = time.time() + 2
 while time.time() < end:
     owner, go = QObject(), threading.Event()
     checkers = [UpdateChecker(owner, check=lambda skip=None: go.wait(10)) for _ in range(20)]
     for c in checkers:
         c.start()
+    if {held}:
+        owner.kept = checkers
     del c, checkers
     go.set()
-    shiboken6.delete(owner)
-    for t in threading.enumerate():
-        if t.name == "ppg-update-check":
-            t.join()
+    {close}
+    while any(t.name == "ppg-update-check" for t in threading.enumerate()):
+        app.processEvents()  # while the threads are still ending
     app.processEvents()
 print("alive")
 """)
