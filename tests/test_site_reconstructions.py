@@ -711,3 +711,86 @@ def test_reconstruction_in_the_page(tmp_path):
             assert not browser.errors, browser.errors
         finally:
             browser.close()
+
+
+def test_a_volume_on_the_survey_and_on_a_look(tmp_path):
+    """Where a volume lies on the surface of the survey, a little before it or behind it, it tints all of it; where it
+    lies on a look only the look is seen, also with the survey beside it; a click gives its unit all the same."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc, _ch = _doc(tmp_path)
+    site, _manifest = _build(doc, tmp_path / "site")
+    browser = Browser(executable, tmp_path / "profilo", size=(1000, 700))
+    try:
+        with _serving(site) as port:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            browser.js("document.getElementById('tab-3d').click()")
+            browser.wait("ppgSite.state.view3d && ppgSite.state.view3d.ready()", 60)
+            # a survey made by hand: the top of the volume, grey, in strips 2 cm over it and 2 cm under it
+            browser.js("""(() => {
+              const v = ppgSite.state.view3d;
+              const t = window.t = {v, volume: v.models.find((m) => m.volumes).volumes.get('USVs14')};
+              t.look = v.models.find((m) => m.looks).looks.get('USVs14').object;
+              t.volume.mesh.geometry.computeBoundingBox();
+              t.volume.mesh.updateWorldMatrix(true, false);
+              const b = t.volume.mesh.geometry.boundingBox.clone().applyMatrix4(t.volume.mesh.matrixWorld);
+              const n = 10, at = [];
+              for (let i = 0; i < n; i++) {
+                const [x0, x1] = [i, i + 1].map((k) => b.min.x + (b.max.x - b.min.x) * k / n);
+                const z = b.max.z + (i % 2 ? 0.02 : -0.02);
+                at.push(x0, b.min.y, z, x1, b.min.y, z, x1, b.max.y, z, x0, b.min.y, z, x1, b.max.y, z, x0, b.max.y, z);
+              }
+              const g = t.volume.mesh.geometry.clone();
+              const Attribute = g.attributes.position.constructor;
+              g.setIndex(null);
+              for (const name of Object.keys(g.attributes)) g.deleteAttribute(name);
+              g.setAttribute('position', new Attribute(new Float32Array(at), 3));
+              const Mesh = t.volume.mesh.constructor, Plain = t.volume.mesh.material.constructor;
+              t.survey = new Mesh(g, new Plain({color: 0x808080, side: 2}));
+              v.scene.add(t.survey);
+              t.show = (look, survey, volume) => {
+                t.look.visible = look; t.survey.visible = survey; t.volume.mesh.visible = volume;
+              };
+              const c = b.getCenter(v.controls.target);
+              v.camera.position.set(c.x, c.y - 0.5, b.max.z + 5);
+              v.controls.update();
+              v.camera.updateMatrixWorld();
+              const corner = (x, y) => { const p = c.clone(); p.set(x, y, b.max.z).project(v.camera);
+                const r = v.renderer.domElement.getBoundingClientRect();
+                return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; };
+              const e = 0.08 * (b.max.x - b.min.x);
+              t.box = [corner(b.min.x + e, b.max.y - e), corner(b.max.x - e, b.min.y + e)];
+            })()""")
+            (x0, y0), (x1, y1) = browser.js("t.box")
+
+            def seen(look, survey, volume) -> np.ndarray:
+                import time
+
+                browser.js(f"t.show({json.dumps(look)}, {json.dumps(survey)}, {json.dumps(volume)})")
+                time.sleep(0.5)
+                shot = browser.screenshot()
+                k = shot.shape[1] / browser.js("window.innerWidth")
+                return shot[round(y0 * k):round(y1 * k), round(x0 * k):round(x1 * k), :3].astype(int)
+
+            def changed(a, b) -> float:
+                return float((np.abs(a - b).sum(2) > 12).mean())
+
+            bare = seen(False, True, False)
+            ground = np.abs(bare - 128).max(2) <= 2                  # the survey alone (a slit between two strips)
+            assert bare.size > 3 * 100 * 100 and ground.mean() > 0.95
+            tinted = seen(False, True, True)[ground]
+            assert changed(bare[ground][None], tinted[None]) > 0.99
+            even = np.abs(tinted - np.median(tinted, axis=0)).max(1) <= 4
+            assert even.mean() > 0.99                                                # over the volume and under it
+            assert changed(seen(True, False, False), seen(True, False, True)) < 0.01  # the look wins
+            assert changed(seen(True, True, False), seen(True, True, True)) < 0.01    # and the survey in its place
+            hit = browser.js(f"(() => {{ const h = t.v.pick({(x0 + x1) / 2}, {(y0 + y1) / 2});"
+                             " return h && h.volume && (h.volume.data || h.volume).key; })()")
+            assert hit == "USVs14", hit
+            assert not browser.errors, browser.errors
+    finally:
+        browser.close()

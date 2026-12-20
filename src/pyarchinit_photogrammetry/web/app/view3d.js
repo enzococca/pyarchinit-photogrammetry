@@ -35,10 +35,16 @@ const POINT_SIZE = 2; // pixels of a point of a cloud
 const PICK_PIXELS = 6; // how near to the pointer a point of a cloud is picked
 const VOLUME_OPACITY = 0.45;
 const SELECTED_OPACITY = 0.8;
-// a volume is drawn a little behind where it is, so that on a wall the wall is seen and not stripes of both: by this
-// part of its thickness (a thin layer is not hidden by what lies under it), at most so many metres
+// on the survey a volume is drawn a little nearer than it is, an even tint and not stripes of both: by this part of its
+// thickness (a thin layer under the ground stays under it), at most so many metres
+const NEARER_SHARE = 0.25;
+const NEARER_MOST = 0.12;
+// where a look is seen, or lies so little behind what is seen, the look wins: a volume is drawn there behind where it
+// is, by this part of its thickness, at most so many metres
+const LOOK_REACH = 0.15;
 const BEHIND_SHARE = 0.5;
 const BEHIND_MOST = 0.5;
+const LOOK_MARK = 1; // in the stencil
 // bytes of the tiles on the graphics card: a tablet or a phone closes a page that takes much more
 const TOUCH = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 const TILE_BYTES = (TOUCH ? 300 : 600) * 1e6;
@@ -132,8 +138,8 @@ function thickness(geometry) {
   return area > 0 ? (2 * Math.abs(volume)) / area : 0;
 }
 
-// The material of a volume writes its depth as if it were ``metres`` farther from the camera (its place on the screen
-// the same): where it lies on the model or on a look, those win everywhere and not here and there.
+// The material writes its depth as if it were ``metres`` farther from the camera (nearer, below 0), its place on the
+// screen the same.
 function behind(material, metres) {
   material.onBeforeCompile = (shader) => { // a uniform: the materials share one program
     shader.uniforms.ppgBehind = {value: metres};
@@ -143,6 +149,22 @@ function behind(material, metres) {
       gl_Position.z = fartherPosition.z / fartherPosition.w * gl_Position.w;`)}`;
   };
   return material;
+}
+
+const stencil = (stencilFunc, stencilZPass = THREE.KeepStencilOp) => ({stencilWrite: true, stencilRef: LOOK_MARK,
+  stencilFunc, stencilZPass});
+// the pixels where a look is, marked once everything solid is drawn (transparent: after it) and before the volumes
+const lookMaterial = behind(new THREE.MeshBasicMaterial({colorWrite: false, depthWrite: false, transparent: true,
+  side: THREE.DoubleSide, ...stencil(THREE.AlwaysStencilFunc, THREE.ReplaceStencilOp)}), -LOOK_REACH);
+
+// ``mesh`` drawn a second time with ``material``; a click, an outline and a measure know the first alone.
+function again(mesh, material, renderOrder) {
+  const twin = new THREE.Mesh(mesh.geometry, material);
+  twin.raycast = () => {};
+  twin.userData.twin = true;
+  twin.renderOrder = renderOrder;
+  mesh.add(twin);
+  return twin;
 }
 
 // glTF files with their textures read by an <img> (the page allows images from blob: addresses), not fetched as an
@@ -182,6 +204,7 @@ function volumesOf(gltf, data) {
   const byKey = new Map((data.volumes || []).map((v) => [v.key, v]));
   const nodes = (gltf.parser.json.nodes || []);
   const found = new Map();
+  const volumes = [];
   gltf.scene.traverse((object) => {
     if (!object.isMesh) return;
     // the name of the node as written (the loader makes the names of the objects safe for animations)
@@ -192,12 +215,19 @@ function volumesOf(gltf, data) {
       object.visible = false;
       return;
     }
-    object.material = behind(new THREE.MeshBasicMaterial({color: new THREE.Color(volume.colour || '#888888'),
-      transparent: true, opacity: restingOpacity(volume), depthWrite: false, side: THREE.DoubleSide}),
-    Math.min(BEHIND_MOST, BEHIND_SHARE * thickness(object.geometry)));
+    const tint = {color: new THREE.Color(volume.colour || '#888888'), transparent: true,
+      opacity: restingOpacity(volume), depthWrite: false, side: THREE.DoubleSide};
+    const thick = thickness(object.geometry);
+    object.material = behind(new THREE.MeshBasicMaterial({...tint, ...stencil(THREE.NotEqualStencilFunc)}),
+      -Math.min(NEARER_MOST, NEARER_SHARE * thick));
     object.renderOrder = 1;
-    found.set(name, {mesh: object, data: volume, outline: null});
+    volumes.push([object, volume, name, behind(new THREE.MeshBasicMaterial({...tint,
+      ...stencil(THREE.EqualStencilFunc)}), Math.min(BEHIND_MOST, BEHIND_SHARE * thick))]);
   });
+  for (const [object, volume, name, onLook] of volumes) { // once the scene is walked: it gets a mesh more each
+    const twin = again(object, onLook, 1);
+    found.set(name, {mesh: object, twin, data: volume, outline: null});
+  }
   return found;
 }
 
@@ -218,7 +248,7 @@ function unlit(object) {
 // for a "looks" layer, [{key, url, group, record}] with ``url`` the address of its GLB). Returns the view, or throws
 // when the browser has no WebGL.
 export async function createView(container, models) {
-  const renderer = new THREE.WebGLRenderer({antialias: true});
+  const renderer = new THREE.WebGLRenderer({antialias: true, stencil: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0xdfe3e6);
   container.append(renderer.domElement);
@@ -414,9 +444,14 @@ export async function createView(container, models) {
     gltfLoader().loadAsync(look.data.url).then((gltf) => {
       gltf.scene.rotation.x = Math.PI / 2; // Y up of glTF to the Z up of the site
       unlit(gltf.scene);
+      const meshes = [];
       gltf.scene.traverse((object) => {
-        if (object.isMesh) object.userData.look = look.data.key;
+        if (object.isMesh) meshes.push(object);
       });
+      for (const mesh of meshes) {
+        mesh.userData.look = look.data.key;
+        again(mesh, lookMaterial, 0.5);
+      }
       look.object = gltf.scene;
       look.bytes = textureBytes(gltf.scene);
       look.outlines = [];
@@ -634,7 +669,7 @@ export async function createView(container, models) {
     look.outlines = [];
     if (!on) return;
     look.object.traverse((object) => {
-      if (!object.isMesh) return;
+      if (!object.isMesh || object.userData.twin) return;
       const line = new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry, 30), edgeMaterial);
       line.renderOrder = 2;
       object.add(line);
@@ -658,7 +693,7 @@ export async function createView(container, models) {
       if (!m.volumes) continue;
       for (const v of m.volumes.values()) {
         const on = items.includes(v);
-        v.mesh.material.opacity = on ? SELECTED_OPACITY : restingOpacity(v.data);
+        v.mesh.material.opacity = v.twin.material.opacity = on ? SELECTED_OPACITY : restingOpacity(v.data);
         if (on && !v.outline) {
           v.outline = new THREE.LineSegments(new THREE.EdgesGeometry(v.mesh.geometry, 30), edgeMaterial);
           v.outline.renderOrder = 2;
