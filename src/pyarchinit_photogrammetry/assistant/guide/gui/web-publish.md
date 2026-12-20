@@ -264,7 +264,8 @@ names of the fields are in the languages of the page, the values as written in t
 unit that the site has is a button: it selects that unit (on the plan its polygons drawn over and in view, in the 3D
 view its volume marked) and opens its record; a relation toward a unit the site does not have stays plain text. A
 unit with no record says *No record for this unit*. The 3D view gets the layer **Unit volumes**: a translucent solid
-for each unit, the selected one more opaque with its edges, and a legend; a click on a volume gives the same record,
+for each unit, the selected one more opaque with its edges, and their list, where each can be hidden
+([below](#taking-a-reconstruction-apart)); a click on a volume gives the same record,
 also when the volume lies behind the model. While measuring (*Distance*, *Area*) a click takes the nearest surface,
 the model or a volume, so that a volume under the ground does not change the measure. A chunk with volumes and no
 model gets a 3D view with the volumes alone.
@@ -338,7 +339,9 @@ out and said in the notes of the build. In a local frame the volumes join the ch
 the model and the cloud), so a chunk with volumes alone does not publish their true heights. No file path, no
 internal id and not the `sito` written with a volume go to the site. Colours: those of the program, unless a plugin
 groups the units (for instance the epochs of the blender-em plugin, [plugins](../plugins.md#on-the-web-site-of-a-survey)):
-then the legend has a switch for each group, the volumes in no group in a last group *No group*.
+then the list has a box for each group that has volumes, the volumes in no group in a last group *No group*. A measured
+unit made of pieces apart on the ground (the walls of one masonry unit, 5 cm apart at least) is published in its pieces,
+the largest first: no new unit numbers, nothing changes in the project.
 
 ![The 3D view of the published site: the unit volumes grouped by epoch (blender-em plugin), the model hidden, a selected volume with its record](../img/gui/web-site-volumes.png)
 
@@ -379,7 +382,8 @@ modelled in Blender, the **paradata** that tell what a hypothesis rests on, and 
   or **Both**; the box **Volumes** shows every hypothesis as its translucent volume instead of its look; **Phases**:
   *all*, or *one at a time* with the list of the phases - the volumes, the looks and the unit polygons of the other
   phases hidden, those in no phase kept. The phases are the groups of the volumes (the epochs of the blender-em
-  plugin): they are there also on a site without looks.
+  plugin): they are there also on a site without looks. Each element can be hidden alone
+  ([below](#taking-a-reconstruction-apart)).
 
 **The box Paradata and attachments** in step 1 of the pane, under **Unit records from PyArchInit**: it can be
 ticked only with the records ticked and PyArchInit connected (its tooltip says why when it cannot). Ticking the
@@ -510,6 +514,36 @@ classes go through the same cleaning as every text of the site (no path of the c
 From the command line: `ppg web rasters PROJECT.ppg` lists the names (`*` marks those a plugin asks to publish),
 `ppg web build PROJECT.ppg SITE --raster NAME` (repeatable) publishes them.
 
+## Taking a reconstruction apart
+
+In the 3D tab the visitor can lift the roof off, open a wall, leave the stair alone. The list of the layers has the
+**Elements** (*Unit volumes* on a site without hypotheses): each is the volume of a unit together with its look.
+
+- **The boxes.** Each element has a box that shows or hides it, whatever the mode (**Remains**, **Reconstruction**,
+  **Both**) and with the box **Volumes** too. What is hidden is not clicked nor measured, and its look leaves the memory of
+  the device.
+- **The groups**: *Remains* and *Hypotheses* - the phases, when a plugin groups the units - and in them the families a
+  plugin gives (*Walls*, *Roofs*...). The box of a group hides or shows all of it, with a dash when only a part is
+  hidden; a press on its name folds or opens it. With more than eight elements the groups are folded at first. The list
+  has the elements of the mode and of the phase shown, in the order of their numbers.
+- **The pieces** of a unit, when it is in separate pieces (*3 parts*, at the end of its row): each has a box.
+- **From the model**: a click on an element - or on its name in the list - marks it, and over the model appear its name,
+  **Hide** and **Only this** (all the others hidden; the model and the cloud keep their own box). The same buttons are
+  over its record.
+- **The way back**: as long as something is hidden, the model says how much (*3 hidden*) beside **Show all**. The plan
+  does not draw the look of a hidden element either, and says the same over its list.
+
+![The 3D view of a published site, an invented house: the roof and a wall hidden in the list of the elements, the stair marked, Hide, Only this and Show all over the model](../img/gui/web-site-parts.png)
+
+The choices are kept in the browser of who looks, for that site, like the opacity of the layers; **Show all** forgets
+them.
+
+**What an element is called**: its type and number, then what it is (*USVs 5 - Roof*): the stratigraphic definition of
+its record (without one, the interpretative one); for a unit without a record, the title a plugin gives
+([plugins](../plugins.md#on-the-web-site-of-a-survey)), else the attribute `nome` of its polygon when the units of the
+plan are published. Without any of these, the number alone. A name is published as it is written, as the texts of the
+records are. So that a wall, a roof or a stair can be hidden alone, give each its own proxy (its own `USVs`).
+
 ## Opacity and style of the layers on the page
 
 Every layer of the plan - the orthophoto, the shaded relief, the other rasters, the stratigraphic units, the traces of
@@ -526,7 +560,7 @@ another layer, closes it):
 - **Reset** brings the layer (or group) back to the looks of the site.
 
 In the 3D tab the model and the point cloud have the same button with the opacity alone; the unit volumes keep their
-own (lighter when not chosen). A layer, a group or a model at 0 % answers no click, and a group at 0 %
+own (lighter when not chosen), and are hidden one by one ([above](#taking-a-reconstruction-apart)). A layer, a group or a model at 0 % answers no click, and a group at 0 %
 loses its labels too.
 
 The choices belong to whoever looks: the page keeps them in that browser, for that site (they survive a reload and a

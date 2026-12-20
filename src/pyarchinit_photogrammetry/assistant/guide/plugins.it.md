@@ -389,6 +389,22 @@ volumi vengono ignorati. Nomi e titoli sono puliti come ogni testo, e niente di 
 colorano solo i volumi: i poligoni della pianta tengono il loro stile. Il plugin blender-em lo usa per le epoche del
 suo `em.json`.
 
+**Nomi delle unità** (`site_hook` 4). Un contributo del tipo `"unit_names"` dice come si chiamano le unità nell'elenco
+degli elementi della vista 3D ([Scomporre una ricostruzione](gui/web-publish.it.md#scomporre-una-ricostruzione)):
+
+```python
+{"kind": "unit_names", "id": "em",
+ "units": [{"tipo": "USVs", "us": "5", "area": "1", "title": {"it": "Tetto", "en": "Roof"}},
+           {"tipo": "USVs", "us": "1", "title": {"it": "Muro sud", "en": "South wall"},
+            "family": {"it": "Muri", "en": "Walls"}}]}
+```
+
+Le unità si nominano come nei gruppi. `title`: che cosa è l'unità, in poche parole (80 caratteri al massimo), usato
+quando l'unità non ha una definizione in una scheda di PyArchInit. `family` (facoltativo): il suo genere, o l'unità che
+completa; gli elementi di una famiglia stanno insieme nell'elenco, con una casella per tutti. Tutti e due sono un testo
+o un testo per lingua, pulito come ogni testo e pubblicato com'è scritto: mai il nome di una persona. Vanno in
+`proxies.json`.
+
 Un programma più vecchio non conosce questo tipo e lascia fuori il contributo con una nota, quindi un plugin che può
 girarci lo dà solo quando l'aggancio lo dice:
 
@@ -536,7 +552,8 @@ ora 1): un programma con un'API più vecchia rifiuta il plugin con un messaggio.
 versione più vecchia del programma con cui un plugin funziona (`min_app`): un plugin che usa i metodi
 indicati "dalla 1.3.2" chiede `min_app` 1.3.2, uno che usa `on_refresh` 1.3.3, uno che usa quelli "dalla 1.3.4"
 1.3.4, `add_rasters` e `rasters` 1.4.0, `add_units` 1.5.0, `orient`, `on_transform_changed` e `free_drawings` 1.7.2, `add_rail_group` e `add_action` dopo `activate` 1.7.4, `add_site_contributions` 1.10.0 (la 1.7.3 e le
-precedenti ignorano un'azione aggiunta dopo), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` e `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (US della pianta mentre è mostrato un prospetto: sono disegnate quando si torna alla pianta) e `supports(feature)` 1.10.1, i contributi al sito del tipo `unit_groups` (`site_hook` 3) 2.1.0, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (togliere un prospetto toglie i disegni tenuti con lui), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); con un programma precedente `getattr(context, "supports", None)` è None. I plugin scritti prima della 1.3.4 mettono il loro pannello fra le schede della
+precedenti ignorano un'azione aggiunta dopo), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` e `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (US della pianta mentre è mostrato un prospetto: sono disegnate quando si torna alla pianta) e `supports(feature)` 1.10.1, i contributi al sito del tipo `unit_groups` (`site_hook` 3) 2.1.0 e
+`unit_names` (`site_hook` 4) dopo la 2.5.1, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (togliere un prospetto toglie i disegni tenuti con lui), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); con un programma precedente `getattr(context, "supports", None)` è None. I plugin scritti prima della 1.3.4 mettono il loro pannello fra le schede della
 finestra con `window.left_tabs.addTab(pane, icon, title)`, lo mostrano con
 `window.left_tabs.setCurrentWidget(pane)` seguito da `window.d_work.show()` e `window.d_work.raise_()`,
 e lo tolgono con `removeTab(indexOf(pane))`: dalla 1.3.4 ogni pannello è un dock a sé, e queste

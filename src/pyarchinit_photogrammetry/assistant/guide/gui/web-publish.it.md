@@ -274,8 +274,8 @@ vuoti non si vedono; i nomi dei campi sono nelle lingue della pagina, i valori c
 rapporto verso un'unità che il sito contiene è un pulsante: seleziona quell'unità (sulla pianta i suoi poligoni
 evidenziati e inquadrati, nella vista 3D il suo volume segnato) e apre la sua scheda; un rapporto verso un'unità che
 il sito non ha resta testo. Un'unità senza scheda dice *Nessuna scheda per questa unità.* La vista 3D ha il livello
-**Volumi delle US**: un solido trasparente per ogni unità, quello selezionato più opaco e con i suoi spigoli, e una
-legenda; un clic su un volume dà la stessa scheda, anche quando il volume sta dietro il modello. Mentre si misura
+**Volumi delle US**: un solido trasparente per ogni unità, quello selezionato più opaco e con i suoi spigoli, e il
+loro elenco, dove ognuno si può nascondere ([sotto](#scomporre-una-ricostruzione)); un clic su un volume dà la stessa scheda, anche quando il volume sta dietro il modello. Mentre si misura
 (*Distanza*, *Area*) un clic prende la superficie più vicina, il modello o un volume, così un volume sotto il terreno
 non cambia la misura. Un chunk con i volumi e senza modello ha una vista 3D con i soli volumi.
 
@@ -352,8 +352,9 @@ costruzione. In un sistema locale i volumi entrano nella catena che fissa la bas
 modello e la nuvola), così un chunk con i soli volumi non pubblica le loro quote vere. Nessun percorso di file, nessun
 id interno e non il `sito` scritto con un volume vanno nel sito. Colori: quelli del programma, a meno che un plugin
 raggruppi le unità (per esempio le epoche del plugin blender-em, [plugin](../plugins.it.md#nel-sito-web-di-un-rilievo)):
-allora la legenda ha un interruttore per ogni gruppo, e i volumi che non sono in nessun gruppo stanno in un ultimo
-gruppo *Senza gruppo*.
+allora l'elenco ha una casella per ogni gruppo che ha volumi, e i volumi che non sono in nessun gruppo stanno in un
+ultimo gruppo *Senza gruppo*. Un'unità misurata fatta di pezzi staccati a terra (i muri di una sola unità muraria,
+distanti almeno 5 cm) è pubblicata nei suoi pezzi, dal più grande: nessun nuovo numero di US, niente cambia nel progetto.
 
 ![La vista 3D del sito pubblicato: i volumi delle US raggruppati per epoca (plugin blender-em), il modello nascosto, un volume selezionato con la sua scheda](../img/gui/web-site-volumes.png)
 
@@ -394,7 +395,8 @@ fotografie, i disegni e i documenti che PyArchInit collega a un'unità), con la 
   nascosti) o **Entrambi**; la casella **Volumi** mostra ogni ipotesi come il suo volume trasparente invece del suo
   aspetto; **Fasi**: *tutte*, o *una alla volta* con l'elenco delle fasi - i volumi, gli aspetti e i poligoni delle
   unità delle altre fasi nascosti, quelli senza fase tenuti. Le fasi sono i gruppi dei volumi (le epoche del plugin
-  blender-em): ci sono anche in un sito senza aspetti.
+  blender-em): ci sono anche in un sito senza aspetti. Ogni elemento si può nascondere da solo
+  ([sotto](#scomporre-una-ricostruzione)).
 
 **La casella Paradati e allegati** nel passo 1 del pannello, sotto **Schede US da PyArchInit**: si può spuntare solo
 con le schede spuntate e PyArchInit collegato (il suo suggerimento dice perché quando non si può). Spuntare le schede
@@ -528,6 +530,36 @@ la stessa pulizia di ogni testo del sito (nessun percorso del computer).
 Dalla riga di comando: `ppg web rasters PROGETTO.ppg` elenca i nomi (`*` indica quelli che un plugin chiede di
 pubblicare), `ppg web build PROGETTO.ppg SITO --raster NOME` (ripetibile) li pubblica.
 
+## Scomporre una ricostruzione
+
+Nella scheda 3D chi visita può togliere il tetto, aprire un muro, lasciare la sola scala. L'elenco dei livelli ha gli
+**Elementi** (*Volumi delle US* in un sito senza ipotesi): ognuno è il volume di un'unità insieme al suo aspetto.
+
+- **Le caselle.** Ogni elemento ha una casella che lo mostra o lo nasconde, in ogni modo (**Resti**, **Ricostruzione**,
+  **Entrambi**) e anche con la casella **Volumi**. Quello che è nascosto non risponde ai clic né alle misure, e il suo
+  aspetto lascia la memoria del dispositivo.
+- **I gruppi**: *Resti* e *Ipotesi* - le fasi, quando un plugin raggruppa le unità - e dentro le famiglie date da un
+  plugin (*Muri*, *Tetti*...). La casella di un gruppo lo nasconde o lo mostra tutto, con un trattino quando solo una
+  parte è nascosta; toccando il suo nome si chiude o si apre. Con più di otto elementi i gruppi all'inizio sono chiusi.
+  L'elenco ha gli elementi del modo e della fase mostrati, nell'ordine dei loro numeri.
+- **I pezzi** di un'unità, quando è in pezzi separati (*3 parti*, alla fine della sua riga): ognuno ha la sua casella.
+- **Dal modello**: un clic su un elemento - o sul suo nome nell'elenco - lo segna, e sopra il modello compaiono il suo
+  nome, **Nascondi** e **Solo questo** (tutti gli altri nascosti; il modello e la nuvola tengono la loro casella). Gli
+  stessi pulsanti sono sopra la sua scheda.
+- **Il ritorno**: finché qualcosa è nascosto, il modello dice quanto (*3 nascosti*) accanto a **Mostra tutto**. Anche la
+  pianta non disegna l'aspetto di un elemento nascosto, e dice lo stesso sopra il suo elenco.
+
+![La vista 3D di un sito pubblicato, una casa inventata: il tetto e un muro nascosti nell'elenco degli elementi, la scala segnata, Nascondi, Solo questo e Mostra tutto sopra il modello](../img/gui/web-site-parts.it.png)
+
+Le scelte restano nel browser di chi guarda, per quel sito, come l'opacità dei livelli; **Mostra tutto** le dimentica.
+
+**Come si chiama un elemento**: il tipo e il numero, poi che cosa è (*USVs 5 - Tetto*): la definizione stratigrafica
+della sua scheda (senza, quella interpretativa); per un'unità senza scheda il titolo dato da un plugin
+([plugin](../plugins.it.md#nel-sito-web-di-un-rilievo)), altrimenti l'attributo `nome` del suo poligono quando le unità
+della pianta sono pubblicate. Senza nessuno di questi, il solo numero. Un nome è pubblicato com'è scritto, come i testi
+delle schede. Perché un muro, un tetto o una scala si possano nascondere da soli, dare a ognuno il suo proxy (la sua
+`USVs`).
+
 ## Opacità e stile dei livelli nella pagina
 
 Ogni livello della pianta - l'ortofoto, il rilievo ombreggiato, gli altri raster, le unità stratigrafiche, le tracce
@@ -544,7 +576,7 @@ un altro livello, lo chiude):
 - **Ripristina** riporta il livello (o il gruppo) all'aspetto del sito.
 
 Nella scheda 3D il modello e la nuvola di punti hanno lo stesso pulsante con la sola opacità; i volumi delle US tengono
-la loro (più chiara quando non sono scelti). Un livello, un gruppo o un modello a 0 % non risponde ai clic, e
+la loro (più chiara quando non sono scelti) e si nascondono uno per uno ([sopra](#scomporre-una-ricostruzione)). Un livello, un gruppo o un modello a 0 % non risponde ai clic, e
 un gruppo a 0 % perde anche le etichette.
 
 Le scelte sono di chi guarda: la pagina le tiene in quel browser, per quel sito (restano dopo un ricaricamento e una
