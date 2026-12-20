@@ -773,7 +773,8 @@ class SitePageDialog(QDialog):
                 src = site_page.image_folder(self.document) / name
                 if src.is_file() and not src.is_symlink():
                     shutil.copyfile(src, self._images / name)
-            notes = site.preview_page(self.document, folder, page, self._images, self.options, built=self.built)
+            notes = site.preview_page(self.document, folder, page, self._images, self.options, built=self.built,
+                                      keep=self.work / "pictures")  # those of the 3D take seconds to draw
             if self.server is None:
                 self.server = site.Preview(folder).start()
         except Exception as exc:  # noqa: BLE001 - said: the window and what was typed stay

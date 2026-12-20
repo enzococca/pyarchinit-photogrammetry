@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import logging
+import os
 import re
 import shutil
 import uuid
@@ -500,18 +502,27 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
 
 # ---------------------------------------------------------------------------------------------- the default pictures
 def _reduced(raster: Path, out: Path, paper: str) -> Path:
-    """The orthophoto ``raster`` of a site as a picture of a card, its empty parts in the colour ``paper``."""
+    """The orthophoto ``raster`` of a site as a picture of a card, its empty parts in the colour ``paper``; the empty
+    edges and the stray patches left out (:func:`.site._bulk`), or a small survey in a large raster would be a spot."""
     import numpy as np
     import rasterio
     from PIL import Image
     from rasterio.enums import Resampling
+    from rasterio.windows import Window
+
+    from .site import _bulk
 
     with rasterio.open(raster) as src:
-        scale = min(1.0, SIDES["card"] / max(src.width, src.height))
-        shape = max(1, round(src.height * scale)), max(1, round(src.width * scale))
-        rgb = src.read([1, 2, 3], out_shape=(3, *shape), resampling=Resampling.average)
-        alpha = src.read(4, out_shape=shape, resampling=Resampling.average) if src.count >= 4 \
-            else src.dataset_mask(out_shape=shape)
+        shrink = max(1.0, max(src.width, src.height) / 1024)
+        small = max(1, round(src.height / shrink)), max(1, round(src.width / shrink))
+        r0, r1, c0, c1 = _bulk(src.dataset_mask(out_shape=small) > 0) or (0, small[0], 0, small[1])
+        dy, dx = src.height / small[0], src.width / small[1]
+        window = Window(c0 * dx, r0 * dy, (c1 - c0) * dx, (r1 - r0) * dy)
+        scale = min(1.0, SIDES["card"] / max(window.width, window.height))
+        shape = max(1, round(window.height * scale)), max(1, round(window.width * scale))
+        rgb = src.read([1, 2, 3], window=window, out_shape=(3, *shape), resampling=Resampling.average)
+        alpha = src.read(4, window=window, out_shape=shape, resampling=Resampling.average) if src.count >= 4 \
+            else src.dataset_mask(window=window, out_shape=shape)
     picture = Image.new("RGB", shape[::-1], paper)
     picture.paste(Image.fromarray(np.moveaxis(rgb, 0, -1)), mask=Image.fromarray(alpha))
     picture.save(out)
@@ -520,26 +531,67 @@ def _reduced(raster: Path, out: Path, paper: str) -> Path:
 
 def default_pictures(site: Path, page: dict, manifest: dict, where: Path) -> dict[str, Path]:
     """``{section: picture}`` made in the folder ``where`` for the cards ``page`` has no picture for, from what is in
-    the site ``site`` already: the orthophoto for the map, the first elevation or section with an image for the
-    sections, of the latest survey: by the date the page shows (:func:`shown_date`), else by that of the chunk, which is
-    then for this alone. The chunks of ``manifest`` carry their ``key`` and their ``date``, as in :func:`write_page`.
-    None for the 3D and the reconstructions: no file shows them."""
+    the site ``site`` already: the orthophoto, else the shaded relief, for the map; the first elevation or section with
+    an image for the sections; a view of the model, else of the cloud, else of the volumes for the 3D, and of the model
+    with the looks for the reconstructions (:func:`.site_view.draw`); of the latest survey: by the date the page shows
+    (:func:`shown_date`), else by that of the chunk, which is then for this alone. One made before in ``where`` from the
+    same files is taken as it is. The chunks of ``manifest`` carry their ``key`` and their ``date``, as in
+    :func:`write_page`.
+    None for what the site does not have yet or cannot be drawn; no view in 3D while a model or a cloud is still to come
+    (a layer without ``url``: they are written last, and the pictures made again)."""
+    from . import site_view
+
     page, out = normalise(page), {}
     found: dict[str, str] = {}
+    scenes: dict[str, list[dict]] = {}
 
     def when(chunk: dict) -> str:
         return shown_date(page["surveys"].get(str(chunk.get("key", "")), {}), chunk.get("date")) or \
             str(chunk.get("date") or "")
 
     for chunk in sorted(manifest.get("chunks") or [], key=when, reverse=True):
-        rasters = [("plan", x.get("url")) for x in chunk.get("layers") or [] if x.get("id") == "ortho"]
+        layers = {x.get("id"): x for x in chunk.get("layers") or [] if x.get("url")}
+        rasters = [("plan", layers[k]["url"]) for k in ("ortho", "hillshade") if k in layers]
         rasters += [("sections", (x.get("ortho") or {}).get("url")) for x in chunk.get("sections") or []]
         for section, url in rasters:
             if url:
                 found.setdefault(section, url)
+        solid = next((layers[k] for k in ("model", "cloud", "volumes") if k in layers), None)
+        if solid is not None:
+            scenes.setdefault("3d", [solid])
+        if "looks" in layers:
+            scenes.setdefault("looks", [layers[k] for k in ("model", "looks") if k in layers])
+    if any(x.get("id") in ("model", "cloud") and not x.get("url")
+           for chunk in manifest.get("chunks") or [] for x in chunk.get("layers") or []):
+        scenes = {}
+    paper = _COLOURS[page["theme"]]["paper"]
+
+    def made(section: str, layers: list[dict], draw) -> Path | None:
+        """The picture that ``draw(path)`` makes, or the one already there: its name says from what it was made."""
+        files = [site / "site.json", *(site / x["url"] for x in layers)]
+        stamps = [(p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else None for p in files]
+        source = json.dumps([str(site), paper, [[x["url"], x.get("origin")] for x in layers], stamps])
+        path = where / f"{section}-{hashlib.sha256(source.encode()).hexdigest()[:16]}.png"
+        if not path.exists():
+            new = draw(where / f"{section}-new.png")  # one left half written is never taken
+            if new is None:
+                return None
+            os.replace(new, path)
+        return path
+
     for section, url in found.items():
         if not page["cards"].get(section):
-            out[section] = _reduced(site / url, where / f"{section}.png", _COLOURS[page["theme"]]["paper"])
+            out[section] = made(section, [{"url": url}], lambda to, url=url: _reduced(site / url, to, paper))
+    for section, layers in scenes.items():
+        if page["cards"].get(section):
+            continue
+        try:
+            picture = made(section, layers, lambda to, layers=layers: site_view.draw(site, layers, to, paper))
+        except Exception as exc:  # noqa: BLE001 - a card without its picture never takes the site down
+            log.warning("no picture for the card %s: %s", section, exc)
+            continue
+        if picture is not None:
+            out[section] = picture
     return out
 
 

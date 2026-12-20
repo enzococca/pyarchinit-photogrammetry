@@ -661,6 +661,22 @@ def test_the_preview_shows_what_is_in_the_window(make, doc, said, tmp_path, aske
         _get(url, "/")
 
 
+def test_the_preview_keeps_the_pictures_between_presses(make, doc, said, monkeypatch):
+    from pyarchinit_photogrammetry.io import site
+
+    kept, preview = [], site.preview_page
+
+    def counted(*a, **kw):
+        kept.append(kw.get("keep"))
+        return preview(*a, **kw)
+
+    monkeypatch.setattr(site, "preview_page", counted)
+    dlg = make(doc)
+    dlg.b_preview.click()
+    dlg.b_preview.click()
+    assert len(kept) == 2 and kept[0] == kept[1] and dlg.work in kept[0].parents  # gone with the window
+
+
 def test_the_preview_says_what_is_left_out(make, doc, tmp_path):
     page = doc.meta[KEY] = _full(doc, tmp_path)
     (site_page.image_folder(doc) / page["hero"]).unlink()
