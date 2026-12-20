@@ -125,3 +125,227 @@ def test_unit_names_that_are_not_a_list_are_left_out(tmp_path):
         site_plugins.unregister(entry)
     notes = json.loads(path.read_text(encoding="utf-8"))["build"]["notes"]
     assert any("unit names em: 'units' is not a list" in n for n in notes), notes
+
+
+# ------------------------------------------------------------------------------------------------ the page
+def _parts_document(tmp_path):
+    """Two measured units - US 12, and USM 20 in two pieces - and hypotheses USVs 2, 5 (with a look) and 10, each apart
+    from the others."""
+    from test_site_reconstructions import _give_look
+
+    doc = _volumes_document(tmp_path / "progetto")
+    ch = doc.chunk
+    _add(ch, 20, _joined(_wall(1006, 5000, 1010, 5001), _wall(1006, 5004, 1008, 5005)), "USM")
+    for us in (10, 5, 2):
+        _add(ch, us, _wall(1000 + us, 5008, 1001 + us, 5009), "USVs")
+    del ch.meta["proxies"][1]  # US 14
+    _give_look(ch, next(e for e in ch.meta["proxies"] if e["us"] == "5"))
+    doc.save()
+    return doc
+
+
+NAMES = {"12": "Strato", "20": "Muri", "2": "Architrave", "5": "Tetto", "10": "Scala"}
+ROWS = [_row(us, {"12": "US", "20": "USM"}.get(us, "USVs"), d_stratigrafica=name) for us, name in NAMES.items()]
+
+
+def _open(browser, url):
+    browser.call("Page.navigate", {"url": url})
+    browser.wait("window.ppgSite && ppgSite.state.view3d && ppgSite.state.view3d.ready()"
+                 " && ['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+
+
+def _press(browser, selector):
+    """A real click in the middle of the element: it must be there to be pressed, with nothing over it."""
+    x, y = browser.js(f"""(() => {{ const e = document.querySelector({selector!r}); e.scrollIntoView({{block: 'center'}});
+      const r = e.getBoundingClientRect(); const at = [r.left + r.width / 2, r.top + r.height / 2];
+      const top = document.elementFromPoint(...at);
+      if (!e.contains(top) && !(top && top.contains(e))) throw new Error('covered: ' + {selector!r});
+      return at; }})()""")
+    browser.click(x, y)
+
+
+ROWS_SHOWN = "[...document.querySelectorAll('#layers .part-name')].map((b) => b.firstElementChild.className === 'swatch'" \
+             " ? b.children[1].textContent : b.children[0].textContent)"
+SHOWN = "(({looks, volumes}) => [...looks, ...volumes].sort())(ppgSite.state.view3d.visibleKeys())"
+BOX = "((b) => b.indeterminate ? 'some' : b.checked)(document.querySelector('#layers {} input'))"
+PICK = ("((p) => p && p.volume ? p.volume.id : null)"
+        "(ppgSite.state.view3d.pick(...ppgSite.state.view3d.project({}, {}, {})))")
+
+
+def test_the_elements_one_by_one_in_the_page(tmp_path):
+    """The list of the 3D view names every element, in the order of the numbers, the remains and the hypotheses apart;
+    a box hides its volume and its look, which no click and no measure finds any more and which leave the memory; the
+    box of a group has three states; a piece of a unit is hidden alone; an element clicked on the model has Hide and
+    Only this; what is hidden is said over the model with the way back; it lasts through a reload, and the language."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc = _parts_document(tmp_path)
+    site = doc.export_site(tmp_path / "site", products=("proxies", "looks"), unit_records=ROWS).parent
+    every = ["US12", "USM20", "USVs10", "USVs2", "USVs5"]
+    look = "ppgSite.state.view3d.models.find((m) => m.looks).looks.get('USVs5')"
+    bar = "document.querySelector('.part-bar').innerText.replace(/\\s+/g, ' ').trim()"
+    with _serving(site) as port:
+        browser = Browser(executable, tmp_path / "profilo", size=(1180, 820))
+        url = f"http://127.0.0.1:{port}/?view=3d&lang=it"
+        try:
+            _open(browser, url)
+            assert browser.js(ROWS_SHOWN) == [
+                "Resti", "US 12 - Strato", "USM 20 - Muri",
+                "Ipotesi", "USVs 2 - Architrave", "USVs 5 - Tetto", "USVs 10 - Scala"]
+            assert browser.js(SHOWN) == every
+            assert browser.js("document.querySelector('.part-bar').hidden") is True
+            # the roof: its look, seen and clicked before, then neither
+            roof = "5.5, 8.5, 1.0"
+            x, y, z = browser.js("(() => { const b = " + look + ".object; const v = ppgSite.state.view3d;"
+                                 " const c = v.controls.target.clone(); b.updateWorldMatrix(true, true);"
+                                 " b.traverse((o) => { if (o.isMesh && !o.userData.twin) { o.geometry.computeBoundingBox();"
+                                 " o.geometry.boundingBox.getCenter(c); c.applyMatrix4(o.matrixWorld); } });"
+                                 " return [c.x + v.centre.x, c.y + v.centre.y, c.z + v.centre.z]; })()")
+            assert browser.js(PICK.format(x, y, z)) == "USVs5", roof
+            card = "ppgSite.state.view3d.renderer.info.memory.textures"
+            browser.wait(f"{card} > 0", 10)
+            _press(browser, "#layers [data-volume=USVs5] input")
+            assert browser.js(SHOWN) == ["US12", "USM20", "USVs10", "USVs2"]
+            assert browser.js(PICK.format(x, y, z)) is None
+            browser.wait(f"{card} === 0", 10)
+            assert browser.js(bar) == "1 nascosto Mostra tutto"
+            group = '[data-group="#hypotheses"]'
+            assert browser.js(BOX.format(group)) == "some" and browser.js(BOX.format("[data-layer=volumes]")) == "some"
+            # nor as its volume, nor alone in the reconstruction
+            browser.js("document.querySelector('#layers [data-volumes-only]').click()")
+            assert browser.js(SHOWN) == ["US12", "USM20", "USVs10", "USVs2"]
+            browser.js("document.querySelector('#layers [data-volumes-only]').click()")
+            browser.js("ppgSite.setMode('reconstruction')")
+            assert browser.js(SHOWN) == ["USVs10", "USVs2"]
+            assert browser.js(ROWS_SHOWN) == ["USVs 2 - Architrave", "USVs 5 - Tetto", "USVs 10 - Scala"]
+            browser.js("ppgSite.setMode('remains')")
+            assert browser.js(SHOWN) == ["US12", "USM20"]
+            assert browser.js("document.querySelector('.part-bar').hidden") is True  # nothing of these is hidden
+            browser.js("ppgSite.setMode('both')")
+            # a group half hidden: shown whole first, then hidden whole
+            _press(browser, f"#layers {group} input")
+            assert browser.js(SHOWN) == every and browser.js(BOX.format(group)) is True
+            _press(browser, f"#layers {group} input")
+            assert browser.js(SHOWN) == ["US12", "USM20"] and browser.js(BOX.format(group)) is False
+            assert browser.js(bar) == "3 nascosti Mostra tutto"
+            _press(browser, ".part-bar [data-part=all]")
+            assert browser.js(SHOWN) == every and browser.js("document.querySelector('.part-bar').hidden") is True
+
+            # on the model: the second wall of USM 20, hidden alone
+            px, py = browser.js("ppgSite.state.view3d.project(...((m) => { m.geometry.computeBoundingBox();"
+                                " const v = ppgSite.state.view3d; const c = v.controls.target.clone();"
+                                " m.geometry.boundingBox.getCenter(c); m.localToWorld(c);"
+                                " return [c.x + v.centre.x, c.y + v.centre.y, c.z + v.centre.z]; })"
+                                "(ppgSite.state.view3d.models.find((m) => m.volumes).volumes.get('USM20#2').mesh))")
+            browser.click(px, py)
+            browser.wait("document.querySelector('#info .record') !== null", 10)
+            assert browser.js(bar) == "USM 20 - Muri, parte 2 Nascondi Solo questo"
+            assert browser.js("document.querySelector('#info .part-buttons').innerText.trim().split(/\\s*\\n\\s*/)") == [
+                "Nascondi", "Solo questo"]
+            _press(browser, ".part-bar [data-part=hide]")
+            browser.wait(f"{bar} === 'USM 20 - Muri, parte 2 Mostra Solo questo 1 nascosto Mostra tutto'", 5)
+            assert browser.js(SHOWN) == every  # its first wall is there
+            assert browser.js("ppgSite.state.view3d.models.find((m) => m.volumes).volumes.get('USM20#2').mesh.visible") \
+                is False
+            assert browser.js(BOX.format("[data-volume=USM20]")) == "some"
+            assert browser.js("document.activeElement.dataset.part") == "hide"  # the keyboard stays where it was
+            # its pieces in the list, folded at first
+            assert browser.js("document.querySelector('#layers [data-piece]')") is None
+            _press(browser, "#layers [data-volume=USM20] .part-fold")
+            assert browser.js(BOX.format('[data-piece="USM20#2"]')) is False
+            assert browser.js("document.querySelector('#layers [data-piece=\"USM20#2\"] .part').className") == "part off on"
+            assert "parte 2 · 2 m²" in browser.js("document.getElementById('layers').innerText")
+
+            # an element chosen in the list, shown alone
+            _press(browser, "#layers [data-volume=USVs10] .part-name")
+            browser.wait("(document.querySelector('#info .record') || {innerText: ''}).innerText.includes('Scala')", 10)
+            assert "X (m)" not in browser.js("document.getElementById('info').innerText")
+            _press(browser, "#info [data-part=only]")
+            assert browser.js(SHOWN) == ["USVs10"]
+            assert browser.js(bar) == "USVs 10 - Scala Nascondi Solo questo 4 nascosti Mostra tutto"
+
+            # kept: the choices are there after a reload, and a look hidden is not even read
+            browser.requests.clear()
+            _open(browser, url)
+            assert browser.js(SHOWN) == ["USVs10"] and browser.js(bar) == "4 nascosti Mostra tutto"
+            assert not [u for u in browser.requests if "/looks/" in u and u.endswith(".glb")]
+            # on the plan too: no picture of the hidden look, and the way back
+            browser.js("ppgSite.setTab('plan')")
+            assert browser.js("document.querySelector('#layers .part-hidden') !== null") is True
+            _press(browser, "#layers .part-hidden button")
+            assert browser.js("ppgSite.state.recon.plan.map((p) => p.layer.getVisible())") == [True]
+            browser.js("ppgSite.setTab('3d')")
+            browser.wait("ppgSite.state.view3d.ready()", 20)
+            assert browser.js(SHOWN) == every
+            assert browser.js("Object.keys(window.localStorage).filter((k) => k.startsWith('ppg-site-looks'))") == []
+
+            browser.js("document.getElementById('language').click()")
+            _press(browser, "#layers [data-volume=USVs2] input")
+            assert browser.js(bar) == "1 hidden Show all"
+            assert browser.js(ROWS_SHOWN)[0] == "Remains"
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()
+
+
+def test_many_elements_for_a_finger(tmp_path):
+    """On a tablet and on a phone: many elements are folded at first; every box and button of them is 40 px high at least
+    and the page is no wider than the screen; the families a plugin gives are hidden in one go; a site built before
+    (no names, no pieces) has its list as well."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc = _volumes_document(tmp_path / "progetto")
+    ch = doc.chunk
+    for us in range(1, 11):
+        _add(ch, us, _wall(1000 + 2 * us, 5010, 1001 + 2 * us, 5011), "USVs")
+    doc.save()
+
+    def names(_chunk):
+        return [{"kind": "unit_names", "id": "em", "units": [
+            {"tipo": "USVs", "us": us, "title": f"Muro {us}" if us < 8 else "Un tetto dal nome lungo, di tegole e coppi",
+             "family": "Muri" if us < 8 else "Tetti"} for us in range(1, 11)]}]
+
+    entry = site_plugins.register(names, owner="em")
+    try:
+        site = doc.export_site(tmp_path / "site", products=("proxies",)).parent
+    finally:
+        site_plugins.unregister(entry)
+    before = doc.export_site(tmp_path / "before", products=("proxies",)).parent
+    small = """[...document.querySelectorAll('#layers .part-check, #layers .parts button, .part-bar button')]
+      .map((e) => e.getBoundingClientRect()).filter((r) => r.height < 40 || r.width < 40).length"""
+    browser = Browser(executable, tmp_path / "profilo", size=(1180, 820))
+    try:
+        browser.call("Emulation.setTouchEmulationEnabled", {"enabled": True})
+        for width, height in ((1180, 820), (390, 844)):
+            browser.call("Emulation.setDeviceMetricsOverride",
+                         {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": True})
+            with _serving(site) as port:
+                _open(browser, f"http://127.0.0.1:{port}/?view=3d&lang=it")
+                assert browser.js("matchMedia('(pointer: coarse)').matches") is True
+                assert browser.js(ROWS_SHOWN) == ["Resti", "Ipotesi"]
+                _press(browser, '#layers [data-group="#hypotheses"] .part-name')
+                assert browser.js(ROWS_SHOWN) == ["Resti", "Ipotesi", "Muri", "Tetti"]
+                _press(browser, '#layers [data-group="#hypotheses/Tetti"] .part-name')
+                _press(browser, '#layers [data-group="#hypotheses/Tetti"] input')
+                assert len(browser.js(SHOWN)) == 9
+                _press(browser, "#layers [data-volume=USVs9] .part-name")
+                browser.wait("document.querySelector('.part-bar [data-part=only]') !== null", 10)
+                assert browser.js(small) == 0
+                assert browser.js("document.documentElement.scrollWidth") <= width
+                assert browser.js("(({left, right, bottom}) => [left >= 0, right <= innerWidth, bottom < innerHeight])"
+                                  "(document.querySelector('.part-bar').getBoundingClientRect())") == [True] * 3
+                _press(browser, ".part-bar [data-part=all]")
+                assert len(browser.js(SHOWN)) == 12
+        with _serving(before) as port:
+            _open(browser, f"http://127.0.0.1:{port}/?view=3d&lang=it")
+            _press(browser, '#layers [data-group="#hypotheses"] .part-name')
+            assert browser.js(ROWS_SHOWN) == ["Resti", "Ipotesi"] + [f"USVs {us}" for us in range(1, 11)]
+        assert not browser.errors, browser.errors
+    finally:
+        browser.close()

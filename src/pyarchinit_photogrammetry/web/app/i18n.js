@@ -41,6 +41,8 @@ export const WORDS = {
     kind_property: 'Proprietà', openWide: 'Apri in grande', close: 'Chiudi',
     remains: 'Resti', reconstruction: 'Ricostruzione', both: 'Entrambi', volumesOnly: 'Volumi',
     phaseAll: 'tutte', phaseOne: 'una alla volta', phases: 'Fasi',
+    elements: 'Elementi', hypotheses: 'Ipotesi', part: 'parte', parts: 'parti', hide: 'Nascondi', show: 'Mostra',
+    onlyThis: 'Solo questo', showAll: 'Mostra tutto', hiddenOne: 'nascosto', hiddenMany: 'nascosti',
   },
   en: {
     layers: 'Layers', measure: 'Measure', distance: 'Distance', area: 'Area', stop: 'Done',
@@ -82,6 +84,8 @@ export const WORDS = {
     kind_property: 'Property', openWide: 'Open wide', close: 'Close',
     remains: 'Remains', reconstruction: 'Reconstruction', both: 'Both', volumesOnly: 'Volumes',
     phaseAll: 'all', phaseOne: 'one at a time', phases: 'Phases',
+    elements: 'Elements', hypotheses: 'Hypotheses', part: 'part', parts: 'parts', hide: 'Hide', show: 'Show',
+    onlyThis: 'Only this', showAll: 'Show all', hiddenOne: 'hidden', hiddenMany: 'hidden',
   },
 };
 

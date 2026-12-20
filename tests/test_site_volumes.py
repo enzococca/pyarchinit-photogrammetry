@@ -581,8 +581,8 @@ def test_volumes_in_the_page(volumes_doc, tmp_path):
 
             legend = browser.js("[...document.querySelectorAll('#layers [data-group]')]"
                                 ".map((r) => [r.dataset.group, r.innerText.trim()])")
-            assert [g for g, _t in legend] == ["fase-1", "fase-2", ""], legend
-            assert "Fase 1" in legend[0][1] and "Senza gruppo" in legend[2][1], legend
+            assert [g for g, _t in legend] == ["fase-1", ""], legend  # fase-2 has no volume here: no row
+            assert "Fase 1" in legend[0][1] and "Senza gruppo" in legend[1][1], legend
             browser.js("document.getElementById('language').click()")
             assert "No group" in browser.js("document.querySelector('#layers [data-group=\"\"]').innerText")
             browser.js("(() => {{ const v = ppgSite.state.view3d; v.onPick(v.pick(...v.project({}, {}, {}))); }})()"

@@ -146,3 +146,39 @@ footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--line); 
 .recon-one { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
 .recon-one .tune-check { margin: 0; }
 .recon select { margin-left: 4px; max-width: 160px; font: inherit; }
+/* the elements of the 3D view, one by one: their boxes in one column, the groups fold */
+.parts ul { list-style: none; margin: 0; padding: 0; }
+.parts > ul { margin-left: 14px; }
+.parts ul ul { margin-left: 12px; padding-left: 6px; border-left: 1px solid var(--line); }
+.part { display: flex; align-items: stretch; min-height: 28px; border-radius: 4px; }
+.part-check { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; cursor: pointer; }
+.part-check input { margin: 0; }
+button.part-name, button.part-fold { display: flex; align-items: center; gap: 6px; border-color: transparent;
+  background: none; padding: 2px 4px; text-align: left; }
+button.part-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+button.part-fold { flex: none; white-space: nowrap; }
+button.folds::after { content: "\25B8\FE0E"; flex: none; width: 14px; font-size: 18px; line-height: 1;
+  text-align: center; color: var(--soft); }
+button.folds[aria-expanded="true"]::after { content: "\25BE\FE0E"; }
+.part.off button.part-name { color: var(--soft); }
+.part.on { background: var(--ground); box-shadow: inset 3px 0 0 var(--mark); }
+.part-buttons { margin: 4px 0; }
+/* on the model: the element marked with its buttons, and what is hidden with the way back */
+.part-bar { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 20px); display: flex; flex-direction: column;
+  align-items: flex-start; gap: 6px; pointer-events: none; }
+.part-bar[hidden] { display: none; }
+.part-marked, .part-hidden { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; max-width: 100%;
+  padding: 5px 6px 5px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .2); pointer-events: auto; }
+#layers .part-hidden { margin: 0 0 8px; box-shadow: none; }
+.part-marked strong { font-weight: 600; overflow-wrap: anywhere; }
+.part-bar .part-buttons { margin: 0; }
+.part-hidden button { border-color: var(--mark); color: var(--mark); }
+#side { overscroll-behavior: contain; }
+@media (pointer: coarse) { /* fingers: 40 px at least */
+  .part { min-height: 40px; }
+  .part-check { width: 40px; }
+  .part-check input, #layers label input { width: 20px; height: 20px; }
+  .part-bar button, .part-buttons button, #layers label.layer, #layers .tune-check { min-height: 40px; }
+  #layers button.tune { width: 40px; height: 40px; }
+}
