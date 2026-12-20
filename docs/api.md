@@ -1909,7 +1909,7 @@ not publish `x1`, `x2`... with no record; `edges`: `[from, to, type]`; `rests_on
 resting on it), their records after those of the units in `records.json` (`records.count` still counts the units),
 and the attachments of every unit with a record and of every paradata node cleaned (`io.site_media.Attachments`) in
 `data/[<n>/]media/<k>.<ext>` (with their thumbnails `<k>-t.jpg` or `.png`) and `media.json` (`{"media": {k: {"type", "file",
-"thumb", "caption", "bytes"}}}`); a record or a node lists its attachments in `media`, and the chunk in `site.json`
+"thumb", "caption", "bytes"}}}`; `type` is `image`, `video`, `pdf` or `file`, the thumbnail of a video 640 pixels wide); a record or a node lists its attachments in `media`, and the chunk in `site.json`
 gains `paradata` and `media` (`url`, `count`, and the `bytes` of the attachments). Active content and images that
 cannot be read are left out, files without a cleaner published as they are. The paradata of a site under an embargo
 in force, or whose store could not be placed or read, are left out; the attachments of its units are not.

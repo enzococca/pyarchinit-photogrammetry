@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -94,6 +95,30 @@ def test_too_many_files_for_pages(tmp_path, monkeypatch):
     assert not p.ok and any("Free plan" in x for x in p.problems)
     p = sp.plan(folder, "scavo", bucket="scavo-dati")  # auto: data to R2, the page fits
     assert p.data == "r2" and p.ok and len(p.pages_files) <= 6
+
+
+def test_videos_go_to_the_bucket(tmp_path):
+    """A video needs a host that answers a range of bytes (Safari): with a bucket the data go there, however small;
+    without one the plan says it. The policy of the page lets it play from the bucket: nothing but ``default-src``
+    speaks of it, so no ``media-src`` may be there that leaves the bucket out."""
+    from pyarchinit_photogrammetry.io.site import _TYPES
+
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 2000, "media/1.mp4": 4000})
+    p = sp.plan(folder, "scavo")
+    assert p.data == "pages" and p.ok and [c for c in p.codes if c[1] == "pages_video"], p.codes
+    assert any("Safari" in w for w in p.warnings)
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    assert p.data == "r2" and "data/media/1.mp4" in {e.path for e in p.r2_files}
+    assert not any("Safari" in w for w in p.warnings)
+    p = sp.plan(fake.make_site(tmp_path / "altro"), "scavo", bucket="scavo-dati")
+    assert p.data == "pages" and not any("Safari" in w for w in p.warnings)
+    page = (Path(sp.__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    out = sp._page_with_origin(page, "https://dati.example.org")
+    policy = out.split('http-equiv="Content-Security-Policy" content="')[1].split('"')[0]
+    parts = {d.split()[0]: d.split()[1:] for d in policy.split(";") if d.strip()}
+    assert "https://dati.example.org" in parts["default-src"] and "media-src" not in parts
+    for ext in sp.VIDEO_TYPES + (".pdf",):
+        assert sp.content_type("data/media/1" + ext) == _TYPES[ext] != "application/octet-stream"
 
 
 def test_a_file_above_what_wrangler_sends_to_r2(tmp_path, monkeypatch):
@@ -806,7 +831,7 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     _write_report(folder)
     p = sp.plan(folder, "scavo")
     assert p.ok and p.records == 2 and p.paradata == 3
-    assert p.attachments == {"image": 2, "pdf": 1, "file": 1}
+    assert p.attachments == {"image": 2, "pdf": 1, "video": 0, "file": 1}
     assert p.uncleaned == [{"type": "docx", "caption": "Relazione", "chunk": "0", "n": 3}]
     assert p.refused == [{"type": "svg", "caption": "Pianta vettoriale", "reason": "active content", "chunk": "0",
                           "n": None},
@@ -840,7 +865,7 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     assert not any("counted" in x for x in pub)  # one chunk
     assert any("records of 2 stratigraphic units" in x for x in pub)  # the unit records alone
     d = p.as_dict()
-    assert d["paradata"] == 3 and d["attachments"] == {"image": 2, "pdf": 1, "file": 1}
+    assert d["paradata"] == 3 and d["attachments"] == {"image": 2, "pdf": 1, "video": 0, "file": 1}
     assert d["held_sites"] == p.held_sites and d["from_copies"] == 3 and d["build_problems"] == p.build_problems
     assert d["licence"] is None and d["paradata_digest"] == p.paradata_digest and d["excluded"] == p.excluded
     json.dumps(d)
@@ -904,7 +929,7 @@ def test_plan_report_malformed_or_partial(tmp_path):
                                                                                           "uncleaned": "x"},
                                              "held": {"until": [1, "2099-01-01"], "sites": "x"}}))
     p = sp.plan(folder, "scavo")
-    assert p.paradata == 0 and p.attachments == {"image": 0, "pdf": 0, "file": 0} and p.uncleaned == []
+    assert p.paradata == 0 and p.attachments == {"image": 0, "pdf": 0, "video": 0, "file": 0} and p.uncleaned == []
     assert p.held == ["2099-01-01"]
     # held without anything published: the embargo is said, no count line
     (folder / REPORT).write_text(json.dumps({"paradata": {"records": 0}, "held": {"sites": ["S"], "until": [],
@@ -1085,3 +1110,69 @@ def test_contacts_are_read_from_the_page(tmp_path, more, contacts):
     (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
     p = sp.plan(folder, "scavo")
     assert p.page_contacts is contacts and p.page_photos == 0 and p.ok
+
+
+@pytest.mark.parametrize("text,again", [
+    ("fetch failed", True), ("read ECONNRESET", True), ("Received a malformed response: 502 Bad Gateway", True),
+    ("The request failed with status code: 503", True), ("Too many requests. [code: 429]", True),
+    ("Authentication error [code: 10000]", False), ("fetch failed: not logged in", False),
+    ("You have exceeded your storage quota (status 503)", False), ("The specified bucket does not exist.", False),
+    ("Wrangler only supports uploading files up to 300 MiB in size", False), ("Something else", False),
+])
+def test_what_is_tried_again(text, again):
+    assert sp.connection_lost(f"✘ [ERROR] {text}") is again
+    # the name of the file says nothing of the failure
+    assert not sp.connection_lost("Creating object data/fetch failed/502 Bad Gateway.glb\n[ERROR] refused",
+                                  "data/fetch failed/502 Bad Gateway.glb")
+
+
+def _three(tmp_path, monkeypatch, waits):
+    monkeypatch.setattr(sp, "RETRY_WAITS", waits)
+    folder = fake.make_site(tmp_path / "sito", data_files={"a.tif": 100, "b.tif": 200, "c.tif": 300})
+    return folder, lambda: sp.plan(folder, "scavo", bucket="scavo-dati", data="r2")
+
+
+def test_a_lost_connection_is_tried_again(tmp_path, wr, monkeypatch):
+    folder, plan = _three(tmp_path, monkeypatch, (0.01, 0.01, 0.01))
+    (wr / "lost").write_text("3")
+    said = []
+    result = sp.publish(plan(), public=True, progress=lambda f, m: said.append(m))
+    assert result.sent == 3 and len([c for c in fake.calls(wr) if c[:3] == ["r2", "object", "put"]]) == 6
+    assert sum("connection lost, trying again" in m for m in said) == 3
+
+
+def test_a_connection_that_does_not_come_back(tmp_path, wr, monkeypatch):
+    """After the last try the message says what is there already; publishing again sends the rest alone."""
+    folder, plan = _three(tmp_path, monkeypatch, (0.01,))
+    real = sp.Wrangler.run
+
+    def run(self, args, *a, **kw):  # the connection goes after the first file
+        if args[:3] == ["r2", "object", "put"] and args[3].endswith("b.tif") and not (wr / "lost").exists():
+            (wr / "lost").write_text("2")
+        return real(self, args, *a, **kw)
+
+    monkeypatch.setattr(sp.Wrangler, "run", run)
+    with pytest.raises(sp.WranglerFailed, match="1 of 3 files are in the bucket already: publishing again goes on"):
+        sp.publish(plan(), public=True)
+    result = sp.publish(plan(), public=True)
+    assert (result.sent, result.unchanged) == (2, 1)
+
+
+def test_what_is_refused_is_not_tried_again(tmp_path, wr, monkeypatch):
+    _folder, plan = _three(tmp_path, monkeypatch, (60.0,))
+    (wr / "lost").write_text("1 Authentication error [code: 10000]")
+    with pytest.raises(sp.WranglerFailed, match="0 of 3 files"):
+        sp.publish(plan(), public=True)
+    assert len([c for c in fake.calls(wr) if c[:3] == ["r2", "object", "put"]]) == 1
+
+
+def test_the_wait_is_cancelled(tmp_path, wr, monkeypatch):
+    from pyarchinit_photogrammetry.core.progress import Cancelled, Progress
+
+    _folder, plan = _three(tmp_path, monkeypatch, (60.0,))
+    (wr / "lost").write_text("9")
+    progress = Progress(lambda f, m: progress.cancel() if "trying again" in m else None)
+    began = time.monotonic()
+    with pytest.raises(Cancelled):
+        sp.publish(plan(), public=True, progress=progress)
+    assert time.monotonic() - began < 30

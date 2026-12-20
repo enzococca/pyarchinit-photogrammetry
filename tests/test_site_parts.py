@@ -380,7 +380,7 @@ def test_the_elements_one_by_one_in_the_page(tmp_path):
     site = doc.export_site(tmp_path / "site", products=("proxies", "looks"), unit_records=ROWS).parent
     every = ["US12", "USM20", "USVs10", "USVs2", "USVs5"]
     look = "ppgSite.state.view3d.models.find((m) => m.looks).looks.get('USVs5')"
-    bar = "document.querySelector('.part-bar').innerText.replace(/\\s+/g, ' ').trim()"
+    bar = "document.querySelector('#view3d .part-bar').innerText.replace(/\\s+/g, ' ').trim()"
     with _serving(site) as port:
         browser = Browser(executable, tmp_path / "profilo", size=(1180, 820))
         url = f"http://127.0.0.1:{port}/?view=3d&lang=it"
@@ -390,7 +390,7 @@ def test_the_elements_one_by_one_in_the_page(tmp_path):
                 "Resti", "US 12 - Strato", "USM 20 - Muri",
                 "Ipotesi", "USVs 2 - Architrave", "USVs 5 - Tetto", "USVs 10 - Scala"]
             assert browser.js(SHOWN) == every
-            assert browser.js("document.querySelector('.part-bar').hidden") is True
+            assert browser.js("document.querySelector('#view3d .part-bar').hidden") is True
             # the roof: its look, seen and clicked before, then neither
             roof = "5.5, 8.5, 1.0"
             x, y, z = browser.js("(() => { const b = " + look + ".object; const v = ppgSite.state.view3d;"
@@ -417,7 +417,7 @@ def test_the_elements_one_by_one_in_the_page(tmp_path):
             assert browser.js(ROWS_SHOWN) == ["USVs 2 - Architrave", "USVs 5 - Tetto", "USVs 10 - Scala"]
             browser.js("ppgSite.setMode('remains')")
             assert browser.js(SHOWN) == ["US12", "USM20"]
-            assert browser.js("document.querySelector('.part-bar').hidden") is True  # nothing of these is hidden
+            assert browser.js("document.querySelector('#view3d .part-bar').hidden") is True  # nothing of these is hidden
             browser.js("ppgSite.setMode('both')")
             # a group half hidden: shown whole first, then hidden whole
             _press(browser, f"#layers {group} input")
@@ -425,8 +425,8 @@ def test_the_elements_one_by_one_in_the_page(tmp_path):
             _press(browser, f"#layers {group} input")
             assert browser.js(SHOWN) == ["US12", "USM20"] and browser.js(BOX.format(group)) is False
             assert browser.js(bar) == "3 nascosti Mostra tutto"
-            _press(browser, ".part-bar [data-part=all]")
-            assert browser.js(SHOWN) == every and browser.js("document.querySelector('.part-bar').hidden") is True
+            _press(browser, "#view3d .part-bar [data-part=all]")
+            assert browser.js(SHOWN) == every and browser.js("document.querySelector('#view3d .part-bar').hidden") is True
 
             # on the model: the second wall of USM 20, hidden alone
             px, py = browser.js("ppgSite.state.view3d.project(...((m) => { m.geometry.computeBoundingBox();"
@@ -439,7 +439,7 @@ def test_the_elements_one_by_one_in_the_page(tmp_path):
             assert browser.js(bar) == "USM 20 - Muri, parte 2 Nascondi Solo questo"
             assert browser.js("document.querySelector('#info .part-buttons').innerText.trim().split(/\\s*\\n\\s*/)") == [
                 "Nascondi", "Solo questo"]
-            _press(browser, ".part-bar [data-part=hide]")
+            _press(browser, "#view3d .part-bar [data-part=hide]")
             browser.wait(f"{bar} === 'USM 20 - Muri, parte 2 Mostra Solo questo 1 nascosto Mostra tutto'", 5)
             assert browser.js(SHOWN) == every  # its first wall is there
             assert browser.js("ppgSite.state.view3d.models.find((m) => m.volumes).volumes.get('USM20#2').mesh.visible") \
@@ -548,7 +548,7 @@ def test_only_what_is_in_view_can_be_shown_alone(tmp_path):
             browser.wait(chosen, 10)
             assert browser.js(only) == 2
             browser.js("ppgSite.setMode('remains')")
-            assert browser.js(only) == 0 and browser.js("document.querySelector('.part-bar').hidden") is True
+            assert browser.js(only) == 0 and browser.js("document.querySelector('#view3d .part-bar').hidden") is True
             browser.js("ppgSite.setMode('both')")
             assert browser.js(only) == 2
             # the phase
@@ -581,7 +581,7 @@ def test_only_what_is_in_view_can_be_shown_alone(tmp_path):
             assert browser.js(f"[...{shown}.hidden].sort()") == ["US12", "USM20#1", "USM20#2", "USVs2"]
             assert browser.js(BOX.format("[data-volume=USM20]")) is False
             browser.js("ppgSite.setMode('remains')")
-            _press(browser, ".part-bar [data-part=all]")
+            _press(browser, "#view3d .part-bar [data-part=all]")
             assert browser.js(f"{kept}.map((look) => look.hidden).filter(Boolean)") == [["USVs2"]]  # of the other mode
             browser.js("ppgSite.setMode('both')")
             assert browser.js("window.document.getElementById('parts-said').textContent") == "1 nascosto"
@@ -682,14 +682,14 @@ def test_the_survey_shows_the_measured_units(tmp_path):
             browser.click(*at)
             browser.wait("document.querySelector('#info .part-buttons button') !== null", 10)
             assert browser.js(SHOWN) == ["USM1", "USVs2"] and browser.js(hides) == [True, True]
-            assert "USM 1, parte 1" in browser.js("document.querySelector('.part-bar').innerText")
+            assert "USM 1, parte 1" in browser.js("document.querySelector('#view3d .part-bar').innerText")
             assert "rilievo" in browser.js("document.querySelector('#info .part-buttons').innerText")
-            _press(browser, ".part-bar [data-part=only]")
+            _press(browser, "#view3d .part-bar [data-part=only]")
             assert browser.js(SHOWN) == ["USM1"]
             assert browser.js("document.querySelector('.part-hidden').innerText").startswith("1 nascosto")
             # all the hypotheses hidden, the remains in view: some of each
             assert browser.js(BOX.format("[data-layer=volumes]")) == "some"
-            _press(browser, ".part-bar [data-part=all]")
+            _press(browser, "#view3d .part-bar [data-part=all]")
             # in Remains the same, and nothing else to hide: no buttons that do nothing
             browser.js("ppgSite.setMode('remains')")
             assert browser.js(SHOWN) == ["USM1"] and browser.js(hides) == []
@@ -705,7 +705,7 @@ def test_the_survey_shows_the_measured_units(tmp_path):
             browser.js("document.querySelector('#layers [data-volumes-only]').click()")
             # hidden before, in the survey now: seen, so clicked, and not counted among the hidden
             assert browser.js(f"{view}.pick(...{centre}('US3')).volume.id") == "US3"
-            assert browser.js("document.querySelector('.part-bar').hidden") is True
+            assert browser.js("document.querySelector('#view3d .part-bar').hidden") is True
             # the survey off, by its box or at 0 %: painted, the choice kept
             _press(browser, "#layers [data-layer=model] input")
             assert browser.js(SHOWN) == ["USM1", "USVs2"] and browser.js(hint) is False
@@ -819,14 +819,14 @@ def test_many_elements_for_a_finger(tmp_path):
                 _press(browser, '#layers [data-group="#hypotheses/Tetti"] input')
                 assert len(browser.js(SHOWN)) == 9
                 _press(browser, "#layers [data-volume=USVs9] .part-name")
-                browser.wait("document.querySelector('.part-bar [data-part=only]') !== null", 10)
+                browser.wait("document.querySelector('#view3d .part-bar [data-part=only]') !== null", 10)
                 assert browser.js(small) == 0
                 assert browser.js("document.documentElement.scrollWidth") <= width
                 assert browser.js("(({left, right, bottom}) => [left >= 0, right <= innerWidth, bottom < innerHeight])"
-                                  "(document.querySelector('.part-bar').getBoundingClientRect())") == [True] * 3
+                                  "(document.querySelector('#view3d .part-bar').getBoundingClientRect())") == [True] * 3
                 if width < 700:  # the name on one line, cut
                     assert browser.js("document.querySelector('.part-marked').getBoundingClientRect().height") < 60
-                _press(browser, ".part-bar [data-part=all]")
+                _press(browser, "#view3d .part-bar [data-part=all]")
                 assert len(browser.js(SHOWN)) == 12
         with _serving(before) as port:
             _open(browser, f"http://127.0.0.1:{port}/?view=3d&lang=it")

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from ..archaeo.proxies import is_virtual
-from .site_records import NO_ROW, SEVERAL, _type
+from .site_records import NO_ROW, SEVERAL, _type, spelt_type
 
 #: The paradata codes of ``unita_tipo``, spelt as PyArchInit writes them.
 PARADATA_TYPES = ("DOC", "Extractor", "Combinar", "property")
@@ -195,8 +195,8 @@ def resolve(rows: list[dict], row: dict, code, area, site) -> tuple[dict | None,
 
 def _label(row: dict) -> str:
     """``"<tipo> <us>"``: a paradata row with its type as :func:`canonical_type` spells it, a unit as the title of
-    its record does (:func:`.site_records._type`, ``"USVS 101"``), so that a card shows one spelling."""
-    tipo = canonical_type(row.get("unita_tipo")) if is_paradata(row) else _type(row.get("unita_tipo"))
+    its record does (:func:`.site_records.spelt_type`, ``"USVs 101"``), so that a card shows one spelling."""
+    tipo = canonical_type(row.get("unita_tipo")) if is_paradata(row) else spelt_type(row.get("unita_tipo"))
     return f"{tipo} {_text(row.get('us'))}"
 
 

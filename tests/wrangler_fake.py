@@ -1,6 +1,8 @@
 """A fake ``wrangler`` for the tests of the publication on Cloudflare: an executable put on the PATH that records its
 calls and answers as the real one does (logged in or not, a failure, a file too large). No network, no account.
 
+A file ``lost`` in its folder makes the next uploads fail (see ``r2 object put``).
+
 The behaviour comes from the environment: ``FAKE_WRANGLER_DIR`` (where it keeps its calls and its "cloud"),
 ``FAKE_WRANGLER_MODE`` (comma separated: ``logged_out``, ``fail_deploy``, ``too_large``, ``old``, ``taken``,
 ``slow``, ``quiet``: no address in the answers of create and deploy, ``garbled``: no JSON either; ``login_fail``,
@@ -121,6 +123,12 @@ if args[:2] == ["r2", "object"]:
     if args[2] == "put":
         assert "--remote" in args
         path = Path(args[args.index("--file") + 1])
+        lost = home / "lost"  # "N": the next N puts lose the connection; "N text": they fail with that text
+        if lost.exists():
+            left, _, text = lost.read_text(encoding="utf-8").partition(" ")
+            if int(left) > 0:
+                lost.write_text(f"{int(left) - 1} {text}".strip(), encoding="utf-8")
+                out(f"Creating object \"{key}\" in bucket \"{bucket}\".\n✘ [ERROR] " + (text or "fetch failed"), 1)
         if "too_large" in modes and path.stat().st_size > 1000:
             out("✘ [ERROR] Error: Wrangler only supports uploading files up to 300 MiB in size", 1)
         b["objects"][key] = {"sha": hashlib.sha256(path.read_bytes()).hexdigest(),

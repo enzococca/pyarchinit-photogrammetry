@@ -2,7 +2,7 @@
 
 Every image is re-encoded (Pillow) with its orientation applied, its colours converted to sRGB and without EXIF, XMP,
 IPTC, GPS or a colour profile, its long side at most :data:`IMAGE_SIDE` (never enlarged), with a thumbnail of
-:data:`THUMB_SIDE`; an image Pillow cannot open or re-encode is left out (its position could not be removed), never
+:data:`THUMB_SIDE` (a video: :data:`POSTER_SIDE`, :func:`poster`); an image Pillow cannot open or re-encode is left out (its position could not be removed), never
 published as it is (its resized copy in PyArchInit is used instead when there is one). A PDF is rewritten (pypdf)
 without its Info dictionary, without the XMP of any object and with the EXIF/XMP/IPTC/comments of its JPEG images
 removed, and the result is checked; one that cannot be rewritten or checked (pypdf missing, encrypted, broken) and
@@ -28,10 +28,12 @@ import warnings
 import zlib
 from pathlib import Path
 
-from .site_publish import PAGES_FILE_BYTES, R2_PUT_BYTES
+from .site_publish import PAGES_FILE_BYTES, R2_PUT_BYTES, VIDEO_TYPES
 
 IMAGE_SIDE = 2048
 THUMB_SIDE = 256
+POSTER_SIDE = 640  # of a video: its tile and what is seen before it plays
+POSTER_LEAST = 320  # a preview of PyArchInit smaller than this is not enough for a poster
 QUALITY = 85
 IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp", ".gif", ".heic", ".heif", ".avif", ".dng",
                ".cr2", ".cr3", ".nef", ".arw", ".orf", ".raf", ".rw2")
@@ -49,7 +51,8 @@ _IMAGE_MEDIATYPES = ("immagine", "foto")
 
 def kind_of(path, mediatype=None) -> str:
     """``"active"`` for :data:`ACTIVE_TYPES` (any case, whatever the media type says); ``"pdf"`` for ``.pdf`` (before
-    the media type: a PDF given the type of an image is still a PDF); ``"image"`` for :data:`IMAGE_TYPES` or a media
+    the media type: a PDF given the type of an image is still a PDF); ``"video"`` for :data:`~.site_publish
+    .VIDEO_TYPES`, what a browser plays in the page (before the media type too); ``"image"`` for :data:`IMAGE_TYPES` or a media
     type that starts with ``image`` or is ``Immagine``/``foto`` (whether Pillow can open it or not); else
     ``"file"``. By the name only: :func:`looks_active` and :func:`pdf_active` read the file."""
     ext = Path(str(path or "")).suffix.lower()
@@ -57,6 +60,8 @@ def kind_of(path, mediatype=None) -> str:
         return "active"
     if ext == ".pdf":
         return "pdf"
+    if ext in VIDEO_TYPES:
+        return "video"
     kind = str(mediatype or "").strip().lower()
     if ext in IMAGE_TYPES or kind.startswith("image") or kind in _IMAGE_MEDIATYPES:
         return "image"
@@ -407,6 +412,57 @@ def _size(path: Path) -> int | None:
         return None
 
 
+def _frame(video: Path) -> io.BytesIO | None:
+    """A frame of ``video`` near its start (a tenth of it, else the first), as a PNG; None when it cannot be read."""
+    try:
+        import cv2
+
+        film = cv2.VideoCapture(str(video))
+        try:
+            count = int(film.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            for at in dict.fromkeys((max(0, count // 10), 0)):
+                film.set(cv2.CAP_PROP_POS_FRAMES, at)
+                ok, frame = film.read()
+                if ok and frame is not None:
+                    ok, data = cv2.imencode(".png", frame)
+                    if ok:
+                        return io.BytesIO(data.tobytes())
+        finally:
+            film.release()
+    except Exception:  # noqa: BLE001 - no codec, a broken file: the video goes without
+        return None
+    return None
+
+
+def poster(item: dict, video: Path, dst_stem: Path) -> Path | None:
+    """The picture of a video (its tile, its poster), long side :data:`POSTER_SIDE`: the preview PyArchInit keeps of
+    it (the resized copy, the thumbnail) when it is at least :data:`POSTER_LEAST`, else a frame of ``video``, else the
+    small preview; None when there is none."""
+    from PIL import Image
+
+    def side(path) -> int:
+        try:
+            with Image.open(path) as im:
+                return max(im.size)
+        except Exception:  # noqa: BLE001 - not an image (PyArchInit may keep the video itself as its copy)
+            return 0
+
+    previews = [Path(item[k]) for k in ("resize", "thumb") if item.get(k)]
+    sides = {p: side(p) for p in previews}
+    previews = sorted((p for p in previews if sides[p]), key=lambda p: -sides[p])
+    sources = [p for p in previews if sides[p] >= POSTER_LEAST]
+    small = [p for p in previews if sides[p] < POSTER_LEAST]
+    for source in (*sources, _frame, *small):
+        source = source(video) if source is _frame else source
+        if source is None:
+            continue
+        try:
+            return clean_image(source, dst_stem, side=POSTER_SIDE)
+        except ValueError:
+            continue
+    return None
+
+
 class Attachments:
     """The attachments of one chunk of a site, written in ``folder / "media"``: one file per ``id_media`` however
     many records or nodes link it.
@@ -536,7 +592,9 @@ class Attachments:
                     _remove(part)
                     left_out("file not readable")
                     return None
-            if item.get("thumb") and _size(Path(item["thumb"])) is not None:
+            if kind == "video":
+                thumb = poster(item, written, self.media / f"{k}-t")
+            elif item.get("thumb") and _size(Path(item["thumb"])) is not None:
                 try:
                     thumb = clean_image(Path(item["thumb"]), self.media / f"{k}-t", side=THUMB_SIDE)
                 except ValueError:

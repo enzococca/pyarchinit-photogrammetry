@@ -83,7 +83,9 @@ più lentamente.
 
 Pubblicare di nuovo invia solo ciò che è cambiato: Pages salta i file che ha già, e il programma ricorda i file inviati
 a R2 (`.ppg-publish.json` nella cartella del sito, mai pubblicato), così invia solo quelli nuovi o cambiati e cancella
-quelli che non sono più nel sito. Quando il sito viene costruito di nuovo dopo una pubblicazione, il passo 4 dice *da
+quelli che non sono più nel sito. Una connessione persa per un momento non interrompe la pubblicazione: il file viene
+ritentato dopo 5, 20, 60 e 120 secondi, e se ancora non va, pubblicare di nuovo riprende dai file già inviati. Quando il
+sito viene costruito di nuovo dopo una pubblicazione, il passo 4 dice *da
 rifare*.
 
 **Accedi a Cloudflare** (dalla 1.10.1). Quando il controllo dice che wrangler non ha l'accesso, il passo 4 mostra
@@ -378,15 +380,23 @@ fotografie, i disegni e i documenti che PyArchInit collega a un'unità), con la 
   proprietà (`property`) sono righe di `us_table` come le unità, distinte dal loro tipo, e i legami fra loro sono
   scritti nei loro rapporti: sono i nodi dell'Extended Matrix. Ogni nodo che il sito pubblica ha la sua scheda, che si
   apre come quella di un'unità (gli stessi campi, senza rapporti stratigrafici). La scheda di un'ipotesi (un'unità
-  virtuale) finisce con il suo **schema**: un piccolo grafo in colonne - le unità su cui si basa, l'ipotesi, le sue
-  proprietà, i combinatori, gli estrattori, i documenti - in cui ogni nodo è un pulsante che apre la sua scheda, e un
-  nodo che il sito non pubblica è testo semplice. **Apri in grande** mostra lo stesso grafo in una finestra grande,
-  per un grafo troppo largo per il pannello laterale (*Chiudi* o Esc la chiude). La scheda di un documento elenca le
+  virtuale) finisce con **da dove viene**: sotto ogni proprietà e ogni documento, rientrati, i combinatori, gli
+  estrattori e i documenti su cui si basano; ogni nodo è un pulsante che apre la sua scheda (una graffetta dice quanti
+  allegati ha), e un nodo che il sito non pubblica è testo semplice. **Apri lo schema** mostra il grafo intero in una
+  finestra sopra la pagina, in colonne - le unità su cui si basa, l'ipotesi, le sue proprietà, i combinatori, gli
+  estrattori, i documenti; un legame che salta una colonna passa sotto i suoi riquadri (*Chiudi* o Esc la chiude). La scheda di un documento elenca le
   **Ipotesi che si basano su questo documento**, ognuna un pulsante. Un'ipotesi disegnata nel programma e non ancora
   in PyArchInit dice *non ancora in PyArchInit*.
-- *Gli allegati.* Sotto una scheda (di un'unità o di un nodo), **Allegati**: le immagini come miniature - un clic
-  mostra l'immagine intera nel pannello, con la sua didascalia - e i PDF e gli altri file come collegamenti che si
-  aprono a parte.
+- *Gli allegati.* Un'unità scelta sulla pianta o nella vista 3D ha la sua scheda in cima al pannello, e la barra sopra
+  la vista ha un pulsante **Allegati (8)** che porta lì: nella scheda vengono dopo i campi, prima dei rapporti. Ognuno
+  è un riquadro con la sua immagine, la didascalia, che cos'è e quanto pesa. Un'immagine o un video si apre in grande
+  sopra la pagina, con la didascalia intera e *Apri il file originale*; le frecce (sulla pagina o della tastiera) e una
+  strisciata del dito vanno al precedente e al successivo; *Chiudi*, Esc o un tocco accanto all'immagine torna
+  indietro. Un video (`.mp4`, `.m4v`, `.webm`, e `.mov` dove il browser lo riproduce) si guarda lì, e prima non se ne
+  scarica niente. Un PDF e ogni altro file si aprono a parte.
+- *Che cosa c'è in un punto.* Un clic sulla pianta dà quello che lì è dipinto sopra - un'ipotesi sopra i resti - segnato
+  da un contorno giallo; quello che sta sotto è nominato sopra la scheda (**In questo punto anche**), ognuno un
+  pulsante.
 - *La licenza.* In fondo alla pagina: il suo nome, un collegamento al suo testo quando l'indirizzo comincia con
   `https://`, e dopo gli autori quando il sito è costruito con **Nomi delle persone**.
 - *Le ricostruzioni.* Un'ipotesi con un aspetto lo mostra nella vista 3D al posto del suo volume trasparente, e sulla
@@ -424,7 +434,8 @@ costruzione) e non richiedono la casella.
 
 **La pulizia, e i suoi limiti.** Ogni immagine è rifatta: girata come dice il suo orientamento, i colori in sRGB, al
 massimo 2048 pixel sul lato lungo (mai ingrandita) con una miniatura di 256, senza EXIF, XMP, IPTC, posizione GPS,
-profilo di colore né altro testo dell'originale. Un PDF è riscritto (con pypdf, l'extra `pdf`, in `[all]` e nelle
+profilo di colore né altro testo dell'originale. L'immagine di un video (640 pixel) è l'anteprima che PyArchInit ne
+tiene, o un fotogramma del video quando quella manca o è piccola. Un PDF è riscritto (con pypdf, l'extra `pdf`, in `[all]` e nelle
 applicazioni) senza le informazioni del documento, senza l'XMP di nessuna sua parte, senza i nomi degli autori delle
 sue note, e le sue immagini JPEG senza EXIF, XMP e IPTC; il risultato è controllato. Un file è pubblicato con un
 numero (`media/3.jpg`), mai con il suo nome o il suo percorso; la sua didascalia è la descrizione del media in
@@ -458,7 +469,9 @@ e alla nuvola va quello che resta del limite. Il passo 2 dice quanto ne prendono
 dove vanno i dati: su Pages quando ogni file del sito ci sta (un file oltre 25 MiB, o più di 20.000 file in tutto, manda i dati su
 R2), altrimenti
 nel bucket - tutti, anche quelli abbastanza piccoli da restare su Pages, perché la pagina legge ogni allegato
-all'indirizzo dei dati.
+all'indirizzo dei dati. Un **video** manda i dati su R2 appena si indica un bucket, per quanto sia piccolo: Pages manda
+un file solo intero, e Safari (iPhone, iPad, Mac) può allora non riprodurlo nella pagina; senza un bucket il passo 4 lo
+dice.
 
 **Licenza ed embargo.** PyArchInit tiene la licenza, gli embarghi e gli autori di un sito nel suo **archivio dei
 paradati**, un file GraphML `paradata_<sito>.graphml` (il nome del sito in minuscolo, ogni carattere che non è una
