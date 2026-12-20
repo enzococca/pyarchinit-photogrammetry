@@ -356,6 +356,91 @@ def test_a_coarse_raster_is_said(make, doc, plan):
     assert not dlg.resolution_note.text()
 
 
+def _drawn(view, units=3):
+    for i in range(units):
+        x, y = X0 + 0.2 + (i % 20) * 0.35, Y0 - 0.3 - (i // 20) * 0.4
+        view.add_polygon([(x, y), (x + 0.3, y), (x + 0.3, y - 0.3), (x, y - 0.3)], f"US {i + 1}", "#e6194b",
+                         attrs={"us_s": str(i + 1), "unita_tipo_s": "US", "area_s": "", "_unit": i})
+    view.add_line([(X0 + 1, Y0 - 5), (X0 + 7, Y0 - 5)], layer="Sezioni")
+
+
+def _rows(dlg, language=0):
+    d = dlg.sheet().drawings
+    return [e.text if isinstance(e.text, str) else e.text[language] for g in d.groups for e in g.entries] if d else []
+
+
+def test_the_legend_of_the_drawings(make, doc, plan, qapp):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _plan(plan))
+    tick = dlg.ticks[D.DRAWINGS]
+    assert tick.isVisible() and not tick.isEnabled() and dlg.tick_notes[D.DRAWINGS].text() and dlg.sheet().drawings is None
+    _drawn(plan)
+    dlg = make(doc, _plan(plan, definitions={("US", "1", "2"): "crollo"}))
+    tick = dlg.ticks[D.DRAWINGS]
+    assert tick.isChecked() and not dlg.tick_notes[D.DRAWINGS].text()
+    assert _rows(dlg) == ["US 1", "US 2 – crollo", "US 3", "Sezioni"]
+    shown = {k for k, t in dlg.group_ticks.items() if t.isVisible()}
+    assert shown == {"units", "lines"}
+    w, full = ps.window(dlg.sheet()), dlg.source.shown.window  # the scale proposed holds the view and its legend
+    assert w.x0 <= full.x0 + 1e-6 and w.y0 <= full.y0 + 1e-6 and w.x1 >= full.x1 - 1e-6 and w.y1 >= full.y1 - 1e-6
+    dlg.group_ticks["units"].click()
+    assert _rows(dlg) == ["Sezioni"]
+    assert dlg.sheet().drawings.title == dlg.drawings_title.text() == "Legenda dei disegni"
+    dlg.language.setCurrentIndex(dlg.language.findData("en"))
+    assert dlg.sheet().drawings.title == "Legend of the drawings" and _rows(dlg, 1) == ["Sections"]
+    dlg.drawings_title.setText("What is drawn")
+    dlg.drawings_title.textEdited.emit("What is drawn")
+    dlg.language.setCurrentIndex(dlg.language.findData("it"))
+    assert dlg.sheet().drawings.title == "What is drawn"
+    _wait(qapp, dlg)
+    tick.click()
+    assert dlg.sheet().drawings is None and not dlg.drawings_box.isVisible()
+    dlg.done(0)
+    again = make(doc, _plan(plan))  # the choices come back
+    assert not again.ticks[D.DRAWINGS].isChecked()
+    again.ticks[D.DRAWINGS].click()
+    assert _rows(again) == ["Sezioni"]
+
+
+def test_the_legend_of_the_drawings_follows_the_frame(make, doc, plan, qapp):
+    _drawn(plan)
+    dlg = make(doc, _plan(plan))
+    dlg.set_scale(10)
+    _wait(qapp, dlg)
+    dlg.shown = dlg.shown.at((X0 + 4, Y0 - 5))
+    dlg._changed()
+    assert _rows(dlg) == ["Sezioni"]
+    _wait(qapp, dlg)
+
+
+def test_too_many_drawings_are_said(make, doc, plan):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    _drawn(plan, 200)
+    dlg = make(doc, _plan(plan))
+    out = ps.drawings_left_out(dlg.sheet())
+    assert out > 100 and str(out) in dlg.tick_notes[D.DRAWINGS].text()
+
+
+def test_the_legend_of_the_drawings_is_kept_with_the_plate(make, doc, plan, tmp_path):
+    _drawn(plan)
+    dlg = make(doc, _plan(plan))
+    before = dlg.sheet().drawings
+    assert dlg.add_plate() is not None
+    doc.save()
+    plan.remove_layer("Sezioni")
+    kept = pp.entries(ppg.Document.open(doc.path))[0]
+    assert pp.sheet_of(doc, kept).drawings == before
+
+
+def test_the_3d_view_has_no_legend_of_its_drawings(make, doc, model):
+    from pyarchinit_photogrammetry.gui import print_dialog as D
+
+    dlg = make(doc, _model(model))
+    assert not dlg.ticks[D.DRAWINGS].isVisible() and not dlg.drawings_box.isVisible() and dlg.sheet().drawings is None
+
+
 def test_a_legend_too_long_is_said(make, doc, qapp, tmp_path):
     from pyarchinit_photogrammetry.gui import print_dialog as D
     from pyarchinit_photogrammetry.gui.image_views import RasterView
@@ -1028,6 +1113,8 @@ def test_nothing_is_cut(make, doc, plan, qapp, tmp_path, factor, language):
     theme.apply(qapp, "light")
     qapp.setFont(larger)
     try:
+        _drawn(plan, 200)
+        plan.add_point(X0 + 1, Y0 - 5.5)
         dlg = make(doc, _plan(plan, "LOCAL"))
         Image.new("RGB", (900, 300), (10, 90, 160)).save(tmp_path / "largo.png")
         for _ in range(3):
