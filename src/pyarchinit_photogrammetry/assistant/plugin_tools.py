@@ -37,7 +37,8 @@ class PluginTool:
     ``changes`` (``HOOK`` 2) tells the program what a call that did not answer ``error`` changed, so that the answer says
     it whatever the model writes (:mod:`.deeds`): False, nothing, it only reads; a function ``changes(arguments, result)``
     -> a few words for the user, in the language of the interface, or None when that call changed nothing; True, always,
-    and the name of the tool is told; None (the default), not said, and the user reads that the program does not know.
+    and the name of the tool is told; None (the default), not said, and the user reads that the program does not know, also
+    of an ``error``. An ``error`` answer with a ``done`` field (what was made before it failed) goes to the function too.
     ``where``: the other program the changes are in ("Blender"), for the words "no change was made in ..."."""
     spec: ToolSpec
     run: Callable[[dict], dict]

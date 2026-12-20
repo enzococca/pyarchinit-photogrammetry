@@ -76,8 +76,10 @@ A model may write that it did something it did not do. Under every answer a line
 therefore says what was really changed: *Changes made: ...*, or *No change was made in the project* (*in Blender or in
 the project* while a plugin works in Blender). The program writes it from the tools that ran and from what they
 answered, not from the words of the model: believe this line when the two differ. An action you declined is not a
-change; one that failed or was stopped is under *Not completed*; for a tool of a plugin that does not say whether it
-changes something, the program says that it does not know. The line is not sent to the model.
+change, nor is one stopped before you pressed *Esegui*; one that failed is under *Not completed*. Of an action stopped while
+it ran, and of a tool of a plugin that does not say whether it changes something, the program says that it does not know;
+when the stopped action then runs to the end all the same, a second line says so. The line is in the language of the
+conversation, and is not sent to the model.
 
 ## The kinds of model
 

@@ -865,6 +865,42 @@ def test_stop_while_an_action_runs(window, monkeypatch):
     assert "fermata" in pane.chat.toPlainText()
 
 
+def test_an_action_that_ends_after_its_stop_is_told_by_the_program(window, monkeypatch):
+    from pyarchinit_photogrammetry.assistant import actions
+
+    w, app = window
+    pane = w.assistant
+    started, go = threading.Event(), threading.Event()
+
+    def deaf(chunk, window, progress=None, **kw):  # a step that does not look at the cancel
+        started.set()
+        go.wait(10)
+        return {"stones": 3}
+
+    monkeypatch.setitem(actions.ACTIONS, "stones", (deaf, *actions.ACTIONS["stones"][1:]))
+    _mode(pane, "all")
+    pane.set_provider(FakeProvider([_calls("act_stones", {}), text("Fatto!")]))
+    pane.ask("disegna le pietre")
+    _until(app, lambda: started.is_set())
+    pane.b_stop.click()
+    _wait(app, pane)
+    assert "non sa se hanno modificato" in pane.chat.toPlainText()
+    go.set()
+    w.runner.wait()
+    _until(app, lambda: "è poi arrivata in fondo" in pane.chat.toPlainText())
+    assert pane.chat.toPlainText().strip().split("\n")[-1].startswith("Dal programma: «")
+
+
+def test_the_word_of_the_program_is_in_the_language_of_the_conversation(window):
+    w, app = window
+    pane = w.assistant
+    pane.set_provider(FakeProvider([text("Done.")]))
+    pane.assistant.language = "en"
+    pane.ask("make the wall realistic")
+    _wait(app, pane)
+    assert pane.chat.toPlainText().strip().split("\n")[-1] == "From the program: No change was made in the project."
+
+
 def test_a_card_that_stopped_says_when_the_action_finished_anyway(window):
     from pyarchinit_photogrammetry.gui.assistant_actions import ActionCard
 

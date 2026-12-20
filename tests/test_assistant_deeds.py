@@ -113,7 +113,8 @@ def test_told_also_when_the_answer_never_comes(wall):
     turn, _, _ = _ask(_calls(("walls_build", {"name": "A"})), ProviderError("the service is down"))
     assert turn.error and turn.deeds == "Changes made: built «A»."
     turn, _, _ = _ask(_calls(("act_build", {"product": "dem"})), _end(), act=lambda n, a: {"stopped": True})
-    assert turn.cancelled and turn.deeds.endswith("Not completed: Build again.")
+    # stopped while it ran, it may have changed something before it stopped, or finish all the same
+    assert turn.cancelled and turn.deeds == "The program does not know whether these changed anything: Build again."
 
 
 def test_it_is_not_sent_to_the_model_and_the_rule_is(wall):
@@ -133,3 +134,48 @@ def test_a_tool_whose_words_fail_is_still_told(tmp_path):
         assert _ask(_calls(("odd_x", {})), _end())[0].deeds == "Changes made: odd_x."
     finally:
         context.release()
+
+
+def test_a_tool_of_an_older_plugin_that_fails_is_not_known_either(tmp_path):
+    context = Context("old", tmp_path)
+    context.add_assistant_tools(lambda document: [
+        PluginTool(ToolSpec("x", "x", {"type": "object", "properties": {}}), lambda a: {"error": "half done"})])
+    try:
+        deeds = _ask(_calls(("old_x", {})), _end())[0].deeds
+        assert deeds == "The program does not know whether these changed anything: old_x."
+    finally:
+        context.release()
+
+
+def test_no_place_is_said_for_a_tool_that_does_not_say_where(tmp_path):
+    context = Context("away", tmp_path)
+    context.add_assistant_tools(lambda document: [
+        PluginTool(ToolSpec("x", "x", {"type": "object", "properties": {}}), lambda a: {}, changes=lambda a, r: None),
+        PluginTool(ToolSpec("y", "y", {"type": "object", "properties": {}}), lambda a: {}, changes=False)])
+    try:
+        assert _ask(_calls(("away_y", {})), _end())[0].deeds == "No change was made in the project."  # x was not called
+        assert _ask(_calls(("away_x", {})), _end())[0].deeds == "No change was made."
+    finally:
+        context.release()
+
+
+def test_what_a_tool_did_before_it_failed_is_told(tmp_path):
+    context = Context("half", tmp_path)
+    context.add_assistant_tools(lambda document: [
+        PluginTool(ToolSpec("x", "x", {"type": "object", "properties": {}}), lambda a: {"error": "step 3 failed", "done": ["A", "B"]},
+                   changes=lambda a, r: "built " + ", ".join(r["done"]), where="Blender"),
+        PluginTool(ToolSpec("z", "z", {"type": "object", "properties": {}}), lambda a: {"error": "no"},
+                   changes=lambda a, r: "never", where="Blender")])
+    try:
+        assert _ask(_calls(("half_x", {})), _end())[0].deeds == "Changes made: built A, B. Not completed: half_x."
+        assert _ask(_calls(("half_z", {})), _end())[0].deeds == "No change was completed in Blender or in the project. Not completed: half_z."
+    finally:
+        context.release()
+
+
+def test_the_label_is_in_the_language_of_the_conversation():
+    from pyarchinit_photogrammetry.assistant.deeds import LABEL, late
+
+    assert LABEL == {"it": "Dal programma", "en": "From the program"}
+    assert late("it", "Disegna le pietre") == "«Disegna le pietre», fermata, è poi arrivata in fondo: ha fatto le sue modifiche."
+    assert late("en", "Draw the stones") == "'Draw the stones', stopped, ran to the end all the same: its changes were made."

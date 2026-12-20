@@ -80,9 +80,10 @@ Un modello può scrivere di aver fatto una cosa che non ha fatto. Per questo sot
 *Dal programma*, dice cosa è stato davvero modificato: *Modifiche fatte: ...*, oppure *Nessuna modifica fatta nel
 progetto* (*in Blender o nel progetto* quando un plugin lavora in Blender). Il programma la scrive dagli strumenti che
 sono partiti e da quello che hanno risposto, non dalle parole del modello: se le due cose non vanno d'accordo, vale
-questa riga. Un'azione che hai rifiutato non è una modifica; una non riuscita o fermata sta sotto *Non portate a
-termine*; di uno strumento di un plugin che non dice se modifica qualcosa, il programma dice che non lo sa. La riga non
-viene inviata al modello.
+questa riga. Un'azione che hai rifiutato non è una modifica, né una fermata prima di *Esegui*; una non riuscita sta sotto
+*Non portate a termine*. Di un'azione fermata mentre lavorava, e di uno strumento di un plugin che non dice se modifica
+qualcosa, il programma dice che non lo sa; se l'azione fermata arriva poi in fondo lo stesso, lo dice una seconda riga.
+La riga è nella lingua della conversazione, e non viene inviata al modello.
 
 ## I tipi di modello
 
