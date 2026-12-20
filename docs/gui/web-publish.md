@@ -343,7 +343,8 @@ then the list has a box for each group that has volumes, the volumes in no group
 unit made of pieces apart on the ground (the walls of one masonry unit, 5 cm apart at least) is published in its pieces,
 the largest first: no new unit numbers, nothing changes in the project. Each piece is thinned alone, so near walls stay
 apart. A crumb - less than 1 % of the plan of the unit and than 0.25 m² - goes with the nearest piece; of more than 200
-pieces the smallest do too, and the notes of the build say how many.
+pieces the smallest do too, and the notes of the build say how many. A unit that cannot be parted is published whole, and the notes say
+that too.
 
 ![The 3D view of the published site: the unit volumes grouped by epoch (blender-em plugin), the model hidden, a selected volume with its record](../img/gui/web-site-volumes.png)
 

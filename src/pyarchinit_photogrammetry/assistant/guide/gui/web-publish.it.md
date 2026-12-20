@@ -357,7 +357,7 @@ ultimo gruppo *Senza gruppo*. Un'unità misurata fatta di pezzi staccati a terra
 distanti almeno 5 cm) è pubblicata nei suoi pezzi, dal più grande: nessun nuovo numero di US, niente cambia nel progetto.
 Ogni pezzo è sfoltito da solo, così i muri vicini restano staccati. Una briciola - meno dell'1 % della pianta dell'unità
 e di 0,25 m² - va con il pezzo più vicino; con più di 200 pezzi ci vanno anche i più piccoli, e le note della costruzione
-dicono quanti.
+dicono quanti. Un'unità che non si riesce a dividere è pubblicata intera, e le note dicono anche questo.
 
 ![La vista 3D del sito pubblicato: i volumi delle US raggruppati per epoca (plugin blender-em), il modello nascosto, un volume selezionato con la sua scheda](../img/gui/web-site-volumes.png)
 
