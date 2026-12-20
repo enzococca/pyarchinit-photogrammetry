@@ -126,7 +126,7 @@ class Context:
         "plan-units-while-elevation",  # 1.10.1: add_units(elevation=Context.PLAN)
         "layer-register",  # 2.2.0: publish_layer, withdraw_layer, layers (core.layers): the web site, the raster
         #                    calculator and the analyses find the plugin's rasters there
-        "plate-legend",  # after 2.5.1: the attributes "_legend" and "_state" of what is drawn on the 2D view, in the
+        "plate-legend",  # 2.5.2: the attributes "_legend" and "_state" of what is drawn on the 2D view, in the
         #                  legend of a printed view
     })
 
