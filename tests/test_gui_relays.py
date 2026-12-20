@@ -29,43 +29,97 @@ def qapp():
     yield QApplication.instance() or QApplication([])
 
 
-def test_no_relay_is_a_child_of_its_window():
-    found = [f"{p.name}: {m.group()}" for p in sorted(GUI.glob("*.py"))
-             for m in re.finditer(r"= _\w*Relay\((self|parent)\)", p.read_text(encoding="utf-8"))]
-    assert not found
+def test_every_thread_goes_through_the_one_relay():
+    """No window has a relay of its own (the jobs of the assistant's settings are QThreads, with their own rules)."""
+    found = {p.name for p in GUI.glob("*.py") if re.search(r"class _\w*Relay\(QObject\)", p.read_text(encoding="utf-8"))}
+    assert found <= {"relay.py", "assistant_settings.py"}
 
 
-@pytest.mark.parametrize("name", ["_look_relay", "_caster_relay", "_cloud_relay"])
-def test_the_relays_of_the_3d_view_outlive_it_while_a_thread_holds_them(qapp, name):
-    from pyarchinit_photogrammetry.gui.model_view import ModelView
+class _Receiver:
+    def __init__(self):
+        self.got = []
 
-    view = ModelView()
-    relay = getattr(view, name)
-    shiboken6.delete(view)
-    assert shiboken6.isValid(relay)
-    relay.ready.emit((0, "", None, None), (None, None, ""))  # nobody hears it
+    def take(self, *args):
+        self.got.append((*args, threading.current_thread()))
+
+
+def _in_thread(function, *args):
+    t = threading.Thread(target=function, args=args)
+    t.start()
+    t.join(10)
+
+
+def test_the_relay_calls_the_method_in_the_interface_thread_in_order(qapp):
+    from pyarchinit_photogrammetry.gui import relay
+
+    r = _Receiver()
+    send = relay.sender(r.take)
+    _in_thread(lambda: [send(1, None), send(2, "b"), send()])
+    assert r.got == []  # only when the interface has a moment
     qapp.processEvents()
+    main = threading.main_thread()
+    assert r.got == [(1, None, main), (2, "b", main), (main,)]
+
+
+def test_the_relay_keeps_nothing_of_a_receiver_that_is_gone(qapp):
+    import gc
+    import weakref
+
+    from PySide6.QtWidgets import QWidget
+
+    from pyarchinit_photogrammetry.gui import relay
+
+    r = _Receiver()
+    send, ref = relay.sender(r.take), weakref.ref(r)
+    del r
+    gc.collect()
+    assert ref() is None
+    heard = []
+
+    class View(QWidget):
+        def take(self, x):
+            heard.append(x)
+
+    view = View()
+    late = relay.sender(view.take)
+    shiboken6.delete(view)  # its Python object is still here
+    _in_thread(lambda: (send(1), late(2)))
+    qapp.processEvents()
+    assert heard == []
+
+
+def test_an_error_of_a_receiver_does_not_stop_the_next(qapp, monkeypatch):
+    from pyarchinit_photogrammetry.gui import relay
+
+    class Bad:
+        def take(self):
+            raise ValueError("broken receiver")
+
+    monkeypatch.setattr(sys, "excepthook", lambda *_a: None)
+    bad, good = Bad(), _Receiver()
+    first, second = relay.sender(bad.take), relay.sender(good.take)
+    _in_thread(lambda: (first(), second(5)))
+    qapp.processEvents()
+    assert [x[0] for x in good.got] == [5]
 
 
 @pytest.mark.parametrize("name", ["UpdateChecker", "PluginUpdateChecker"])
-def test_a_check_hands_its_result_to_a_relay_that_outlives_the_window(qapp, name):
-    """The checker receives its own signal: it goes with the window, in the interface thread; the thread holds the relay."""
+def test_a_check_goes_with_its_window(qapp, name):
+    """The checker goes with the window, in the interface thread; its thread never holds it."""
     from PySide6.QtWidgets import QWidget
 
     from pyarchinit_photogrammetry.gui import update_dialog
 
     owner, go = QWidget(), threading.Event()
     checker = getattr(update_dialog, name)(owner)
-    relay = checker._relay
-    assert checker.parent() is owner and relay.parent() is None
+    assert checker.parent() is owner
     assert checker._launch(False, lambda: go.wait(10))
     thread = next(t for t in threading.enumerate() if t.name == checker.thread_name)
     shiboken6.delete(owner)
-    assert shiboken6.isValid(relay) and not shiboken6.isValid(checker)
+    assert not shiboken6.isValid(checker)
     go.set()
     thread.join(10)
     qapp.processEvents()
-    assert checker not in relay.waiting.values()  # nothing of the closed window is kept
 
 
 def test_a_check_tells_its_result_in_the_interface_thread(qapp):
@@ -79,15 +133,6 @@ def test_a_check_tells_its_result_in_the_interface_thread(qapp):
             t.join(10)
     qapp.processEvents()
     assert heard == [("2.9", None, True, False, threading.main_thread())]
-
-
-def test_the_relay_of_the_raster_view_outlives_it(qapp):
-    from pyarchinit_photogrammetry.gui.image_views import RasterView
-
-    view = RasterView()
-    relay = view._detail_relay
-    shiboken6.delete(view)
-    assert shiboken6.isValid(relay)
 
 
 def test_measures_that_come_after_the_form_is_closed_are_dropped(qapp, monkeypatch, tmp_path):
@@ -118,70 +163,155 @@ def test_measures_that_come_after_the_form_is_closed_are_dropped(qapp, monkeypat
 
 
 def _run(code):
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    # close_fds=False: spawned, not forked - a fork dies in a test process that has loaded SpatiaLite (macOS)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, close_fds=False)
     assert out.returncode == 0 and "alive" in out.stdout, out.stderr[-800:]
 
 
-@pytest.mark.parametrize("close", ["shiboken6.delete(owner)", "del owner",
-                                   "owner.deleteLater(); del owner; app.sendPostedEvents(None, QEvent.Type.DeferredDelete)"])
-@pytest.mark.parametrize("held", [True, False])
-def test_closing_the_window_while_checks_end_does_not_crash(close, held):
-    """However the window goes, and whether or not it keeps its checkers in an attribute."""
-    _run(f"""
-import threading, sys, time
-from PySide6.QtCore import QCoreApplication, QEvent, QObject
-import shiboken6
+CLOSE = ["shiboken6.delete(owner)", "del owner",
+         "owner.deleteLater(); del owner; app.sendPostedEvents(None, QEvent.Type.DeferredDelete)"]
+START = {  # how each window starts its thread, which waits for ``hold()``; the files are never read
+    "checks": """
 from pyarchinit_photogrammetry.gui.update_dialog import UpdateChecker
-app = QCoreApplication([])
-sys.setswitchinterval(1e-6)
-end = time.time() + 2
-while time.time() < end:
-    owner, go = QObject(), threading.Event()
-    checkers = [UpdateChecker(owner, check=lambda skip=None: go.wait(10)) for _ in range(20)]
-    for c in checkers:
-        c.start()
-    if {held}:
-        owner.kept = checkers
-    del c, checkers
-    go.set()
-    {close}
-    while any(t.name == "ppg-update-check" for t in threading.enumerate()):
-        app.processEvents()  # while the threads are still ending
-    app.processEvents()
-print("alive")
-""")
-
-
-def test_deleting_the_owner_while_threads_emit_does_not_crash():
-    """The race itself, for two seconds, with the relay of the look: a child of the owner crashed within a moment."""
-    _run("""
-import sys, threading, time
-from PySide6.QtCore import QCoreApplication, QObject, Qt
-import shiboken6
-from pyarchinit_photogrammetry.gui.look_view import _LookRelay
-app = QCoreApplication([])
-sys.setswitchinterval(1e-6)
-class Owner(QObject):
+def start(owner):
+    UpdateChecker(owner, check=lambda skip=None: hold()).start()
+make = QWidget
+""",
+    "detail": """
+from pyarchinit_photogrammetry.gui.image_views import RasterView
+RasterView._detail_request = lambda self: ((0, 0, 1, 1), (1, 1), QRectF())
+RasterView._read_detail = staticmethod(lambda job: (hold(), (job[0], QImage(), QRectF()))[1])
+def make():
+    return inside(RasterView())
+def start(owner):
+    owner.view.update_detail()
+""",
+    "caster": """
+from pyarchinit_photogrammetry.gui import model_view
+def make():
+    return inside(model_view.ModelView())
+model_view._caster_parts = lambda path: (hold(), None, 0.0)
+def start(owner):
+    owner.view._start_caster(("m",), "m.ply")
+""",
+    "cloud": """
+from pyarchinit_photogrammetry.gui import model_view, pick_index
+def make():
+    return inside(model_view.ModelView())
+pick_index.cloud_source = lambda chunk: (("c",), "c.ply", "c")
+pick_index.big = lambda path: True
+pick_index.build_index = lambda path: hold()
+def start(owner):
+    owner.view._cloud_index()
+""",
+    "look": """
+from types import SimpleNamespace
+from pyarchinit_photogrammetry.gui import look_view, model_view
+def make():
+    return inside(model_view.ModelView())
+look_view.lt = SimpleNamespace(ideal_camera=lambda sensor: SimpleNamespace(width=1, height=1))
+look_view._load = lambda *a: (hold(), None, "")
+model_view.ModelView._sensor_signature = staticmethod(lambda sensor: 0)
+model_view.ModelView._look_photo_key = lambda self, *a: "key"
+def start(owner):
+    owner.view.chunk = SimpleNamespace(sensor=lambda camera: None)
+    owner.view._look_request(SimpleNamespace(path="p.jpg", key=1))
+""",
+    "stations": """
+from pyarchinit_photogrammetry.gui import stations_dialog
+stations_dialog.stations.station_list = lambda **k: []
+stations_dialog.stations.nearby = lambda *a, **k: (hold(), [])[1]
+def make():
+    return stations_dialog.StationsDialog(44.0, 11.0)
+def start(owner):
+    pass  # the list is read at the opening
+""",
+    "ppk": """
+from pyarchinit_photogrammetry.gui import ppk_dialog
+ppk_dialog.rinex.header = lambda path: hold()
+class make(QWidget):  # the dialog asks for a whole flight: its own two methods on a plain widget
+    _read_aside, _read_done = ppk_dialog.PpkDialog._read_aside, ppk_dialog.PpkDialog._read_done
+def start(owner):
+    owner._read_aside(ppk_dialog.Path("base.obs"), "base.obs", (0, 0))
+""",
+    "stakes": """
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+from pyarchinit_photogrammetry.gui import stakes_dialog
+stakes_dialog.stakes.preview = lambda *a, **k: hold()
+class make(QWidget):  # the same: the search asks for the main window
+    _selection_changed, _preview_made = stakes_dialog.StakesDialog._selection_changed, stakes_dialog.StakesDialog._preview_made
     def __init__(self):
         super().__init__()
-        self.relay = _LookRelay()
-        self.relay.ready.connect(self.got, Qt.ConnectionType.QueuedConnection)
-    def got(self, tag, result):
-        pass
-end = time.time() + 2
-while time.time() < end:
-    owner, go = Owner(), threading.Event()
-    def work(relay=owner.relay):
+        self.preview, self.preview_text, self._previews = MagicMock(), MagicMock(), {}
+    _update_buttons = _preview_caption = lambda self, *a: None
+    selected_names = lambda self: ["P1"]
+    _proposal = lambda self, name: SimpleNamespace(point=SimpleNamespace(name=name), best=None)
+    chunk = lambda self: 1
+def start(owner):
+    owner._selection_changed()
+""",
+    "measures": """
+from types import SimpleNamespace
+from pyarchinit_photogrammetry.gui import free_drawing_dialog as fd
+fd.ModelSource = lambda chunk: SimpleNamespace()
+fd.model_in_chunk = lambda source: hold()
+fd._measures = lambda *a: None
+make = QWidget
+chunk = SimpleNamespace(product_path=lambda kind: SimpleNamespace(exists=lambda: True))
+def start(owner):
+    fd.measure_later(owner, chunk, {"kind": "polygon", "xyz": []}, None, lambda text: None, words=lambda rec, m: "")
+"""}
+
+
+@pytest.mark.parametrize("what", list(START))
+def test_closing_the_window_while_its_thread_ends_does_not_crash(what):
+    """However the window goes: deleted by Qt, let go by Python, or deleted later. The interface works meanwhile."""
+    closes = "".join(f"""
+def close_{i}(owner):
+    owner = owners.pop()
+    {c}
+""" for i, c in enumerate(CLOSE))
+    _run(f"""
+import sys, threading, time
+from PySide6.QtCore import QEvent, QRectF
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QApplication, QWidget
+import shiboken6
+app = QApplication([])
+go = threading.Event()
+def hold():
+    go.wait(10)
+def inside(view):  # a window with the view in it and in an attribute, as the main window has its own
+    owner = QWidget()
+    view.setParent(owner)
+    owner.view = view
+    return owner
+wrong = []
+sys.excepthook = threading.excepthook = lambda *a: wrong.append(a)
+{START[what]}
+{closes.replace("(owner):", "():")}
+before = set(threading.enumerate())
+sys.setswitchinterval(1e-6)
+for close in (close_0, close_1, close_2):
+    end = time.time() + 1.5
+    rounds = 0
+    while rounds < 2 or time.time() < end:
+        go.clear()
+        owners = [make() for _ in range(8)]
+        for owner in owners:
+            start(owner)
+        del owner
+        assert set(threading.enumerate()) - before, "no thread at work"
         go.set()
-        for _ in range(100):
-            relay.ready.emit((1,), (2,))
-    threads = [threading.Thread(target=work) for _ in range(3)]
-    [t.start() for t in threads]
-    go.wait()
-    del work
-    shiboken6.delete(owner)
-    del owner
-    [t.join() for t in threads]
-    app.processEvents()
+        while owners:
+            close()
+        stop = time.time() + 10
+        while set(threading.enumerate()) - before and time.time() < stop:
+            app.processEvents()  # while the threads are still ending
+        app.processEvents()
+        assert not set(threading.enumerate()) - before, "a thread is left"
+        rounds += 1
+assert not wrong, wrong
 print("alive")
 """)

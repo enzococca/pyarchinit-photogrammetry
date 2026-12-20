@@ -11,7 +11,7 @@ from pathlib import Path
 import weakref
 
 import numpy as np
-from PySide6.QtCore import QLineF, QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
 from PySide6.QtWidgets import (QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPixmapItem,
                                QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QInputDialog, QLabel, QMenu)
@@ -19,6 +19,7 @@ import shiboken6
 
 from ..engine.multispectral import INDEX_PALETTES, index_colors, index_limits  # noqa: F401 (the ramps live with the indices)
 from .i18n import tr
+from .relay import sender
 
 RELIEF_KINDS = ("svf", "openness_pos", "openness_neg", "slrm", "msrm", "multi_hillshade")  # archaeo.relief
 SCALAR_KINDS = ("dem", "diff", "sigma", "coverage", "slope", "aspect", "index", "zones", "thermal",
@@ -317,12 +318,6 @@ RASTER_TITLES = {"ortho": "Ortofoto", "dem": "DEM", "reflectance": "Ortofoto di 
                  "multi_hillshade": "Ombreggiatura da più direzioni"}
 
 
-class _DetailRelay(QObject):
-    """Hands a detail image from the reading thread to the view (queued to the GUI thread)."""
-
-    ready = Signal(int, object, object)  # generation, QImage, QRectF in scene coordinates
-
-
 class _ReducedCopy(QGraphicsPixmapItem):
     """The reduced copy of a raster. Faded (opacity < 1) under the full-resolution detail, it is not painted where the
     detail is (``hole``, scene rectangle): two translucent layers would compose to more than the opacity chosen."""
@@ -569,8 +564,6 @@ class RasterView(_ZoomView):
         self.thermal_palette = "iron"  # the ramp of the temperatures (engine.thermal.PALETTES)
         self.thermal_range: tuple[float, float] | None = None  # the user's limits in degrees; None: 2nd-98th percentile
         self._detail_pool = ThreadPoolExecutor(1, thread_name_prefix="raster-detail")
-        self._detail_relay = _DetailRelay()  # no parent: see look_view._LookRelay
-        self._detail_relay.ready.connect(self._show_detail)
         self._detail_timer = QTimer(self)
         self._detail_timer.setSingleShot(True)
         self._detail_timer.setInterval(120)
@@ -968,7 +961,7 @@ class RasterView(_ZoomView):
         if wait:
             self._show_detail(*self._read_detail(job))
         else:
-            self._detail_pool.submit(self._read_detail_async, job)
+            self._detail_pool.submit(self._read_detail_async, self._read_detail, job, sender(self._show_detail))
 
     def read_raster(self, window, shape, overview: int | None = None) -> np.ndarray:
         """RGBA ``(h, w, 4)`` of a window of the file shown (of one of its overviews) at ``shape``, with the colours and
@@ -996,16 +989,14 @@ class RasterView(_ZoomView):
                                 palette=palette)
         return gen, to_qimage(rgba), scene
 
-    def _read_detail_async(self, job) -> None:
-        relay = self._detail_relay  # held while it emits
+    @staticmethod
+    def _read_detail_async(read, job, send) -> None:
+        """In the pool, which never holds the view (:mod:`.relay`)."""
         try:
-            result = self._read_detail(job)
+            result = read(job)
         except Exception:  # pragma: no cover - a file replaced while reading: the next view change retries
             return
-        try:
-            relay.ready.emit(*result)
-        except RuntimeError:  # pragma: no cover - the view was closed meanwhile
-            pass
+        send(*result)
 
     def _show_detail(self, gen: int, image, scene: QRectF) -> None:
         if gen != self._detail_gen or self.tr is None or not self._raster_visible:

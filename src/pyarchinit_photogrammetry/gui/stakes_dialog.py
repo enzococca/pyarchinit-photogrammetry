@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QSplitter, QTableWidget,
@@ -24,6 +24,7 @@ from ..engine import stakes
 from ..engine import ties as ties_mod
 from . import i18n
 from .i18n import tr
+from .relay import sender
 from .ties_dialog import edit_state, error_text, record_edit, undo_shortcuts
 
 RED = "#c0392b"
@@ -62,12 +63,6 @@ def find_data(combo, value) -> int:
     return -1
 
 
-class _PreviewRelay(QObject):
-    """Brings the picture of a proposal, made in a thread of its own, to the window (a queued signal)."""
-
-    done = Signal(object, object)  # key, RGB array or the exception
-
-
 def to_pixmap(rgb: np.ndarray) -> QPixmap:
     """An RGB uint8 array as a pixmap (copied: the array may go)."""
     rgb = np.ascontiguousarray(rgb)
@@ -101,8 +96,6 @@ class StakesDialog(QDialog):
         self.searching = False
         self._previews: dict = {}
         self._preview_wanted = None  # the key of the picture the window waits for (made in a thread)
-        self._preview_relay = _PreviewRelay()  # no parent: see look_view._LookRelay
-        self._preview_relay.done.connect(self._preview_made)
         self.placed: dict | None = None  # the chunk of the proposals at search time: transform, alignment
 
         lay = QVBoxLayout(self)
@@ -528,15 +521,14 @@ class StakesDialog(QDialog):
         if pix is None:  # read in a thread: a slow photo (a network or "online only" folder) never stops the window
             self.preview.setPixmap(QPixmap())
             self.preview.setText(tr("Lettura dell'ortofoto e della foto..."))
-            relay = self._preview_relay
+            send = sender(self._preview_made)
 
             def make():
                 try:
                     out = stakes.preview(ch, p, size=PREVIEW_SIZE)
                 except Exception as exc:  # noqa: BLE001 - said in the window
                     out = exc
-                with contextlib.suppress(RuntimeError):  # the window closed meanwhile
-                    relay.done.emit(key, out)
+                send(key, out)
 
             threading.Thread(target=make, name="ppg-stake-preview", daemon=True).start()
         else:
