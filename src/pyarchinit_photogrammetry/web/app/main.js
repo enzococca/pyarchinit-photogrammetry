@@ -2383,8 +2383,7 @@ async function setTab(name) {
 }
 
 // ---------------------------------------------------------------------------------------------- start
-function extentOf(site) {
-  const boxes = site.chunks.map((c) => c.extent);
+function union(boxes) {
   return [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
     Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
 }
@@ -2477,7 +2476,7 @@ async function start() {
     if (unsaved) saveLooks();
   });
 
-  const extent = extentOf(site);
+  const extent = union(site.chunks.map((c) => c.extent));
   const projection = new ol.proj.Projection({code: 'PPG:PLAN', units: 'm', extent});
   const order = {ortho: 0, hillshade: 1, units: 2, drawings: 3, sections: 4};
   const layers = [];
@@ -2534,7 +2533,13 @@ async function start() {
       resolution: pad / 256, minResolution: 0.0002, maxResolution: Math.max(pad / 128, 0.001),
     }),
   });
-  const fit = () => state.map.getView().fit(extent, {padding: [24, 24, 24, 24]});
+  // on the survey of the chunks shown: what their rasters cover (``survey``), not a drawing far larger; everything,
+  // in ``extent``, can still be reached. Chunks of drawings alone, or a site built before: their extent
+  const fit = () => {
+    const chunks = shownChunks().length ? shownChunks() : site.chunks;
+    const surveys = chunks.map((c) => c.survey).filter(Boolean);
+    state.map.getView().fit(union(surveys.length ? surveys : chunks.map((c) => c.extent)), {padding: [24, 24, 24, 24]});
+  };
   fit();
   state.map.on('singleclick', clicked);
   addBar('plan', $('map'));

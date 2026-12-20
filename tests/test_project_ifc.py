@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -130,6 +131,9 @@ def test_skeleton_one_project_one_site_one_origin(project, tmp_path):
     rels = {(x.RelatingElement.Name, x.Name, x.RelatedElement.Name) for x in f.by_type("IfcRelConnectsElements")}
     assert rels == {("US 1", "Copre", "US 2"), ("US 1", "Si appoggia a", "USM 3")}
     assert json.loads((tmp_path / "p.ifc.json").read_text())["chunks"] == ["Scavo A", "Scavo B"]
+    for name in ("p.ifc", "p.ifc.json"):  # no folder of this computer
+        text = (tmp_path / name).read_text(encoding="utf-8")
+        assert tmp_path.name not in text and str(Path.home()) not in text, name
 
 
 def _container_placement(e):

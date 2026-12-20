@@ -423,7 +423,7 @@ def _info(chunk, h: Labels, align: dict) -> Sheet:
     doc = chunk.document
     path = getattr(doc, "path", None)
     rows = [[h("i_project"), path.stem if path is not None else ""],
-            [h("i_project_file"), str(path) if path is not None else ""]]
+            [h("i_project_file"), path.name if path is not None else ""]]
     site = (getattr(doc, "meta", None) or {}).get("sito")
     if site:
         rows.append([h("i_site"), str(site)])
@@ -444,6 +444,7 @@ def _cameras(chunk, h: Labels, align: dict) -> Sheet | None:
     from ..core import geometry
     from ..markers.gcp import camera_reference_errors
     from .exports import opk_from_rotation
+    from .report_content import _relative
 
     try:
         refs = camera_reference_errors(chunk)
@@ -465,7 +466,7 @@ def _cameras(chunk, h: Labels, align: dict) -> Sheet | None:
         tie = per_image.get(names.get(str(cam.key))) if names else None
         rows.append([cam.label, bool(cam.enabled), bool(cam.aligned), chunk.sensors[cam.sensor_key].label
                      if cam.sensor_key in chunk.sensors else cam.sensor_key,
-                     *est, *opk, *ref, *acc, *delta, entry.get("error"), entry.get("offset"), tie, *prec, cam.path])
+                     *est, *opk, *ref, *acc, *delta, entry.get("error"), entry.get("offset"), tie, *prec, _relative(cam.path, chunk)])
     headers = [h("label"), h("enabled"), h("aligned"), h("sensor"), h("x_est"), h("y_est"), h("z_est"), h("omega"),
                h("phi"), h("kappa"), h("x_ref"), h("y_ref"), h("z_ref"), h("acc_x"), h("acc_y"), h("acc_z"), h("dx"),
                h("dy"), h("dz"), h("error_m"), h("height_offset"), h("tie_points"), h("sx"), h("sy"), h("sz"),
@@ -563,7 +564,7 @@ def _size(path: Path) -> int:
 
 
 def _products(chunk, h: Labels) -> Sheet | None:
-    from .report_content import _ply_counts, _point_count
+    from .report_content import _ply_counts, _point_count, _relative
 
     rows = []
     for name in chunk.products:
@@ -584,8 +585,7 @@ def _products(chunk, h: Labels) -> Sheet | None:
                     elements = cols * nrows
         except Exception:  # noqa: BLE001
             pass
-        rel = str(p.relative_to(chunk.data_dir)) if p.is_relative_to(chunk.data_dir) else str(p)
-        rows.append([name, rel, round(_size(p) / 1e6, 3), elements, cols, nrows, res,
+        rows.append([name, _relative(p, chunk), round(_size(p) / 1e6, 3), elements, cols, nrows, res,
                      datetime.fromtimestamp(p.stat().st_mtime).replace(microsecond=0)])
     if not rows:
         return None
@@ -616,6 +616,10 @@ def _when(text):
 
 def _versions(chunk, h: Labels) -> Sheet | None:
     from ..core import versions as vmod
+    from .report_content import PARAM_SKIP, _relative
+
+    def params(meta):  # without what the program keeps for itself: the path of the file patched, the photos
+        return {k: v for k, v in meta.items() if k not in PARAM_SKIP} if isinstance(meta, dict) else meta
 
     rows = []
     for product in vmod.PRODUCTS:
@@ -623,11 +627,11 @@ def _versions(chunk, h: Labels) -> Sheet | None:
         if path is not None and path.exists():
             info = vmod.active_info(chunk, product)
             rows.append([product, "", info.get("name"), _when(info.get("created")), True,
-                         str(path.relative_to(chunk.data_dir)) if path.is_relative_to(chunk.data_dir) else str(path),
-                         chunk.meta.get(vmod.PARAMS[product])])
+                         _relative(path, chunk), params(chunk.meta.get(vmod.PARAMS[product]))])
         for e in vmod.versions(chunk, product):
+            file = (e.get("files") or {}).get(product)
             rows.append([product, e.get("id"), e.get("name"), _when(e.get("created")), False,
-                         (e.get("files") or {}).get(product), e.get("params")])
+                         _relative(chunk.data_dir / file, chunk) if file else None, params(e.get("params"))])
     if not rows:
         return None
     return Sheet([h("product"), h("version"), h("name"), h("created"), h("active"), h("file"), h("parameters")], rows)
@@ -721,7 +725,7 @@ def _zones(chunk, h: Labels) -> dict[str, Sheet]:
 
 def _thermal(chunk, h: Labels) -> dict[str, Sheet]:
     from ..engine import thermal
-    from .report_content import _decoder_of
+    from .report_content import _decoder_of, _relative
 
     th = chunk.meta.get("thermal") or {}
     cams = [c for c in chunk.cameras if thermal.thermal_file(c)]
@@ -738,7 +742,7 @@ def _thermal(chunk, h: Labels) -> dict[str, Sheet]:
     if path is not None:
         st = _raster_stats(path, [1])[0]
         st.update({k: float(v) for k, v in (th.get("stats") or {}).items() if k in st})
-        rows += [[h("t_file"), str(path.relative_to(chunk.data_dir))], [h("t_resolution"), th.get("resolution")]]
+        rows += [[h("t_file"), _relative(path, chunk)], [h("t_resolution"), th.get("resolution")]]
         rows += [[h(f"t_{k}"), st.get(k)] for k in ("min", "max", "mean", "median", "p2", "p98")]
     offsets = th.get("offsets") or {}
     if offsets.get("spread") is not None:

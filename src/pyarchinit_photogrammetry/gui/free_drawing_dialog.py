@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDial
 
 from ..core import free_drawings
 from .i18n import decimal_comma, tr
+from .relay import sender
 
 log = logging.getLogger(__name__)
 
@@ -109,23 +110,18 @@ def measures_text(rec: dict, model=None, toward=None) -> str:
     return measures_words(rec, _measures(rec, model, toward))
 
 
-_WAITING: set = set()  # the relays whose measures have not come yet
+_WAITING: set = set()  # those that wait for measures, until they come
 
 
-class _MeasuresRelay(QObject):
-    """Hands the measures taken in a worker thread to the interface thread (queued); dropped when ``parent`` is gone.
-    Not a child of it: see :class:`.look_view._LookRelay`."""
+class _MeasuresWanted:
+    """Receives the measures taken in a worker thread, in the interface thread (:mod:`.relay`); dropped when ``parent``
+    is gone."""
 
-    ready = Signal(object)
+    def __init__(self, parent, rec: dict, done, words):
+        self._parent, self._rec, self._done, self._words = parent, rec, done, words
+        _WAITING.add(self)
 
-    def __init__(self, parent, rec: dict, done, words=None):
-        super().__init__()
-        self._parent = parent
-        _WAITING.add(self)  # until the measures come: the thread lets it go before
-        self._rec, self._done, self._words = rec, done, words or measures_words
-        self.ready.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
-
-    def _deliver(self, m) -> None:
+    def deliver(self, m) -> None:
         _WAITING.discard(self)
         if self._parent is None or shiboken6.isValid(self._parent):
             self._done(self._words(self._rec, m))
@@ -142,7 +138,7 @@ def measure_later(parent, chunk, rec: dict, toward, done, words=None) -> bool:
     if path is None or not path.exists():
         done(words(rec, _measures(rec, None, toward)))
         return False
-    relay = _MeasuresRelay(parent, rec, done, words)
+    send = sender(_MeasuresWanted(parent, rec, done, words).deliver)
     source = ModelSource(chunk)  # the path and the transform of now, not read from the chunk in the worker
     source.around = rec["xyz"]  # only the faces around the polygon are read (a big model is never read whole)
 
@@ -154,10 +150,7 @@ def measure_later(parent, chunk, rec: dict, toward, done, words=None) -> bool:
             model = None
         m = _measures(rec, model, toward)
         del model  # the model let go before the interface gets the measures
-        try:
-            relay.ready.emit(m)
-        except RuntimeError:  # the form closed meanwhile
-            pass
+        send(m)
 
     threading.Thread(target=work, name="ppg-free-measures", daemon=True).start()
     return True

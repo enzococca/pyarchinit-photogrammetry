@@ -20,7 +20,7 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget,
@@ -36,6 +36,7 @@ from ..gnss.stations import Station
 from . import shots_widgets as sw
 from .gnss_pane import length
 from .i18n import decimal_comma, engine, number, tr
+from .relay import sender
 from .stations_dialog import StationsDialog
 
 _DJI_ROVER = "_rinex.obs"  # what a DJI drone writes beside its <flight>_Timestamp.MRK: <flight>_Rinex.obs
@@ -196,12 +197,6 @@ class _Reading(Exception):
         self.path = path
 
 
-class _ReadRelay(QObject):
-    """Hands a header read in a thread to the dialog, in the thread of the interface (the relay lives there)."""
-
-    read = Signal(str, object, object, object)  # the path, its time and size, its header, the error reading it
-
-
 class _FileField(QWidget):
     """A file name typed or chosen with *Sfoglia*, which starts from ``folder`` while the name is empty."""
 
@@ -350,8 +345,6 @@ class PpkDialog(QDialog):
         self._aside.done.connect(self._aside_done)
         self._refused = False  # the error under the form is what *Avvia* said: kept through a background read
         opened = opening_kind(self.mrk)
-        self._relay = _ReadRelay()  # no parent: see look_view._LookRelay
-        self._relay.read.connect(self._read_done)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(TYPING_PAUSE_MS)
@@ -815,7 +808,7 @@ class PpkDialog(QDialog):
 
     def _read_aside(self, path: Path, key: str, stamp: tuple) -> None:
         """The header of ``path`` read in a thread, handed to :meth:`_read_done` in the thread of the interface."""
-        relay = self._relay
+        send = sender(self._read_done)
 
         def work() -> None:
             info = error = None
@@ -825,14 +818,10 @@ class PpkDialog(QDialog):
                 error = exc
             except Exception as exc:  # noqa: BLE001 - whatever stops the reading, the dialog says it
                 error = ValueError(f"{path.name}: {exc}")
-            try:
-                relay.read.emit(key, stamp, info, error)
-            except RuntimeError:  # the dialog was closed meanwhile
-                pass
+            send(key, stamp, info, error)
 
         threading.Thread(target=work, name="ppg-rinex-header", daemon=True).start()
 
-    @Slot(str, object, object, object)
     def _read_done(self, key: str, stamp, info, error) -> None:
         """A header read in the background: kept, and everything the dialog says looked at again."""
         if self._pending.get(key) != stamp:  # the file changed meanwhile: another reading is coming

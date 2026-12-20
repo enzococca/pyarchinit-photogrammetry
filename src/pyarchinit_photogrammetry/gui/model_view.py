@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 
 import numpy as np
-from PySide6.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QListWidget,
                                QMenu, QListWidgetItem, QPushButton, QSizePolicy, QSlider, QSpinBox, QStackedLayout,
@@ -22,6 +22,7 @@ from ..core.free_drawings import MIN_VERTICES as FREE_MIN_VERTICES
 from .flow_layout import FlowLayout
 from .i18n import decimal_comma, thousands_points, tr
 from .look_view import LookThrough
+from .relay import sender
 from .scene import (OrbitCamera, SceneData, available_views, build_scene, exaggerated, sample_mesh_colors, splat,
                     splat_layers)
 from .trackball import MODES as TRACKBALL_MODES
@@ -333,12 +334,6 @@ def _caster_parts(path):
         return centre, caster, edge
     except Exception:  # noqa: BLE001 - the pick on the points shown does it, less exactly
         return None, None, 0.0
-
-
-class _CasterRelay(QObject):
-    """Hands the ray caster built in a worker thread to the view (queued to the interface thread)."""
-
-    ready = Signal(object, object)  # the model's key, (centre, ray caster, median edge)
 
 
 def screen_runs(x, y, ok) -> list[list[QPointF]]:
@@ -2148,11 +2143,7 @@ class ModelView(QWidget, LookThrough):
         self._noted = None  # the view whose notes went to the log last (chunk, kind, notes)
         self._surface = None  # (signature, DistanceSurface) of the active chunk, for the distances
         self._others_filling = False
-        self._caster_relay = _CasterRelay()  # no parent: see look_view._LookRelay
-        self._caster_relay.ready.connect(self._caster_built, Qt.ConnectionType.QueuedConnection)
         self._pick_cloud = None  # (key, CloudIndex) of the whole cloud a pick is refined on (pick_index)
-        self._cloud_relay = _CasterRelay()
-        self._cloud_relay.ready.connect(self._cloud_index_built, Qt.ConnectionType.QueuedConnection)
         self._select_on = False  # Seleziona e modifica: a click selects a free drawing
         self._selected_id: str | None = None
         self._edit_project = None  # the projection of the frozen frame of the editor
@@ -3372,16 +3363,12 @@ class ModelView(QWidget, LookThrough):
         return None if caster is None else (centre, caster, edge)
 
     def _start_caster(self, key, path) -> None:
-        """The ray caster of ``path`` built in a worker thread, handed back through the relay (queued)."""
+        """The ray caster of ``path`` built in a worker thread, handed to :meth:`_caster_built` (:mod:`.relay`)."""
         self._caster_running.add(key)
-        relay = self._caster_relay
+        send = sender(self._caster_built)
 
         def work():
-            parts = _caster_parts(path)
-            try:
-                relay.ready.emit(key, parts)
-            except RuntimeError:  # the view closed meanwhile
-                pass
+            send(key, _caster_parts(path))
 
         threading.Thread(target=work, name="ppg-raycaster", daemon=True).start()
         self._tell_preparing()
@@ -3445,14 +3432,10 @@ class ModelView(QWidget, LookThrough):
             return None
         if pick_index.big(path):
             self._caster_running.add(key)
-            relay = self._cloud_relay
+            send = sender(self._cloud_index_built)
 
             def work():
-                index = pick_index.build_index(path)
-                try:
-                    relay.ready.emit(key, index)
-                except RuntimeError:  # the view closed meanwhile
-                    pass
+                send(key, pick_index.build_index(path))
 
             threading.Thread(target=work, name="ppg-cloud-index", daemon=True).start()
             self._tell_preparing()

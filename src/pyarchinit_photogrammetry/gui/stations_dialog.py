@@ -8,22 +8,16 @@ from __future__ import annotations
 import threading
 from datetime import datetime
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..gnss import stations
 from .i18n import current, engine, number, tr
+from .relay import sender
 
 WITHIN_KM = 200.0  # beyond this a base hardly fixes the ambiguities of a flight
 LIMIT = 30  # the stations listed at most
-
-
-class _Relay(QObject):
-    """Hands the list from the thread that reads it to the dialog, in the thread of the interface (the relay lives
-    there: the connection is queued)."""
-
-    loaded = Signal(int, object, object)  # the number of the request, the stations with their distance, the error
 
 
 def _when(when: datetime) -> str:
@@ -82,8 +76,6 @@ class StationsDialog(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
-        self._relay = _Relay()  # no parent: see look_view._LookRelay
-        self._relay.loaded.connect(self._loaded)
         self.table.itemSelectionChanged.connect(self._chosen)
         self.table.cellDoubleClicked.connect(lambda _row, _column: self.accept() if self.selected() else None)
         self.b_retry.clicked.connect(lambda: self.load())
@@ -93,7 +85,7 @@ class StationsDialog(QDialog):
     def load(self, refresh: bool = False) -> None:
         """Read the list in a thread (``refresh``: downloaded again even when the program has a recent one)."""
         self._request += 1
-        request, relay = self._request, self._relay
+        request, send = self._request, sender(self._loaded)
         lat, lon, within, limit = self.lat, self.lon, self.within_km, self.limit
         self.loading = True
         self.b_retry.setVisible(False)
@@ -105,14 +97,10 @@ class StationsDialog(QDialog):
                 found = stations.nearby(lat, lon, limit, within, stations=stations.station_list(refresh=refresh))
             except Exception as exc:  # noqa: BLE001 - offline, a list that cannot be read: the dialog says it
                 error = exc
-            try:
-                relay.loaded.emit(request, found, error)
-            except RuntimeError:  # the dialog was closed meanwhile
-                pass
+            send(request, found, error)
 
         threading.Thread(target=work, name="ppg-stations", daemon=True).start()
 
-    @Slot(int, object, object)
     def _loaded(self, request: int, found, error) -> None:
         if request != self._request:  # an older request: a newer one is coming
             return

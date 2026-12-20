@@ -720,3 +720,137 @@ def test_the_text_of_a_survey_not_in_the_site_is_told_by_its_name(doc, tmp_path)
 
     ChunkRemoval(doc, [doc.chunk_by_label("Saggio lontano")]).apply()  # its text waits for an undo
     assert notes[0] in site.survey_names(doc, manifest["build"]["notes"])
+
+
+def test_the_links_of_the_page_on_a_host_without_html(doc, tmp_path):
+    """Cloudflare Pages answers ``/map.html?...`` with a permanent redirect to ``/map?...`` (as ``wrangler pages dev``
+    does): the view and the language of the links of the page survive it, and so does the way back."""
+    import threading
+    from http.server import ThreadingHTTPServer
+
+    from test_site import Browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    folder, _ = _build(doc, tmp_path / "s", page=_page())
+
+    class Pages(site._Handler):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, directory=str(folder), **kw)
+
+        def send_head(self):
+            path, _, query = self.path.partition("?")
+            search = f"?{query}" if query else ""
+            if path.endswith(".html"):
+                self.send_response(308)
+                self.send_header("Location", ("/" if path == "/index.html" else path[:-5]) + search)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                self._left = None
+                return None
+            if path != "/" and (folder / f"{path[1:]}.html").is_file():
+                self.path = f"{path}.html{search}"
+            return super().send_head()
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    browser = None
+    try:
+        browser = Browser(executable, tmp_path / "profilo")
+        at = f"http://127.0.0.1:{httpd.server_address[1]}"
+        for page, lang in (("/", "it"), ("/en.html", "en")):
+            browser.call("Page.navigate", {"url": at + page})
+            browser.wait(f"document.documentElement.lang === '{lang}' && document.querySelectorAll('.card').length === 3"
+                         " && document.readyState === 'complete'", 30)
+            browser.js("document.querySelector('.button[href*=\"view=3d\"]').click()")
+            browser.wait(f"{STATE}.state === 'ready'", 60)
+            assert browser.js("location.pathname + location.search") == f"/map?view=3d&lang={lang}"
+            assert browser.js("[ppgSite.state.tab, document.documentElement.lang]") == ["3d", lang]
+            browser.js("document.getElementById('home').click()")
+            browser.wait(f"document.querySelector('.card') !== null && document.documentElement.lang === '{lang}'", 30)
+        assert not browser.errors, browser.errors
+    finally:
+        if browser is not None:
+            browser.close()
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(5)
+
+
+def test_the_plan_opens_on_the_survey(doc, tmp_path):
+    """The plan opens, and **Whole survey** goes back, on what the rasters show: not on a drawing far larger, nor on
+    their empty edges. The drawing can still be reached. A site of before has its extent alone."""
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+    from test_site import Browser
+
+    ch = doc.chunks[0]
+    ch.meta["drawings"]["units"].append(UnitPolygon(box(700.0, 4700.0, 1300.0, 5300.0), us="99", area="1").to_dict())
+    folder, manifest = _build(doc, tmp_path / "s", products=("orthomosaic", "units"))
+    chunk = manifest["chunks"][0]
+    assert chunk["extent"][2] - chunk["extent"][0] == pytest.approx(600, abs=0.01)
+    x0, y0, x1, y1 = chunk["survey"]
+    assert (x1 - x0, y1 - y0) == pytest.approx((5, 4), abs=0.05)                # without its empty sixth
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    browser = Browser(executable, tmp_path / "profilo")
+    view = "ppgSite.map.getView()"
+    seen = f"{view}.calculateExtent(ppgSite.map.getSize())"
+    try:
+        with _serving(folder) as port:
+            at = f"http://127.0.0.1:{port}/"
+            _open(browser, at)
+            first = browser.js(seen)
+            assert first[0] < x0 and first[2] > x1 and first[1] < y0 and first[3] > y1
+            assert first[2] - first[0] < 30 and browser.js(f"{view}.getCenter()") == pytest.approx(
+                [(x0 + x1) / 2, (y0 + y1) / 2], abs=0.01)
+            browser.js(f"{view}.fit({json.dumps(chunk['extent'])})")
+            wide = browser.js(seen)
+            assert wide[2] - wide[0] > 590
+            browser.js("document.getElementById('fit').click()")
+            assert browser.js(seen) == pytest.approx(first, abs=0.2)           # the bar moves the page by a few pixels
+            # beside a chunk of drawings alone: still on the survey
+            def written():  # an hour apart: the browser asks for what changed since the second of the copy it has
+                at_s = (folder / "site.json").stat().st_mtime + 3600
+                (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+                os.utime(folder / "site.json", (at_s, at_s))
+
+            manifest["chunks"].append({**chunk, "id": "2", "label": "Disegni", "layers": [], "sections": []})
+            del manifest["chunks"][1]["survey"]
+            written()
+            _open(browser, at + "?two")
+            assert browser.js(seen) == pytest.approx(first, abs=0.5)
+            manifest["chunks"].pop()
+            del chunk["survey"]
+            written()
+            _open(browser, at + "?before")
+            before = browser.js(seen)
+            assert before[2] - before[0] > 590
+        assert not browser.errors, browser.errors
+    finally:
+        browser.close()
+
+
+def test_the_survey_of_a_dem_with_empty_edges(tmp_path):
+    from pyarchinit_photogrammetry.engine.dem import write_geotiff
+
+    values = np.full((1, 3000, 4000), -9999.0, np.float32)
+    values[0, 1000:1500, 2000:2600] = 12.0
+    import pyarchinit_photogrammetry as ppg
+
+    d = ppg.Document()
+    ch = d.add_chunk("Saggio")
+    ch.crs = "EPSG:32633"
+    d.save(tmp_path / "progetto" / "scavo.ppg")
+    dem = ch.own_product_path("dem")
+    dem.parent.mkdir(parents=True, exist_ok=True)
+    write_geotiff(dem, values, (1000.0, 5000.0), 0.01, ch.crs, nodata=-9999.0)
+    ch._set_product("dem", dem)
+    manifest = json.loads(d.export_site(tmp_path / "s", frame="crs", products=("dem",)).read_text(encoding="utf-8"))
+    chunk = manifest["chunks"][0]
+    assert chunk["extent"] == pytest.approx([1000, 4970, 1040, 5000], abs=0.01)
+    assert chunk["survey"] == pytest.approx([1020, 4985, 1026, 4990], abs=0.1)

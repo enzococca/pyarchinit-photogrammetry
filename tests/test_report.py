@@ -8,6 +8,7 @@ import copy
 import hashlib
 import os
 import re
+import shutil
 import zlib
 from pathlib import Path
 
@@ -252,6 +253,13 @@ def test_pdf_report_of_the_processed_trench(processed, tmp_path):
     for t in ("Chunk: Saggio 1", "Survey data", "Reference and accuracy", "Orthomosaic"):
         assert t in marks, t
     text = pdf_text(data)
+    # the name of the project's file, never its folder: a path holds the name of who works on it
+    assert dict(report.info.rows)["Project file"] == report.project_file == doc.path.name
+    assert str(doc.path.parent) not in repr(report)
+    from pyarchinit_photogrammetry.io.tables import Labels, _info
+
+    labels = Labels("en")
+    assert [labels("i_project_file"), doc.path.name] in _info(ch, labels, {}).rows  # nor in the tables
     for t in ("Trench", "Test °C Ø", "Survey data", "Mean reprojection error", "Aligned photos", "28 of 28",
               "target 0", "Control points RMSE", "EPSG:3004", "Elevation (m)"):
         assert t in text, t
@@ -993,6 +1001,50 @@ def test_tables_of_the_processed_trench(processed, tmp_path):
     assert isinstance(products["point_cloud"][3], int) and products["point_cloud"][3] > 50_000
     italian = project_tables(ch, language="it")
     assert {"Progetto", "Camere", "Sensori", "Marker", "Parametri"} <= set(italian)
+
+
+def test_no_folder_in_any_cell_of_the_tables(processed, tmp_path):
+    """Products and photos outside the project, and the orthophoto of another program patched in it: no cell of any
+    sheet gives their folder, nor a way up from the project; the same for the camera list and the report."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from orient_helpers import local_copy
+
+    from pyarchinit_photogrammetry.io.exports import export_cameras
+
+    (tmp_path / "progetto").mkdir()
+    _doc, ch, _ = local_copy(processed, tmp_path / "progetto")
+    outside = tmp_path / "Nome Cognome" / "rilievo"
+    outside.mkdir(parents=True)
+    dem = outside / "dem_esterno.tif"
+    shutil.copy2(ch.dem_path, dem)
+    ch._set_product("dem", dem)
+    meta = ch.meta.setdefault("orthomosaic", {})
+    meta.update(base=str(outside / "ortofoto.tif"), applied_patches=[{"image": str(outside / "a.jpg")}])
+    ch.meta["versions"] = {"orthomosaic": [{"id": "v1", "name": "prima", "created": "2026-01-01T10:00:00",
+                                            "files": {"orthomosaic": "versions/orthomosaic/v1/orthomosaic.tif"},
+                                            "params": {**meta}}]}
+    ch.cameras[0].path = str(outside / Path(ch.cameras[0].path).name)
+
+    def clean(text):
+        return "Nome Cognome" not in text and str(tmp_path) not in text and ".." not in text.split("/")
+
+    book = read_xlsx(export_tables(ch, tmp_path / "tabelle.xlsx", language="en"))
+    cells = [(name, v) for name, rows in book.items() for row in rows for v in row if isinstance(v, str)]
+    assert not [c for c in cells if not clean(c[1])]
+    products = {r[0]: r[1] for r in book["Products"][1:]}
+    assert products["dem"] == "dem_esterno.tif"
+    versions = [r for r in book["Versions"][1:] if r[0] == "orthomosaic"]
+    assert len(versions) == 2 and all("resolution" in r[-1] and "base" not in r[-1] for r in versions)
+    assert Path(ch.cameras[0].path).name in {v for _n, v in cells}
+    assert clean(export_cameras(ch, tmp_path / "camere.csv", "csv").read_text(encoding="utf-8"))
+    assert clean(repr(rc.collect(ch, language="en").sections))
+
+
+def test_the_name_of_a_file_of_another_system():
+    for path in ("C:\\Users\\Nome Cognome\\dem.tif", "/Users/Nome Cognome/dem.tif"):
+        assert rc._relative(path, None) == "dem.tif"
 
 
 def test_markers_sheet_shows_the_orientation_markers(processed, tmp_path):

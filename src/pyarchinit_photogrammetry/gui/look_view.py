@@ -8,28 +8,19 @@ import threading
 from collections import OrderedDict
 
 import numpy as np
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSlider, QWidget
 
 from ..engine import look_through as lt
 from .i18n import tr
+from .relay import sender
 from .scene import OrbitCamera
 
 PHOTOS_KEPT = 6  # undistorted photos kept (RGBA at MAX_SIDE: 1600 x 1200 x 4 = ~7.7 MB each)
 MAPS_KEPT = 3  # undistortion maps kept, one per sensor and size read (two float32 maps: ~15 MB each)
 LABEL_PX = 170  # the name of the photo elided beyond this (whole in its tooltip)
 SETTING = "view3d/look_opacity"
-
-
-class _LookRelay(QObject):
-    """Hands the photo undistorted in a worker thread to the view (queued to the interface thread).
-
-    No relay of a thread is a child of its window: Qt would delete it with the window, also while the thread is in
-    ``emit`` (which lets the interpreter go on), and the program crashes. Without a parent it lives as long as someone
-    holds it: the window, or the thread still at work. What comes for a window that is gone is dropped by Qt."""
-
-    ready = Signal(object, object)  # (generation, camera key), (RGBA array or None, maps, error text)
 
 
 def _load(path, sensor, ideal, maps):
@@ -53,8 +44,6 @@ class LookThrough:
         self._look_maps: OrderedDict = OrderedDict()  # (sensor signature, size, read size) -> maps
         self._look_running = False
         self._look_pending = None  # a photo asked while another one is read
-        self._look_relay = _LookRelay()  # no parent: see the class
-        self._look_relay.ready.connect(self._look_loaded, Qt.ConnectionType.QueuedConnection)
         # the row of the photo looked through, in parts the bar of the view wraps (none wider than the display
         # choices: the 3D view is never widened by it on a narrow screen); shown only while looking
         def part(*widgets, left: int = 0):
@@ -277,14 +266,10 @@ class LookThrough:
         key = self._look_photo_key(camera, sensor, ideal)
         tag = (self._look_generation, camera.key, key, sig)
         self._look_running = True
-        relay = self._look_relay
+        send = sender(self._look_loaded)
 
         def work():
-            result = _load(camera.path, sensor, ideal, maps)
-            try:
-                relay.ready.emit(tag, result)
-            except RuntimeError:  # the view was closed and deleted meanwhile: nobody wants the photo
-                pass
+            send(tag, _load(camera.path, sensor, ideal, maps))
 
         threading.Thread(target=work, name="ppg-look-through", daemon=True).start()
 
