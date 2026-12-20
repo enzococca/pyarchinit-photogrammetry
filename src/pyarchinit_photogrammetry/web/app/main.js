@@ -11,7 +11,7 @@ import {open} from './cog.js';
 import {WORDS, pick, isWords} from './i18n.js';
 import {recordBlock, attachmentsBlock, imagePreview} from './records.js';
 import {paradataCard, restingOn} from './paradata.js';
-import {countHidden, idsOf, nameOf, propertiesOf, treeOf} from './parts.js';
+import {countHidden, idsOf, nameOf, propertiesOf, settled, treeOf} from './parts.js';
 
 const ol = window.ol;
 const $ = (id) => document.getElementById(id);
@@ -140,6 +140,7 @@ async function setEpoch(index) {
   if (index < 0 || index >= timeline.length || index === state.epoch) return;
   state.epoch = index;
   document.documentElement.dataset.epoch = String(index);
+  if (state.view3d) state.view3d.highlight(null, null); // the element marked is of the date left
   applyVisibility();
   if (state.section && !shown(state.section.chunk)) {
     // the section of the same name at the new date, else the first one there
@@ -1030,9 +1031,14 @@ function modelList(box) {
 // The unit volumes of the 3D view with their looks, one by one (parts.js): a list in the panel, by groups that fold,
 // with a box each (a group half hidden has the third state); the one marked has its buttons on the model and over
 // its record; what is hidden is said on the model, with the way back. Hidden: the ids in the look of the layer
-// (``state.looks``), kept in this browser with the other looks.
+// (``state.looks``), kept in this browser with the other looks; all of them in a layer that the site leaves off, until
+// something of it is shown.
 function hiddenOf(def) {
-  return new Set((state.looks.get(def.url) || {}).hidden || []);
+  const kept = new Set((state.looks.get(def.url) || {}).hidden || []);
+  const model = state.models.find((m) => m.def === def);
+  const volumes = model ? volumesOfChunk(model.chunk) : [];
+  if (!volumes.length) return kept; // not read yet
+  return def.visible === false ? new Set(volumes.flatMap(idsOf)) : settled(kept, volumes);
 }
 
 // the volumes of proxies.json of ``chunk``, as the view or the plan read them ([] before)
@@ -1064,6 +1070,7 @@ function hideParts(changes) {
       if (on) hidden.delete(id);
       else hidden.add(id);
     }
+    def.visible = true; // what is hidden of it is said one by one from here on
     const {hidden: before, ...look} = state.looks.get(def.url) || {};
     if (hidden.size) state.looks.set(def.url, {...look, hidden: [...hidden]});
     else if (Object.keys(look).length) state.looks.set(def.url, look);
@@ -1072,7 +1079,7 @@ function hideParts(changes) {
     if (state.view3d) state.view3d.setHidden(index, hidden);
   }
   saveLooks();
-  if (state.recon) planLooks();
+  applyVisibility();
   paintParts();
 }
 
@@ -1080,12 +1087,17 @@ function showAllParts() {
   hideParts(elementLayers().map(({chunk, def}) => ({def, ids: elementsOf(chunk).flatMap(idsOf), on: true})));
 }
 
-// the volumes marked as one thing: their layer, their ids, what they are called; null when none is
+// the volumes marked as one thing: their layer, their ids, what they are called; null when none is, or when the date,
+// the mode or the phase does not show them
 function markedPart() {
-  const items = state.view3d ? state.view3d.marked : [];
-  if (!items.length) return null;
-  const index = state.view3d.models.findIndex((m) => m.volumes && m.volumes.get(items[0].id) === items[0]);
+  const all = state.view3d ? state.view3d.marked : [];
+  if (!all.length) return null;
+  const index = state.view3d.models.findIndex((m) => m.volumes && m.volumes.get(all[0].id) === all[0]);
   const {def, chunk} = state.models[index];
+  if (!shown(chunk)) return null;
+  const there = new Set(elementsOf(chunk));
+  const items = all.filter((v) => there.has(v.data));
+  if (!items.length) return null;
   const ids = items.map((v) => v.id);
   const v = items[0].data;
   const piece = ids.length === 1 && idsOf(v).length > 1 ? `, ${word('part')} ${idsOf(v).indexOf(ids[0]) + 1}` : '';
@@ -1126,10 +1138,21 @@ function hiddenLine() {
   all.type = 'button';
   all.dataset.part = 'all';
   all.addEventListener('click', showAllParts);
-  const said = el('span', `${count} ${word(count === 1 ? 'hiddenOne' : 'hiddenMany')}`);
-  said.setAttribute('role', 'status');
-  line.append(said, all);
+  line.append(el('span', `${count} ${word(count === 1 ? 'hiddenOne' : 'hiddenMany')}`), all);
   return line;
+}
+
+// what is hidden, for who does not see it: one node that stays in the page, its text changed only when it changes
+function sayHidden() {
+  if (!state.said) {
+    state.said = el('div', null, 'only-said');
+    state.said.id = 'parts-said';
+    state.said.setAttribute('role', 'status');
+    document.body.append(state.said);
+  }
+  const line = hiddenLine();
+  const text = line ? line.firstElementChild.textContent : '';
+  if (state.said.textContent !== text) state.said.textContent = text;
 }
 
 // the boxes of the list, the buttons of the element marked and what is hidden, as they are now
@@ -1140,17 +1163,23 @@ function paintParts() {
   const within = (box) => box && box.contains(document.activeElement);
   const places = [];
   const info = $('info').querySelector('.part-buttons');
-  if (info && part) places.push([info, partButtons(part)]);
+  if (info) places.push([info, part ? partButtons(part) : el('div', null, 'buttons part-buttons')]);
+  sayHidden();
   const bar = state.bar;
   for (const [old, made] of places) {
     const had = within(old);
     old.replaceWith(made);
-    if (had && focus) made.querySelector(`[data-part="${focus}"]`).focus();
+    const next = had && focus && made.querySelector(`[data-part="${focus}"]`);
+    if (next) next.focus();
   }
   if (!bar) return;
   const had = within(bar);
   const row = el('div', null, 'part-marked');
-  if (part) row.append(el('strong', part.name), partButtons(part));
+  if (part) {
+    const name = el('strong', part.name);
+    name.title = part.name; // cut on a narrow screen
+    row.append(name, partButtons(part));
+  }
   bar.replaceChildren(...[part && row, hiddenLine()].filter(Boolean));
   bar.hidden = !bar.childElementCount;
   if (had) { // the button pressed, or what is left
@@ -1269,7 +1298,8 @@ function elementList(box, model, index) {
         })});
     };
     const group = (ul, g, within = false) => {
-      const same = new Set(g.elements.map((v) => v.colour)).size === 1 && g.elements.length > 1;
+      const one = new Set(g.elements.map((v) => v.colour));
+      const same = one.size === 1 && g.elements.length > 1;
       const own = (v) => (same ? null : v.colour); // one colour of all: once, at the head
       const inside = (inner) => {
         for (const family of g.groups) group(inner, family, true);
@@ -1280,7 +1310,7 @@ function elementList(box, model, index) {
         return;
       }
       row(ul, g.elements.flatMap(idsOf), g.title, {key: g.id, attribute: 'group', under: inside,
-        colour: !within && (same || def.groups) ? g.colour || g.elements[0].colour : null, count: g.elements.length});
+        colour: !within && (one.size === 1 && (same || def.groups)) ? g.elements[0].colour : null, count: g.elements.length});
     };
     const paint = () => {
       const hidden = hiddenOf(def);
@@ -1401,7 +1431,12 @@ function layerList() {
   if (state.recon && state.recon.plan.length) { // an element hidden in 3D has no picture here either
     const place = el('div');
     box.append(place);
-    state.partPaints.push(() => place.replaceChildren(...[hiddenLine()].filter(Boolean)));
+    state.partPaints.push(() => {
+      const had = place.contains(document.activeElement);
+      place.replaceChildren(...[hiddenLine()].filter(Boolean));
+      const next = had && (place.querySelector('button') || box.querySelector('input:checked, input, button'));
+      if (next) next.focus(); // the button pressed, or the first thing of the list
+    });
   }
   const several = shownChunks().length > 1;
   for (const chunk of state.site.chunks) {
@@ -1949,6 +1984,9 @@ async function openModel() {
   state.models.forEach((model, index) => { // the opacity this viewer left
     const look = state.looks.get(model.def.url);
     if (look && look.opacity !== undefined && view.setOpacity) view.setOpacity(index, look.opacity);
+  });
+  state.models.forEach(({def}, index) => { // the elements read: what this viewer left hidden of them
+    if (def.type === 'volumes') view.setHidden(index, hiddenOf(def));
   });
   applyVisibility();
   if (state.tab === '3d') layerList(); // the elements, read with the view

@@ -175,6 +175,12 @@ button.folds[aria-expanded="true"]::after { content: "\25BE\FE0E"; }
 .part-bar .part-buttons { margin: 0; }
 .part-hidden button { border-color: var(--mark); color: var(--mark); }
 #side { overscroll-behavior: contain; }
+.only-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 700px) { /* the name on one line, the model in sight */
+  .part-marked { flex-wrap: nowrap; }
+  .part-marked strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .part-marked .part-buttons { flex: none; flex-wrap: nowrap; }
+}
 @media (pointer: coarse) { /* fingers: 40 px at least */
   .part { min-height: 40px; }
   .part-check { width: 40px; }

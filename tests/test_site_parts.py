@@ -3,6 +3,7 @@ separate pieces of a unit, and the page that hides and shows them."""
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -408,6 +409,139 @@ def test_the_elements_one_by_one_in_the_page(tmp_path):
             browser.close()
 
 
+def _two_dates(tmp_path):
+    """Two dates, a chunk each, with hypotheses; the units of the first in two phases, its US 12 and USVs 5 in one."""
+    doc = _parts_document(tmp_path)
+    one = doc.chunk
+    two = doc.add_chunk("Saggio 2")
+    two.crs = one.crs
+    two.meta["proxies"] = []
+    (two.data_dir / "proxies").mkdir(parents=True, exist_ok=True)
+    _add(two, 30, _wall(1000, 5000, 1002, 5002))
+    _add(two, 31, _wall(1004, 5000, 1006, 5002), "USVs")
+    one.meta["date"], two.meta["date"] = "2020-05-01", "2024-05-01"
+    doc.save()
+    return doc
+
+
+def _two_phases(chunk):
+    if chunk.label != "Saggio 1":
+        return []
+    return [{"kind": "unit_groups", "id": "fasi", "title": {"it": "Fasi", "en": "Phases"}, "groups": [
+        {"name": "Fase 1", "title": "Fase 1", "colour": "#336699",
+         "units": [{"tipo": "US", "us": "12"}, {"tipo": "USVs", "us": "5"}]},
+        {"name": "Fase 2", "title": "Fase 2", "colour": "#993333",
+         "units": [{"tipo": "USM", "us": "20"}, {"tipo": "USVs", "us": "2"}, {"tipo": "USVs", "us": "10"}]}]}]
+
+
+def test_only_what_is_in_view_can_be_shown_alone(tmp_path):
+    """An element marked that the mode, the phase or the date no longer shows has no buttons: Only this would hide all the
+    others and show nothing. What a browser kept for elements that are no more, or whose pieces changed, is put right;
+    Show all is for what is in view; the focus and the words for a screen reader are kept; a layer the site leaves off
+    has its boxes off, and the box of one element shows that one."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    doc = _two_dates(tmp_path)
+    entry = site_plugins.register(_two_phases, owner="em")
+    try:
+        site = doc.export_site(tmp_path / "site", products=("proxies", "looks"), timeline=True).parent
+    finally:
+        site_plugins.unregister(entry)
+    one, two = [next(d for d in c["layers"] if d["type"] == "volumes")["url"]
+                for c in json.loads((site / "site.json").read_text(encoding="utf-8"))["chunks"]]
+    only = "document.querySelectorAll('[data-part=only]').length"
+    kept = "Object.values(JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith('ppg-site-looks'))[1]))"
+    with _serving(site) as port:
+        browser = Browser(executable, tmp_path / "profilo", size=(1180, 820))
+        url = f"http://127.0.0.1:{port}/?view=3d&lang=it"
+        try:
+            _open(browser, url)
+            browser.js("ppgSite.setEpoch(0)")
+            browser.wait("ppgSite.state.epoch === 0 && document.querySelector('#layers [data-volume=USVs5]') !== null", 10)
+            choose = "document.querySelector('#layers [data-volume=USVs5] .part-name').click()"
+            chosen = "document.querySelector('#info .part-buttons button') !== null"
+            # a group of one colour has it at its head; measured units and hypotheses together have each their own
+            swatches = "[...document.querySelectorAll('#layers .part-name')].filter((b) => b.querySelector('.swatch'))" \
+                       ".map((b) => b.innerText.trim())"
+            assert browser.js(swatches) == ["US 12", "USVs 5", "USM 20", "USVs 2", "USVs 10"]
+            # the mode
+            browser.js(choose)
+            browser.wait(chosen, 10)
+            assert browser.js(only) == 2
+            browser.js("ppgSite.setMode('remains')")
+            assert browser.js(only) == 0 and browser.js("document.querySelector('.part-bar').hidden") is True
+            browser.js("ppgSite.setMode('both')")
+            assert browser.js(only) == 2
+            # the phase
+            browser.js("ppgSite.setPhase('Fase 2')")
+            assert browser.js(only) == 0
+            browser.js("ppgSite.setPhase(null)")
+            assert browser.js(only) == 2
+            # the date: the mark is gone
+            browser.js("ppgSite.setEpoch(1)")
+            browser.wait("document.querySelector('#layers [data-volume=USVs31]') !== null", 10)
+            assert browser.js(only) == 0 and browser.js("ppgSite.state.view3d.selected()") == []
+            browser.js("ppgSite.setEpoch(0)")
+            browser.wait("document.querySelector('#layers [data-volume=USVs5]') !== null", 10)
+            assert browser.js(only) == 0
+            assert browser.js("Object.keys(localStorage).filter((k) => k.startsWith('ppg-site-looks')).length") == 0
+
+            # one node says what is hidden, the same all along
+            browser.js("window.said = document.querySelector('[role=status]#parts-said'); 0")
+            _press(browser, "#layers [data-volume=USVs5] input")
+            assert browser.js("window.said.isConnected && window.said.textContent") == "1 nascosto"
+            assert browser.js("document.querySelectorAll('[role=status]#parts-said, .part-hidden [role=status]').length") == 1
+
+            # what a browser kept of another build: a unit that had no pieces, one that had them, one that is no more
+            old = json.dumps({one: {"hidden": ["USM20", "US12#2", "US99", "USVs2"]}, two: {"opacity": 1}})
+            browser.js(f"localStorage.setItem(ppgSite.state.looksKey, {old!r})")
+            _open(browser, url)
+            browser.js("ppgSite.setEpoch(0)")
+            browser.wait("document.querySelector('#layers [data-volume=USVs5]') !== null", 10)
+            shown = "ppgSite.state.view3d.models.find((m) => m.volumes && m.chunk.label === 'Saggio 1')"
+            assert browser.js(f"[...{shown}.hidden].sort()") == ["US12", "USM20#1", "USM20#2", "USVs2"]
+            assert browser.js(BOX.format("[data-volume=USM20]")) is False
+            browser.js("ppgSite.setMode('remains')")
+            _press(browser, ".part-bar [data-part=all]")
+            assert browser.js(f"{kept}.map((look) => look.hidden).filter(Boolean)") == [["USVs2"]]  # of the other mode
+            browser.js("ppgSite.setMode('both')")
+            assert browser.js("window.document.getElementById('parts-said').textContent") == "1 nascosto"
+
+            # on the plan the focus stays in the list
+            browser.js("ppgSite.setTab('plan')")
+            _press(browser, "#layers .part-hidden button")
+            assert browser.js("document.querySelector('#layers .part-hidden')") is None
+            assert browser.js("document.getElementById('layers').contains(document.activeElement)") is True
+
+            # a layer the site leaves off
+            manifest = json.loads((site / "site.json").read_text(encoding="utf-8"))
+            for chunk in manifest["chunks"]:
+                for layer in chunk["layers"]:
+                    if layer["type"] == "volumes":
+                        layer["visible"] = False
+            (site / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+            later = (site / "site.json").stat().st_mtime + 60  # else the browser may keep the one of the same second
+            os.utime(site / "site.json", (later, later))
+            browser.js("localStorage.clear()")
+            browser.call("Page.navigate", {"url": url})  # nothing is shown: the view is never ``ready``
+            browser.wait("window.ppgSite && ppgSite.state.view3d"
+                         " && document.documentElement.dataset.state === 'ready'", 60)
+            browser.js("ppgSite.setEpoch(0)")
+            browser.wait("document.querySelector('#layers [data-volume=USVs5]') !== null", 10)
+            assert browser.js(BOX.format("[data-layer=volumes]")) is False
+            _press(browser, "#layers [data-volume=US12] input")
+            assert browser.js(f"[...{shown}.volumes.values()].filter((v) => v.mesh.visible).map((v) => v.id)") == ["US12"]
+            assert browser.js(f"{shown}.holder.visible") is True
+            _press(browser, "#layers [data-layer=volumes] input")
+            assert browser.js(BOX.format("[data-layer=volumes]")) is True
+            assert not browser.errors, browser.errors
+        finally:
+            browser.close()
+
+
 def test_many_elements_for_a_finger(tmp_path):
     """On a tablet and on a phone: many elements are folded at first; every box and button of them is 40 px high at least
     and the page is no wider than the screen; the families a plugin gives are hidden in one go; a site built before
@@ -457,6 +591,8 @@ def test_many_elements_for_a_finger(tmp_path):
                 assert browser.js("document.documentElement.scrollWidth") <= width
                 assert browser.js("(({left, right, bottom}) => [left >= 0, right <= innerWidth, bottom < innerHeight])"
                                   "(document.querySelector('.part-bar').getBoundingClientRect())") == [True] * 3
+                if width < 700:  # the name on one line, cut
+                    assert browser.js("document.querySelector('.part-marked').getBoundingClientRect().height") < 60
                 _press(browser, ".part-bar [data-part=all]")
                 assert len(browser.js(SHOWN)) == 12
         with _serving(before) as port:

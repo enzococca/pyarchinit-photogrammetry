@@ -67,6 +67,23 @@ export function treeOf(volumes, groups, {language, word}) {
   return out;
 }
 
+// The ids ``hidden`` as a browser kept them, for the elements ``volumes`` the site has now: those of nothing left out; the
+// key of a unit that is in pieces now stands for all of them, and a piece of one that is whole now for the unit.
+export function settled(hidden, volumes) {
+  const out = new Set();
+  for (const v of volumes) {
+    const ids = idsOf(v);
+    const whole = hidden.has(v.key);
+    for (const id of ids) if (whole || hidden.has(id)) out.add(id);
+  }
+  const whole = new Map(volumes.filter((v) => idsOf(v).length === 1).map((v) => [v.key, v]));
+  for (const id of hidden) {
+    const piece = /^(.+)#\d+$/.exec(id);
+    if (piece && whole.has(piece[1])) out.add(piece[1]);
+  }
+  return out;
+}
+
 // how many of the elements ``volumes`` are hidden: an element once, a piece of one still seen once each
 export function countHidden(volumes, hidden) {
   let n = 0;
