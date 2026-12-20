@@ -80,6 +80,98 @@ def test_the_pieces_of_a_unit_in_the_site(tmp_path):
     assert size["USM20#1"] == pytest.approx(4.0) and size["USM20#2"] == pytest.approx(2.0)
 
 
+def test_the_pieces_that_count():
+    """A hundred and fifty blocks alike are as many pieces; a pillar of a quarter of a square metre beside a large floor
+    is one; of more than PIECE_MANY the smallest go with the nearest, and how many is said. No solid, none."""
+    import trimesh
+
+    many = _joined(*[_wall(2 * i, 0, 2 * i + 1, 1) for i in range(150)])
+    assert len(site_volumes.pieces(many)) == 150
+    floor = _wall(0, 0, 30, 30)
+    found = site_volumes.pieces(_joined(floor, _wall(31, 0, 31.5, 0.5), _wall(31, 2, 31.4, 2.4)))
+    assert [p["area"] for p in found] == pytest.approx([900.16, 0.25])  # the stone of 40 cm went with the floor
+    joined = []
+    row = _joined(*[_wall(2 * i, 0, 2 * i + 1, 1.0 if i % 70 else 0.9) for i in range(site_volumes.PIECE_MANY + 3)])
+    found = site_volumes.pieces(row, joined)
+    assert len(found) == site_volumes.PIECE_MANY and joined == [3]
+    assert sum(p["area"] for p in found) == pytest.approx(site_volumes.PIECE_MANY + 3 - 0.3)
+    assert site_volumes.pieces(trimesh.Trimesh()) == []
+    broken = _joined(_wall(0, 0, 1, 1), _wall(3, 0, 4, 1))
+    broken.vertices[0] = np.nan
+    assert site_volumes.pieces(broken) == []
+
+
+def test_the_plan_of_a_piece_is_that_of_its_triangles():
+    """Joined from its outline when the triangles that look up cover it once, from all of them when they overlap."""
+    import shapely
+
+    from pyarchinit_photogrammetry.archaeo.proxies import prism_mesh, surfaces
+
+    there = np.ones((8, 8), bool)
+    there[2:6, 2:6] = False
+    ring = prism_mesh(*surfaces(np.full((8, 8), 101.0), np.full((8, 8), 100.0)), there, 0.0, 4.0, 0.5, -0.5)
+    for mesh, area in ((_wall(0, 0, 3, 1), 3.0), (_arch(), 4.0), (ring, 12.0)):
+        points = np.asarray(mesh.vertices)[:, :2]
+        plan = site_volumes._footprint(points[mesh.faces], np.asarray(mesh.faces), points)
+        assert plan.area == pytest.approx(area) and shapely.is_valid(plan)
+
+
+def _arch():
+    """A closed solid with a part over another: an L standing on its side, its foot under its arm."""
+    import trimesh
+
+    side = [(0, 0), (4, 0), (4, 1), (1, 1), (1, 2), (3, 2), (3, 3), (0, 3)]
+    front = [(x, 0.0, z) for x, z in side] + [(x, 1.0, z) for x, z in side]
+    cap = [(0, 1, 3), (1, 2, 3), (0, 3, 4), (0, 4, 7), (4, 5, 6), (4, 6, 7)]
+    n = len(side)
+    faces = cap + [(c + n, b + n, a + n) for a, b, c in cap]
+    for i in range(n):
+        j = (i + 1) % n
+        faces += [(i, i + n, j + n), (i, j + n, j)]
+    mesh = trimesh.Trimesh(front, faces)
+    mesh.fix_normals()
+    assert mesh.is_watertight and mesh.volume == pytest.approx(4 + 1 + 3)
+    return mesh
+
+
+def _grid_wall(x0, y0, x1, y1, step=0.02):
+    """A wall as the program builds it on a DEM, with a top that is not flat."""
+    from pyarchinit_photogrammetry.archaeo.proxies import prism_mesh, surfaces
+
+    nx, ny = round((x1 - x0) / step), round((y1 - y0) / step)
+    gx, gy = np.meshgrid(np.arange(nx), np.arange(ny))
+    top = 101.0 + 0.05 * np.sin(gx / 9.0) * np.cos(gy / 7.0)
+    hi, lo = surfaces(top, np.full(top.shape, 100.0))
+    return prism_mesh(hi, lo, np.ones(top.shape, bool), x0, y1, step, -step)
+
+
+def test_near_walls_stay_apart_however_thinned(tmp_path, monkeypatch):
+    """Five walls 10 cm apart are five pieces though the unit is thinned hard: each is thinned alone, within the faces
+    of the whole, and has the area it was built with."""
+    from test_site_volumes import _glb_meshes
+
+    monkeypatch.setattr(site_volumes, "VOLUME_FACES", 2000)
+    doc = _volumes_document(tmp_path / "progetto")
+    walls = _joined(*[_grid_wall(1006, 5000 + 0.6 * i, 1008, 5000.5 + 0.6 * i) for i in range(5)])
+    assert len(walls.faces) > 20_000
+    _add(doc.chunk, 20, walls, "USM")
+    doc.save()
+    site = doc.export_site(tmp_path / "site", products=("proxies",)).parent
+    parts = _volumes(site)["USM20"]["parts"]
+    assert [p["area_m2"] for p in parts] == [1.0] * 5
+    meshes = {k: v for k, v in _glb_meshes(site / "data" / "proxies.glb").items() if k.startswith("USM20")}
+    assert sorted(meshes) == [f"USM20#{k}" for k in range(1, 6)]
+    assert sum(len(v[1]) for v in meshes.values()) <= 1.1 * 2000
+    for positions, _faces, *_ in meshes.values():
+        assert np.ptp(positions, axis=0)[:2] == pytest.approx([2.0, 0.5], abs=0.03)
+
+
+def test_the_faces_of_a_unit_parted_among_its_pieces():
+    assert site_volumes._shares([12, 12], 2000) == [12, 12]
+    shares = site_volumes._shares([12, 100_000, 10_000], 2012)
+    assert shares[0] == 12 and shares[1] > shares[2] > 400 and sum(shares) <= 2012
+
+
 # ------------------------------------------------------------------------------------------------ what each is called
 def _names(chunk, site):
     return [{"kind": "unit_names", "id": "em", "units": [
@@ -114,6 +206,31 @@ def test_what_an_element_is_called(tmp_path):
         "USVs5": {"it": "Coperture", "en": "Roofs"}}
     assert _volumes(bare)["US12"]["name"] == "Nome del plugin" and "name" not in _volumes(bare)["USVs6"]
     assert "Persona Finta" not in (site / "data" / "proxies.json").read_text(encoding="utf-8")
+
+
+def test_the_same_number_in_another_site_is_another_unit(tmp_path):
+    """The name of a volume is that of its own unit: not the one written with the polygon of the same number in another
+    site, nor the one a plugin gives for another site."""
+    doc = _volumes_document(tmp_path / "progetto")
+    ch = doc.chunk
+    units = ch.meta["drawings"]["units"]  # US 12 and US 14
+    other = {**units[0], "sito": "Altro sito", "attributes": {"nome": "Pozzo di un altro sito"}}
+    units[0]["attributes"] = {"nome": "Strato"}
+    units.insert(0, other)
+    doc.save()
+
+    def names(_chunk):
+        return [{"kind": "unit_names", "id": "em", "units": [
+            {"us": "14", "sito": "Altro sito", "title": "Fossa di un altro sito", "family": "Fosse"},
+            {"us": "14", "sito": f" {SITE} ", "title": "Muro"}]}]
+
+    entry = site_plugins.register(names, owner="em")
+    try:
+        volumes = _volumes(doc.export_site(tmp_path / "site", products=("units", "proxies")).parent)
+    finally:
+        site_plugins.unregister(entry)
+    assert {k: v.get("name") for k, v in volumes.items()} == {"US12": "Strato", "US14": "Muro"}
+    assert "family" not in volumes["US14"]
 
 
 def test_unit_names_that_are_not_a_list_are_left_out(tmp_path):

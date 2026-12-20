@@ -398,6 +398,11 @@ def volume_unit(entry: dict, polygons: list, project_site) -> tuple[str, str | N
     return site, entry.get("area"), entry.get("tipo") or "US", entry.get("us")
 
 
+def unit_key(sito, area, tipo, us) -> tuple[str, str, str, str]:
+    """A unit as its texts are compared: spaces trimmed, the type in capitals (``US`` when not given)."""
+    return unit_text(sito), unit_text(area), _type(tipo), unit_text(us)
+
+
 def chunk_polygons(chunk) -> list:
     """The unit polygons of the plan of ``chunk`` that a site draws (those with a geometry)."""
     from ..archaeo.stratigraphy import UnitPolygon

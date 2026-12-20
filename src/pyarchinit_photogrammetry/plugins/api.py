@@ -506,8 +506,8 @@ class Context:
         also be ``{"kind": "unit_groups", "id", "title", "groups": [{"name", "title", "colour", "units": [{"tipo",
         "us", "area"}]}]}``: groups of the stratigraphic units that colour their volumes on the site, one set a
         chunk (see :mod:`..io.site_plugins`). Since :attr:`site_hook` 4 also ``{"kind": "unit_names", "id", "units":
-        [{"tipo", "us", "area", "title", "family"}]}``: what the units are called in the list of the
-        3D view. A plugin finds the hook with
+        [{"tipo", "us", "area", "sito", "title", "family"}]}``: what the units are called in the list of
+        the 3D view. A plugin finds the hook with
         ``getattr(context, "site_hook", 1) if hasattr(context, "add_site_contributions") else 0``."""
         from ..io import site_plugins
 

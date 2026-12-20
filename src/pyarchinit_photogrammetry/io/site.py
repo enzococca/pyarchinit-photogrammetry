@@ -1493,20 +1493,25 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 unit = site_records.volume_unit(entry, polygons, project_site)
                 return records.key(*unit) if unit is not None else None
 
-            drawn = [] if "units" not in products else [  # the names the plan of the site has already
-                {"tipo": u.tipo, "us": u.us, "area": u.area, "title": _attributes(u.attributes, roots, people).get("nome")}
-                for u in polygons if u.us]
+            unit_of = {id(e): site_records.volume_unit(e, polygons, project_site or "-") for e, _m in volumes["kept"]}
+            drawn: dict[tuple, str] = {}  # the names the plan of the site has already
+            for u in polygons if "units" in products else ():
+                name = site_volumes.short_name(_attributes(u.attributes, roots, people).get("nome"))
+                if name:
+                    drawn.setdefault(site_records.unit_key(u.sito or project_site or "-", u.area, u.tipo, u.us), name)
 
-            def volume_words(_entry, volume, records=records, unit_names=unit_names, drawn=drawn):
+            def volume_words(entry, volume, records=records, unit_names=unit_names, drawn=drawn, unit_of=unit_of):
                 """What the unit of a volume is called: its definition in its record, else what a plugin says, else
-                the name written with its polygon."""
+                the name written with its polygon. The same number in another site of the excavation is another unit."""
+                unit = unit_of[id(entry)]
                 record = (records.records.get(volume.get("record")) if records is not None else None) or {}
                 fields = {c: v for g in record.get("groups") or () for c, v in g["fields"]}
-                said = site_volumes.named([u for u in unit_names if u.get("title")], volume) or {}
-                plan = site_volumes.named([u for u in drawn if u["title"]], volume) or {}
-                family = site_volumes.named([u for u in unit_names if u.get("family")], volume) or {}
+                where = site_records.unit_text(unit[0]) if unit else ""
+                mine = [u for u in unit_names if not u.get("sito") or u["sito"] == where]
+                said = site_volumes.named([u for u in mine if u.get("title")], volume) or {}
+                family = site_volumes.named([u for u in mine if u.get("family")], volume) or {}
                 return {"name": fields.get("d_stratigrafica") or fields.get("d_interpretativa") or said.get("title")
-                        or plan.get("title"), "family": family.get("family")}
+                        or (drawn.get(site_records.unit_key(*unit)) if unit else None), "family": family.get("family")}
 
             # the looks decided before the volumes are written: only those that go give their volume ``look``
             checked = site_reconstructions.check(ch, volumes["kept"], notes, scrub, look_pixels // max(with_looks, 1)) \

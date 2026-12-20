@@ -64,7 +64,9 @@ Since the fourth form (:data:`HOOK` 4): ``"unit_names"`` - what the units are ca
                 "family": {"it": "Coperture", "en": "Roofs"}}, ...]}
 
 ``family`` (optional): the kind of the unit, or the unit it completes: those of one family are together in the list,
-hidden and shown at once. The units are named as in the groups; of two names of one unit the first is taken.
+hidden and shown at once. The units are named as in the groups; of two names of one unit the first is taken. ``sito``
+(optional, never published): the name is for the unit of that site of the excavation only - give it when the same number
+is used in two.
 
 What goes out: ``data/plugins/<plugin>/`` (``data/<n>/plugins/<plugin>/`` with several chunks) holds ``<id>.geojson``,
 ``<id>.json`` or ``<id>.html`` and the pictures (``<id>-<n>.jpg``); ``site.json`` lists them in ``plugins`` of the
@@ -356,7 +358,8 @@ def write(chunk, data: Path, rel: str, shift, clean, scrub, notes: list[str], fr
     its record in site.json)`` of the elevations published - a layer on one of them goes among the ``layers`` of its
     record. ``unit_groups``: the list the groups of the units go to (``{"plugin", "id", "title", "groups"}``, one
     a chunk, for :func:`.site_volumes.apply_groups`); None: the site takes none, they are left out with a note.
-    ``unit_names``: the list the names of the units go to (``{"tipo", "us", "area", "title", "family"}``)."""
+    ``unit_names``: the list the names of the units go to (``{"tipo", "us", "area", "sito", "title",
+    "family"}``)."""
     sections = [(e, r) for e, r in sections or ()]
     site = Site(shift, frame, crs, languages,
                 [{"elevation": str(e.get("id")), "section": r["id"], "name": r.get("name", ""), "kind": r.get("kind"),
@@ -484,7 +487,7 @@ def _unit_names(item: dict, cid: str, scrub) -> list[dict]:
                 if (name := short_name(_words(u[k], scrub) if isinstance(u.get(k), dict) else scrub(u.get(k))))}
         if said:
             out.append({"tipo": unit_text(u.get("tipo")) or "US", "us": unit_text(u.get("us")),
-                        "area": unit_text(u.get("area")) or None, **said})
+                        "area": unit_text(u.get("area")) or None, "sito": unit_text(u.get("sito")) or None, **said})
     return out
 
 

@@ -31,7 +31,9 @@ _Z_TOLERANCE = 0.005  # metres, on the lowest and the highest point
 _FACE_SLACK = 1.1
 
 PIECE_GAP = 0.05  # metres: what is nearer than this on the ground is one piece of its unit
-PIECE_LEAST = 0.01  # of the plan of the unit: a smaller piece goes with the nearest one
+PIECE_LEAST = 0.01  # of the plan of the unit: a smaller piece goes with the nearest one...
+PIECE_AREA = 0.25  # square metres: ...unless it is as large as this, a pillar or a block
+PIECE_MANY = 200  # pieces of a unit: of more, the smallest go with the nearest one, and a note says it
 NAME_CHARS = 80
 
 
@@ -234,52 +236,120 @@ def _number(value, digits: int):
     return round(x, digits) if math.isfinite(x) else None
 
 
-def _thinned(chunk, loaded, target: int, notes: list[str]) -> list[tuple[dict, object]]:
+def _part(mesh, faces):
+    """The solid of the ``faces`` of ``mesh`` alone."""
+    import trimesh
+
+    own = np.asarray(mesh.faces)[faces]
+    used, index = np.unique(own, return_inverse=True)
+    return trimesh.Trimesh(np.asarray(mesh.vertices)[used], index.reshape(own.shape), process=False)
+
+
+def _shares(counts: list[int], target: int) -> list[int]:
+    """The faces each piece of a solid may have, of the ``target`` of the whole: a small piece keeps its own, the others
+    part what is left, half of it alike and half by their size."""
+    shares = [0] * len(counts)
+    left, order = target, sorted(range(len(counts)), key=lambda i: counts[i])
+    while order and counts[order[0]] <= left // len(order):
+        shares[order[0]] = counts[order[0]]
+        left -= counts[order.pop(0)]
+    total = sum(counts[i] for i in order)
+    for i in order:
+        shares[i] = int(left / len(order) / 2 + left * counts[i] / total / 2)
+    return shares
+
+
+def _thinned(chunk, loaded, parted, target: int, notes: list[str]) -> list[tuple[dict, list, list]]:
+    """``[(entry, solids, pieces), ...]``: each volume thinned to ``target`` faces, whole (one solid, no pieces) or, for a
+    unit in :func:`pieces` (``parted``), a solid each. A piece that cannot be thinned leaves its unit whole."""
     out = []
-    for e, mesh in loaded:
+    for (e, mesh), (solids, apart) in zip(loaded, parted):
+        if apart:
+            new = [thin_volume(m, t)[0] for m, t in zip(solids, _shares([len(m.faces) for m in solids], target))]
+            if all(m is not None for m in new):
+                out.append((e, new, apart))
+                continue
         new, _how = thin_volume(mesh, target)
         if new is None:
             notes.append(f"{chunk.label}: volume {_name(e)} left out (it could not be thinned to {target} faces "
                          "and stay closed)")
             continue
-        out.append((e, new))
+        out.append((e, [new], []))
     return out
 
 
-def pieces(mesh) -> list[dict]:
+def _footprint(flat, faces, points):
+    """The plan of a connected solid: its triangles ``faces`` of the plan ``points``, joined. The triangles that look up
+    cover it once in a solid built on a DEM, and then their outline is enough (a million faces in a second or two)."""
+    import shapely
+
+    e1, e2 = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
+    area = (e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) / 2
+    up = area > 0
+    whole = float(area[up].sum())
+    if whole > 0 and abs(whole + float(area[~up].sum())) <= 1e-6 * whole:
+        edges = np.sort(np.vstack([faces[up][:, [0, 1]], faces[up][:, [1, 2]], faces[up][:, [2, 0]]]), axis=1)
+        edges, times = np.unique(edges, axis=0, return_counts=True)
+        outline = shapely.build_area(shapely.multilinestrings(points[edges[times == 1]]))
+        box = (*flat.reshape(-1, 2).min(axis=0), *flat.reshape(-1, 2).max(axis=0))
+        if abs(outline.area - whole) <= 1e-6 * whole and np.allclose(outline.bounds, box, rtol=0, atol=1e-6):
+            return outline  # where two of them overlap, the areas would differ
+    solid = flat[area != 0]
+    return shapely.union_all(shapely.polygons(solid if len(solid) else flat[:1]))
+
+
+def pieces(mesh, joined: list | None = None) -> list[dict]:
     """The separate pieces of the solid of a unit (the walls of one masonry unit), the largest first:
-    ``[{"faces": indices, "area": m² on the plan}, ...]``; ``[]`` when it is one piece.
+    ``[{"faces": indices, "area": m² on the plan}, ...]``; ``[]`` when it is one piece, or no solid at all.
 
     Apart means apart on the ground, by :data:`PIECE_GAP`: the blocks of one wall that touch, overlap or lie one over
-    the other are one piece. A crumb (:data:`PIECE_LEAST`) goes with the piece nearest to it."""
+    the other are one piece. A crumb - less than :data:`PIECE_LEAST` of the unit and than :data:`PIECE_AREA` - goes with
+    the piece nearest to it, and so do the smallest of more than :data:`PIECE_MANY` (``joined``: their number is added
+    to it)."""
     import shapely
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
-    faces = np.asarray(mesh.faces)
+    faces, points = np.asarray(mesh.faces), np.asarray(mesh.vertices, float)
+    if not len(faces) or not np.isfinite(points).all():
+        return []
+
+    def groups(a, b, n):
+        return connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), (n, n)), directed=False)[1]
+
     edges = np.vstack([faces[:, :2], faces[:, 1:]])
-    n = len(mesh.vertices)
-    _, label = connected_components(coo_matrix((np.ones(len(edges), np.int8), edges.T), (n, n)), directed=False)
-    _, of_face = np.unique(label[faces[:, 0]], return_inverse=True)
+    _, of_face = np.unique(groups(*edges.T, len(points))[faces[:, 0]], return_inverse=True)
     of_face = of_face.reshape(-1)
     if of_face.max() == 0:
         return []
-    flat = np.asarray(mesh.vertices)[:, :2][faces]
-    flat = shapely.make_valid(shapely.polygons(flat - flat.reshape(-1, 2).min(axis=0)))
-    plans = np.array([shapely.union_all(flat[of_face == i]) for i in range(of_face.max() + 1)])
-    tree = shapely.STRtree(plans)
-    a, b = tree.query(plans, predicate="dwithin", distance=PIECE_GAP)
-    _, joined = connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), (len(plans),) * 2), directed=False)
-    plans = np.array([shapely.union_all(plans[joined == i]) for i in range(joined.max() + 1)])
+    points = points[:, :2] - points[:, :2].min(axis=0)
+    solids = np.split(np.argsort(of_face, kind="stable"), np.cumsum(np.bincount(of_face))[:-1])
+    plans = np.array([_footprint(points[faces[own]], faces[own], points) for own in solids])
+    a, b = shapely.STRtree(plans).query(plans, predicate="dwithin", distance=PIECE_GAP)
+    near = groups(a, b, len(plans))
+    near = np.unique(near, return_inverse=True)[1].reshape(-1)
+    if near.max() == 0:
+        return []
+    plans = np.array([shapely.union_all(plans[own]) for own in
+                      np.split(np.argsort(near, kind="stable"), np.cumsum(np.bincount(near))[:-1])])
     areas = shapely.area(plans)
-    big = np.flatnonzero(areas >= PIECE_LEAST * areas.sum())
+    order = np.lexsort((np.arange(len(areas)), -np.round(areas, 3)))
+    big = order[(areas[order] >= PIECE_LEAST * areas.sum()) | (areas[order] >= PIECE_AREA)]
     if len(big) < 2:
         return []
-    home = {i: i if i in big else int(big[np.argmin(shapely.distance(plans[big], plans[i]))]) for i in range(len(plans))}
-    piece = np.array([home[i] for i in joined])[of_face]
-    total = {int(i): float(sum(areas[j] for j in home if home[j] == i)) for i in big}
-    order = sorted(total, key=lambda i: (-round(total[i], 3), i))
-    return [{"faces": np.flatnonzero(piece == i), "area": total[i]} for i in order]
+    if len(big) > PIECE_MANY:
+        if joined is not None:
+            joined.append(len(big) - PIECE_MANY)
+        big = big[:PIECE_MANY]
+    home = np.zeros(len(plans), int)
+    home[big] = np.arange(len(big))
+    small = np.setdiff1d(np.arange(len(plans)), big)
+    if len(small):
+        of, to = shapely.STRtree(plans[big]).query_nearest(plans[small], all_matches=False)
+        home[small[of]] = to
+    piece, total = home[near][of_face], np.bincount(home, weights=areas)
+    return [{"faces": np.flatnonzero(piece == i), "area": float(total[i])} for i in
+            np.lexsort((np.arange(len(total)), -np.round(total, 3)))]
 
 
 def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict | None:
@@ -291,24 +361,26 @@ def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict |
     ``proxies.glb`` over the limit of a Pages file has its targets halved once, else the volumes are left out with
     a note. ``shift``: the local frame (``frame == "local"``); in ``"crs"`` the positions are around the centre of
     the volumes, the ``origin`` of the layer. A measured unit in separate :func:`pieces` has a node each
-    (``USM20#1``...; ``parts``, one list a volume, empty for a unit in one piece); a hypothesis is one element, as it was
-    modelled. ``scrub``: what removes the paths of the computer from a text (the
+    (``USM20#1``...; ``parts``, one list a volume, empty for a unit in one piece), parted as it was built and then thinned
+    piece by piece, so that near walls do not grow together; a hypothesis is one element, as it was modelled. ``scrub``: what removes the paths of the computer from a text (the
     keys, the names of the nodes)."""
-    from ..archaeo.proxies import is_virtual
+    import trimesh
+
     from .site_publish import PAGES_FILE_BYTES
     from .web import _glb
 
     if not loaded:
         return None
     target = min(VOLUME_FACES, CHUNK_VOLUME_FACES // len(loaded))
+    parted = [_parted(chunk, e, mesh, notes) for e, mesh in loaded]
     for attempt in (target, target // 2):
         tried: list[str] = []
-        kept = _thinned(chunk, loaded, attempt, tried)
+        kept = _thinned(chunk, loaded, parted, attempt, tried)
         if not kept:
             notes.extend(tried)
             return None
-        lo = np.min([m.bounds[0] for _e, m in kept], axis=0)
-        hi = np.max([m.bounds[1] for _e, m in kept], axis=0)
+        lo = np.min([m.bounds[0] for _e, solids, _p in kept for m in solids], axis=0)
+        hi = np.max([m.bounds[1] for _e, solids, _p in kept for m in solids], axis=0)
         if frame == "crs":
             centre = (lo + hi) / 2
             origin = [float(v) for v in centre]
@@ -316,36 +388,45 @@ def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict |
             centre = np.array([shift.dx, shift.dy, shift.dz], float)
             origin = None
         keys, parts, names, prims = [], [], [], []
-        for e, mesh in kept:
+        for e, solids, apart in kept:
             key = scrub(_name(e)) or "volume"
             base, k = key, 2
             while key in keys:
                 key, k = f"{base}-{k}", k + 1
             keys.append(key)
-            v = np.asarray(mesh.vertices, float) - centre
-            faces = np.asarray(mesh.faces, np.uint32)
-            apart = [] if is_virtual(e) else _pieces(chunk, e, mesh)
             parts.append([{"node": f"{key}#{k}", "area_m2": round(p["area"], 3)} for k, p in enumerate(apart, 1)])
-            for node, own in zip([p["node"] for p in parts[-1]] or [key], [faces[p["faces"]] for p in apart] or [faces]):
-                used, index = (np.arange(len(v)), own) if not apart else np.unique(own, return_inverse=True)
+            for node, mesh in zip([p["node"] for p in parts[-1]] or [key], solids):
+                v = np.asarray(mesh.vertices, float) - centre
                 names.append(node)
-                prims.append({"position": np.column_stack([v[used, 0], v[used, 2], -v[used, 1]]),
-                              "index": np.asarray(index, np.uint32).ravel()})
+                prims.append({"position": np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]),
+                              "index": np.asarray(mesh.faces, np.uint32).ravel()})
         blob = _glb(prims, names=names)
         if len(blob) <= PAGES_FILE_BYTES:
             notes.extend(tried)
-            return {"kept": kept, "keys": keys, "parts": parts, "blob": blob, "lo": lo, "hi": hi, "origin": origin}
+            return {"kept": [(e, solids[0] if len(solids) == 1 else trimesh.util.concatenate(solids))
+                             for e, solids, _p in kept], "keys": keys, "parts": parts, "blob": blob, "lo": lo, "hi": hi, "origin": origin}
     notes.append(f"{chunk.label}: volumes left out (proxies.glb over {PAGES_FILE_BYTES // 2**20} MiB a file "
                  "even with half the faces)")
     return None
 
 
-def _pieces(chunk, entry: dict, mesh) -> list[dict]:
+def _parted(chunk, entry: dict, mesh, notes: list[str]) -> tuple[list, list[dict]]:
+    """``(solids, pieces)`` of the volume of ``entry``: ``([], [])`` for a hypothesis and a unit in one piece."""
+    from ..archaeo.proxies import is_virtual
+
+    if is_virtual(entry):
+        return [], []
     try:
-        return pieces(mesh)
+        joined: list[int] = []
+        apart = pieces(mesh, joined)
+        solids = [_part(mesh, p["faces"]) for p in apart]
     except Exception:  # noqa: BLE001 - a shape that cannot be parted stays whole
         log.exception("site: the volume %s of %s not parted in its pieces", _name(entry), chunk.label)
-        return []
+        return [], []
+    if joined:
+        notes.append(f"{chunk.label}: volume {_name(entry)}: {joined[0] + PIECE_MANY} separate pieces, the {joined[0]} "
+                     f"smallest joined to the nearest of the {PIECE_MANY} largest")
+    return solids, apart
 
 
 def short_name(value):
