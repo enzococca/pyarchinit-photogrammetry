@@ -734,8 +734,6 @@ def _sign(sign: drawing_legend.Sign, w: float, h: float) -> list:
         fill = CHIP
     if fill is not None:
         items.append(Rect(0.0, 0.0, w, h, fill, None))
-    if fill not in (None, CHIP) and _pale(stroke, fill, ink):
-        items.append(Rect(0.1, 0.1, w - 0.2, h - 0.2, None, CHIP, 0.2))  # white on white paper: its edge
     if sign.hatch and ink is not None:
         items += [Line(*line, drawing_legend.HATCH_WIDTH, ink)
                   for line in drawing_legend.hatch_lines(sign.hatch, (0.0, 0.0, w, h), drawing_legend.HATCH_MM)]
@@ -748,6 +746,8 @@ def _sign(sign: drawing_legend.Sign, w: float, h: float) -> list:
                 n = math.hypot(x2 - x1, y2 - y1)
                 items += [Line(x1 + (x2 - x1) * a / n, y1 + (y2 - y1) * a / n, x1 + (x2 - x1) * b / n, y1 + (y2 - y1) * b / n,
                                thick, stroke) for a, b in drawing_legend.dashes(sign.dash, n)]
+    if fill not in (None, CHIP) and _pale(stroke, fill, ink):
+        items.append(Rect(0.1, 0.1, w - 0.2, h - 0.2, None, CHIP, 0.2))  # white on white paper: its edge, over its stroke
     return items
 
 

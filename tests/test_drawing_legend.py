@@ -118,8 +118,14 @@ def test_the_signs_are_vectors_with_their_true_width_and_dash():
 @pytest.mark.parametrize("sign", [dl.Sign("area", "#ffffff", 0.529, (), "#ffffff"), dl.Sign("area", "", 0.0, (), "#fdfdf0"),
                                   dl.Sign("area", "#ffffff", 0.5, (1.0, 1.0), "#ffffff", "/", "#ffffff")])
 def test_a_white_area_is_seen_on_white_paper(sign):
-    items = ps._sign(sign, *ps.SIGN_MM)
-    assert any(isinstance(i, ps.Rect) and i.stroke == ps.CHIP for i in items)
+    s = _sheet(dl.Drawings("", (dl.Group("areas", "Aree", (dl.Entry("bianca", (sign,)),)),)))
+    w, h = ps.pixels(s, 300)
+    page = np.asarray(ps.render(s, np.full((h, w, 3), 255, np.uint8), 300).convert("RGB"))
+    x0, y0 = next((i.x, i.y) for i in ps.layout(s).items if isinstance(i, ps.Text) and i.text == "bianca")
+    mm = 300 / 25.4  # the box of the sign, left of its text
+    box = page[int((y0 - 4) * mm):int((y0 + 2) * mm), int((x0 - 10.5) * mm):int((x0 - 1) * mm)]
+    edge = (box < 200).all(2)
+    assert edge.any(0).sum() > 7 * mm and edge.any(1).sum() > 2.8 * mm  # its four sides, as printed
     dark = ps._sign(replace(sign, stroke="#101010", width=0.5), *ps.SIGN_MM)
     assert not any(isinstance(i, ps.Rect) and i.stroke == ps.CHIP for i in dark)
 
