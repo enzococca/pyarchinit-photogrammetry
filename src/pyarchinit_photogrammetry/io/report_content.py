@@ -1043,7 +1043,7 @@ def _relative(path: Path, chunk) -> str:
     try:
         return str(Path(path).resolve().relative_to(chunk.document.path.parent.resolve()))
     except (ValueError, AttributeError, OSError):
-        return str(path)
+        return Path(path).name
 
 
 def _file_rows(w: Words, chunk, path: Path) -> list[tuple[str, str]]:
@@ -2872,7 +2872,8 @@ def collect(target, language: str | None = None, chunks=None, title: str | None 
     path = getattr(doc, "path", None)
     project = path.stem if path is not None else w("unsaved")
     created = datetime.now()
-    info = [(w("project"), project), (w("project_file"), str(path) if path is not None else w("unsaved")),
+    # the name of the file alone, here and for the products outside the project: a path holds the name of the user
+    info = [(w("project"), project), (w("project_file"), path.name if path is not None else w("unsaved")),
             (w("date"), w.date(created)), (w("version"), f"pyarchinit-photogrammetry {__version__}")]
     site = (getattr(doc, "meta", None) or {}).get("sito")
     if site:
@@ -2884,7 +2885,7 @@ def collect(target, language: str | None = None, chunks=None, title: str | None 
     sections = [chunk_sections(c, w, index_palette, thermal_palette, progress.sub(i / len(chosen), 1 / len(chosen)))
                 for i, c in enumerate(chosen)]
     return Report(words=w, title=title or w("report_title"), project=project,
-                  project_file=str(path) if path is not None else "", created=created, version=__version__,
+                  project_file=path.name if path is not None else "", created=created, version=__version__,
                   description=description or "", info=KeyValues(info), chunks=summary, sections=sections)
 
 

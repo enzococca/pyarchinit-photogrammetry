@@ -252,6 +252,13 @@ def test_pdf_report_of_the_processed_trench(processed, tmp_path):
     for t in ("Chunk: Saggio 1", "Survey data", "Reference and accuracy", "Orthomosaic"):
         assert t in marks, t
     text = pdf_text(data)
+    # the name of the project's file, never its folder: a path holds the name of who works on it
+    assert dict(report.info.rows)["Project file"] == report.project_file == doc.path.name
+    assert str(doc.path.parent) not in repr(report)
+    from pyarchinit_photogrammetry.io.tables import Labels, _info
+
+    labels = Labels("en")
+    assert [labels("i_project_file"), doc.path.name] in _info(ch, labels, {}).rows  # nor in the tables
     for t in ("Trench", "Test °C Ø", "Survey data", "Mean reprojection error", "Aligned photos", "28 of 28",
               "target 0", "Control points RMSE", "EPSG:3004", "Elevation (m)"):
         assert t in text, t

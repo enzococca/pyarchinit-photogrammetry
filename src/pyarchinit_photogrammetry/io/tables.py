@@ -423,7 +423,7 @@ def _info(chunk, h: Labels, align: dict) -> Sheet:
     doc = chunk.document
     path = getattr(doc, "path", None)
     rows = [[h("i_project"), path.stem if path is not None else ""],
-            [h("i_project_file"), str(path) if path is not None else ""]]
+            [h("i_project_file"), path.name if path is not None else ""]]
     site = (getattr(doc, "meta", None) or {}).get("sito")
     if site:
         rows.append([h("i_site"), str(site)])
