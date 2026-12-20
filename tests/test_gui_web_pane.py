@@ -142,6 +142,16 @@ def test_pane_from_the_menu_and_from_vista_pannelli(win, qapp):
     assert not dock.isHidden() and menu["Pubblica sul web"].isChecked()
 
 
+def test_the_texture_of_a_site_of_another_version(win, qapp):
+    """Up to 2.5.0 a page of 4096 pixels could be chosen: the largest there is now, not the default."""
+    pane = _front(win, qapp)
+    for saved, now in ((4096, 2048), (8192, 2048), (2048, 2048), (1500, 1024), (200, 512), (0, 0), (None, 0)):
+        win.doc.meta["web_site"] = {"folder": "s", "options": {"products": ["model"],
+                                                                 "model_texture": saved}}
+        pane.set_document(win.doc)
+        assert (pane.options()["model_texture"] or 0) == now, saved
+
+
 def test_only_the_products_a_chunk_has(win, qapp):
     w = win
     pane = _front(w, qapp)

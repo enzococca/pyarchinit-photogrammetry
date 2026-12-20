@@ -6599,7 +6599,7 @@ def web_build(project: Path,
                                                                "whole number of its pixels averaged): a large survey "
                                                                "within the 315 MB wrangler sends to R2 in one go"),
               model_texture: int = typer.Option(1024, "--model-texture", help="largest side in pixels of the "
-                                                "texture of a tile of the 3D model (at most 2048); 0: vertex colours "
+                                                "texture of a tile of the 3D model (256 to 2048); 0: vertex colours "
                                                 "alone"),
               budget: float = typer.Option(500.0, "--budget", help="size of the whole site in MB: the model and "
                                            "the cloud are thinned to keep to it; 0: no limit"),

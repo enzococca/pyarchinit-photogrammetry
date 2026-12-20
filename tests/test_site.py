@@ -186,7 +186,7 @@ def test_local_site_folder_and_manifest(trench_site):
                  "app/vendor/PBF-LICENSE.txt", "app/THIRD_PARTY.txt", "app/view3d.js",
                  "app/vendor/three/three.module.js", "app/vendor/three/addons/loaders/GLTFLoader.js",
                  "app/vendor/3d-tiles-renderer/index.three.js", "app/vendor/THREE-LICENSE.txt",
-                 "app/vendor/3D-TILES-RENDERER-LICENSE.txt", "data/model/tileset.json"):
+                 "app/vendor/3D-TILES-RENDERER-LICENSE.txt"):
         assert (site / name).is_file(), name
     assert "<title>Saggio di prova</title>" in (site / "index.html").read_text(encoding="utf-8")
     assert not [p.name for p in site.iterdir() if p.name.startswith(".")]  # the working folder is gone
@@ -293,14 +293,14 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
         assert not _geo_tags_with(site / "data" / name, 3004), f"{name} names the code 3004 in its tags"
     text = "".join((site / n).read_text(encoding="utf-8") for n in
                    ("site.json", "data/units.geojson", "data/drawings.geojson", "index.html"))
-    tileset_text = (site / "data/model/tileset.json").read_text(encoding="utf-8")
+    tileset_text = (_model_folder(site) / "tileset.json").read_text(encoding="utf-8")
     tileset = json.loads(tileset_text)
-    assert "transform" not in tileset_text and set(tileset.get("extras", {})) <= {"texel"}
+    assert "transform" not in tileset_text and set(tileset.get("extras", {})) <= {"texel", "texel_max"}
     # its numbers are the boxes and errors of the tiles, long decimals in which the digits of an easting turn up
     # by chance: they are checked as numbers (small, around the origin), its words as words
     assert not any(w in tileset_text for w in ("EPSG", "crs", '"origin"'))
     assert all(abs(float(n)) < 100 for n in re.findall(r"-?\d+\.\d+(?:[eE][-+]?\d+)?", tileset_text))
-    for f in (site / "data/model/tiles").glob("*.glb"):
+    for f in (_model_folder(site) / "tiles").glob("*.glb"):
         header = _glb(f)[0]  # the text of a tile: nothing of the place of the site
         assert not any(w in json.dumps(header) for w in ("EPSG", "crs", "origin", "extras\": {\"c")), f.name
         assert max(abs(v) for a in header["accessors"] for v in a.get("max", []) + a.get("min", [])) < 100
@@ -338,6 +338,12 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
     assert by_layer["Punti di misura"]["properties"]["label"] == "P1"
 
 
+def _model_folder(site: Path, chunk: int | None = None) -> Path:
+    """The folder of the tiles of the model: its name ends with a tag of its files."""
+    folder, = (site / "data" / (str(chunk) if chunk else "")).glob("model-*")
+    return folder
+
+
 def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     """The model of the site: 3D Tiles in the metres of the plan (the same origin and the same base of the heights
     as the DEM), no transform to the globe, a texture of a capped size in every tile; in the ``crs`` frame the tileset of the program, on the globe, with its centre in the manifest."""
@@ -348,23 +354,23 @@ def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     from pyarchinit_photogrammetry.io.web import _world_mesh
 
     def texture(folder, node):
-        gltf, blob = _glb(folder / "data/model" / node["content"]["uri"])
+        gltf, blob = _glb(_model_folder(folder) / node["content"]["uri"])
         view = gltf["bufferViews"][gltf["images"][0]["bufferView"]]
         return gltf, Image.open(io.BytesIO(blob[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]))
 
     _doc, ch, _facts, site, manifest = trench_site
     layer = _layer(manifest, "model")
-    assert layer["type"] == "tiles" and layer["url"] == "data/model/tileset.json" and "origin" not in layer
+    assert layer["type"] == "tiles" and layer["url"] == f"data/{_model_folder(site).name}/tileset.json" and "origin" not in layer
     assert layer["title"] == {"it": "Modello 3D", "en": "3D model"} and layer["textured"] is True
     tileset = json.loads((site / layer["url"]).read_text(encoding="utf-8"))
     assert tileset["asset"]["version"] == "1.1" and "transform" not in tileset["root"]
-    assert set(tileset["extras"]) == {"texel"} and layer["texel_mm"] == pytest.approx(
+    assert set(tileset["extras"]) == {"texel", "texel_max"} and layer["texel_mm"] == pytest.approx(
         1000 * tileset["extras"]["texel"], abs=0.01)
     leaves = _leaves(tileset["root"])
     assert len(leaves) > 1 and tileset["root"]["children"]  # a coarse root and finer tiles
     world = _world_mesh(ch)[0]
     assert layer["faces"] == len(ch.model.faces)
-    points = np.vstack([_tile_points(site / "data/model" / n["content"]["uri"]) for n in leaves])
+    points = np.vstack([_tile_points(_model_folder(site) / n["content"]["uri"]) for n in leaves])
     expected = world - _frame_shift(ch, site)
     assert points.min(0) == pytest.approx(expected.min(0), abs=1e-4)
     assert points.max(0) == pytest.approx(expected.max(0), abs=1e-4)
@@ -374,12 +380,12 @@ def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
         gltf, im = texture(site, node)
         assert "TEXCOORD_0" in gltf["meshes"][0]["primitives"][0]["attributes"] and len(gltf["images"]) == 1
         assert max(im.size) <= 1024 and not im.info.get("exif") and not im.info.get("comment")
-    assert not (site / "data/model/textures").exists()  # no page shared by the tiles
+    assert not (_model_folder(site) / "textures").exists()  # no page shared by the tiles
 
     # smaller tiles, no texture at all
     doc = trench_site[0]
     small = doc.export_site(tmp_path / "piccolo", products="model", model_texture=512).parent
-    nodes = _leaves(json.loads((small / "data/model/tileset.json").read_text(encoding="utf-8"))["root"])
+    nodes = _leaves(json.loads((_model_folder(small) / "tileset.json").read_text(encoding="utf-8"))["root"])
     assert len(nodes) > len(leaves) and max(max(texture(small, n)[1].size) for n in nodes) <= 512
     plain = json.loads(doc.export_site(tmp_path / "colori", products="model", model_texture=None)
                        .read_text(encoding="utf-8"))
@@ -393,7 +399,7 @@ def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     centre = (world.min(0) + world.max(0)) / 2
     assert layer["origin"] == pytest.approx(list(centre), abs=1e-6)
     assert layer["box"] == pytest.approx([*world.min(0), *world.max(0)], abs=1e-3)
-    tiles = json.loads((tmp_path / "crs/data/model/tileset.json").read_text(encoding="utf-8"))
+    tiles = json.loads((_model_folder(tmp_path / "crs") / "tileset.json").read_text(encoding="utf-8"))
     assert len(tiles["root"]["transform"]) == 16 and tiles["extras"]["crs"] == "EPSG:3004"
 
 
@@ -1399,7 +1405,7 @@ def test_models_of_two_chunks(processed, tmp_path):
     folder = path.parent
     manifest = json.loads(path.read_text(encoding="utf-8"))
     a, b = (next(x for x in c["layers"] if x["id"] == "model") for c in manifest["chunks"])
-    assert [a["url"], b["url"]] == ["data/1/model/tileset.json", "data/2/model/tileset.json"]
+    assert [a["url"], b["url"]] == [f"data/{k}/{_model_folder(folder, k).name}/tileset.json" for k in (1, 2)]
     assert np.subtract(b["box"], a["box"]) == pytest.approx([6, 0, 0.5, 6, 0, 0.5], abs=2e-3)
     if executable is None:
         pytest.skip("no Chromium found (PPG_BROWSER names one)")

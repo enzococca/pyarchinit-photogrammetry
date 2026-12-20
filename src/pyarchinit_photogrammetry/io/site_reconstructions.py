@@ -8,7 +8,8 @@ both under the chunk's ``proxies/`` folder. The volume stays the measured truth;
 
 In a site (product ``looks`` of :func:`.site.export_site`, with the volumes: :data:`NEED_VOLUMES` without them)
 :func:`check` decides which looks go - under the caps of a phone (:data:`LOOK_SIDE`, :data:`.site_volumes.VOLUME_FACES`
-faces, :data:`CHUNK_LOOK_BYTES` and :data:`CHUNK_LOOK_PIXELS` a chunk), on their volume - before the volumes are written (only those get
+faces, :data:`CHUNK_LOOK_BYTES` a chunk, :data:`LOOK_PIXELS` for all the chunks together), on their volume - before the volumes
+are written (only those get
 ``"look": true`` in ``proxies.json``), and :func:`write` writes them: ``data/[<n>/]looks/<k>.glb`` and
 ``looks/<k>.png`` (``k`` sequential) and ``looks.json``. Every look is cleaned (:func:`repack_glb`): no ``extras``,
 no names, no generator or copyright, its images re-encoded without their metadata; no path, no id, no ``sito``.
@@ -24,7 +25,7 @@ from pathlib import Path, PurePosixPath
 import numpy as np
 
 LOOK_SIDE = 4096  # the side of a texture of a look and of its plan image, at most (never enlarged)
-CHUNK_LOOK_PIXELS = 32_000_000  # of the textures of the looks of a chunk together: 170 MB on a graphics card
+LOOK_PIXELS = 32_000_000  # of the textures of all the looks of a site together: 170 MB on a graphics card
 CHUNK_LOOK_BYTES = 60 * 2**20  # the looks of a chunk together, GLB and plan image, at most
 LOOK_VERSION = 1
 GROW = 0.1  # the box of a volume grown by this part of its size on every side: a look must meet it
@@ -348,22 +349,27 @@ def _texture_pixels(data: bytes) -> int:
     return total
 
 
-def _within(chunk, out: list[dict], notes: list[str], scrub) -> None:
+def pixels(checked: list[dict]) -> int:
+    """The pixels of the textures of the looks ``checked`` (:func:`check`) together."""
+    return sum(_texture_pixels(x["glb"]) for x in checked)
+
+
+def _within(chunk, out: list[dict], most: int, notes: list[str], scrub) -> None:
     """The textures of the looks ``out`` made smaller, the largest halved first, until together they have at most
-    :data:`CHUNK_LOOK_PIXELS`: a tablet keeps them all in the memory of its graphics card."""
+    ``most``: a tablet keeps them all in the memory of its graphics card."""
     from .site_volumes import _name
 
-    pixels = [_texture_pixels(x["glb"]) for x in out]
+    sizes = [_texture_pixels(x["glb"]) for x in out]
     halved: dict[int, tuple[int, int]] = {}
-    while sum(pixels) > CHUNK_LOOK_PIXELS:
-        k = int(np.argmax(pixels))
+    while sum(sizes) > most:
+        k = int(np.argmax(sizes))
         side = _texture_side(out[k]["glb"])
         if side < 256:  # many small ones: nothing more to take
             break
         # from the file of the look, not from the one halved before: one JPEG more, not two
         source = out[k]["look"]["model"].read_bytes()
         out[k]["glb"] = repack_glb(source, (0.0, 0.0, 0.0), "look", side // 2)
-        pixels[k] = _texture_pixels(out[k]["glb"])
+        sizes[k] = _texture_pixels(out[k]["glb"])
         halved[k] = (halved.get(k, (side, 0))[0], side // 2)
     for k, (before, after) in halved.items():
         name = scrub(_name(out[k]["entry"])) if scrub is not None else _name(out[k]["entry"])
@@ -394,7 +400,7 @@ def _meets(lo, hi, box_lo, box_hi) -> bool:
     return bool(np.all(np.asarray(lo, float) <= box_hi + grow) and np.all(np.asarray(hi, float) >= box_lo - grow))
 
 
-def check(chunk, kept, notes: list[str], scrub=None) -> list[dict]:
+def check(chunk, kept, notes: list[str], scrub=None, most: int | None = None) -> list[dict]:
     """Which looks of the volumes ``kept`` (``[(entry, mesh), ...]``, :func:`.site_volumes.prepare`) of ``chunk``
     go on the site, decided before anything is written: ``[{"entry", "look", "glb", "png", "mesh"}]`` (``look``:
     :func:`look_of`; ``glb`` and ``png``: the files cleaned, :func:`repack_glb` and :func:`clean_image`; ``mesh``:
@@ -403,9 +409,9 @@ def check(chunk, kept, notes: list[str], scrub=None) -> list[dict]:
     A hypothesis with a valid look goes when the look has at most :data:`.site_volumes.VOLUME_FACES` faces and its
     textures at most :data:`LOOK_SIDE` px a side, it meets the box of its volume grown by 10 % (in 3D, and its plan
     bounds in plan), its plan image is at most :data:`LOOK_SIDE` px a side, each file under the limit of a Pages
-    file, and the looks before it leave room in :data:`CHUNK_LOOK_BYTES`. Textures over :data:`CHUNK_LOOK_PIXELS`
-    together are made smaller (a note says which). Any other is left out with a note in
-    ``notes`` (named by ``scrub`` of its name, as the volumes are) and its volume keeps no ``look``: the translucent
+    file, and the looks before it leave room in :data:`CHUNK_LOOK_BYTES`. Textures over ``most`` pixels together
+    (default :data:`LOOK_PIXELS`, the share of the chunk) are made smaller (a note says which). Any other is left out
+    with a note in ``notes`` (named by ``scrub`` of its name, as the volumes are) and its volume keeps no ``look``: the translucent
     volume on the site, as without a look. A look whose GLB has positions over :data:`MAX_POSITION` m is refused
     too: true coordinates in float32 (its ``origin`` missing). A look that fails in any other way is left out
     with its reason; the build goes on."""
@@ -481,7 +487,7 @@ def check(chunk, kept, notes: list[str], scrub=None) -> list[dict]:
             continue
         total += len(glb) + len(png)
         out.append({"entry": entry, "look": look, "glb": glb, "png": png, "mesh": mesh})
-    _within(chunk, out, notes, scrub)
+    _within(chunk, out, LOOK_PIXELS if most is None else most, notes, scrub)
     return out
 
 
@@ -573,5 +579,5 @@ def write(checked, keys, volumes_json, data, rel: str, shift, origin, polygons, 
     return layer
 
 
-__all__ = ["LOOK_SIDE", "CHUNK_LOOK_BYTES", "CHUNK_LOOK_PIXELS", "NEED_VOLUMES", "look_of", "present", "state", "repack_glb",
-           "clean_image", "check", "write"]
+__all__ = ["LOOK_SIDE", "CHUNK_LOOK_BYTES", "LOOK_PIXELS", "NEED_VOLUMES", "look_of", "present", "state", "repack_glb",
+           "clean_image", "check", "pixels", "write"]

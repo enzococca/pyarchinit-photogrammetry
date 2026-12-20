@@ -63,11 +63,6 @@ def _cells(v, f, s: int = 10, unseen=None):
 def _model(tmp_path: Path, mapping: str, hole: bool = False):
     """A chunk with the synthetic model and its texture in the project: ``(chunk, v, f, uv, pages, page of a face)``.
     ``hole``: the faces of a corner (x, y under 1.5 m) have no texture, the vertices are all red."""
-    from PIL import Image
-
-    import pyarchinit_photogrammetry as ppg
-    from pyarchinit_photogrammetry.io.mesh_ply import read_mesh, write_mesh, write_mesh_ply
-
     v, f = _surface()
     if mapping == "generic":  # shuffled: neighbours on the ground are not neighbours in the texture; two pages
         if not hole:  # what no photo saw is together in a page, as the faces of a mesh come
@@ -88,23 +83,61 @@ def _model(tmp_path: Path, mapping: str, hole: bool = False):
         pages = [_pattern(np.column_stack([x.ravel(), y.ravel(), z])).astype(np.uint8).reshape(size, size, 3)]
         uv = (v[f][..., :2] / SIDE)
         number = np.zeros(len(f), int)
-    doc = ppg.Document()
-    doc.save(tmp_path / "prova.ppg")
-    ch = doc.add_chunk("Saggio")
+    ch = _chunk(tmp_path, v, f, uv, pages, number, "jpg" if hole else "png",  # a JPEG, as in a project: the grey is not
+                red=hole)  # flat beside a colour
+    return ch, v, f, uv, pages, number
+
+
+def _chunk(tmp_path: Path, v, f, uv, pages, number, kind: str = "png", red: bool = False, doc=None, label="Saggio"):
+    """A chunk (of ``doc``, default a new project) with the mesh ``v``, ``f`` and its texture; ``red``: its vertices."""
+    from PIL import Image
+
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.io.mesh_ply import read_mesh, write_mesh, write_mesh_ply
+
+    if doc is None:
+        doc = ppg.Document()
+        doc.save(tmp_path / "prova.ppg")
+    ch = doc.add_chunk(label)
     ch.data_dir.mkdir(parents=True, exist_ok=True)
-    kind = "jpg" if hole else "png"  # a JPEG, as in a project: the grey is not flat beside a colour
     names = [f"model_texture.{kind}"] + [f"model_texture_{k}.{kind}" for k in range(1, len(pages))]
     for name, img in zip(names, pages):
         Image.fromarray(img).save(ch.data_dir / name, quality=92)
     mesh = read_mesh(write_mesh_ply(ch.data_dir / "model.ply", v, f, double=True,
-                                    colors=np.full((len(v), 3), (200, 30, 20), np.uint8) if hole else None))
+                                    colors=np.full((len(v), 3), (200, 30, 20), np.uint8) if red else None))
     mesh.texcoords = uv.reshape(-1, 6)
     mesh.texnumber = number.astype(np.int32) if len(pages) > 1 else None
     mesh.set_texture_files(names)
     write_mesh(ch.data_dir / "model.ply", mesh)
     ch._set_product("model", ch.data_dir / "model.ply")
     ch._set_product("model_textured", ch.data_dir / names[0])
-    return ch, v, f, uv, pages, number
+    return ch
+
+
+def _flat(size: int = 1500):
+    """A flat ground with a block, in faces of 2 m, with an orthophoto as texture: what a simplified model is."""
+    g = np.arange(4) * SIDE / 3
+    x, y = np.meshgrid(g, g)
+    v = np.column_stack([x.ravel(), y.ravel(), np.zeros(16)])
+    i = np.arange(16).reshape(4, 4)
+    quads = [(i[r, c], i[r, c + 1], i[r + 1, c + 1], i[r + 1, c]) for r in range(3) for c in range(3) if (r, c) != (1, 1)]
+    foot = [i[1, 1], i[1, 2], i[2, 2], i[2, 1]]
+    v = np.concatenate([v, v[foot] + (0, 0, 0.5)])
+    quads += [(foot[k], foot[(k + 1) % 4], 16 + (k + 1) % 4, 16 + k) for k in range(4)] + [(16, 17, 18, 19)]
+    f = np.array([t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))])
+    at = (np.arange(size) + 0.5) / size * SIDE
+    x, y = np.meshgrid(at, at[::-1])
+    page = _pattern(np.column_stack([x.ravel(), y.ravel(), np.zeros(size * size)])).astype(np.uint8)
+    return v, f, v[f][..., :2] / SIDE, [page.reshape(size, size, 3)], np.zeros(len(f), int)
+
+
+def _box(size=(2.0, 2.0, 2.0)):
+    """A box of twelve faces, each with its own place in the texture."""
+    c = np.array([[x, y, z] for z in (0, 1) for y in (0, 1) for x in (0, 1)], float) * size
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    f = np.array([t for a, b, d, e in quads for t in ((a, b, d), (a, d, e))])
+    page, uv = _cells(c, f, s=400)
+    return c, f, uv, [page], np.zeros(len(f), int)
 
 
 def _sampled(img, st) -> np.ndarray:
@@ -312,11 +345,59 @@ def test_the_size_of_a_tile_and_of_its_texel(model, tmp_path):
     assert 2.5 * texel < coarse <= 3.5 * texel and less < size
 
 
+def test_a_layout_never_goes_out_of_its_texture():
+    """A face longer than a texture is laid smaller, not cut off at the edge of the image."""
+    from pyarchinit_photogrammetry.io.tile_texture import layout
+
+    v = np.array([[0, 0, 0], [6, 0, 0], [6, 0.3, 0], [0, 0.3, 0]], float)
+    lay = layout(v, np.array([[0, 1, 2], [0, 2, 3]]), 0.005, 256)
+    assert lay.uv.min() >= 0 and lay.uv[..., 0].max() <= lay.width <= 256 and lay.uv[..., 1].max() <= lay.height <= 256
+    assert 6 / 256 < lay.texel < 1.15 * 6 / 256
+
+
+@pytest.mark.parametrize("shape", [_flat, _box])
+def test_faces_longer_than_a_tile(tmp_path, shape):
+    """A model of few large faces (a simplified one, a box) is as sharp as any other: its faces are cut for the tiles,
+    along the edge they share (a closed box stays closed), and not more than the tiles need."""
+    from pyarchinit_photogrammetry.io.tile_texture import native_texel
+    from pyarchinit_photogrammetry.io.web import export_3dtiles
+
+    v, f, uv, pages, number = shape()
+    ch = _chunk(tmp_path, v, f, uv, pages, number)
+    path = export_3dtiles(ch, tmp_path / "t", max_faces=6000, origin=(0.0, 0.0, 0.0), texture_size=256)
+    leaves = [n for level in _levels(path) for n in level if not n.get("children")]
+    assert _error(_Project(v, f, uv, pages, number), path.parent, leaves, 0.0) < 7.0
+    native = native_texel(v, f, uv, None, [p.shape[1::-1] for p in pages])
+    assert json.loads(path.read_text(encoding="utf-8"))["extras"]["texel"] < 1.1 * native
+    tiles = [_tile(path.parent / n["content"]["uri"])[0] for n in leaves]
+    p, inv = np.unique(np.concatenate([t["p"][t["f"]] for t in tiles]).reshape(-1, 3), axis=0, return_inverse=True)
+    cut = inv.reshape(-1, 3)
+    assert len(f) < len(cut) < 10_000
+    if shape is _box:
+        e = np.sort(np.concatenate([cut[:, [0, 1]], cut[:, [1, 2]], cut[:, [2, 0]]]), axis=1)
+        assert set(np.unique(e, axis=0, return_counts=True)[1].tolist()) == {2}
+
+
+def test_cutting_long_faces():
+    """Every piece is where its corners in the face it comes from say, the area is the same, and a surface that would
+    take too many pieces is cut less."""
+    from pyarchinit_photogrammetry.io.tile_texture import shortened, surface
+
+    v, f, *_ = _flat()
+    new, g, parent, at = shortened(v, f, 0.5)
+    assert np.allclose(np.einsum("nck,nkj->ncj", at, v[f[parent]]), new[g])
+    assert surface(new, g).sum() == pytest.approx(surface(v, f).sum())
+    assert np.bincount(parent, surface(new, g)) == pytest.approx(surface(v, f))
+    assert max(np.linalg.norm(new[g] - new[g[:, [1, 2, 0]]], axis=2).ravel()) <= 0.5
+    assert np.array_equal(shortened(v, f, 5.0)[1], f)
+    assert len(f) < len(shortened(v, f, 1e-4, most=1000)[1]) <= len(f) + 1000
+
+
 # ------------------------------------------------------------------------------------------------ in the page
 def _as_before(site: Path) -> None:
     """The model of ``site`` written as the sites built up to 2.5.0 have it: the textures are pages beside the tiles
     (``extras.textures``), a tile names its page in ``extras.page`` of its material."""
-    folder = site / "data" / "model"
+    folder, = (site / "data").glob("model-*")
     (folder / "textures").mkdir()
     names = []
     for path in sorted((folder / "tiles").glob("*.glb")):
@@ -389,3 +470,146 @@ def test_the_page_shows_the_texture_within_its_memory(tmp_path, before):
             assert not browser.errors, browser.errors
     finally:
         browser.close()
+
+
+def test_a_hidden_date_gives_its_memory_to_the_one_shown(tmp_path):
+    """Two dates in the page, with memory for the tiles of one: each alone is as sharp as if the other were not there,
+    whichever was shown before, and comes back whole."""
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    ch, *mesh = _model(tmp_path, "generic")
+    _chunk(tmp_path, *mesh, doc=ch.document, label="Dopo")
+    ch.document.save()
+    site = ch.document.export_site(tmp_path / "site", title="Prova", products=["model"], model_faces=6000,
+                                   model_texture=256).parent
+    browser = Browser(executable, tmp_path / "profilo", size=(1000, 700))
+    ready = "ppgSite.state.view3d && ppgSite.state.view3d.ready()"
+    try:
+        with _serving(site) as port:
+            browser.call("Page.addScriptToEvaluateOnNewDocument", {"source": """window.warned = [];
+              console.warn = (...a) => window.warned.push(a.join(' '));"""})
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            browser.js("document.getElementById('tab-3d').click()")
+            browser.wait(ready, 60)
+            browser.js("""(() => { const v = window.v = ppgSite.state.view3d;
+              window.only = (shown) => { // the switches of the page, then a small memory
+                v.models.forEach((m, k) => v.setVisible(k, shown.includes(k)));
+                const cache = v.models[0].tiles.lruCache;
+                cache.minBytesSize = 4e6; cache.maxBytesSize = 5e6; };
+              only([0]);  // the other has its first tiles alone
+              v.camera.position.sub(v.controls.target).multiplyScalar(0.35).add(v.controls.target);
+              v.controls.update(); })()""")
+
+            def shown(*which) -> list:
+                import time
+
+                browser.js(f"only({list(which)})")
+                time.sleep(1.0)
+                browser.wait(ready, 60)
+                return browser.js(f"""v.models.filter((m, k) => {list(which)}.includes(k)).map((m) =>
+                  [m.tiles.errorTarget, m.tiles.visibleTiles.size])""")
+
+            # whatever is kept of a date hidden before, the next one has the memory of one
+            seen = [shown(*k)[0] for k in ((0,), (1,), (0,), (1,))]
+            errors, tiles = np.array(seen).T
+            assert errors.max() < 2 * errors.min() and tiles.min() > 1, seen
+            shown(0, 1)
+            assert shown(0)[0][0] < 2 * errors.min()
+            assert not [w for w in browser.js("warned") if "Priority" in w]  # nothing said of the queues
+            # a lost graphics context comes back with the same background
+            browser.js("""(() => { only([]); const gl = v.renderer.getContext();
+              const lose = gl.getExtension('WEBGL_lose_context');
+              v.renderer.domElement.addEventListener('webglcontextrestored', () => { window.back = true; });
+              v.renderer.domElement.addEventListener('webglcontextlost', () => setTimeout(() => lose.restoreContext(), 100));
+              lose.loseContext(); })()""")
+            browser.wait("window.back === true", 20)
+            assert browser.js("""new Promise((done) => requestAnimationFrame(() => { v.renderer.render(v.scene, v.camera);
+              const gl = v.renderer.getContext(), p = new Uint8Array(4);
+              gl.readPixels(2, 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); done([...p]); }))""") == [0xdf, 0xe3, 0xe6, 255]
+            assert not browser.errors, browser.errors
+    finally:
+        browser.close()
+
+
+# ------------------------------------------------------------------------------------------------ what the build says
+def _site(ch, folder, **kw):
+    ch.document.save()
+    path = ch.document.export_site(folder, title="Prova", products=["model"], **kw)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return manifest, manifest["chunks"][0]["layers"][0]
+
+
+def test_why_a_texture_is_coarser(tmp_path, monkeypatch):
+    """The size of a texel of the site is the mean over the surface, the largest beside it when it is another matter,
+    and the reason is the true one: the budget, or the tiles."""
+    from pyarchinit_photogrammetry.io import tile_texture
+
+    ch = _chunk(tmp_path, *_box())
+    manifest, layer = _site(ch, tmp_path / "a", model_texture=256)
+    assert manifest["build"]["reduced"] == [] and "texel_max_mm" not in layer
+    manifest, layer = _site(ch, tmp_path / "b", model_texture=256, budget_mb=1.4)
+    one, = manifest["build"]["reduced"]
+    assert one["why"] == "budget" and one["to"] == layer["texel_mm"] > one["from"]
+    assert any("the size budget" in n for n in manifest["build"]["notes"])
+    monkeypatch.setattr(tile_texture, "MOST_CUTS", 0)  # a surface too large to be cut as it should
+    manifest, layer = _site(ch, tmp_path / "c", model_texture=256)
+    one, = manifest["build"]["reduced"]
+    assert one["why"] == "tile" and one["to"] == layer["texel_mm"] > 1.05 * one["from"]
+    assert any("the largest texture of a tile" in n for n in manifest["build"]["notes"])
+
+
+@pytest.mark.parametrize("how", ["missing", "broken", "cut short"])
+@pytest.mark.parametrize("page", [0, 1])
+def test_a_texture_that_cannot_be_read(tmp_path, how, page):
+    """The site is built with the colours of the vertices, and says which file."""
+    ch, *_ = _model(tmp_path, "generic", hole=True)
+    name = ["model_texture.jpg", "model_texture_1.jpg"][page]
+    path = ch.data_dir / name
+    if how == "missing":
+        path.unlink()
+    else:
+        path.write_bytes(b"nothing" if how == "broken" else path.read_bytes()[:20_000])
+    manifest, layer = _site(ch, tmp_path / "site")
+    assert layer["textured"] is False and "texel_mm" not in layer
+    assert [n for n in manifest["build"]["notes"] if name in n and n.startswith("Saggio: ")], manifest["build"]["notes"]
+    manifest, _layer = _site(ch, tmp_path / "plain", model_texture=None)
+    assert not any(name in n for n in manifest["build"]["notes"])  # not asked for, nothing to say
+
+
+def test_the_tiles_of_another_build_have_another_address(tmp_path):
+    """A browser keeps the data of a site for an hour: it must not put the tiles of a build under the tileset of
+    the next. The same model built again keeps its address: nothing is sent again."""
+    ch = _chunk(tmp_path, *_box())
+    urls = [_site(ch, tmp_path / str(k), model_texture=side)[1]["url"] for k, side in enumerate((256, 256, 512))]
+    assert urls[0] == urls[1] != urls[2]
+    for k, url in enumerate(urls):
+        assert (tmp_path / str(k) / url).is_file() and len(list((tmp_path / str(k) / "data").iterdir())) == 1
+
+
+def test_a_small_texture_is_refused(tmp_path):
+    ch = _chunk(tmp_path, *_box())
+    for side in (1, 255, -5):
+        with pytest.raises(ValueError, match="256"):
+            _site(ch, tmp_path / "site", model_texture=side)
+    assert not (tmp_path / "site").exists()
+
+
+def test_a_build_stopped_in_the_model_is_built_again(tmp_path, monkeypatch):
+    from pyarchinit_photogrammetry.io import site, web
+
+    ch = _chunk(tmp_path, *_box())
+
+    def stop(*_a, **_k):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(web, "_glb", stop)
+        _site(ch, tmp_path / "site")
+    assert (tmp_path / "site" / "data").is_dir() and not (tmp_path / "site" / "site.json").exists()
+    assert site.folder_kind(tmp_path / "site") == "site"
+    _site(ch, tmp_path / "site")
+    assert not [p.name for p in (tmp_path / "site").iterdir() if p.name.startswith(".ppg-site-b")]

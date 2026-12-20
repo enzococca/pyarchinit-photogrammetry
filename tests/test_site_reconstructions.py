@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import struct
 
 import numpy as np
@@ -258,10 +259,34 @@ def test_large_looks_fit_the_memory_of_a_tablet(tmp_path, monkeypatch):
 
     site, manifest = _build(doc, tmp_path / "site")
     assert sides(site) == [512, 2048] and not any("reduced" in n for n in manifest["build"]["notes"])
-    monkeypatch.setattr(site_reconstructions, "CHUNK_LOOK_PIXELS", 1_500_000)
+    monkeypatch.setattr(site_reconstructions, "LOOK_PIXELS", 1_500_000)
     site, manifest = _build(doc, tmp_path / "small")
     assert sides(site) == [512, 1024]
     assert any("USVs14" in n and "from 2048 to 1024 pixels" in n for n in manifest["build"]["notes"])
+
+
+def test_the_looks_of_all_the_chunks_share_the_memory(tmp_path, monkeypatch):
+    """The page shows the chunks together: what is bounded is the sum, and what a chunk does not need goes to the next."""
+    doc = _volumes_document(tmp_path / "progetto")
+    first = doc.chunk
+    second = doc.add_chunk("Dopo")
+    second.crs = first.crs
+    second.meta["proxies"] = json.loads(json.dumps(first.meta["proxies"]))
+    shutil.copytree(site_reconstructions._folder(first), site_reconstructions._folder(second), dirs_exist_ok=True)
+    _give_look(first, first.meta["proxies"][1], side=512)
+    _give_look(second, second.meta["proxies"][1], side=2048)
+    doc.save()
+
+    def pixels(site) -> int:
+        return sum(site_reconstructions._texture_pixels(p.read_bytes()) for p in (site / "data").glob("*/looks/*.glb"))
+
+    monkeypatch.setattr(site_reconstructions, "LOOK_PIXELS", 2048 ** 2 + 512 ** 2)
+    site, manifest = _build(doc, tmp_path / "site")
+    assert pixels(site) == 2048 ** 2 + 512 ** 2 and not any("texture of the look" in n for n in manifest["build"]["notes"])
+    monkeypatch.setattr(site_reconstructions, "LOOK_PIXELS", 2048 ** 2)
+    site, manifest = _build(doc, tmp_path / "small")
+    assert 0 < pixels(site) <= 2048 ** 2
+    assert any(n.startswith("Dopo: texture of the look") for n in manifest["build"]["notes"])
 
 
 def test_a_look_away_from_its_volume_is_left_out(tmp_path):
@@ -713,9 +738,11 @@ def test_reconstruction_in_the_page(tmp_path):
             browser.close()
 
 
-def test_a_volume_on_the_survey_and_on_a_look(tmp_path):
+@pytest.mark.parametrize("stencil", [True, False])
+def test_a_volume_on_the_survey_and_on_a_look(tmp_path, stencil):
     """Where a volume lies on the surface of the survey, a little before it or behind it, it tints all of it; where it
-    lies on a look only the look is seen, also with the survey beside it; a click gives its unit all the same."""
+    lies on a look only the look is seen, also with the survey beside it; a click gives its unit all the same. In a browser that gives
+    no stencil the volume is drawn once all the same, not twice as dark."""
     from test_site import Browser, _serving, find_browser
 
     executable = find_browser()
@@ -726,10 +753,16 @@ def test_a_volume_on_the_survey_and_on_a_look(tmp_path):
     browser = Browser(executable, tmp_path / "profilo", size=(1000, 700))
     try:
         with _serving(site) as port:
+            if not stencil:
+                browser.call("Page.addScriptToEvaluateOnNewDocument", {"source": """(() => {
+                  const get = HTMLCanvasElement.prototype.getContext;
+                  HTMLCanvasElement.prototype.getContext = function (kind, options) {
+                    return get.call(this, kind, options ? {...options, stencil: false} : options); }; })()"""})
             browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
             browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
             browser.js("document.getElementById('tab-3d').click()")
             browser.wait("ppgSite.state.view3d && ppgSite.state.view3d.ready()", 60)
+            assert browser.js("ppgSite.state.view3d.renderer.getContext().getContextAttributes().stencil") is stencil
             # a survey made by hand: the top of the volume, grey, in strips 2 cm over it and 2 cm under it
             browser.js("""(() => {
               const v = ppgSite.state.view3d;
@@ -786,8 +819,21 @@ def test_a_volume_on_the_survey_and_on_a_look(tmp_path):
             assert changed(bare[ground][None], tinted[None]) > 0.99
             even = np.abs(tinted - np.median(tinted, axis=0)).max(1) <= 4
             assert even.mean() > 0.99                                                # over the volume and under it
-            assert changed(seen(True, False, False), seen(True, False, True)) < 0.01  # the look wins
-            assert changed(seen(True, True, False), seen(True, True, True)) < 0.01    # and the survey in its place
+            colour, opacity = browser.js("""[t.volume.mesh.material.color.getHexString(), t.volume.mesh.material.opacity]""")
+            colour = np.array(list(bytes.fromhex(colour)))[::-1]  # BGR, as the screenshot
+
+            def once(under):
+                return under + opacity * (colour - under)
+
+            def twice(under):
+                return once(once(under))
+
+            assert np.abs(np.median(tinted, axis=0) - once(128)).max() <= 3           # one coat of its colour
+            empty, alone = (np.median(seen(False, False, x)[ground], axis=0) for x in (False, True))
+            assert np.abs(alone - twice(empty)).max() <= 3                            # its top and its bottom
+            if stencil:
+                assert changed(seen(True, False, False), seen(True, False, True)) < 0.01  # the look wins
+                assert changed(seen(True, True, False), seen(True, True, True)) < 0.01    # and the survey in its place
             hit = browser.js(f"(() => {{ const h = t.v.pick({(x0 + x1) / 2}, {(y0 + y1) / 2});"
                              " return h && h.volume && (h.volume.data || h.volume).key; })()")
             assert hit == "USVs14", hit
