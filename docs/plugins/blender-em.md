@@ -466,6 +466,9 @@ form, the IFC and the view *Proxies of the units* of the program stay those of t
 *Reconstructions (look)* show the look of a hypothesis only when it was prepared for them ([the looks of the
 hypotheses](#web-site), [seeing the looks in the program](#recon-in-ppg)).
 
+With a blender-em later than 0.6.0 you can also ask the assistant: "show the reconstructions with a realistic look", "go back to the plain colours". It turns the
+same switch, and says which reconstructions have no good photographs and stay as they were.
+
 * **Material**, on the card, while *Realistic* is on: *As 1.USM2* for each unit it completes, then plaster, mud brick, wood, palm
   leaves, ground, water. A unit without suitable photographs is listed but cannot be chosen, and the reason is below. The plugin starts from the first
   masonry that can be used, else from plaster (from ground for a surface); the assistant may propose another, but your choice counts more and stays

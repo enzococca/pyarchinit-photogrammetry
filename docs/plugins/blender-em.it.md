@@ -467,6 +467,9 @@ US, l'IFC e la vista *Proxy delle US* del programma restano quelli dell'ipotesi;
 *Ricostruzioni (aspetto)* mostrano l'aspetto di un'ipotesi solo quando è stato preparato per loro ([gli aspetti delle
 ipotesi](#web-site), [vedere gli aspetti nel programma](#recon-in-ppg)).
 
+Con un blender-em successivo alla 0.6.0 puoi anche chiederlo all'assistente: «mostra le ricostruzioni con un aspetto realistico», «torna ai colori semplici». Gira lo
+stesso interruttore, e dice quali ricostruzioni non hanno fotografie buone e restano com'erano.
+
 * **Materiale**, sulla scheda, con *Realistico* acceso: *Come 1.USM2* per ogni unità completata, poi intonaco, terra cruda, legno, foglie di
   palma, terreno, acqua. Un'unità senza fotografie adatte è in elenco ma non si può scegliere, e sotto c'è il motivo. Il plugin parte dalla prima muratura
   usabile, altrimenti dall'intonaco (dal terreno per una superficie); l'assistente può proporne un altro, ma la tua scelta vale di più e
