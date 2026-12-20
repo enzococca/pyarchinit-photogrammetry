@@ -401,7 +401,9 @@ degli elementi della vista 3D ([Scomporre una ricostruzione](gui/web-publish.it.
 
 Le unità si nominano come nei gruppi. `title`: che cosa è l'unità, in poche parole (80 caratteri al massimo), usato
 quando l'unità non ha una definizione in una scheda di PyArchInit. `family` (facoltativo): il suo genere, o l'unità che
-completa; gli elementi di una famiglia stanno insieme nell'elenco, con una casella per tutti. Tutti e due sono un testo
+completa; gli elementi di una famiglia stanno insieme nell'elenco, con una casella per tutti. `sito`
+(facoltativo, mai pubblicato): il nome vale solo per l'unità di quel sito; serve quando due siti del progetto hanno lo
+stesso numero. Titolo e famiglia sono un testo
 o un testo per lingua, pulito come ogni testo e pubblicato com'è scritto: mai il nome di una persona. Vanno in
 `proxies.json`.
 

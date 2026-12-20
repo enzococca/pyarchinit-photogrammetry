@@ -395,7 +395,8 @@ list of the elements of the 3D view ([Taking a reconstruction apart](gui/web-pub
 
 The units are named as in the groups. `title`: what the unit is, in a few words (80 characters at most), used when the
 unit has no definition in a record of PyArchInit. `family` (optional): its kind, or the unit it completes; the
-elements of one family are together in the list, with a box for all of them. Both are a text or a text in each
+elements of one family are together in the list, with a box for all of them. `sito` (optional, never published): the
+name is for the unit of that site only; give it when two sites of the project have the same number. Title and family are a text or a text in each
 language, cleaned as every text and published as written: never the name of a person. They go into `proxies.json`.
 
 An older program does not know this kind and leaves the contribution out with a note, so a plugin that may run on

@@ -355,6 +355,9 @@ raggruppi le unità (per esempio le epoche del plugin blender-em, [plugin](../pl
 allora l'elenco ha una casella per ogni gruppo che ha volumi, e i volumi che non sono in nessun gruppo stanno in un
 ultimo gruppo *Senza gruppo*. Un'unità misurata fatta di pezzi staccati a terra (i muri di una sola unità muraria,
 distanti almeno 5 cm) è pubblicata nei suoi pezzi, dal più grande: nessun nuovo numero di US, niente cambia nel progetto.
+Ogni pezzo è sfoltito da solo, così i muri vicini restano staccati. Una briciola - meno dell'1 % della pianta dell'unità
+e di 0,25 m² - va con il pezzo più vicino; con più di 200 pezzi ci vanno anche i più piccoli, e le note della costruzione
+dicono quanti.
 
 ![La vista 3D del sito pubblicato: i volumi delle US raggruppati per epoca (plugin blender-em), il modello nascosto, un volume selezionato con la sua scheda](../img/gui/web-site-volumes.png)
 
@@ -551,12 +554,14 @@ Nella scheda 3D chi visita può togliere il tetto, aprire un muro, lasciare la s
 
 ![La vista 3D di un sito pubblicato, una casa inventata: il tetto e un muro nascosti nell'elenco degli elementi, la scala segnata, Nascondi, Solo questo e Mostra tutto sopra il modello](../img/gui/web-site-parts.it.png)
 
-Le scelte restano nel browser di chi guarda, per quel sito, come l'opacità dei livelli; **Mostra tutto** le dimentica.
+Le scelte restano nel browser di chi guarda, per quel sito, come l'opacità dei livelli. **Mostra tutto**
+mostra di nuovo quello che hanno il modo, la fase e la data in vista; quello che era nascosto degli altri resta nascosto
+finché non è in vista e mostrato. Quello che è tenuto per un elemento che una nuova costruzione non ha più si perde.
 
 **Come si chiama un elemento**: il tipo e il numero, poi che cosa è (*USVs 5 - Tetto*): la definizione stratigrafica
 della sua scheda (senza, quella interpretativa); per un'unità senza scheda il titolo dato da un plugin
-([plugin](../plugins.it.md#nel-sito-web-di-un-rilievo)), altrimenti l'attributo `nome` del suo poligono quando le unità
-della pianta sono pubblicate. Senza nessuno di questi, il solo numero. Un nome è pubblicato com'è scritto, come i testi
+([plugin](../plugins.it.md#nel-sito-web-di-un-rilievo)), altrimenti l'attributo `nome` del suo poligono (quello del suo
+sito, quando due siti del progetto hanno lo stesso numero) quando le unità della pianta sono pubblicate. Senza nessuno di questi, il solo numero. Un nome è pubblicato com'è scritto, come i testi
 delle schede. Perché un muro, un tetto o una scala si possano nascondere da soli, dare a ognuno il suo proxy (la sua
 `USVs`).
 

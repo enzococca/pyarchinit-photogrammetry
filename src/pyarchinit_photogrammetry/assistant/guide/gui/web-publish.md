@@ -341,7 +341,9 @@ internal id and not the `sito` written with a volume go to the site. Colours: th
 groups the units (for instance the epochs of the blender-em plugin, [plugins](../plugins.md#on-the-web-site-of-a-survey)):
 then the list has a box for each group that has volumes, the volumes in no group in a last group *No group*. A measured
 unit made of pieces apart on the ground (the walls of one masonry unit, 5 cm apart at least) is published in its pieces,
-the largest first: no new unit numbers, nothing changes in the project.
+the largest first: no new unit numbers, nothing changes in the project. Each piece is thinned alone, so near walls stay
+apart. A crumb - less than 1 % of the plan of the unit and than 0.25 m² - goes with the nearest piece; of more than 200
+pieces the smallest do too, and the notes of the build say how many.
 
 ![The 3D view of the published site: the unit volumes grouped by epoch (blender-em plugin), the model hidden, a selected volume with its record](../img/gui/web-site-volumes.png)
 
@@ -535,13 +537,14 @@ In the 3D tab the visitor can lift the roof off, open a wall, leave the stair al
 
 ![The 3D view of a published site, an invented house: the roof and a wall hidden in the list of the elements, the stair marked, Hide, Only this and Show all over the model](../img/gui/web-site-parts.png)
 
-The choices are kept in the browser of who looks, for that site, like the opacity of the layers; **Show all** forgets
-them.
+The choices are kept in the browser of who looks, for that site, like the opacity of the layers. **Show all** shows
+again what the mode, the phase and the date in view have; what was hidden of the others stays hidden until it is in view
+and shown. What is kept for an element that a new build no longer has is dropped.
 
 **What an element is called**: its type and number, then what it is (*USVs 5 - Roof*): the stratigraphic definition of
 its record (without one, the interpretative one); for a unit without a record, the title a plugin gives
-([plugins](../plugins.md#on-the-web-site-of-a-survey)), else the attribute `nome` of its polygon when the units of the
-plan are published. Without any of these, the number alone. A name is published as it is written, as the texts of the
+([plugins](../plugins.md#on-the-web-site-of-a-survey)), else the attribute `nome` of its own polygon (that of its
+site, when two sites of the project have the same number) when the units of the plan are published. Without any of these, the number alone. A name is published as it is written, as the texts of the
 records are. So that a wall, a roof or a stair can be hidden alone, give each its own proxy (its own `USVs`).
 
 ## Opacity and style of the layers on the page
