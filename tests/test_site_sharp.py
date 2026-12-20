@@ -433,6 +433,24 @@ def test_a_part_with_a_denser_texture_keeps_it(tmp_path, kind, thinned):
     assert extras["texel"] == pytest.approx(average, rel=0.1) and extras["enlarged"] < 1.05
 
 
+@pytest.mark.parametrize("gap", [0.0, 1e-12, 1e-9, 1e-6])
+def test_a_face_of_no_size_takes_no_texels(gap):
+    """A face whose corners are in one place, or as good as, with its own cell in the texture: the others keep their detail
+    (one had taken it all, and the model was published dark)."""
+    from pyarchinit_photogrammetry.io.tile_texture import sizes_of_texels
+
+    v, f = _surface()
+    st = np.tile([[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]], (len(f), 1, 1))
+    alone = sizes_of_texels(v, f, st, 0.01)
+    if gap:
+        corners = v[200] + gap * np.eye(3)
+        v, face = np.vstack([v, corners]), np.arange(len(v), len(v) + 3)
+    else:
+        face = np.full(3, 200)
+    f, st = np.vstack([f, face[None]]), np.concatenate([st, st[:1]])
+    assert np.allclose(sizes_of_texels(v, f, st, 0.01)[:-1], alone, rtol=0.05)
+
+
 def test_cutting_long_faces():
     """Every piece is where its corners in the face it comes from say, the area is the same, and a surface that would
     take too many pieces is cut less."""

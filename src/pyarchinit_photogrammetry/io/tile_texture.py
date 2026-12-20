@@ -477,18 +477,21 @@ def sizes_of_texels(v: np.ndarray, f: np.ndarray, st: np.ndarray, texel: float) 
 
     A face has the detail of the direction its texture is finest along (a wall under an orthophoto has none upwards, and
     all of it sideways), within the texels it takes; its neighbours count with it, by their area."""
+    there = np.stack([np.linalg.norm(v[f[:, k]] - v[f[:, k - 1]], axis=1) for k in range(3)], 1)
+    point = there.max(1) <= 1e-9 * np.linalg.norm(np.ptp(v, axis=0))  # no size: no detail, whatever its texture has
+    st = np.where(point[:, None, None], st[:, :1], st)
     area = np.maximum(surface(v, f), 1e-30)
     d1, d2 = st[:, 1] - st[:, 0], st[:, 2] - st[:, 0]
     dense = 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / area
-    there = np.stack([np.linalg.norm(v[f[:, k]] - v[f[:, k - 1]], axis=1) for k in range(3)], 1)
     here = np.stack([np.linalg.norm(st[:, k] - st[:, k - 1], axis=1) for k in range(3)], 1)
     along = (here / np.maximum(there, 1e-30)).max(1) ** 2
     dense = np.minimum(along, np.maximum(4 * dense, (here.max(1) / np.maximum(there.max(1), 1e-30)) ** 2))
     total, weight = (np.bincount(f.ravel(), np.repeat(x, 3), minlength=len(v)) for x in (area * dense, area))
     dense = total[f].sum(1) / weight[f].sum(1)
-    dense = np.maximum(dense, dense.max() * 1e-12)
-    if not dense.max() > 0:
+    mean = (area * dense).sum() / area.sum()
+    if not mean > 0:
         return np.full(len(f), float(texel))
+    dense = np.maximum(dense, mean * 1e-12)  # of the mean: a face next to nothing has a density without bounds
     return np.sqrt((area * dense).sum() / area.sum() / dense) * texel
 
 
