@@ -189,6 +189,93 @@ def test_the_viewer(tmp_path):
         assert browser.js("document.querySelector('.viewer')") is None
 
 
+def _middle(browser, selector):
+    return browser.js(f"(() => {{ const r = document.querySelector({selector!r}).getBoundingClientRect();"
+                      " return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+
+
+def _press(browser, key, code, modifiers=0):
+    """A key of the keyboard, sent where the focus really is."""
+    for kind in ("rawKeyDown", "keyUp"):
+        browser.call("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": key, "modifiers": modifiers,
+                                                "windowsVirtualKeyCode": code})
+
+
+def _drag(browser, start, end):
+    for kind, (x, y) in (("mousePressed", start), ("mouseMoved", end), ("mouseReleased", end)):
+        browser.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "buttons": 1,
+                                                  "clickCount": 1})
+
+
+def test_the_keys_after_a_real_click(tmp_path):
+    """A click on the picture, or on the paper of the graph, leaves the focus in the dialog: Esc, the arrows and Tab
+    go on. The arrows with Alt, Ctrl or Cmd are the browser's. A press begun inside and left outside closes nothing."""
+    site, _k, hyp, _played = _site(tmp_path)
+    with _page(site, tmp_path) as browser:
+        _select(browser, hyp)
+        shown = "(document.querySelector('.viewer .viewer-place') || {dataset: {}}).dataset.media || ''"
+        inside = "document.querySelector('.overlay').contains(document.activeElement)"
+        browser.js("window.prevented = []; document.addEventListener('keydown',"
+                   " (e) => prevented.push(e.defaultPrevented)); document.querySelector('#info .thumb').click()")
+        browser.wait("document.querySelector('.viewer-place img').naturalWidth > 0", 10)
+        browser.click(*_middle(browser, ".viewer-place img"))
+        assert browser.js(shown) == "2" and browser.js(inside)
+        _press(browser, "Tab", 9, modifiers=8)                                  # backwards: the last stop
+        assert browser.js("document.activeElement === document.querySelector('.viewer-foot a')")
+        browser.click(*_middle(browser, ".viewer-place img"))
+        for modifier in (1, 2, 4):                                              # Alt, Ctrl, Cmd
+            browser.js("prevented.length = 0")
+            browser.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight',"
+                       f" bubbles: true, cancelable: true, altKey: {str(modifier == 1).lower()},"
+                       f" ctrlKey: {str(modifier == 2).lower()}, metaKey: {str(modifier == 4).lower()}}}))")
+            assert browser.js(shown) == "2" and browser.js("prevented") == [False], modifier
+        _press(browser, "ArrowRight", 39)
+        assert browser.js(shown) == "5"
+        _press(browser, "ArrowLeft", 37)
+        assert browser.js(shown) == "2"
+        browser.wait("document.querySelector('.viewer-place img').naturalWidth > 0", 10)
+
+        browser.js("document.querySelector('.viewer-place img').draggable = false")
+        _drag(browser, _middle(browser, ".viewer-caption"), (5, 5))             # a text selected past the edge
+        assert browser.js(shown) == "2"
+        beside = browser.js("(() => { const r = document.querySelector('.viewer-stage').getBoundingClientRect();"
+                            " return [r.left + r.width / 2, r.top + 4]; })()")
+        _drag(browser, _middle(browser, ".viewer-place img"), beside)
+        assert browser.js(shown) == "2"
+        browser.click(*_middle(browser, ".viewer-place img"))
+        _press(browser, "Escape", 27)
+        assert browser.js("document.querySelector('.viewer')") is None
+        browser.js("document.querySelector('#info .thumb').click()")
+        browser.click(5, 5)                                                     # begun and left outside
+        assert browser.js("document.querySelector('.viewer')") is None
+
+        browser.js("document.querySelector('#info .paradata button.wide').click()")
+        browser.click(*_middle(browser, ".overlay .dialog-head > :first-child"))
+        assert browser.js(inside)
+        _press(browser, "Escape", 27)
+        assert browser.js("document.querySelector('.overlay')") is None
+
+
+def test_a_relation_is_joined_to_its_own_node(tmp_path):
+    """With documents numbered as the units, a relation of the stratigraphy to a unit that is not published stays a
+    text; a link of the paradata goes to the node with that number, whole, on the side it points to."""
+    site, k, hyp, _played = _site(tmp_path)
+    data = site / "data"
+    graph = json.loads((data / "paradata.json").read_text(encoding="utf-8"))
+    records = json.loads((data / "records.json").read_text(encoding="utf-8"))
+    doc, other = k["DOC D.2"], k["DOC D.1"]
+    graph["nodes"][doc]["label"], graph["nodes"][other]["label"] = "DOC 2", "DOC A 7"
+    graph["edges"] += [[hyp, doc, "has_documentation"], [hyp, other, "has_documentation"]]
+    records[hyp]["relations"] = [["Taglia", "2", "1", None], [">>", "2", "1", None], ["<<", "2", "1", None],
+                                 [">>", "7", "1", None], [">>", "a 7", "1", None]]
+    _write_json(data / "paradata.json", graph)
+    _write_json(data / "records.json", records)
+    with _page(site, tmp_path) as browser:
+        _select(browser, hyp)
+        assert browser.js("[...document.querySelectorAll('#info .relations button')].map((b) => b.dataset.record)") \
+            == [graph["nodes"][doc]["record"], graph["nodes"][other]["record"]]
+
+
 def test_the_links_of_the_wide_graph(tmp_path):
     """In the graph opened wide no link passes behind a box it does not join, also where it skips a column; a node whose
     record has attachments says how many."""

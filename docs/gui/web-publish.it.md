@@ -471,7 +471,9 @@ R2), altrimenti
 nel bucket - tutti, anche quelli abbastanza piccoli da restare su Pages, perché la pagina legge ogni allegato
 all'indirizzo dei dati. Un **video** manda i dati su R2 appena si indica un bucket, per quanto sia piccolo: Pages manda
 un file solo intero, e Safari (iPhone, iPad, Mac) può allora non riprodurlo nella pagina; senza un bucket il passo 4 lo
-dice.
+dice. Finché in quel bucket ci sono file del sito i dati continuano ad andare lì, anche tolto il video, così ciò che non
+è più nel sito viene rimosso; scegliendo **Pages**, un altro bucket o nessuno, il passo 4 dice quanti file restano
+pubblici nel primo.
 
 **Licenza ed embargo.** PyArchInit tiene la licenza, gli embarghi e gli autori di un sito nel suo **archivio dei
 paradati**, un file GraphML `paradata_<sito>.graphml` (il nome del sito in minuscolo, ogni carattere che non è una

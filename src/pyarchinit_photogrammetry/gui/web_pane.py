@@ -95,6 +95,8 @@ def issue_texts() -> dict[str, str]:
                             "solo per questo sito"),
         "pages_video": tr("I video ({0}) restano su Cloudflare Pages, che manda un file solo intero: Safari (iPhone, "
                           "iPad, Mac) può non riprodurli nella pagina; con un bucket vanno su R2"),
+        "bucket_left": tr("File di una pubblicazione precedente ancora pubblici nel bucket {0}: {1}. Questa "
+                          "pubblicazione non li toglie: pubblicare con quel bucket, o prima rimuovere il sito dal web"),
         "true_coordinates": tr("Il sito contiene le coordinate VERE del rilievo: pubblicandolo chiunque saprà dove "
                                "si trova"),
         "build_problem": tr("Problema della costruzione: {0}"),

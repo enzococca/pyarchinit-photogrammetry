@@ -4333,6 +4333,7 @@
   "1 altro file": "1 other file",
   "1 video": "1 video",
   "{0} video": "{0} videos",
+  "File di una pubblicazione precedente ancora pubblici nel bucket {0}: {1}. Questa pubblicazione non li toglie: pubblicare con quel bucket, o prima rimuovere il sito dal web": "files of an earlier publication still public in the bucket {0}: {1}. This publication does not remove them: publish with that bucket, or remove the site from the web first",
   "I video ({0}) restano su Cloudflare Pages, che manda un file solo intero: Safari (iPhone, iPad, Mac) può non riprodurli nella pagina; con un bucket vanno su R2": "the videos ({0}) stay on Cloudflare Pages, which sends a file only whole: Safari (iPhone, iPad, Mac) may not play them in the page; with a bucket they go to R2",
   "{0} altri file": "{0} other files",
   "{0} senza didascalia (allegato {1} del chunk {2}): metadati non rimossi": "{0} without caption (attachment {1} of chunk {2}): metadata not removed",

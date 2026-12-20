@@ -456,7 +456,9 @@ attachments 12.3 MB*). They go wherever the data go: on Pages when every file of
 or more than 20,000 files in all, sends the data to R2), else in the bucket - all of them, even those small enough to stay on Pages, since the page
 reads every attachment at the address of the data. A **video** sends the data to R2 as soon as a bucket is named,
 however small it is: Pages sends a file only whole, and Safari (iPhone, iPad, Mac) may then not play it in the page;
-without a bucket step 4 says so.
+without a bucket step 4 says so. While files of the site are in that bucket the data go on there, also when the video
+is taken out, so that what left the site is removed; with **Pages** chosen, or another bucket or none, step 4 says how
+many files stay public in the first one.
 
 **Licence and embargo.** PyArchInit keeps the licence, the embargoes and the authors of a site in its **paradata
 store**, a GraphML file `paradata_<site>.graphml` (the name of the site in lower case, each character that is not a

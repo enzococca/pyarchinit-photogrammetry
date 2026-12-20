@@ -121,6 +121,31 @@ def test_videos_go_to_the_bucket(tmp_path):
         assert sp.content_type("data/media/1" + ext) == _TYPES[ext] != "application/octet-stream"
 
 
+def test_the_bucket_is_not_forgotten(tmp_path, wr):
+    """The one video taken out, the data stay on R2 while files are recorded there: what is no longer in the site is
+    removed from the bucket. Sent elsewhere by choice, the plan says how many files stay public in which bucket."""
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 2000, "media/1.mp4": 4000})
+    sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    (folder / "data" / "media" / "1.mp4").unlink()
+
+    def left(p):
+        return [c for c in p.codes if c[1] == "bucket_left"]
+
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    assert p.data == "r2" and p.remove == ["data/media/1.mp4"] and not left(p)
+    count = len(sp.read_state(folder)["cloudflare"]["objects"])
+    for options in ({"bucket": "scavo-dati", "data": "pages"}, {}, {"bucket": "altro", "data": "r2"},
+                    {"bucket": "altro"}):
+        p = sp.plan(folder, "scavo", **options)
+        assert p.ok and len(left(p)) == 1, options
+        said = next(w for w in p.warnings if "scavo-dati" in w and "public" in w)
+        assert str(count) in said
+        assert p.data == options.get("data", "pages")
+    sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati"), public=True)
+    assert "data/media/1.mp4" not in sp.read_state(folder)["cloudflare"]["objects"]
+    assert not left(sp.plan(fake.make_site(tmp_path / "altro"), "scavo", bucket="scavo-dati"))
+
+
 def test_a_file_above_what_wrangler_sends_to_r2(tmp_path, monkeypatch):
     monkeypatch.setattr(sp, "R2_PUT_BYTES", 5000)
     folder = fake.make_site(tmp_path / "sito", data_files={"cloud.copc.laz": 6000})
@@ -1118,12 +1143,52 @@ def test_contacts_are_read_from_the_page(tmp_path, more, contacts):
     ("Authentication error [code: 10000]", False), ("fetch failed: not logged in", False),
     ("You have exceeded your storage quota (status 503)", False), ("The specified bucket does not exist.", False),
     ("Wrangler only supports uploading files up to 300 MiB in size", False), ("Something else", False),
+    ("An internal error occurred. Please try again [code: 10001]", True),
+    ("internal error. Please try again [code: 10001]", True), ("terminated", True),
+    ("503 Service Temporarily Unavailable", True), ("PUT /accounts/x/objects - 520: <none>", True),
+    ("Client network socket disconnected before secure TLS connection was established", True),
+    ("The operation was aborted due to timeout", True), ("net/http: TLS handshake timeout", True),
+    ("You do not have permission to do this - 520:", False),
 ])
 def test_what_is_tried_again(text, again):
     assert sp.connection_lost(f"✘ [ERROR] {text}") is again
     # the name of the file says nothing of the failure
     assert not sp.connection_lost("Creating object data/fetch failed/502 Bad Gateway.glb\n[ERROR] refused",
                                   "data/fetch failed/502 Bad Gateway.glb")
+    # nor does the folder of the site, whichever way its path is written
+    assert sp.connection_lost("reading C:\\permission\\sito\\a.tif\n[ERROR] fetch failed", "a.tif",
+                              "C:\\permission\\sito")
+    assert sp.connection_lost("reading C:/permission/sito/a.tif\n[ERROR] fetch failed", "a.tif",
+                              "C:\\permission\\sito")
+
+
+def test_a_folder_named_permission_is_tried_again(tmp_path, wr, monkeypatch):
+    monkeypatch.setattr(sp, "RETRY_WAITS", (0.01,))
+    folder = fake.make_site(tmp_path / "quota permission" / "sito", data_files={"a.tif": 100})
+    (wr / "lost").write_text(f"1 reading {folder.resolve() / 'data' / 'a.tif'}: fetch failed")
+    assert sp.publish(sp.plan(folder, "scavo", bucket="scavo-dati", data="r2"), public=True).sent == 1
+
+
+def test_what_may_be_repeated_is_tried_again(tmp_path, wr, monkeypatch):
+    """The commands that change nothing when given twice: the list of the projects, the r2.dev address, the CORS
+    rule; a bucket looked for with the connection lost is not taken for a missing one."""
+    _folder, plan = _three(tmp_path, monkeypatch, (0.01,))
+    real, failed = sp.Wrangler.run, []
+
+    def run(self, args, progress=None, check=False, **kw):
+        name = " ".join(args[:4] if args[1:3] == ["bucket", "dev-url"] or args[2:3] == ["cors"] else args[:3])
+        wanted = ("pages project list", "r2 bucket info", "r2 bucket dev-url get", "r2 bucket dev-url enable",
+                  "r2 bucket cors set")
+        if name in wanted and name not in failed:
+            failed.append(name)
+            if check:
+                raise sp.WranglerFailed("no", "[ERROR] fetch failed")
+            return 1, "[ERROR] fetch failed"
+        return real(self, args, progress, check=check, **kw)
+
+    monkeypatch.setattr(sp.Wrangler, "run", run)
+    assert sp.publish(plan(), public=True).sent == 3
+    assert len(failed) == 5, failed
 
 
 def _three(tmp_path, monkeypatch, waits):
