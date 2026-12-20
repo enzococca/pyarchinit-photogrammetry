@@ -720,7 +720,7 @@ def test_card_in_the_page(tmp_path):
         return browser.js("document.getElementById('info').textContent")
 
     def node(key):
-        return f"document.querySelector('#info svg [data-key=\"{key}\"]')"
+        return f"document.querySelector('#info .paradata [data-key=\"{key}\"]')"
 
     def title(browser):
         return browser.js("(document.querySelector('#info .record h3') || {}).textContent || ''")
@@ -739,21 +739,29 @@ def test_card_in_the_page(tmp_path):
             assert "Licenza" in browser.js("document.getElementById('foot').innerText")
 
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
-            browser.wait("document.querySelector('#info svg [data-key]') !== null", 10)
-            keys = set(browser.js("[...document.querySelectorAll('#info svg [data-key]')].map((g) => g.dataset.key)"))
-            assert chain | {hyp, us12, "x1"} <= keys, keys
-            assert browser.js(node(d1) + ".getAttribute('role')") \
-                == "button"
-            assert browser.js(node("x1") + ".getAttribute('role')") is None
+            browser.wait("document.querySelector('#info .paradata [data-key]') !== null", 10)
+            keys = set(browser.js("[...document.querySelectorAll('#info .paradata [data-key]')].map((g) => g.dataset.key)"))
+            assert keys == chain | {"x1"}, keys                     # the outline: what it comes from, not itself
+            parent = node("{}") + ".parentElement.parentElement.parentElement.firstElementChild.dataset.key"
+            for child, above in (("DOC D.1", "Extractor E.1"), ("Extractor E.2", "Combinar C.1"),
+                                 ("Combinar C.1", "property prop1")):
+                assert browser.js(parent.format(k[child])) == k[above]
+            assert browser.js(node(d1) + ".tagName") == "BUTTON" and browser.js(node("x1") + ".tagName") == "SPAN"
+            assert "Pianta di scavo" in browser.js(node(d1) + ".textContent")           # what its record says it is
+            assert browser.js(node(d1) + ".querySelector('.clip').getAttribute('aria-label')") == "2 allegati"
+            assert browser.js(node("x1") + ".querySelector('.clip')") is None
             assert browser.js(node("x1") + ".tabIndex") == -1
-            assert "Paradati" in info(browser) and "Proprietà" in info(browser)
+            assert "Paradati" in info(browser)
+            # a relation toward a property, which PyArchInit writes by its code alone, opens its record
+            linked = browser.js("[...document.querySelectorAll('#info .relations button')].map((b) => b.dataset.record)")
+            assert k["property prop1"] in linked, linked
             # the caption with markup: text, no element made of it
             assert MARKUP in info(browser)
             assert browser.js("document.querySelectorAll('#info img[src=x]').length") == 0
             assert browser.js("document.querySelectorAll('#info img[onerror]').length") == 0
 
-            # the keyboard opens a node: D.1, its record, the hypothesis resting on it
-            browser.js(node(d1) + ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))")
+            # a node opens its record: D.1, its record, the hypothesis resting on it
+            browser.js(node(d1) + ".click()")
             browser.wait(f"(document.querySelector('#info .record h3') || {{}}).textContent === "
                          f"{records[d1]['title']!r}", 10)
             assert "Ipotesi che si basano su questo documento" in info(browser)
@@ -771,12 +779,14 @@ def test_card_in_the_page(tmp_path):
             # the card opened wide: a dialog over the page, the focus kept in it and given back when it closes
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
             browser.wait("document.querySelector('#info .paradata button.wide') !== null", 10)
-            assert browser.js("document.querySelector('#info .paradata button.wide').textContent") == "Apri in grande"
+            assert browser.js("document.querySelector('#info .paradata button.wide').textContent") == "Apri lo schema"
             browser.js("document.querySelector('#info .paradata button.wide').click()")
             browser.wait("document.querySelector('.overlay [role=dialog]') !== null", 10)
             assert browser.js("document.querySelector('.overlay [role=dialog]').getAttribute('aria-modal')") == "true"
             wide = set(browser.js("[...document.querySelectorAll('.overlay svg [data-key]')].map((g) => g.dataset.key)"))
-            assert chain <= wide, wide
+            assert chain | {hyp, us12, "x1"} <= wide, wide
+            assert "Proprietà" in browser.js("document.querySelector('.overlay').textContent")
+            assert browser.js("document.querySelector('.overlay [data-key=x1]').getAttribute('role')") is None
             assert browser.js("document.querySelector('.overlay').contains(document.activeElement)")
             trap = ("(() => {{ const f = [...document.querySelectorAll('.overlay button, .overlay [tabindex=\"0\"]')];"
                     " const at = f[{0}]; at.focus(); at.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Tab',"
@@ -800,18 +810,15 @@ def test_card_in_the_page(tmp_path):
             # the focus on the heading of the record opened (the panel was made again under it)
             browser.wait("document.activeElement === document.querySelector('#info .record h3')", 10)
 
-            # the record of a unit: its photo, its video as a link that opens apart
+            # the record of a unit: its photo and its video, which an older site calls a file, are tiles
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {us12!r})")
             browser.wait("document.querySelector('#info .attachments') !== null", 10)
             src = browser.js("document.querySelector('#info .attachments img').src")
             assert src.endswith("media/1-t.jpg"), src
-            links = browser.js("[...document.querySelectorAll('#info .attachments a')]"
-                               ".map((a) => [a.getAttribute('href'), a.rel, a.target, a.textContent])")
-            assert links == [["data/media/5.mp4", "noopener", "_blank", "Allegato 5"]], links
-            browser.js("document.querySelector('#info .attachments button').click()")
-            browser.wait("document.querySelector('#info .preview img') !== null", 10)
-            assert browser.js("document.querySelector('#info .preview img').src").endswith("media/1.jpg")
-            assert "Foto della US 12" in info(browser)
+            tiles = browser.js("[...document.querySelectorAll('#info .attachments .thumb')]"
+                               ".map((b) => [b.tagName, b.className, b.querySelector('.thumb-caption').textContent])")
+            assert tiles == [["BUTTON", "thumb image", "Foto della US 12"],
+                             ["BUTTON", "thumb video", "Allegato 5"]], tiles
 
             # a hypothesis drawn in the project but not in PyArchInit
             browser.js("ppgSite.state.last = {tab: 'plan', features: [{properties: {label: 'USVs 7', virtual: true},"
@@ -823,9 +830,9 @@ def test_card_in_the_page(tmp_path):
             assert "not yet in PyArchInit" in info(browser)
             assert "Licence" in browser.js("document.getElementById('foot').innerText")
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {hyp!r})")
-            browser.wait("document.querySelector('#info svg [data-key]') !== null", 10)
+            browser.wait("document.querySelector('#info .paradata [data-key]') !== null", 10)
             text = info(browser)
-            assert "Paradata" in text and "Property" in text and "Attachments" in text, text
+            assert "Paradata" in text and "Attachments" in text, text
             browser.js(f"ppgSite.selectRecord(ppgSite.site.chunks[0], {d1!r})")
             browser.wait("document.querySelector('#info .resting') !== null", 10)
             assert "Hypotheses resting on this document" in info(browser)
