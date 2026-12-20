@@ -96,6 +96,30 @@ def test_too_many_files_for_pages(tmp_path, monkeypatch):
     assert p.data == "r2" and p.ok and len(p.pages_files) <= 6
 
 
+def test_videos_go_to_the_bucket(tmp_path):
+    """A video needs a host that answers a range of bytes (Safari): with a bucket the data go there, however small;
+    without one the plan says it. The policy of the page lets it play from the bucket: nothing but ``default-src``
+    speaks of it, so no ``media-src`` may be there that leaves the bucket out."""
+    from pyarchinit_photogrammetry.io.site import _TYPES
+
+    folder = fake.make_site(tmp_path / "sito", data_files={"ortho.tif": 2000, "media/1.mp4": 4000})
+    p = sp.plan(folder, "scavo")
+    assert p.data == "pages" and p.ok and [c for c in p.codes if c[1] == "pages_video"], p.codes
+    assert any("Safari" in w for w in p.warnings)
+    p = sp.plan(folder, "scavo", bucket="scavo-dati")
+    assert p.data == "r2" and "data/media/1.mp4" in {e.path for e in p.r2_files}
+    assert not any("Safari" in w for w in p.warnings)
+    p = sp.plan(fake.make_site(tmp_path / "altro"), "scavo", bucket="scavo-dati")
+    assert p.data == "pages" and not any("Safari" in w for w in p.warnings)
+    page = (Path(sp.__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    out = sp._page_with_origin(page, "https://dati.example.org")
+    policy = out.split('http-equiv="Content-Security-Policy" content="')[1].split('"')[0]
+    parts = {d.split()[0]: d.split()[1:] for d in policy.split(";") if d.strip()}
+    assert "https://dati.example.org" in parts["default-src"] and "media-src" not in parts
+    for ext in sp.VIDEO_TYPES + (".pdf",):
+        assert sp.content_type("data/media/1" + ext) == _TYPES[ext] != "application/octet-stream"
+
+
 def test_a_file_above_what_wrangler_sends_to_r2(tmp_path, monkeypatch):
     monkeypatch.setattr(sp, "R2_PUT_BYTES", 5000)
     folder = fake.make_site(tmp_path / "sito", data_files={"cloud.copc.laz": 6000})
@@ -806,7 +830,7 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     _write_report(folder)
     p = sp.plan(folder, "scavo")
     assert p.ok and p.records == 2 and p.paradata == 3
-    assert p.attachments == {"image": 2, "pdf": 1, "file": 1}
+    assert p.attachments == {"image": 2, "pdf": 1, "video": 0, "file": 1}
     assert p.uncleaned == [{"type": "docx", "caption": "Relazione", "chunk": "0", "n": 3}]
     assert p.refused == [{"type": "svg", "caption": "Pianta vettoriale", "reason": "active content", "chunk": "0",
                           "n": None},
@@ -840,7 +864,7 @@ def test_plan_says_paradata_and_attachments(tmp_path):
     assert not any("counted" in x for x in pub)  # one chunk
     assert any("records of 2 stratigraphic units" in x for x in pub)  # the unit records alone
     d = p.as_dict()
-    assert d["paradata"] == 3 and d["attachments"] == {"image": 2, "pdf": 1, "file": 1}
+    assert d["paradata"] == 3 and d["attachments"] == {"image": 2, "pdf": 1, "video": 0, "file": 1}
     assert d["held_sites"] == p.held_sites and d["from_copies"] == 3 and d["build_problems"] == p.build_problems
     assert d["licence"] is None and d["paradata_digest"] == p.paradata_digest and d["excluded"] == p.excluded
     json.dumps(d)
@@ -904,7 +928,7 @@ def test_plan_report_malformed_or_partial(tmp_path):
                                                                                           "uncleaned": "x"},
                                              "held": {"until": [1, "2099-01-01"], "sites": "x"}}))
     p = sp.plan(folder, "scavo")
-    assert p.paradata == 0 and p.attachments == {"image": 0, "pdf": 0, "file": 0} and p.uncleaned == []
+    assert p.paradata == 0 and p.attachments == {"image": 0, "pdf": 0, "video": 0, "file": 0} and p.uncleaned == []
     assert p.held == ["2099-01-01"]
     # held without anything published: the embargo is said, no count line
     (folder / REPORT).write_text(json.dumps({"paradata": {"records": 0}, "held": {"sites": ["S"], "until": [],

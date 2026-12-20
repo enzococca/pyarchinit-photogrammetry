@@ -93,6 +93,8 @@ def issue_texts() -> dict[str, str]:
         "r2_subscription": tr("R2 va attivato una volta sull'account (abbonamento R2 nella dashboard di Cloudflare)"),
         "cors_replaced": tr("La regola CORS del bucket {0} viene sostituita con quella di questo sito: usa un bucket "
                             "solo per questo sito"),
+        "pages_video": tr("I video ({0}) restano su Cloudflare Pages, che manda un file solo intero: Safari (iPhone, "
+                          "iPad, Mac) può non riprodurli nella pagina; con un bucket vanno su R2"),
         "true_coordinates": tr("Il sito contiene le coordinate VERE del rilievo: pubblicandolo chiunque saprà dove "
                                "si trova"),
         "build_problem": tr("Problema della costruzione: {0}"),
@@ -146,17 +148,19 @@ def paradata_texts(plan) -> list[str]:
     n = getattr(plan, "paradata", 0)
     if n or any(att.get(k) for k in site_publish.ATTACHMENT_TYPES):
         total = sum(att.get(k, 0) for k in site_publish.ATTACHMENT_TYPES)
+        pdfs = _amount(att.get("pdf", 0), tr("1 PDF"), tr("{0} PDF"))
+        if att.get("video"):
+            pdfs += ", " + _amount(att["video"], tr("1 video"), tr("{0} video"))
         line = tr("{0} e {1} ({2}, {3}, {4}) diventano pubblici.",
                   _amount(n, tr("1 scheda di paradati"), tr("{0} schede di paradati")),
                   _amount(total, tr("1 allegato"), tr("{0} allegati")),
-                  _amount(att.get("image", 0), tr("1 immagine"), tr("{0} immagini")),
-                  _amount(att.get("pdf", 0), tr("1 PDF"), tr("{0} PDF")),
+                  _amount(att.get("image", 0), tr("1 immagine"), tr("{0} immagini")), pdfs,
                   _amount(att.get("file", 0), tr("1 altro file"), tr("{0} altri file")))
         if getattr(plan, "per_chunk", False):
             line += " " + tr("Contati in ogni chunk che li pubblica.")
         out.append(line)
     reasons = attachment_reasons()
-    kinds = {"image": tr("immagine"), "pdf": "PDF", "file": tr("file"), "active": tr("contenuto attivo")}
+    kinds = {"image": tr("immagine"), "pdf": "PDF", "video": tr("video"), "file": tr("file"), "active": tr("contenuto attivo")}
     per_chunk = getattr(plan, "per_chunk", False)
 
     def uncleaned(u: dict) -> str:

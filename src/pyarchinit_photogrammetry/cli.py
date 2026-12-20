@@ -6535,7 +6535,7 @@ def _site_paradata_report(folder: Path) -> None:
     except (OSError, ValueError):
         return
     para, att = report.get("paradata") or {}, report.get("attachments") or {}
-    count = sum(int(att.get(k) or 0) for k in ("image", "pdf", "file"))
+    count = sum(int(att.get(k) or 0) for k in ("image", "pdf", "video", "file"))
     typer.echo(f"paradata: {int(para.get('records') or 0)} records, {count} attachments "
                f"({int(att.get('bytes') or 0) / 1e6:.1f} MB)")
     for item in report.get("left_out") or []:

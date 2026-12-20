@@ -587,3 +587,10 @@ def test_web_build_with_pyarchinit(pa_db, tmp_path):
 
     r = run.invoke(app, base + [str(tmp_path / "bad"), *units, "--usm-heights", "all"])
     assert r.exit_code == 2
+
+
+def test_types_spelt_as_pyarchinit_does():
+    from pyarchinit_photogrammetry.io.site_records import spelt_type
+
+    assert [spelt_type(v) for v in ("USVs", "USVS", "usvn", "usm", "", None, " US ", "SERUSVS", "Muro")] == \
+        ["USVs", "USVs", "USVn", "USM", "US", "US", "US", "serUSVs", "Muro"]

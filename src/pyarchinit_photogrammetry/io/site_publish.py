@@ -96,7 +96,10 @@ _TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=
           ".tif": "image/tiff", ".tiff": "image/tiff", ".svg": "image/svg+xml", ".png": "image/png",
           ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".txt": "text/plain; charset=utf-8",
           ".md": "text/plain; charset=utf-8", ".glb": "model/gltf-binary", ".laz": "application/octet-stream",
-          ".bin": "application/octet-stream", ".wasm": "application/wasm"}
+          ".bin": "application/octet-stream", ".wasm": "application/wasm", ".pdf": "application/pdf",
+          ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime"}
+
+VIDEO_TYPES = (".mp4", ".m4v", ".webm", ".mov")  # what the page plays (a .mov when the browser can)
 
 
 class ConsentError(PermissionError):
@@ -349,7 +352,7 @@ class Plan:
     # without a report. The counts are summed over the chunks (a row published by two chunks counts twice); the
     # lists keep every entry of the report, with its chunk (``n``: the number of the attachment in its chunk).
     paradata: int = 0  # paradata records published (``REPORT["paradata"]["records"]``), not in ``records``
-    attachments: dict = field(default_factory=dict)  # attachments published: {"image", "pdf", "file"}
+    attachments: dict = field(default_factory=dict)  # attachments published: {"image", "pdf", "video", "file"}
     uncleaned: list = field(default_factory=list)  # published with their metadata: {"type", "caption", "chunk", "n"}
     refused: list = field(default_factory=list)  # active content, image not readable: {"type", "caption", "reason",
     #                                              "chunk", "n"}
@@ -443,10 +446,11 @@ class Plan:
         a = self.attachments
         if self.paradata or any(a.get(k) for k in ATTACHMENT_TYPES):
             n = lambda v, one, many: f"{v} {one if v == 1 else many}"  # noqa: E731
+            videos = f"{n(a['video'], 'video', 'videos')}, " if a.get("video") else ""
             out.append(f"{n(self.paradata, 'paradata record', 'paradata records')} and "
                        f"{n(sum(a.get(k, 0) for k in ATTACHMENT_TYPES), 'attachment', 'attachments')} "
                        f"({n(a.get('image', 0), 'image', 'images')}, {n(a.get('pdf', 0), 'PDF', 'PDFs')}, "
-                       f"{n(a.get('file', 0), 'other file', 'other files')})"
+                       f"{videos}{n(a.get('file', 0), 'other file', 'other files')})"
                        + (" (counted in every chunk that publishes them)" if self.per_chunk else ""))
         out += [f"{self._named(u)}: metadata not removed{self._chunk(u)}" for u in self.uncleaned]
         out += [f"{self._named(u)}: left out ({u['reason']}){self._chunk(u)}" for u in self.refused + self.excluded]
@@ -550,6 +554,8 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
     "r2_dev": "the data are served from the r2.dev address of the bucket: rate-limited and meant for development; "
               "connect a custom domain to the bucket for a lasting site and publish with its address",
     "r2_subscription": "R2 needs an R2 subscription on the account (checkout in the Cloudflare dashboard, once)",
+    "pages_video": "the videos ({0}) stay on Cloudflare Pages, which sends a file only whole: Safari (iPhone, iPad, "
+                   "Mac) may not play them in the page; with a bucket they go to R2",
     "cors_replaced": "the CORS rule of the bucket {0} is replaced with the one of this site: use a bucket for this "
                      "site alone",
     "true_coordinates": "the site holds the TRUE coordinates of the survey: publishing tells anyone where it is",
@@ -558,7 +564,7 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
 }
 
 
-ATTACHMENT_TYPES = ("image", "pdf", "file")
+ATTACHMENT_TYPES = ("image", "pdf", "video", "file")
 REFUSED = ("active content", "image not readable")  # the attachments left out that the report lists as refused
 
 
@@ -705,8 +711,9 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
     in_data = [e for e in files if e.path.startswith(DATA + "/")]
     rest = [e for e in files if not e.path.startswith(DATA + "/")]
     too_big = [e for e in files if e.size > PAGES_FILE_BYTES]
-    if data == "auto":
-        data = "r2" if (too_big or len(files) > PAGES_FREE_FILES) else "pages"
+    videos = [e for e in in_data if ATTACHMENT.match(e.path) and Path(e.path).suffix.lower() in VIDEO_TYPES]
+    if data == "auto":  # a video needs a host that answers a range of bytes: the bucket, when there is one
+        data = "r2" if (too_big or len(files) > PAGES_FREE_FILES or (videos and bucket)) else "pages"
     p.data = data
     if data == "r2":
         headers = 0 if any(e.path == "_headers" for e in rest) else 1  # the one :func:`stage` adds
@@ -754,6 +761,8 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
             p.add("warning", "r2_dev")
         p.add("warning", "r2_subscription")
         p.add("warning", "cors_replaced", bucket)
+    elif videos:
+        p.add("warning", "pages_video", len(videos))
     if p.frame == "crs":
         p.add("warning", "true_coordinates")
     p.published = read_state(folder).get("published")

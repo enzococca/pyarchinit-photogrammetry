@@ -484,7 +484,7 @@ def test_a_look_under_an_embargo_keeps_its_unit_record(tmp_path):
     records = json.loads((site / "data" / "records.json").read_text(encoding="utf-8"))
     look = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"][0]
     assert look["key"] == "USVs101" and look["record"] in records and look["record"].startswith("u")
-    assert records[look["record"]]["title"].startswith("USVS 101")
+    assert records[look["record"]]["title"].startswith("USVs 101")
     assert _volumes(site)["USVs101"]["look"] is True
 
 
@@ -590,7 +590,7 @@ def test_reconstruction_in_the_page(tmp_path):
             browser.click(box[0] + px[0], box[1] + px[1])
             browser.wait("document.querySelector('#info .record') !== null", 10)
             info = browser.js("document.getElementById('info').innerText")
-            assert "USVS 14" in info.upper() and "Muro ipotizzato" in info, info
+            assert "USVs 14" in info and "Muro ipotizzato" in info, info
             assert browser.js("document.documentElement.dataset.highlight") == look["record"]
 
             # the top render drawn inside its footprint only (the drawings hidden to see it)
