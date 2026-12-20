@@ -1757,11 +1757,11 @@ clustering), le foglie a pieno dettaglio; la trasformazione della radice da est-
 del modello alle coordinate geocentriche (pyproj; quote così come sono). `origin` (x, y, z nelle
 coordinate del chunk): i tasselli invece in un sistema proprio, le coordinate meno `origin`, senza
 trasformazione verso il globo e senza sistema di riferimento né origine scritti (il modello di un sito
-web). `texture_size`: le foglie tengono la texture, le sue pagine scritte in `textures/` con al massimo
-quei pixel di lato ed elencate in `extras.textures` del tileset; una foglia ha le coordinate di texture e
-la sua pagina in `extras.page` del materiale, non l'immagine, così un visualizzatore carica ogni pagina una
-volta sola per tutti i tasselli (quello del sito lo fa; un altro visualizzatore 3D Tiles mostra le foglie
-senza colore); i livelli più grossolani tengono i colori dei vertici, e questi tasselli non hanno luci
+web). `texture_size`: ogni tassello di un modello con la texture, anche i più grossolani, ne ha una propria
+nel suo GLB, di al massimo quei pixel di lato, fatta dalla texture intera del
+progetto per le facce di quel tassello, nitida come nel progetto; `texel` un pixel più grande, in unità del
+modello. Quello usato è `extras.texel` del tileset. Un tassello combacia con i vicini a ogni livello, una faccia
+che nessuna foto ha visto ha il colore dei suoi vertici, e questi tasselli non hanno luci
 (`KHR_materials_unlit`).
 
 **`chunk.export_i3s(...)`** costruisce un quadtree in pianta con livelli di dettaglio (foglie con al
@@ -1783,14 +1783,14 @@ installato nulla e la pagina non chiede niente fuori dalla propria cartella (nes
 
 | Chiamata | Descrizione |
 | --- | --- |
-| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=4096, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None, page=None)` | il sito dei chunk (oggetti, chiavi o etichette, o chunk di altri progetti; predefinito ogni chunk con qualcosa da pubblicare); restituisce il percorso di `site.json`. Dalla 1.10.0 la nuvola, le sezioni, le date, il limite di dimensione (sotto); dalla 2.1.0 i nomi delle persone (`people`), le schede delle unità (`unit_records`, `usm_heights`) e il prodotto `proxies` (sotto); dalla 2.4.0 i paradati, gli allegati e la licenza (`paradata`) e il prodotto `looks` (sotto); dalla 2.5.0 la pagina che presenta il sito (`page`, sotto) |
+| `document.export_site(folder, chunks=None, products=None, frame="local", title=None, description=None, language=("it", "en"), quality=85, model_texture=1024, model_faces=150000, progress=None, budget_mb=500, cloud_points=3000000, cloud_copc=True, labels=None, dates=None, timeline=None, people=False, unit_records=None, usm_heights="none", paradata=None, page=None)` | il sito dei chunk (oggetti, chiavi o etichette, o chunk di altri progetti; predefinito ogni chunk con qualcosa da pubblicare); restituisce il percorso di `site.json`. Dalla 1.10.0 la nuvola, le sezioni, le date, il limite di dimensione (sotto); dalla 2.1.0 i nomi delle persone (`people`), le schede delle unità (`unit_records`, `usm_heights`) e il prodotto `proxies` (sotto); dalla 2.4.0 i paradati, gli allegati e la licenza (`paradata`) e il prodotto `looks` (sotto); dalla 2.5.0 la pagina che presenta il sito (`page`, sotto) |
 | `io.site.build_notes(manifest)` | dalla 1.10.0: quello che la costruzione ha ridotto o lasciato fuori (`build.notes` di `site.json`, pubblicate con il sito; dalla 2.0.0 dell'errore di un plugin danno solo il tipo, il suo testo è nel log del programma) |
 | `io.site.chunk_date(chunk)` | dalla 1.10.0: la data di un rilievo, `AAAA-MM-GG`: quella impostata sul chunk (`archaeo.timeline.set_phase_date`), altrimenti la prima delle sue foto |
 | `io.site.export_site(document, folder, ...)` | lo stesso come funzione di modulo |
 | `io.site.server(folder, host="127.0.0.1", port=0, ranges=True)` | un server statico con richieste HTTP a intervalli (range) per la cartella di un sito, non avviato (`serve_forever()`, `shutdown()`, `server_close()`); `port=0` una porta libera, in `server_address`; `ranges=False` risponde con i file interi, come un host senza richieste a intervalli |
 | `io.site.Preview(folder, host="127.0.0.1", port=0, ranges=True)` | lo stesso server in un suo thread: `.start()`, `.url`, `.port`, `.stop()` (il thread concluso, la porta liberata); l'anteprima della finestra |
 | `io.site.record_site(document, manifest, options, sources)`, `site_record(document)`, `site_stale(document, record)` | l'ultimo sito costruito tenuto in `document.meta["web_site"]` (cartella relativa al progetto quando sta lì, scelte, ora, dimensione, lo stato dei suoi prodotti da `site_sources(document, chunks, products)` preso prima della costruzione); `site_stale` elenca i prodotti ricostruiti o cambiati da allora |
-| `ppg web build project.ppg CARTELLA [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 4096] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=AAAA-MM-GG]... [--label CHUNK=TESTO]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute] [--page\|--no-page]` | riga di comando: il sito scritto, e quello che la costruzione ha ridotto; `--chunk ALTRO.ppg:ETICHETTA` prende un chunk di un altro progetto; dalla 2.1.0 `--pyarchinit` le schede delle unità dal database del `config.cfg` di PyArchInit (o `--url`: un percorso SQLite o un URL SQLAlchemy), con `records: N of M units` e le unità senza scheda stampate - codice di uscita 1, niente costruito, quando il database non si legge; `--people` i nomi delle persone; `--usm-heights` le quote delle USM (predefinito `none`); dalla 2.4.0 `--paradata` (spenta in partenza) i paradati, gli allegati e la licenza, con quello che è stato pubblicato, lasciato fuori e trattenuto stampato; dalla 2.5.0 la pagina che il progetto ha va con il sito, quando è accesa, `--no-page` la lascia fuori |
+| `ppg web build project.ppg CARTELLA [--chunk C]... [--frame local\|crs] [--title T] [--description D] [--language it\|en]... [--product orthomosaic\|dem\|units\|drawings\|model\|cloud\|sections\|proxies\|looks]... [--quality Q] [--model-texture 1024] [--budget 500] [--cloud-points 3000000] [--no-copc] [--date CHUNK=AAAA-MM-GG]... [--label CHUNK=TESTO]... [--timeline] [--pyarchinit [--url URL] [--paradata]] [--people] [--usm-heights none\|relative\|absolute] [--page\|--no-page]` | riga di comando: il sito scritto, e quello che la costruzione ha ridotto; `--chunk ALTRO.ppg:ETICHETTA` prende un chunk di un altro progetto; dalla 2.1.0 `--pyarchinit` le schede delle unità dal database del `config.cfg` di PyArchInit (o `--url`: un percorso SQLite o un URL SQLAlchemy), con `records: N of M units` e le unità senza scheda stampate - codice di uscita 1, niente costruito, quando il database non si legge; `--people` i nomi delle persone; `--usm-heights` le quote delle USM (predefinito `none`); dalla 2.4.0 `--paradata` (spenta in partenza) i paradati, gli allegati e la licenza, con quello che è stato pubblicato, lasciato fuori e trattenuto stampato; dalla 2.5.0 la pagina che il progetto ha va con il sito, quando è accesa, `--no-page` la lascia fuori |
 | `io.site_page.normalise(data)`, `add_image(document, src)`, `image_folder(document)`, `names_public(page)` | dalla 2.5.0: il contenuto della pagina che presenta il sito con tutte le chiavi (sotto); un'immagine copiata nel progetto senza i suoi metadati, di cui restituisce il nome (`ValueError` per un SVG, un file illeggibile o troppo grande, un progetto mai salvato); dove stanno quelle immagini; i nomi, il numero di fotografie di persone e se ci sono contatti |
 | `io.site.preview_page(document, folder, page, images, options, built=None)`, `page_clash(folder, languages)` | dalla 2.5.0: la sola pagina scritta in `folder`, per guardarla prima di una costruzione (restituisce le note di quello che è rimasto fuori); i file dell'utente nella cartella di un sito dove andrebbe la pagina |
 | `io.site_records.published_columns(people=False)` | dalla 2.1.0: le colonne di `us_table` che un sito pubblica (101, poi `schedatore`, `direttore_us`, `responsabile_us` con `people`); `RECORD_FIELDS` (i gruppi), `PEOPLE_COLUMNS`, `NEVER_COLUMNS` (27), `USM_HEIGHTS` (`"none"`, `"relative"`, `"absolute"`) |
@@ -1817,14 +1817,15 @@ con più chunk): `ortho.tif` (Cloud Optimized GeoTIFF, WebP con il suo alfa), `d
 deflate), `dem_hillshade.tif` (il rilievo ombreggiato, COG a 8 bit, trasparente dove il DEM è vuoto),
 `units.geojson` (le unità stratigrafiche della pianta con i loro attributi, una `label` e `area_m2`),
 `drawings.geojson` (quote, linee di rottura, punti di misura e i disegni liberi, ogni elemento con il suo
-`layer`), `model/` (il modello 3D in 3D Tiles 1.1: `tileset.json`, `tiles/*.glb`, `textures/*.jpg`), dalla 1.10.0
+`layer`), `model/` (il modello 3D in 3D Tiles 1.1: `tileset.json`, `tiles/*.glb`, ognuno con la sua texture), dalla 1.10.0
 `cloud/` e `cloud.copc.laz` (la nuvola di punti), `sections/` e `sections.geojson` (le sezioni e i prospetti) e
 `plugins/<plugin>/` (quello che aggiungono i plugin), dalla 2.1.0 `records.json` (le schede delle unità) e
 `proxies.glb` con `proxies.json` (i volumi delle unità).
 `products` sceglie fra `"orthomosaic"`, `"dem"` (con il suo rilievo), `"units"`, `"drawings"`, `"model"`, `"cloud"`,
 `"sections"`, `"proxies"` (dalla 2.1.0); in partenza tutto quello che il chunk ha tranne la nuvola, che va solo se richiesta.
-`model_texture` è il lato massimo di una pagina della texture del modello (predefinito 4096: pochi MB di
-JPEG a pagina, così uno scavo normale resta entro qualche centinaio di MB; `None` o `--model-texture 0` per
+`model_texture` è il lato massimo della texture di un tassello del modello (predefinito 1024, al massimo 2048:
+circa 6 e 22 MB su una scheda grafica; la nitidezza è quella del progetto in ogni caso, un tassello più piccolo mostra
+solo meno; `None` o `--model-texture 0` per
 i soli colori dei vertici); `model_faces` le facce di un tassello. Un chunk senza modello non ha la vista 3D.
 
 **`frame="local"`** (predefinito) toglie a ogni coordinata un'origine al centro del rilievo (metri
@@ -1911,10 +1912,10 @@ sezioni, la vista ferma dov'è (una sola origine locale per tutte le date).
 
 **Il limite di dimensione** (dalla 1.10.0): `budget_mb` (500 MB, `--budget`; `None` o 0 nessun limite) è la
 dimensione del sito intero. I raster, le sezioni, i disegni e la pagina vanno come sono; il modello e la nuvola si
-dividono quello che resta in proporzione a quanto prenderebbero: prima le pagine della texture si dimezzano (fino a
-1024 pixel) finché prendono più di metà della parte del modello, poi il modello scende a meno facce (raggruppamento
-dei vertici, la texture tenuta: `export_3dtiles(..., max_total_faces=N)`), e la nuvola ha meno punti. Qualunque sia il
-limite, un modello non supera mai 4 milioni di facce al dettaglio pieno, 8192 pixel una pagina di texture o 500 000
+dividono quello che resta in proporzione a quanto prenderebbero: i pixel della texture del modello
+diventano più grandi e le sue facce meno (raggruppamento dei vertici, la texture rifatta per loro:
+`export_3dtiles(..., texel=T, max_total_faces=N)`), la nota dice quanti millimetri ha un pixel, e la nuvola ha meno punti. Qualunque sia il
+limite, un modello non supera mai 4 milioni di facce al dettaglio pieno, 2048 pixel la texture di un tassello o 500 000
 facce un tassello, né una nuvola `cloud_points`. Quello che è stato ridotto è in `site.json` (`build`: `budget`,
 `size`, `reduced` - chunk, prodotto, cosa, da, a, perché - e `notes`), stampato da `ppg web build` e scritto nel
 pannello Log.
@@ -2007,8 +2008,9 @@ Il GLB ha la Y in alto (come glTF), le posizioni relative a `origin` (un float32
 posizione a più di 100 km da esso fa rifiutare l'aspetto), è autosufficiente (niente `uri`), le sue texture JPEG o
 PNG dentro di lui, nessuna estensione che la pagina non sa leggere senza un decodificatore (niente Draco, meshopt,
 Basis o WebP). Un aspetto va nel sito quando ha al massimo 20.000 facce e texture e immagine della pianta di al
-massimo 1024 pixel per lato, tocca la scatola del suo volume allargata del 10 %, ogni file sta sotto i 25 MiB e gli
-aspetti del chunk restano sotto i 60 MiB; ogni altro resta fuori con una nota e il suo volume resta trasparente. Ogni
+massimo 4096 pixel per lato, tocca la scatola del suo volume allargata del 10 %, ogni file sta sotto i 25 MiB e gli
+aspetti del chunk restano sotto i 60 MiB (le texture più grandi si dimezzano, con una nota, finché gli aspetti di un
+chunk hanno più di 32 milioni di pixel insieme); ogni altro resta fuori con una nota e il suo volume resta trasparente. Ogni
 aspetto è pulito (`repack_glb`) e scritto come `data/[<n>/]looks/<k>.glb` e `looks/<k>.png` con `looks.json` (`key`,
 `model`, `plan`, `bounds`, `footprint`, `group`, `record`); il suo volume in `proxies.json` riceve `"look": true`.
 

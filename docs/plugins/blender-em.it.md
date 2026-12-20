@@ -599,8 +599,8 @@ limiti, entrambi nella cartella `proxies/` del chunk. Che cosa deve essere un as
   e una posizione a più di 100 km dall'origine fa rifiutare l'aspetto;
 * **niente Draco, meshopt, Basis o WebP**: la pagina non porta decodificatori, e un aspetto che ne richiede uno resta
   fuori;
-* le texture **JPEG o PNG incorporate** nel GLB (nessun file nominato fuori), al massimo 1024 pixel per lato, anche
-  l'immagine della pianta; al massimo 20.000 facce, a contatto con la scatola del suo volume.
+* le texture **JPEG o PNG incorporate** nel GLB (nessun file nominato fuori), al massimo 4096 pixel per lato
+  (1024 fino alla 2.5.0), anche l'immagine della pianta; al massimo 20.000 facce, a contatto con la scatola del suo volume.
 
 Un aspetto che non va bene resta fuori con una nota della costruzione, e il suo volume resta nel sito com'è. Nomi,
 `extras`, generatore e metadati delle texture sono tolti da ogni aspetto prima della pubblicazione.

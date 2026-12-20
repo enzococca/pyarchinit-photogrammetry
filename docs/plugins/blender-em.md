@@ -595,8 +595,8 @@ in the chunk's `proxies/` folder. What a look must be, for whatever writes it:
 * its positions **relative to `origin`**, the world point written with it: float32 cannot hold true coordinates, and
   a position more than 100 km from the origin refuses the look;
 * **no Draco, meshopt, Basis or WebP**: the page carries no decoder, and a look that requires one is left out;
-* its textures **JPEG or PNG embedded** in the GLB (no file named outside it), at most 1024 pixels a side, the plan
-  picture too; at most 20,000 faces, touching the box of its volume.
+* its textures **JPEG or PNG embedded** in the GLB (no file named outside it), at most 4096 pixels a side
+  (1024 up to 2.5.0), the plan picture too; at most 20,000 faces, touching the box of its volume.
 
 A look that does not fit is left out with a note of the build, and its volume stays on the site as it is. Names,
 `extras`, the generator and the metadata of the textures are removed from every look before it is published.
