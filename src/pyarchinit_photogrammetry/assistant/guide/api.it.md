@@ -1759,9 +1759,11 @@ coordinate del chunk): i tasselli invece in un sistema proprio, le coordinate me
 trasformazione verso il globo e senza sistema di riferimento né origine scritti (il modello di un sito
 web). `texture_size`: ogni tassello di un modello con la texture, anche i più grossolani, ne ha una propria
 nel suo GLB, di al massimo quei pixel di lato, fatta dalla texture intera del
-progetto per le facce di quel tassello, nitida come nel progetto; `texel` invece la dimensione di un pixel, in unità
-del modello. Quella a cui si è arrivati è negli `extras` del tileset: `texel` in media sulla superficie, `texel_max` la
-più grande. Una faccia più lunga di un quinto di una texture (un modello semplificato, una scatola) viene tagliata lungo
+progetto per le facce di quel tassello, nitida come nel progetto; `texel` invece la dimensione media di un pixel, in
+unità del modello. Dove la texture del progetto è più fitta o più rada della sua media lo sono anche i tasselli, dello
+stesso fattore dappertutto. La dimensione a cui si è arrivati è negli `extras` del tileset: `texel` in media sulla
+superficie, `texel_max` quella del tassello più grossolano, `enlarged` quante volte più grandi del voluto sono i pixel di
+qualche tassello (1: niente di perso). Una faccia più lunga di un quinto di una texture (un modello semplificato, una scatola) viene tagliata lungo
 gli spigoli che condivide, così niente si apre fra due facce; `extras.faces` è allora quante erano. Un tassello combacia con i vicini a ogni livello, una faccia
 che nessuna foto ha visto ha il colore dei suoi vertici, e questi tasselli non hanno luci
 (`KHR_materials_unlit`). Una pagina della texture che manca o non si legge lascia il modello con i colori dei vertici,
@@ -1830,6 +1832,8 @@ deflate), `dem_hillshade.tif` (il rilievo ombreggiato, COG a 8 bit, trasparente 
 circa 6 e 22 MB su una scheda grafica; sotto 256 è rifiutato; la nitidezza è quella del progetto in ogni caso, un tassello più piccolo mostra
 solo meno; `None` o `--model-texture 0` per
 i soli colori dei vertici); `model_faces` le facce di un tassello. Un chunk senza modello non ha la vista 3D.
+La cartella dei tasselli prende il nome dal loro contenuto (`data/model-<sigla>`): un modello cambiato, anche di poco,
+viene pubblicato di nuovo per intero, tutti i suoi tasselli.
 
 **`frame="local"`** (predefinito) toglie a ogni coordinata un'origine al centro del rilievo (metri
 interi) e a ogni quota il metro intero sotto la cella più bassa dei DEM (letti per intero: nessuna cella

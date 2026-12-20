@@ -1702,8 +1702,10 @@ chunk): the tiles in a frame of their own instead, the coordinates less `origin`
 globe and no reference system or origin written (the model of a web site). `texture_size`: every tile
 of a model with a texture, the coarse ones too, has a texture of its own in its GLB, of at most that many pixels a side
 made from the whole texture of the project for the faces of that tile, at the sharpness
-of the project; `texel` the size of a pixel instead, in units of the model. The size it came to is in the `extras` of
-the tileset: `texel` on average over the surface, `texel_max` the largest. A face longer than a fifth of a texture (a
+of the project; `texel` the average size of a pixel instead, in units of the model. Where the texture of the project is denser or
+coarser than its average so are the tiles, by the same factor all over. The size it came to is in the `extras` of
+the tileset: `texel` on average over the surface, `texel_max` that of the coarsest tile, `enlarged` how many times larger
+than wanted the pixels of some tile are (1: nothing lost). A face longer than a fifth of a texture (a
 simplified model, a box) is cut along the edges it shares, so that nothing opens between two faces; `extras.faces` is
 then how many there were. A tile meets its neighbours at every level, a face no photo saw has the colour of its
 vertices, and such tiles have no lights (`KHR_materials_unlit`). A page of the texture that is missing or cannot be
@@ -1768,7 +1770,8 @@ with `proxies.json` (the volumes of the units).
 `"sections"`, `"proxies"` (since 2.1.0); by default all the chunk has but the cloud, which goes only when asked for.
 `model_texture` is the largest side of the texture of a tile of the model (default 1024, at most 2048: about 6 and
 22 MB on a graphics card; under 256 it is refused; the sharpness is that of the project either way, a smaller tile only shows less; `None` or `--model-texture 0` for vertex colours
-alone); `model_faces` the faces of a tile. A chunk without a model has no 3D view.
+alone); `model_faces` the faces of a tile. A chunk without a model has no 3D view. The folder of the tiles is
+named after their content (`data/model-<tag>`): a model that changed, even a little, is published again whole, all its tiles.
 
 **`frame="local"`** (default) takes an origin at the centre of the survey (whole metres) off every
 coordinate and the whole metre under the lowest cell of the DEMs off every height (the DEMs are read
