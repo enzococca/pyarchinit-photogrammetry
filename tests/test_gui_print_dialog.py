@@ -919,6 +919,38 @@ def _state(w, view):
             view.raster_visible, view.raster_opacity, t.m11(), view.mapToScene(0, 0).toTuple(), sorted(view.layers))
 
 
+def test_the_legend_of_what_the_program_draws(qapp, fresh, make):
+    """The units of the project with the definition of their record, and the marker: as the program itself draws them."""
+    from types import SimpleNamespace
+
+    from shapely.geometry import box
+
+    from pyarchinit_photogrammetry.archaeo.stratigraphy import UnitPolygon
+
+    w = fresh
+    _show(w, "dem")
+    w.units = [UnitPolygon(box(X0 + 1 + i, Y0 - 2, X0 + 1.8 + i, Y0 - 1), us=str(i + 1), area="1", sito="Scavo",
+                           attributes={"disegnatore": "Maria Rossi"}) for i in range(3)]
+    rows = [dict(unita_tipo="US", area="1", us=1, d_stratigrafica="strato di crollo", schedatore="Maria Rossi"),
+            dict(unita_tipo="US", area="1", us=2, d_stratigrafica=None, d_interpretativa="taglio"),
+            dict(unita_tipo="US", area="1", us=3, d_stratigrafica="una"), dict(unita_tipo="US", area="1", us=3, d_stratigrafica="altra")]
+    w.pa = SimpleNamespace(us_rows=lambda sites: rows if "Scavo" in sites else [], close=lambda: None)
+    try:
+        for i, u in enumerate(w.units):
+            w._draw_unit(u, i)
+        dlg = make(w.doc, w._print_source()[0]())
+        assert _rows(dlg)[:3] == ["US 1 – strato di crollo", "US 2 – taglio", "US 3"]  # two records of one number: not said
+        assert "Rossi" not in repr(dlg.sheet().drawings)
+
+        def broken(_sites):
+            raise OSError("no answer")
+
+        w.pa.us_rows = broken
+        assert _rows(make(w.doc, w._print_source()[0]()))[:3] == ["US 1", "US 2", "US 3"]
+    finally:
+        w.pa = None
+
+
 SHOWN = ["dem", "index", "version", "elevation", "3d", "3d version"]
 
 
