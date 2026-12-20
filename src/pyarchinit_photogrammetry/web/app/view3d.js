@@ -9,6 +9,10 @@
 // their root, which is undone here. The scene is drawn around the centre of all the models (`centre`), so that
 // single precision on the graphics card keeps the millimetres; every coordinate shown adds it back.
 //
+// Every tile of a textured model has its own texture in its file, loaded and freed with it. What the tiles may take
+// of the memory of the graphics card is bounded (TILE_BYTES, less what the looks shown take): when what a view asks for
+// does not fit, the whole view is refined less, until it does (adapt).
+//
 // The unit volumes of a chunk (layer "volumes") are one glTF file (proxies.glb: a mesh and a node a volume, the
 // node named by the key of the volume, Y up as the tiles) and what the page shows of each (proxies.json). They are
 // drawn translucent, each in its colour (a reconstructive hypothesis, ``virtual``, in the opacity it gives); a click on
@@ -31,6 +35,18 @@ const POINT_SIZE = 2; // pixels of a point of a cloud
 const PICK_PIXELS = 6; // how near to the pointer a point of a cloud is picked
 const VOLUME_OPACITY = 0.45;
 const SELECTED_OPACITY = 0.8;
+// a volume is drawn a little behind where it is, so that on a wall the wall is seen and not stripes of both: by this
+// part of its thickness (a thin layer is not hidden by what lies under it), at most so many metres
+const BEHIND_SHARE = 0.25;
+const BEHIND_MOST = 0.25;
+// bytes of the tiles on the graphics card: a tablet or a phone closes a page that takes much more
+const TOUCH = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+const TILE_BYTES = (TOUCH ? 300 : 600) * 1e6;
+const LEAST_TILE_BYTES = 120e6; // whatever the looks take
+const DOWNLOADS = 12; // tiles on their way at a time
+const FINEST_ERROR = 16; // pixels: the error the tiles of a model are refined at, when they fit
+const COARSEST_ERROR = 512;
+const ADAPT_EVERY = 120; // milliseconds
 
 // the opacity of a volume not marked: its own (a reconstructive hypothesis has one), else that of every volume
 function restingOpacity(volume) {
@@ -99,6 +115,67 @@ function fade(object, opacity) {
   }
 }
 
+// The mean thickness of a closed mesh: twice its volume over its surface (that of a slab or a wall).
+function thickness(geometry) {
+  const at = geometry.attributes.position;
+  const index = geometry.index;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const first = new THREE.Vector3().fromBufferAttribute(at, 0);
+  let area = 0;
+  let volume = 0;
+  const count = index ? index.count : at.count;
+  for (let i = 0; i + 2 < count; i += 3) {
+    [a, b, c].forEach((p, k) => p.fromBufferAttribute(at, index ? index.getX(i + k) : i + k).sub(first));
+    volume += a.dot(b.clone().cross(c)) / 6;
+    area += b.sub(a).cross(c.sub(a)).length() / 2;
+  }
+  return area > 0 ? (2 * Math.abs(volume)) / area : 0;
+}
+
+// The material of a volume writes its depth as if it were ``metres`` farther from the camera (its place on the screen
+// the same): where it lies on the model or on a look, those win everywhere and not here and there.
+function behind(material, metres) {
+  material.onBeforeCompile = (shader) => { // a uniform: the materials share one program
+    shader.uniforms.ppgBehind = {value: metres};
+    shader.vertexShader = `uniform float ppgBehind;\n${shader.vertexShader.replace('#include <project_vertex>',
+      `#include <project_vertex>
+      vec4 fartherPosition = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - ppgBehind, 1.0);
+      gl_Position.z = fartherPosition.z / fartherPosition.w * gl_Position.w;`)}`;
+  };
+  return material;
+}
+
+// glTF files with their textures read by an <img> (the page allows images from blob: addresses), not fetched as an
+// ImageBitmap (fetch is a connection, which the page allows only to its own server and its data store)
+function gltfLoader(manager) {
+  const loader = new GLTFLoader(manager);
+  loader.register((parser) => {
+    const options = parser.options;
+    const images = new THREE.TextureLoader(options.manager); // set as the parser sets its own
+    images.setPriority(options.priority);
+    images.setCache(options.cache);
+    images.setCrossOrigin(options.crossOrigin);
+    images.setWithCredentials(options.withCredentials);
+    images.setRequestHeader(options.requestHeader);
+    parser.textureLoader = images;
+    return {name: 'ppg_texture_as_image'};
+  });
+  return loader;
+}
+
+// The bytes on the graphics card of the textures of ``object``, mipmaps included
+function textureBytes(object) {
+  const seen = new Set();
+  let total = 0;
+  object.traverse((child) => {
+    const map = child.material && child.material.map;
+    if (!map || !map.image || seen.has(map)) return;
+    seen.add(map);
+    total += map.image.width * map.image.height * 4 * (map.generateMipmaps ? 4 / 3 : 1);
+  });
+  return total;
+}
+
 // The volumes of a "volumes" layer: {key: {mesh, data}} with the mesh of each node of the glTF ``gltf`` named by a
 // volume of ``data`` (proxies.json), each with its own translucent material.
 function volumesOf(gltf, data) {
@@ -115,8 +192,9 @@ function volumesOf(gltf, data) {
       object.visible = false;
       return;
     }
-    object.material = new THREE.MeshBasicMaterial({color: new THREE.Color(volume.colour || '#888888'),
-      transparent: true, opacity: restingOpacity(volume), depthWrite: false, side: THREE.DoubleSide});
+    object.material = behind(new THREE.MeshBasicMaterial({color: new THREE.Color(volume.colour || '#888888'),
+      transparent: true, opacity: restingOpacity(volume), depthWrite: false, side: THREE.DoubleSide}),
+    Math.min(BEHIND_MOST, BEHIND_SHARE * thickness(object.geometry)));
     object.renderOrder = 1;
     found.set(name, {mesh: object, data: volume, outline: null});
   });
@@ -158,7 +236,40 @@ export async function createView(container, models) {
   controls.minDistance = span / 1000;
   controls.maxDistance = span * 20;
 
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  // the pixels a model is refined for are those of the screen (a tablet has two or more for one of the page); a cloud,
+  // whose points have a size in pixels of the page, for those of the page
+  const size = new THREE.Vector2();
+  function resolution(type, tiles) {
+    if (type === 'points') renderer.getSize(size);
+    else renderer.getDrawingBufferSize(size);
+    tiles.setResolution(camera, size.x, size.y);
+  }
+
+  // the error a model is refined at, raised while its tiles do not fit in the memory, lowered again when they take
+  // less. The tiles of a level are shown only all together: with some refused for want of room, the
+  // renderer would stay at a much coarser one, its memory full of tiles it cannot show
+  function adapt(m, now) {
+    if (m.points || (m.adapted && now - m.adapted < ADAPT_EVERY)) return;
+    m.adapted = now;
+    const {lruCache: cache, stats} = m.tiles;
+    let used = 0;
+    for (const tile of cache.usedSet) used += cache.getMemoryUsage(tile);
+    const before = m.tiles.errorTarget;
+    const seen = camera.matrixWorld.elements.join();
+    if (seen !== m.seen) m.least = FINEST_ERROR; // another view: what did not fit may fit now
+    m.seen = seen;
+    if (stats.refused > 0 || used >= cache.maxBytesSize) {
+      m.tiles.errorTarget = Math.min(COARSEST_ERROR, before * 1.12);
+      m.least = m.tiles.errorTarget; // not below it again for this view: no tiles loaded and dropped for ever
+    } else if (stats.downloading + stats.parsing + stats.queued === 0 && used < 0.85 * cache.maxBytesSize) {
+      m.tiles.errorTarget = Math.max(m.least, before / 1.12);
+    }
+    m.settled = m.tiles.errorTarget === before;
+  }
+
   const loaded = [];
+  const caches = new Set();
   for (const model of models) {
     if (model.def.type === 'looks') {
       const holder = new THREE.Group();
@@ -216,8 +327,14 @@ export async function createView(container, models) {
     holder.visible = model.def.visible !== false;
     scene.add(holder);
     tiles.setCamera(camera);
-    tiles.setResolutionFromRenderer(camera, renderer);
-    // the pages of the texture: loaded once, shared by the tiles (the tiles carry the page in their material)
+    resolution(model.def.type, tiles);
+    tiles.manager.addHandler(/\.(gltf|glb)$/i, gltfLoader(tiles.manager));
+    tiles.lruCache.maxBytesSize = TILE_BYTES; // one cache for all the models and clouds of the page
+    tiles.lruCache.minBytesSize = TILE_BYTES * 0.75;
+    tiles.downloadQueue.maxJobs = DOWNLOADS;
+    caches.add(tiles.lruCache);
+    // a site of before: the pages of the texture, loaded once, shared by the tiles (which carry the page in their
+    // material)
     const base = new URL(model.def.url, window.location.href);
     const pages = ((tileset.extras || {}).textures || []).map((name) => {
       const texture = new THREE.TextureLoader().load(new URL(name, base).href);
@@ -241,6 +358,7 @@ export async function createView(container, models) {
           return;
         }
         const material = object.material;
+        if (material && material.map) material.map.anisotropy = anisotropy; // walls seen aslant
         if (!material || material.userData.page === undefined) return;
         const page = pages[material.userData.page];
         if (page) {
@@ -293,27 +411,14 @@ export async function createView(container, models) {
   }
   function loadLook(m, look) {
     look.loading = true;
-    const loader = new GLTFLoader();
-    // its texture read by an <img> (the page allows images from blob: addresses), not fetched as an ImageBitmap
-    // (fetch is a connection, which the page allows only to its own server and its data store)
-    loader.register((parser) => {
-      const options = parser.options;
-      const images = new THREE.TextureLoader(options.manager); // set as the parser sets its own
-      images.setPriority(options.priority);
-      images.setCache(options.cache);
-      images.setCrossOrigin(options.crossOrigin);
-      images.setWithCredentials(options.withCredentials);
-      images.setRequestHeader(options.requestHeader);
-      parser.textureLoader = images;
-      return {name: 'ppg_texture_as_image'};
-    });
-    loader.loadAsync(look.data.url).then((gltf) => {
+    gltfLoader().loadAsync(look.data.url).then((gltf) => {
       gltf.scene.rotation.x = Math.PI / 2; // Y up of glTF to the Z up of the site
       unlit(gltf.scene);
       gltf.scene.traverse((object) => {
         if (object.isMesh) object.userData.look = look.data.key;
       });
       look.object = gltf.scene;
+      look.bytes = textureBytes(gltf.scene);
       look.outlines = [];
       m.holder.add(gltf.scene);
       if (marked.has(`${m.chunk.id}|${look.data.key}`)) outlineLook(look, true); // marked before it came
@@ -341,6 +446,12 @@ export async function createView(container, models) {
           if (look.object) look.object.visible = on;
         }
       }
+    }
+    let looks = 0; // their textures stay on the graphics card once shown
+    for (const m of loaded) if (m.looks) for (const look of m.looks.values()) looks += look.bytes || 0;
+    for (const cache of caches) {
+      cache.maxBytesSize = Math.max(LEAST_TILE_BYTES, TILE_BYTES - looks);
+      cache.minBytesSize = cache.maxBytesSize * 0.75;
     }
   }
   view.setMode = (mode) => {
@@ -580,7 +691,7 @@ export async function createView(container, models) {
     const shown = loaded.filter((m) => m.holder.visible);
     const tiled = shown.filter((m) => m.tiles);
     if (!tiled.length) return shown.length > 0;
-    return tiled.every((m) => m.tiles.root && m.tiles.loadProgress === 1
+    return tiled.every((m) => m.tiles.root && m.tiles.loadProgress === 1 && (m.points || m.settled)
       && m.tiles.stats.downloading + m.tiles.stats.parsing + m.tiles.stats.queued === 0)
       && tiled.some((m) => m.tiles.visibleTiles.size > 0);
   };
@@ -617,7 +728,7 @@ export async function createView(container, models) {
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    for (const m of loaded) if (m.tiles) m.tiles.setResolutionFromRenderer(camera, renderer);
+    for (const m of loaded) if (m.tiles) resolution(m.def.type, m.tiles);
   }
   new ResizeObserver(resize).observe(container);
   resize();
@@ -630,7 +741,9 @@ export async function createView(container, models) {
       scene.updateMatrixWorld();
       camera.updateMatrixWorld();
       for (const m of loaded) {
-        if (m.tiles && m.holder.visible) m.tiles.update(); // a hidden model or cloud loads nothing
+        if (!m.tiles || !m.holder.visible) continue; // a hidden model or cloud loads nothing
+        m.tiles.update();
+        adapt(m, performance.now());
       }
       renderer.render(scene, camera);
     }

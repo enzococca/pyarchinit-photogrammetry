@@ -295,7 +295,7 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
                    ("site.json", "data/units.geojson", "data/drawings.geojson", "index.html"))
     tileset_text = (site / "data/model/tileset.json").read_text(encoding="utf-8")
     tileset = json.loads(tileset_text)
-    assert "transform" not in tileset_text and set(tileset.get("extras", {})) <= {"textures"}
+    assert "transform" not in tileset_text and set(tileset.get("extras", {})) <= {"texel"}
     # its numbers are the boxes and errors of the tiles, long decimals in which the digits of an easting turn up
     # by chance: they are checked as numbers (small, around the origin), its words as words
     assert not any(w in tileset_text for w in ("EPSG", "crs", '"origin"'))
@@ -340,11 +340,17 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
 
 def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     """The model of the site: 3D Tiles in the metres of the plan (the same origin and the same base of the heights
-    as the DEM), no transform to the globe, the texture in pages of a capped size shared by the leaves; in the
-    ``crs`` frame the tileset of the program, on the globe, with its centre in the manifest."""
+    as the DEM), no transform to the globe, a texture of a capped size in every tile; in the ``crs`` frame the tileset of the program, on the globe, with its centre in the manifest."""
+    import io
+
     from PIL import Image
 
     from pyarchinit_photogrammetry.io.web import _world_mesh
+
+    def texture(folder, node):
+        gltf, blob = _glb(folder / "data/model" / node["content"]["uri"])
+        view = gltf["bufferViews"][gltf["images"][0]["bufferView"]]
+        return gltf, Image.open(io.BytesIO(blob[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]))
 
     _doc, ch, _facts, site, manifest = trench_site
     layer = _layer(manifest, "model")
@@ -352,7 +358,8 @@ def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     assert layer["title"] == {"it": "Modello 3D", "en": "3D model"} and layer["textured"] is True
     tileset = json.loads((site / layer["url"]).read_text(encoding="utf-8"))
     assert tileset["asset"]["version"] == "1.1" and "transform" not in tileset["root"]
-    assert tileset["extras"] == {"textures": ["textures/page_0.jpg"]}
+    assert set(tileset["extras"]) == {"texel"} and layer["texel_mm"] == pytest.approx(
+        1000 * tileset["extras"]["texel"], abs=0.01)
     leaves = _leaves(tileset["root"])
     assert len(leaves) > 1 and tileset["root"]["children"]  # a coarse root and finer tiles
     world = _world_mesh(ch)[0]
@@ -363,23 +370,20 @@ def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     assert points.max(0) == pytest.approx(expected.max(0), abs=1e-4)
     assert layer["box"] == pytest.approx([*expected.min(0), *expected.max(0)], abs=1e-3)
     assert 0 <= _layer(manifest, "dem")["range"][0] < 1 and expected[:, 2].min() > -0.5  # the base of the DEM
-    leaf, _ = _glb(site / "data/model" / leaves[0]["content"]["uri"])
-    assert leaf["materials"][0]["extras"] == {"page": 0} and "images" not in leaf
-    assert "TEXCOORD_0" in leaf["meshes"][0]["primitives"][0]["attributes"]
-    root, _ = _glb(site / "data/model" / tileset["root"]["content"]["uri"])
-    assert "COLOR_0" in root["meshes"][0]["primitives"][0]["attributes"]  # coarse tiles: vertex colours
-    with Image.open(site / "data/model/textures/page_0.jpg") as im:
-        assert max(im.size) <= 4096 and not im.info.get("exif")
+    for node in (leaves[0], tileset["root"]):  # the coarse tiles as the fine ones
+        gltf, im = texture(site, node)
+        assert "TEXCOORD_0" in gltf["meshes"][0]["primitives"][0]["attributes"] and len(gltf["images"]) == 1
+        assert max(im.size) <= 1024 and not im.info.get("exif") and not im.info.get("comment")
+    assert not (site / "data/model/textures").exists()  # no page shared by the tiles
 
-    # a smaller texture, no texture at all
+    # smaller tiles, no texture at all
     doc = trench_site[0]
     small = doc.export_site(tmp_path / "piccolo", products="model", model_texture=512).parent
-    with Image.open(small / "data/model/textures/page_0.jpg") as im:
-        assert max(im.size) == 512
+    nodes = _leaves(json.loads((small / "data/model/tileset.json").read_text(encoding="utf-8"))["root"])
+    assert len(nodes) > len(leaves) and max(max(texture(small, n)[1].size) for n in nodes) <= 512
     plain = json.loads(doc.export_site(tmp_path / "colori", products="model", model_texture=None)
                        .read_text(encoding="utf-8"))
     assert _layer(plain, "model")["textured"] is False
-    assert not (tmp_path / "colori/data/model/textures").exists()
     assert _layer(plain, "model")["box"][2] < 1  # without a DEM the base is the lowest vertex of the model
 
     # the crs frame: the tileset on the globe, its centre in the manifest

@@ -32,7 +32,7 @@ log = logging.getLogger("pyarchinit_photogrammetry.gui")
 STEPS = ("contents", "build", "preview", "publish")
 STATE_ICONS = {"todo": "step_todo", "done": "step_done", "stale": "warning", "running": "step_running",
                "failed": "error", "unavailable": "step_todo"}
-TEXTURES = (0, 1024, 2048, 4096, 8192)  # the largest side of a texture page of the model (0: vertex colours)
+TEXTURES = (0, 512, 1024, 2048)  # the largest side of the texture of a tile of the model (0: vertex colours)
 # the choices added in 2.1.0 as a site recorded before them was built: without records, names or masonry heights;
 # the paradata and the attachments (with the records) later
 OPTION_DEFAULTS = {"records": False, "people": False, "usm_heights": "none", "rasters": [], "paradata": False}
@@ -729,7 +729,7 @@ class WebPane(QWidget):
         for side in TEXTURES:
             self.texture.addItem(tr("Solo i colori dei vertici") if side == 0 else f"{side} px", side)
         self.texture.setCurrentIndex(TEXTURES.index(site.MODEL_TEXTURE))
-        self.texture.setToolTip(tr("Il lato più lungo di una pagina di texture del modello 3D"))
+        self.texture.setToolTip(tr("Il lato più lungo della texture di un riquadro del modello 3D"))
         adv.addRow(tr("Texture del modello"), self.texture)
         self.budget = QSpinBox()
         self.budget.setRange(0, 100_000)

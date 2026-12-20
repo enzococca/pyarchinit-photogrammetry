@@ -152,7 +152,7 @@ def test_only_the_products_a_chunk_has(win, qapp):
     assert pane.options()["products"] == ["orthomosaic", "dem", "model"]
     assert pane.frame_local.isChecked() and pane.options()["frame"] == "local"
     assert pane.options()["languages"] == ["it", "en"] and pane.options()["quality"] == 85
-    assert pane.options()["model_texture"] == 4096
+    assert pane.options()["model_texture"] == 1024
     assert Path(pane.folder.text()) == Path(w.doc.path).parent / "project_sito_web"  # beside the project
     assert pane.step_states == {"contents": "done", "build": "todo", "preview": "todo", "publish": "todo"}
     assert not pane.b_preview.isEnabled() and not pane.b_stop.isEnabled() and not pane.b_open_folder.isEnabled()

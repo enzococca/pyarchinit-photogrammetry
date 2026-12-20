@@ -1,0 +1,384 @@
+"""A texture of its own for every tile of the model of a web site (:func:`.web.export_3dtiles`).
+
+The texture of the project cannot go on a site as it is. Its pages are many and large (several hundred MB on a
+graphics card, whatever part of the model is looked at), and the generic mapping (:mod:`..engine.texturing`) gives
+every pair of faces a small cell of its own: neighbours in the image are strangers on the surface, so the image can
+be neither made smaller nor read outside the cell of a face. Here the faces of a tile get a new texture:
+
+* **charts** (:func:`layout`): faces that touch and look the same way (ten directions: up, down, eight around) are
+  laid flat side by side, at one size of a texel; large charts are cut in pieces that pack well; a face that another
+  one covers in its chart (a fold) goes in a chart of its own. The pieces are packed with a margin around them;
+* **colours** (:func:`bake`): the colour of a texel is the one of its own point of the surface, read in the full pages
+  of the project (:class:`Source`): on the very face, or, for a model with fewer faces, at the nearest point of the
+  model. A texel larger than those of the source is the mean of several points. The texels of no face take the
+  colour nearest to them, so that filtering and mipmaps never mix in anything foreign.
+
+A coarser tile is baked from its children, whose textures are filtered already: the work falls by four a level.
+Points are cast and looked for with Open3D; coordinates in single precision, around the centre of the tile.
+"""
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+MARGIN = 2  # texels around a piece: the bilinear filter and the first mipmap stay within the colours of the piece
+NEAR = 6  # texels from a piece that take its nearest colour; the rest takes the mean colour of the tile
+PIECE = 320  # texels: charts larger than this are cut in pieces about this large
+GREY = 14  # levels from 127 a face without a photo is within, in a JPEG page
+FILL = 0.5  # of a texture covered by faces, about: what tells the texels a tile needs before its layout is made
+SMALL = 12  # faces: a chart smaller than this goes into the chart beside it, where its faces look about the same way
+FOLDS = 4  # rounds in which covered faces are moved to other charts
+ROWS = 1 << 20  # texels baked at a time
+_D = np.sqrt(0.5)
+DIRECTIONS = np.array([[0, 0, 1], [0, 0, -1], [1, 0, 0], [_D, _D, 0], [0, 1, 0], [-_D, _D, 0], [-1, 0, 0],
+                       [-_D, -_D, 0], [0, -1, 0], [_D, -_D, 0]], np.float64)
+_PREFER = np.array([1.2] + [1.0] * 9)  # a slope stays with the ground rather than be cut in strips
+
+
+# ------------------------------------------------------------------------------------------------ charts
+def _pairs(v: np.ndarray, f: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The pairs of faces with an edge in common."""
+    def shared(g):
+        e = np.sort(np.concatenate([g[:, [0, 1]], g[:, [1, 2]], g[:, [2, 0]]]), axis=1)
+        key = e[:, 0] * (int(g.max()) + 1) + e[:, 1]
+        order = np.argsort(key, kind="stable")
+        same = key[order][1:] == key[order][:-1]
+        owner = order % len(g)
+        return owner[:-1][same], owner[1:][same]
+
+    if not len(f):
+        return np.zeros(0, int), np.zeros(0, int)
+    a, b = shared(f)
+    if len(a) < len(f):  # vertices written once a face: those in the same place are one
+        a, b = shared(np.unique(v, axis=0, return_inverse=True)[1].ravel()[f])
+    return a, b
+
+
+def _components(n: int, a: np.ndarray, b: np.ndarray, label: np.ndarray) -> np.ndarray:
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    same = label[a] == label[b]
+    g = coo_matrix((np.ones(int(same.sum()), np.int8), (a[same], b[same])), shape=(n, n))
+    return connected_components(g, directed=False)[1]
+
+
+def _directions(v, f, normal, area, a, b) -> np.ndarray:
+    """The direction of :data:`DIRECTIONS` every face is laid flat along: the one it looks to, made even among
+    neighbours (a rough surface is not cut to crumbs); never one the face looks away from."""
+    smooth = normal * area[:, None]
+    for _ in range(2):
+        at = np.column_stack([np.bincount(f.ravel(), np.repeat(smooth[:, k], 3), minlength=len(v)) for k in range(3)])
+        smooth = at[f].sum(1)
+    cos = normal @ DIRECTIONS.T
+    label = np.argmax((smooth @ DIRECTIONS.T) * _PREFER, axis=1)
+    rows = np.arange(len(f))
+    away = cos[rows, label] < 0.3
+    label[away] = np.argmax(cos[away], axis=1)
+    for _ in range(4):  # the crumbs go with what is beside them
+        comp = _components(len(f), a, b, label)
+        size = np.bincount(comp)[comp]
+        moved = False
+        for i, j in ((a, b), (b, a)):
+            ok = (size[i] < SMALL) & (size[j] > size[i]) & (cos[i, label[j]] > 0.3)
+            if ok.any():
+                label[i[ok]] = label[j[ok]]
+                moved = True
+        if not moved:
+            break
+    return label
+
+
+def _frames(normal, area, label, comp) -> tuple[np.ndarray, np.ndarray]:
+    """The two axes of the plane every chart is laid on: square to the mean normal of its faces when all of them look
+    that way (a slope keeps its true size), else to its direction."""
+    n = int(comp.max()) + 1
+    mean = np.column_stack([np.bincount(comp, normal[:, k] * area, minlength=n) for k in range(3)])
+    mean /= np.maximum(np.linalg.norm(mean, axis=1, keepdims=True), 1e-30)
+    least = np.full(n, np.inf)
+    np.minimum.at(least, comp, (normal * mean[comp]).sum(1))
+    first = np.zeros(n, int)
+    first[comp] = label
+    mean = np.where((least > 0.3)[:, None], mean, DIRECTIONS[first])
+    flat = np.abs(mean[:, 2]) > 0.9
+    side = np.where(flat[:, None], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+    e1 = np.cross(side, mean)
+    e1 /= np.linalg.norm(e1, axis=1, keepdims=True)
+    return e1, np.cross(mean, e1)
+
+
+def _shelves(w: np.ndarray, h: np.ndarray, side: int) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Rectangles packed in rows, the highest first: their corners, the width and the height they take."""
+    total = float((w.astype(np.float64) * h).sum())
+    width = int(min(side, max(np.ceil(np.sqrt(total * 1.06)), w.max())))
+    x, y = np.zeros(len(w), int), np.zeros(len(w), int)
+    cx = cy = row = 0
+    ws, hs = w.tolist(), h.tolist()
+    for k in np.lexsort((-w, -h)).tolist():
+        if cx + ws[k] > width:
+            cx, cy, row = 0, cy + row, 0
+        if not row:
+            row = hs[k]
+        x[k], y[k] = cx, cy
+        cx += ws[k]
+    return x, y, width, cy + row
+
+
+def _scene(v, f):
+    import open3d as o3d
+
+    s = o3d.t.geometry.RaycastingScene()
+    s.add_triangles(o3d.core.Tensor(np.ascontiguousarray(v, np.float32)),
+                    o3d.core.Tensor(np.ascontiguousarray(f, np.uint32)))
+    return s
+
+
+def _seen(scene, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The face of the layout ``scene`` at every place (-1: none) and its barycentric coordinates there."""
+    import open3d as o3d
+
+    rays = np.zeros((len(x), 6), np.float32)
+    rays[:, 0], rays[:, 1], rays[:, 2], rays[:, 5] = x, y, 1.0, -1.0
+    ans = scene.cast_rays(o3d.core.Tensor(rays))
+    face = ans["primitive_ids"].numpy().astype(np.int64)
+    face[~np.isfinite(ans["t_hit"].numpy())] = -1
+    return face, ans["primitive_uvs"].numpy()
+
+
+class Layout:
+    """Where the faces of a tile lie in its texture: ``uv`` (F, 3, 2) in texels from the top left corner, ``piece``
+    (F,) the piece of every face, ``width`` and ``height``, ``texel`` the size of a texel in the units of the model."""
+
+    def __init__(self, uv, piece, width, height, texel):
+        self.uv, self.piece, self.width, self.height, self.texel = uv, piece, int(width), int(height), float(texel)
+        self._scene = None
+
+    @property
+    def scene(self):
+        if self._scene is None:
+            flat = np.zeros((3 * len(self.uv), 3), np.float32)
+            flat[:, :2] = self.uv.reshape(-1, 2)
+            self._scene = _scene(flat, np.arange(len(flat)).reshape(-1, 3))
+        return self._scene
+
+    def covered(self) -> np.ndarray:
+        """The faces another one lies over."""
+        d1, d2 = self.uv[:, 1] - self.uv[:, 0], self.uv[:, 2] - self.uv[:, 0]
+        large = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) > 0.1  # smaller ones have no texel to lose
+        out = np.zeros(len(self.uv), bool)
+        for w in ((1 / 3, 1 / 3, 1 / 3), (0.8, 0.1, 0.1), (0.1, 0.8, 0.1), (0.1, 0.1, 0.8)):
+            p = np.einsum("k,nkj->nj", np.array(w), self.uv)
+            out |= _seen(self.scene, p[:, 0], p[:, 1])[0] != np.arange(len(p))
+        return out & large
+
+
+def layout(v: np.ndarray, f: np.ndarray, texel: float, side: int) -> Layout:
+    """The faces ``f`` of the vertices ``v`` laid flat with texels of ``texel`` in a texture of at most ``side``
+    texels a side; with larger texels when they do not fit (:attr:`Layout.texel`)."""
+    v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
+    normal = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    length = np.linalg.norm(normal, axis=1)
+    area = np.maximum(0.5 * length, 1e-30)
+    normal = np.where(length[:, None] > 1e-30, normal / np.maximum(length, 1e-30)[:, None], [0.0, 0.0, 1.0])
+    a, b = _pairs(v, f)
+    label = _directions(v, f, normal, area, a, b)
+    comp = _components(len(f), a, b, label)
+    for fold in range(FOLDS + 1):
+        e1, e2 = _frames(normal, area, label, comp)
+        tri = v[f]
+        flat = np.stack([np.einsum("nkj,nj->nk", tri, e1[comp]), np.einsum("nkj,nj->nk", tri, e2[comp])], axis=-1)
+        n = int(comp.max()) + 1
+        low = np.full((n, 2), np.inf)
+        np.minimum.at(low, comp, flat.min(1))
+        flat -= low[comp][:, None]
+        for _ in range(40):
+            out = _packed(flat, comp, texel, side)
+            if out.width <= side and out.height <= side:
+                break
+            texel *= max(1.02, np.sqrt(out.width * out.height / side ** 2) * 1.005)
+        if fold == FOLDS:
+            break
+        under = out.covered()
+        if not under.any():
+            break
+        label = label.copy()
+        if fold == FOLDS - 1:  # what is still folded: every face alone
+            comp = np.where(under, n + np.arange(len(f)), comp)
+        else:
+            again = _components(len(f), a, b, np.where(under, n + comp, comp))
+            comp = again
+        comp = np.unique(comp, return_inverse=True)[1].ravel()
+    return out
+
+
+def _packed(flat: np.ndarray, comp: np.ndarray, texel: float, side: int) -> Layout:
+    """The charts ``comp`` of faces laid flat (``flat`` (F, 3, 2), units of the model) cut in pieces and packed."""
+    px = flat / texel
+    size = min(PIECE, max(16, side // 3))
+    cell = np.floor(px.mean(1) / size).astype(np.int64)
+    span = cell.max(0) + 1
+    piece = np.unique((comp * span[0] + cell[:, 0]) * span[1] + cell[:, 1], return_inverse=True)[1].ravel()
+    n = int(piece.max()) + 1
+    low, high = np.full((n, 2), np.inf), np.full((n, 2), -np.inf)
+    np.minimum.at(low, piece, px.min(1))
+    np.maximum.at(high, piece, px.max(1))
+    wh = np.ceil(high - low).astype(int) + 2 * MARGIN
+    uv = px - low[piece][:, None] + MARGIN
+    tall = wh[:, 1] > wh[:, 0]  # every piece lying down: the rows pack better
+    uv = np.where(tall[piece][:, None, None], uv[..., ::-1], uv)
+    wh = np.where(tall[:, None], wh[:, ::-1], wh)
+    x, y, width, height = _shelves(wh[:, 0], wh[:, 1], side)
+    uv += np.column_stack([x, y])[piece][:, None]
+    return Layout(uv, piece, -(-width // 4) * 4, -(-height // 4) * 4, texel)
+
+
+# ------------------------------------------------------------------------------------------------ colours
+class Source:
+    """A textured surface colours are read from: vertices ``v`` (N, 3) and faces ``f``, the places ``uv`` (F, 3, 2) of
+    the corners in ``images`` (RGB) in texels from the top left corner, ``page`` (F,) the image of every face, ``texel``
+    the size of a texel in the units of the model. ``plain`` (F, bool): the faces with no colour in the images, which
+    have that of their vertices, ``colours`` (N, 3)."""
+
+    def __init__(self, v, f, uv, images, page, texel: float, plain=None, colours=None):
+        self.v, self.f = np.asarray(v, np.float64), np.asarray(f, np.int64)
+        self.uv, self.images, self.page, self.texel = np.asarray(uv, np.float32), images, np.asarray(page), float(texel)
+        self._scene = None
+        self.plain = plain if plain is not None and colours is not None and plain.any() else None
+        self.colours = None if self.plain is None else np.asarray(colours)[:, :3]
+
+    def part(self, faces: np.ndarray) -> "Source":
+        """The surface of ``faces`` alone, the images shared."""
+        used, f = np.unique(self.f[faces], return_inverse=True)
+        plain = (None, None) if self.plain is None else (self.plain[faces], self.colours[used])
+        return Source(self.v[used], f.reshape(-1, 3), self.uv[faces], self.images, self.page[faces], self.texel, *plain)
+
+    def colour(self, face: np.ndarray, u: np.ndarray, w: np.ndarray) -> np.ndarray:
+        """The bilinear colour (N, 3) at the barycentric coordinates ``u``, ``w`` (of the second and third corner)."""
+        out = self._textured(face, u, w)
+        on = np.zeros(0, int) if self.plain is None else np.flatnonzero(self.plain[face])
+        if len(on):
+            c = self.colours[self.f[face[on]]].astype(np.float32)
+            weights = np.stack([1 - u[on] - w[on], u[on], w[on]], 1)
+            out[on] = np.clip(np.einsum("nk,nkj->nj", weights, c) + 0.5, 0, 255)
+        return out
+
+    def _textured(self, face, u, w) -> np.ndarray:
+        from ..engine.visibility import sample
+
+        q = self.uv[face]
+        st = q[:, 0] + u[:, None] * (q[:, 1] - q[:, 0]) + w[:, None] * (q[:, 2] - q[:, 0])
+        if len(self.images) == 1:
+            return sample(self.images[0], st)
+        out = np.empty((len(face), 3), np.uint8)
+        on = self.page[face]
+        for k in np.unique(on):
+            s = on == k
+            out[s] = sample(self.images[k], st[s])
+        return out
+
+    def nearest(self, p: np.ndarray, centre: np.ndarray) -> np.ndarray:
+        """The colour of the surface at its points nearest to ``p`` (relative to ``centre``, the same at every call)."""
+        import open3d as o3d
+
+        if self._scene is None:
+            self._scene = _scene(self.v - centre, self.f)
+        ans = self._scene.compute_closest_points(o3d.core.Tensor(np.ascontiguousarray(p, np.float32)))
+        uv = ans["primitive_uvs"].numpy()
+        return self.colour(ans["primitive_ids"].numpy().astype(np.int64), uv[:, 0], uv[:, 1])
+
+
+def joined(sources: list[Source]) -> Source:
+    """Several surfaces, each with one image, as one."""
+    at = np.cumsum([0] + [len(s.v) for s in sources])
+    return Source(np.concatenate([s.v for s in sources]), np.concatenate([s.f + a for s, a in zip(sources, at)]),
+                  np.concatenate([s.uv for s in sources]), [s.images[0] for s in sources],
+                  np.repeat(np.arange(len(sources)), [len(s.f) for s in sources]), max(s.texel for s in sources))
+
+
+def bake(v: np.ndarray, f: np.ndarray, lay: Layout, source: Source, same=None) -> np.ndarray:
+    """The texture (H, W, 3) of the faces ``f`` laid out as ``lay``, coloured from ``source``. ``same`` (F,): the face of
+    the source every face is (the same corners in the same order): its colour is read on it, not looked for."""
+    v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
+    centre = (v[f[:, 0]].min(0) + v[f[:, 0]].max(0)) / 2
+    tri = (v[f] - centre).astype(np.float32)
+    e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    w, h = lay.width, lay.height
+    image = np.zeros((h, w, 3), np.uint8)
+    valid = np.zeros((h, w), bool)
+    k = int(np.clip(np.round(lay.texel / max(source.texel, 1e-12)), 1, 4))  # points a side of a texel
+    rows = max(1, ROWS // (w * k * k))
+    at = (np.arange(w * k) + 0.5) / k
+    for r in range(0, h, rows):
+        m = min(rows, h - r)
+        y = np.repeat(r + (np.arange(m * k) + 0.5) / k, w * k)
+        face, uv = _seen(lay.scene, np.tile(at, m * k), y)
+        on = np.nonzero(face >= 0)[0]
+        if not len(on):
+            continue
+        face, uv = face[on], uv[on]
+        if same is not None:
+            rgb = source.colour(same[face], uv[:, 0], uv[:, 1])
+        else:
+            rgb = source.nearest(tri[face, 0] + uv[:, :1] * e1[face] + uv[:, 1:] * e2[face], centre)
+        if k == 1:
+            image[r:r + m].reshape(-1, 3)[on] = rgb
+            valid[r:r + m].reshape(-1)[on] = True
+            continue
+        full, hit = np.zeros((m * k * w * k, 3), np.float32), np.zeros(m * k * w * k, np.float32)
+        full[on], hit[on] = rgb, 1.0
+        share = hit.reshape(m, k, w, k).mean((1, 3))
+        mean = full.reshape(m, k, w, k, 3).mean((1, 3)) / np.maximum(share, 1e-9)[..., None]
+        valid[r:r + m] = share > 0
+        image[r:r + m] = np.clip(mean + 0.5, 0, 255)
+    return _filled(image, valid)
+
+
+def _filled(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """The texels of no face: the nearest colour as far as :data:`NEAR`, then the mean one."""
+    if valid.all() or not valid.any():
+        return image
+    distance, near = cv2.distanceTransformWithLabels((~valid).astype(np.uint8), cv2.DIST_L2, 5,
+                                                     labelType=cv2.DIST_LABEL_PIXEL)
+    colour = np.zeros((int(near.max()) + 1, 3), np.uint8)
+    colour[near[valid]] = image[valid]
+    out = np.where(valid[..., None], image, colour[near])
+    out[distance > NEAR] = image[valid].mean(0).astype(np.uint8)
+    return out
+
+
+def unseen(uv: np.ndarray, images: list[np.ndarray], page: np.ndarray) -> np.ndarray:
+    """The faces no photo saw: the texture of the project keeps its flat grey (127, see ``engine.texturing``) there,
+    uneven beside a colour in a JPEG (:data:`GREY`; the few stones as grey lose nothing with the colour of their points).
+    ``uv`` (F, 3, 2) in texels from the top left corner."""
+    out = np.ones(len(uv), bool)
+    middle = uv.mean(1)
+    for k in range(4):  # near the corners and at the middle, on the face
+        at = (middle if k == 3 else 0.7 * uv[:, k] + 0.3 * middle).astype(np.int64)
+        for n, image in enumerate(images):
+            left = np.flatnonzero(out & (page == n))
+            x, y = (np.clip(at[left, j], 0, image.shape[1 - j] - 1) for j in (0, 1))
+            out[left] = (np.abs(image[y, x].astype(np.int16) - 127) <= GREY).all(1)
+    return out
+
+
+def surface(v: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """The area of every face."""
+    return 0.5 * np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
+
+
+def native_texel(v: np.ndarray, f: np.ndarray, uv: np.ndarray, page, sizes) -> float:
+    """The size of a texel of the texture of the project on the model, in units of ``v``, on average: ``uv`` (F, 3, 2)
+    from 0 to 1, ``page`` the page of every face (None: one), ``sizes`` the (width, height) of every page."""
+    uv = np.asarray(uv, np.float64).reshape(-1, 3, 2)
+    d1, d2 = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    px = np.array([float(w) * h for w, h in sizes])
+    on = 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) * (px[0] if page is None else px[np.asarray(page)])
+    return float(np.sqrt(surface(v, f).sum() / max(on.sum(), 1.0)))
+
+
+def encode(image: np.ndarray, quality: int) -> bytes:
+    """``image`` (RGB) as JPEG, from its pixels alone (no tag, no comment)."""
+    ok, data = cv2.imencode(".jpg", image[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
+    if not ok:
+        raise RuntimeError("the texture of a tile could not be written")
+    return data.tobytes()
