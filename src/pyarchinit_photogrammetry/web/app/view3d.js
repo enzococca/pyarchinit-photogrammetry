@@ -37,8 +37,8 @@ const VOLUME_OPACITY = 0.45;
 const SELECTED_OPACITY = 0.8;
 // a volume is drawn a little behind where it is, so that on a wall the wall is seen and not stripes of both: by this
 // part of its thickness (a thin layer is not hidden by what lies under it), at most so many metres
-const BEHIND_SHARE = 0.25;
-const BEHIND_MOST = 0.25;
+const BEHIND_SHARE = 0.5;
+const BEHIND_MOST = 0.5;
 // bytes of the tiles on the graphics card: a tablet or a phone closes a page that takes much more
 const TOUCH = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 const TILE_BYTES = (TOUCH ? 300 : 600) * 1e6;
