@@ -9376,7 +9376,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("radius", "Raggio di ricerca (m)", radius, minimum=res, maximum=relief.MAX_RADIUS_CELLS * res,
                   decimals=3, tip="Fin dove cercare l'orizzonte e la media dei dintorni: un po' più della metà "
                                   "degli elementi da vedere"),
-            Field("directions", "Direzioni", 16, minimum=4, maximum=64),
+            Field("directions", "Direzioni", 16, minimum=4, maximum=64,
+                  enabled_if=("method", lambda m: m in ("svf", "openness_pos", "openness_neg"))),  # the others read none
             Field("min_size", "Rilievo multiscala: elementi da (m)", round(4 * res, 3), minimum=res, maximum=1e4,
                   decimals=3),
             Field("max_size", "Rilievo multiscala: fino a (m)", 2 * radius, minimum=res, maximum=1e4, decimals=3)],

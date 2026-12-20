@@ -951,6 +951,25 @@ def test_the_legend_of_what_the_program_draws(qapp, fresh, make):
         w.pa = None
 
 
+def test_the_directions_are_asked_only_where_they_are_read(qapp, fresh, monkeypatch):
+    """*Visualizzazioni del rilievo*: the hillshade from several directions has its own four lights."""
+    from pyarchinit_photogrammetry.gui import dialogs
+
+    _show(fresh, "dem")
+    seen = {}
+
+    def look(dialog):
+        box, spin = dialog.widgets["method"][1], dialog.widgets["directions"][1]
+        for i in range(box.count()):
+            box.setCurrentIndex(i)
+            seen[box.itemData(i)] = spin.isEnabled()
+        return 0
+
+    monkeypatch.setattr(dialogs.ParamDialog, "exec", look)
+    fresh.relief_visualisation()
+    assert {k for k, on in seen.items() if on} == {"svf", "openness_pos", "openness_neg"} and "multi_hillshade" in seen
+
+
 SHOWN = ["dem", "index", "version", "elevation", "3d", "3d version"]
 
 
