@@ -14,7 +14,7 @@ import logging
 import weakref
 
 import shiboken6
-from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +42,8 @@ def sender(method):
     global _relay
     if _relay is None or not shiboken6.isValid(_relay):
         _relay = _Relay()
+        if app := QCoreApplication.instance():  # were it first asked for in a worker, nothing would ever be delivered
+            _relay.moveToThread(app.thread())
     relay, target = _relay, weakref.WeakMethod(method)
 
     def send(*args) -> None:

@@ -315,3 +315,25 @@ for close in (close_0, close_1, close_2):
 assert not wrong, wrong
 print("alive")
 """)
+
+
+def test_a_relay_first_asked_for_in_a_thread_still_delivers(qapp, monkeypatch):
+    """It would live in that thread, where nothing delivers: every later result of every window would be lost."""
+    from PySide6.QtWidgets import QWidget
+
+    from pyarchinit_photogrammetry.gui import relay
+
+    class Window(QWidget):
+        got: list = []
+
+        def made(self, what):
+            self.got.append((what, threading.current_thread() is threading.main_thread()))
+
+    monkeypatch.setattr(relay, "_relay", None)
+    window = Window()
+    t = threading.Thread(target=lambda: relay.sender(window.made)(1))
+    t.start()
+    t.join(10)
+    relay.sender(window.made)(2)
+    qapp.processEvents()
+    assert window.got == [(1, True), (2, True)]
