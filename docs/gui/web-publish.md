@@ -525,13 +525,18 @@ In the 3D tab the visitor can lift the roof off, open a wall, leave the stair al
 - **The boxes.** Each element has a box that shows or hides it, whatever the mode (**Remains**, **Reconstruction**,
   **Both**) and with the box **Volumes** too. What is hidden is not clicked nor measured, and its look leaves the memory of
   the device.
+- **The measured units in the survey.** On a site with the looks of hypotheses, as long as the 3D model is in view and the
+  box **Volumes** is off, the volumes of the measured units are not painted: the survey itself shows them, in **Remains** as
+  in **Both**. A click names them and opens their record all the same, and the one marked is coloured. They cannot be taken
+  out of the survey one by one: their boxes and **Hide** are off, and a line of the list says it. Their volumes are painted,
+  and hidden one by one, with **Volumes** on, with the 3D model off or at 0 %, or on a site without a 3D model.
 - **The groups**: *Remains* and *Hypotheses* - the phases, when a plugin groups the units - and in them the families a
   plugin gives (*Walls*, *Roofs*...). The box of a group hides or shows all of it, with a dash when only a part is
   hidden; a press on its name folds or opens it. With more than eight elements the groups are folded at first. The list
   has the elements of the mode and of the phase shown, in the order of their numbers.
 - **The pieces** of a unit, when it is in separate pieces (*3 parts*, at the end of its row): each has a box.
 - **From the model**: a click on an element - or on its name in the list - marks it, and over the model appear its name,
-  **Hide** and **Only this** (all the others hidden; the model and the cloud keep their own box). The same buttons are
+  **Hide** and **Only this** (all the others that can be hidden; the model and the cloud keep their own box). The same buttons are
   over its record.
 - **The way back**: as long as something is hidden, the model says how much (*3 hidden*) beside **Show all**. The plan
   does not draw the look of a hidden element either, and says the same over its list.

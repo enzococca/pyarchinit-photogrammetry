@@ -541,13 +541,19 @@ Nella scheda 3D chi visita può togliere il tetto, aprire un muro, lasciare la s
 - **Le caselle.** Ogni elemento ha una casella che lo mostra o lo nasconde, in ogni modo (**Resti**, **Ricostruzione**,
   **Entrambi**) e anche con la casella **Volumi**. Quello che è nascosto non risponde ai clic né alle misure, e il suo
   aspetto lascia la memoria del dispositivo.
+- **Le unità misurate nel rilievo.** In un sito con gli aspetti delle ipotesi, finché il modello 3D è in vista e la casella
+  **Volumi** è spenta, i volumi delle unità misurate non sono dipinti: le mostra il rilievo stesso, in **Resti** come in
+  **Entrambi**. Un clic dà lo stesso il loro nome e la loro scheda, e quella segnata è colorata. Non si possono togliere dal
+  rilievo una per una: le loro caselle e **Nascondi** sono spenti, e una riga dell'elenco lo dice. I loro volumi sono
+  dipinti, e si nascondono uno per uno, con **Volumi** acceso, con il modello 3D spento o allo 0 %, o in un sito senza
+  modello 3D.
 - **I gruppi**: *Resti* e *Ipotesi* - le fasi, quando un plugin raggruppa le unità - e dentro le famiglie date da un
   plugin (*Muri*, *Tetti*...). La casella di un gruppo lo nasconde o lo mostra tutto, con un trattino quando solo una
   parte è nascosta; toccando il suo nome si chiude o si apre. Con più di otto elementi i gruppi all'inizio sono chiusi.
   L'elenco ha gli elementi del modo e della fase mostrati, nell'ordine dei loro numeri.
 - **I pezzi** di un'unità, quando è in pezzi separati (*3 parti*, alla fine della sua riga): ognuno ha la sua casella.
 - **Dal modello**: un clic su un elemento - o sul suo nome nell'elenco - lo segna, e sopra il modello compaiono il suo
-  nome, **Nascondi** e **Solo questo** (tutti gli altri nascosti; il modello e la nuvola tengono la loro casella). Gli
+  nome, **Nascondi** e **Solo questo** (nascosti tutti gli altri che si possono nascondere; il modello e la nuvola tengono la loro casella). Gli
   stessi pulsanti sono sopra la sua scheda.
 - **Il ritorno**: finché qualcosa è nascosto, il modello dice quanto (*3 nascosti*) accanto a **Mostra tutto**. Anche la
   pianta non disegna l'aspetto di un elemento nascosto, e dice lo stesso sopra il suo elenco.
