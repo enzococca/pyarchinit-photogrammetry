@@ -1663,7 +1663,7 @@ point (2 % tolerance).
 | `engine.normalmap.light_model(chunk, target_faces=50000, texture_size=4096, folder=None)` | a light model for the web and game engines: `light.glb`, `light.obj` + `.mtl`, `light_color.jpg`, `light_normal.png` |
 | `engine.normalmap.bake_maps(full_verts, full_faces, light_verts, light_faces, ...)` | the baking alone |
 | `io.flythrough.orbit_video(chunk, path, kind=None, seconds=12, fps=25, size=(1280, 720), pitch=35, zoom=1, turns=1, backend="auto")` | an MP4 of a camera orbiting the model or the cloud |
-| `chunk.export_3dtiles(folder, max_faces=150000, origin=None, texture_size=None)` | Cesium 3D Tiles 1.1: `tileset.json` and GLB tiles in a quadtree in plan |
+| `chunk.export_3dtiles(folder, max_faces=150000, origin=None, texture_size=None, texel=None)` | Cesium 3D Tiles 1.1: `tileset.json` and GLB tiles in a quadtree in plan |
 | `io.web.export_3dtiles` | the same as a module function |
 | `chunk.export_i3s(path, mode="global", max_faces=20000, texture_size=2048)` | I3S 1.7 Integrated Mesh scene layer package (`.slpk`: ArcGIS Pro, ArcGIS Online and Earth, CesiumJS, loaders.gl) |
 | `io.i3s.export_slpk(chunk, path, ...)` | the same as a module function |
@@ -1702,9 +1702,12 @@ chunk): the tiles in a frame of their own instead, the coordinates less `origin`
 globe and no reference system or origin written (the model of a web site). `texture_size`: every tile
 of a model with a texture, the coarse ones too, has a texture of its own in its GLB, of at most that many pixels a side
 made from the whole texture of the project for the faces of that tile, at the sharpness
-of the project; `texel` a coarser pixel instead, in units of the model. The one used is `extras.texel` of the tileset.
-A tile meets its neighbours at every level, a face no photo saw has the colour of its vertices, and suchand such
-tiles have no lights (`KHR_materials_unlit`).
+of the project; `texel` the size of a pixel instead, in units of the model. The size it came to is in the `extras` of
+the tileset: `texel` on average over the surface, `texel_max` the largest. A face longer than a fifth of a texture (a
+simplified model, a box) is cut along the edges it shares, so that nothing opens between two faces; `extras.faces` is
+then how many there were. A tile meets its neighbours at every level, a face no photo saw has the colour of its
+vertices, and such tiles have no lights (`KHR_materials_unlit`). A page of the texture that is missing or cannot be
+read leaves the model with the colours of its vertices, with a warning in the log.
 
 **`chunk.export_i3s(...)`** builds a quadtree in plan with levels of detail (leaves with at most
 `max_faces` faces, the other nodes clustered to that many, a root without mesh), every node with a
@@ -1764,7 +1767,7 @@ with `proxies.json` (the volumes of the units).
 `products` chooses among `"orthomosaic"`, `"dem"` (with its relief), `"units"`, `"drawings"`, `"model"`, `"cloud"`,
 `"sections"`, `"proxies"` (since 2.1.0); by default all the chunk has but the cloud, which goes only when asked for.
 `model_texture` is the largest side of the texture of a tile of the model (default 1024, at most 2048: about 6 and
-22 MB on a graphics card; the sharpness is that of the project either way, a smaller tile only shows less; `None` or `--model-texture 0` for vertex colours
+22 MB on a graphics card; under 256 it is refused; the sharpness is that of the project either way, a smaller tile only shows less; `None` or `--model-texture 0` for vertex colours
 alone); `model_faces` the faces of a tile. A chunk without a model has no 3D view.
 
 **`frame="local"`** (default) takes an origin at the centre of the survey (whole metres) off every
@@ -1851,7 +1854,8 @@ sections, the view kept where it is (one local origin for all the dates).
 site. The rasters, the sections, the drawings and the page go as they are; the model and the cloud share what is
 left in proportion to what they would take: the pixels of the texture of the model get larger and its faces fewer
 (vertex clustering, the texture made again for them: `export_3dtiles(..., texel=T, max_total_faces=N)`), the note says
-how many millimetres a pixel has, and the cloud gets fewer points. Whatever the budget, a model is
+how many millimetres a pixel has on average (and the largest, where some part is much coarser) and whether the budget or
+the size of the tiles is the reason, and the cloud gets fewer points. Whatever the budget, a model is
 never above 4 million faces at full detail, 2048 pixels the texture of a tile or 500 000 faces a tile, nor a cloud above
 `cloud_points`. What was reduced is in `site.json` (`build`: `budget`, `size`, `reduced` - chunk, product, what,
 from, to, why - and `notes`), printed by `ppg web build` and written in the Log pane.
@@ -1942,7 +1946,8 @@ farther than 100 km from it refuses the look), self-contained (no `uri`), its te
 extension the page cannot read without a decoder (no Draco, meshopt, Basis or WebP). A look goes when it has at most
 20,000 faces and textures and plan picture of at most 4096 pixels a side, meets the box of its volume grown by 10 %,
 each file is under 25 MiB and the looks of the chunk stay under 60 MiB (the largest textures are halved, with a note, while the looks of a chunk
-have more than 32 million pixels together); any other is left out with a note and its
+have more than its share of the 32 million pixels all the chunks have together; what a chunk does not need goes to the
+next ones); any other is left out with a note and its
 volume stays translucent. Each look is cleaned (`repack_glb`) and written as `data/[<n>/]looks/<k>.glb` and
 `looks/<k>.png` with `looks.json` (`key`, `model`, `plan`, `bounds`, `footprint`, `group`, `record`); its volume in
 `proxies.json` gets `"look": true`.
