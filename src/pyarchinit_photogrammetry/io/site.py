@@ -6,7 +6,8 @@
       index.html          the viewer (with a page that presents the site, :mod:`.site_page`, that page: the
                           viewer is map.html then, and en.html or it.html and page/ are there too)
       site.json           the manifest: title, languages, frame, the chunks with their extent, what
-                          their orthophoto, or else the DEM, covers (``survey``) and layers
+                          their orthophoto, or else the DEM, covers (``surveyed``; ``survey``
+                          without the stray patches) and layers
       app/                the viewer: plain ES modules, OpenLayers, three.js, 3DTilesRendererJS; no CDN, no build
       data/               (data/1/, data/2/... with several chunks)
         ortho.tif         the orthophoto, Cloud Optimized GeoTIFF, WebP with its alpha
@@ -571,26 +572,34 @@ def _raster_info(path: Path) -> dict:
                 "wkt": src.crs.to_wkt() if src.crs else None}
 
 
-LEAST_PATCH = 0.01  # of the largest: a smaller patch of a raster is a stray one
+STRAY = 0.01  # of what a raster covers: its smallest patches, as long as they are less than this all together
 
 
 def _bulk(mask: np.ndarray) -> tuple[int, int, int, int] | None:
     """``(first row, last row + 1, first column, last column + 1)`` of what ``mask`` covers without its empty edges and
-    the stray patches (each smaller than :data:`LEAST_PATCH` of the largest one); None when it is empty."""
+    the stray patches; None when it is empty. Stray are the smallest ones, while all those left out are together under
+    :data:`STRAY` of what is covered; patches alike (the next less than twice as large) stay together, so that of many
+    small trenches none is left out."""
     from scipy import ndimage
 
     patches, count = ndimage.label(mask, np.ones((3, 3)))
     if not count:
         return None
     sizes = np.bincount(patches.ravel(), minlength=count + 1)[1:]
-    kept = [box for box, n in zip(ndimage.find_objects(patches), sizes) if n >= LEAST_PATCH * sizes.max()]
+    order = np.argsort(sizes, kind="stable")
+    ranked = sizes[order]
+    stray = int(np.count_nonzero(np.cumsum(ranked) < STRAY * ranked.sum()))
+    while stray and ranked[stray] < 2 * ranked[stray - 1]:
+        stray -= 1
+    boxes = ndimage.find_objects(patches)
+    kept = [boxes[n] for n in order[stray:]]
     return (min(r.start for r, _c in kept), max(r.stop for r, _c in kept),
             min(c.start for _r, c in kept), max(c.stop for _r, c in kept))
 
 
-def _covered(path: Path) -> tuple[float, float, float, float] | None:
-    """The bounds of what the raster ``path`` shows (:func:`_bulk` of its mask, read reduced to about 1024 cells a
-    side); None when it is empty."""
+def _covered(path: Path) -> tuple[tuple, tuple] | None:
+    """The bounds of what the raster ``path`` shows, without its stray patches (:func:`_bulk`) and with them, from its
+    mask read reduced to about 1024 cells a side; None when it is empty."""
     import rasterio
 
     with rasterio.open(path) as src:
@@ -601,7 +610,9 @@ def _covered(path: Path) -> tuple[float, float, float, float] | None:
     if bulk is None:
         return None
     dx, dy = (right - left) / mask.shape[1], (top - bottom) / mask.shape[0]
-    return left + bulk[2] * dx, top - bulk[1] * dy, left + bulk[3] * dx, top - bulk[0] * dy
+    rows, cols = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
+    return tuple((left + c0 * dx, top - r1 * dy, left + c1 * dx, top - r0 * dy)
+                 for r0, r1, c0, c1 in (bulk, (rows[0], rows[-1] + 1, cols[0], cols[-1] + 1)))
 
 
 def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, keep_crs: bool,
@@ -890,11 +901,13 @@ def _built_chunks(document, built: Path, manifest: dict, roots: list[str]) -> di
     return dict(zip(sources, chunks)) if labels == [str(c.get("label", "")) for c in chunks] else {}
 
 
-def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, options: dict, built=None) -> list[str]:
+def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, options: dict, built=None,
+                 keep: str | os.PathLike | None = None) -> list[str]:
     """Write in ``folder`` the page ``page`` alone (:func:`.site_page.write_page`), to look at it before the site is
     built: as a build with ``options`` (those of ``record_site``: ``chunks`` as keys, ``products``, ``rasters``,
     ``languages``, ``title``) would write it. ``images``: the folder of its images; ``built``: the folder
-    of the site built last, for the pictures of the cards no one chose (:func:`_built_chunks`). Its buttons lead to a
+    of the site built last, for the pictures of the cards no one chose (:func:`_built_chunks`); ``keep``: a folder where
+    these stay, to be taken as they are the next time (made each time without it). Its buttons lead to a
     short page that says the viewer comes with the site. Return the notes."""
     from . import site_page
 
@@ -930,7 +943,9 @@ def preview_page(document, folder: str | os.PathLike, page: dict, images: Path, 
             known = _built_chunks(document, Path(built), manifest, roots) if manifest else {}
             ticked = [{**known[str(ch.key)], "key": str(ch.key), "date": chunk_date(ch)} for ch in document.chunks
                       if str(ch.key) in chosen and str(ch.key) in known]
-            pictures = site_page.default_pictures(Path(built), page, {"chunks": ticked}, Path(tmp))
+            where = Path(tmp if keep is None else keep)
+            where.mkdir(parents=True, exist_ok=True)
+            pictures = site_page.default_pictures(Path(built), page, {"chunks": ticked}, where)
         except Exception as exc:  # noqa: BLE001 - a site gone or half written: the page is shown without its pictures
             log.info("pictures of the site built last not read: %s", exc)
         notes = site_page.write_page(folder, page, facts, images, roots=_page_roots(document, roots),
@@ -1578,8 +1593,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         label = _lookup(labels, ch)
         entry = {"id": str(n + 1), "label": scrub(str(label if label else ch.label)), "layers": layers,
                  "boxes": boxes}
-        if survey is not None:  # what the plan opens on; its bounds may be far larger (a drawing, empty edges)
-            entry["survey"] = [round(v, DECIMALS) for v in survey]
+        if survey is not None:  # what the plan opens on, and what its button shows: its bounds may be far larger
+            entry["survey"], entry["surveyed"] = ([round(float(v), DECIMALS) for v in box] for box in survey)
         if when.get(id(ch)):
             entry["date"] = when[id(ch)]
         if section_list:
@@ -1750,8 +1765,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         extent = _union(boxes) or _union([(s["trace"]["coordinates"][0][0], s["trace"]["coordinates"][0][1]) * 2
                                           for s in entry.get("sections", []) if "trace" in s]) or (-1, -1, 1, 1)
         entry["extent"] = [round(v, DECIMALS) for v in extent]
-        entry_keys = ["id", "label", "date", "extent", "survey", "layers", "sections", "plugins", "records", "paradata",
-                      "media"]
+        entry_keys = ["id", "label", "date", "extent", "survey", "surveyed", "layers", "sections", "plugins", "records",
+                      "paradata", "media"]
         entries[n] = {k: entry[k] for k in entry_keys if k in entry}
 
     if page is not None and any(item["model"] is not None or item["cloud"] is not None for item in plan):

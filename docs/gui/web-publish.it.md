@@ -589,10 +589,11 @@ delle schede. Perché un muro, un tetto o una scala si possano nascondere da sol
 
 ## Opacità e stile dei livelli nella pagina
 
-La pianta si apre su quello che mostra l'ortofoto - il DEM, dove l'ortofoto non c'è - senza i suoi bordi vuoti e i
-frammenti isolati lontani dal resto (ciascuno sotto un centesimo del più grande), e **Tutto il rilievo** torna lì (per le
-date mostrate): un disegno o una US molto più grandi del rilievo non lo rimpiccioliscono, e si raggiungono allontanando la
-vista. Un sito costruito con una versione precedente lo prende quando viene ricostruito.
+- **La pianta si apre** su quello che mostra l'ortofoto (il DEM, dove non c'è) senza i suoi bordi vuoti e i frammenti
+  isolati più piccoli, finché tutti insieme ne sono meno di un centesimo: tanti piccoli saggi restano.
+- **Tutto il rilievo** mostra tutto quello che l'ortofoto copre, per le date mostrate, anche quei frammenti.
+
+Un disegno o una US molto più grandi del rilievo non lo rimpiccioliscono, e si raggiungono allontanando la vista. Un sito costruito con una versione precedente lo prende quando viene ricostruito.
 
 Ogni livello della pianta - l'ortofoto, il rilievo ombreggiato, gli altri raster, le unità stratigrafiche, le tracce
 delle sezioni, i disegni e ciascuno dei loro gruppi (*Pietre*, *Curve di livello*...) - ha un piccolo pulsante **⚙** in

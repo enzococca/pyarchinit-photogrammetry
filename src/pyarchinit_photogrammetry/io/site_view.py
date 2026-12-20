@@ -46,9 +46,41 @@ def _matrix(node: dict) -> np.ndarray:
     return out
 
 
+def _srgb(linear) -> np.ndarray:
+    """0-255 from the linear 0-1 of glTF."""
+    c = np.clip(np.asarray(linear, np.float64), 0, 1)
+    return 255.0 * np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def _linear(levels) -> np.ndarray:
+    c = np.asarray(levels, np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _moved(uv: np.ndarray, how: dict) -> np.ndarray:
+    """``uv`` as ``KHR_texture_transform`` wants it: scaled, turned, moved."""
+    c, s = np.cos(how.get("rotation", 0.0)), np.sin(how.get("rotation", 0.0))
+    return uv * (how.get("scale") or (1, 1)) @ np.array([[c, -s], [s, c]]) + (how.get("offset") or (0, 0))
+
+
+CLAMP, MIRROR = 33071, 33648  # of a glTF sampler; the others repeat the image
+
+
+def _texel(at: np.ndarray, size: int, wrap: int) -> np.ndarray:
+    """The row or the column of an image of ``size`` at the coordinates ``at``, also beyond 0-1."""
+    n = np.floor(at * size).astype(np.int64)
+    if wrap == CLAMP:
+        return n.clip(0, size - 1)
+    if wrap == MIRROR:
+        n %= 2 * size
+        return np.where(n < size, n, 2 * size - 1 - n)
+    return n % size
+
+
 def _read(path: Path) -> list:
-    """``(points, faces, uv, image, colours)`` of each thing in the binary glTF ``path`` as the program writes it (one
-    buffer, nothing compressed), Z up; ``uv`` from the top of the image, ``faces`` None for points."""
+    """``(points, faces, uv, image, colours, wrap)`` of each thing in the binary glTF ``path`` (one buffer, nothing
+    compressed), Z up; ``uv`` from the top of the image, ``wrap`` what the texture does beyond 0-1 (across, down),
+    ``faces`` None for points; ``colours`` one per point, or one alone, that of a material without a texture."""
     from PIL import Image
 
     blob = path.read_bytes()
@@ -67,21 +99,20 @@ def _read(path: Path) -> list:
         out = np.ndarray((a["count"], width), kind, part(view), a.get("byteOffset", 0), (step, kind.itemsize))
         return out / np.iinfo(kind).max if a.get("normalized") else out
 
-    images: dict[int, np.ndarray] = {}
+    images: dict[tuple, np.ndarray] = {}
 
-    def image_of(primitive: dict) -> np.ndarray | None:
-        if "material" not in primitive:
-            return None
-        texture = head["materials"][primitive["material"]].get("pbrMetallicRoughness", {}).get("baseColorTexture")
-        if texture is None:
-            return None
-        number = head["textures"][texture["index"]]["source"]
-        if number not in images:
+    def image_of(number: int, factor: tuple) -> np.ndarray:
+        """The image of a texture, tinted by the colour of its material."""
+        if (number, factor) not in images:
             from io import BytesIO
 
             with Image.open(BytesIO(part(head["bufferViews"][head["images"][number]["bufferView"]]))) as im:
-                images[number] = np.asarray(im.convert("RGB"))
-        return images[number]
+                pixels = np.asarray(im.convert("RGB"))
+            if factor != (1.0, 1.0, 1.0):
+                levels = _srgb(_linear(np.arange(256))[:, None] * factor).round().astype(np.uint8)
+                pixels = np.stack([levels[pixels[..., k], k] for k in range(3)], axis=-1)
+            images[number, factor] = pixels
+        return images[number, factor]
 
     out = []
 
@@ -94,16 +125,26 @@ def _read(path: Path) -> list:
                 continue
             xyz = values(attrs["POSITION"]).astype(np.float64) @ place[:3, :3].T + place[:3, 3]
             xyz = np.column_stack([xyz[:, 0], -xyz[:, 2], xyz[:, 1]])  # Y up of glTF
-            faces = uv = image = colours = None
+            faces = uv = image = colours = wrap = None
+            base = head["materials"][p["material"]].get("pbrMetallicRoughness", {}) if "material" in p else {}
+            factor = tuple(float(x) for x in (base.get("baseColorFactor") or (1, 1, 1))[:3])
             if mode == 4:
                 faces = (values(p["indices"]) if "indices" in p else np.arange(len(xyz))).reshape(-1, 3).astype(np.int64)
-                image = image_of(p) if "TEXCOORD_0" in attrs else None
-                uv = values(attrs["TEXCOORD_0"]).astype(np.float64) if image is not None else None
+                which = base.get("baseColorTexture") or {}
+                how = (which.get("extensions") or {}).get("KHR_texture_transform") or {}
+                name = f"TEXCOORD_{how.get('texCoord', which.get('texCoord', 0))}"
+                if which and name in attrs:
+                    texture = head["textures"][which["index"]]
+                    image = image_of(texture["source"], factor)
+                    uv = _moved(values(attrs[name]).astype(np.float64), how)
+                    sampler = head["samplers"][texture["sampler"]] if "sampler" in texture else {}
+                    wrap = sampler.get("wrapS"), sampler.get("wrapT")
             if "COLOR_0" in attrs:
-                c = values(attrs["COLOR_0"]).astype(np.float64)[:, :3].clip(0, 1)  # linear, as glTF wants
-                colours = 255.0 * np.where(c <= 0.0031308, 12.92 * c, 1.055 * c ** (1 / 2.4) - 0.055)
+                colours = _srgb(values(attrs["COLOR_0"]).astype(np.float64)[:, :3].clip(0, 1) * factor)
+            elif "material" in p:
+                colours = _srgb(factor)
             if len(xyz):
-                out.append((xyz, faces, uv, image, colours))
+                out.append((xyz, faces, uv, image, colours, wrap))
         for child in node.get("children") or []:
             walk(child, place)
 
@@ -167,7 +208,7 @@ def _solid(things: list, cam, width: int, height: int, background) -> np.ndarray
     bary, normal = hits["primitive_uvs"].numpy(), hits["primitive_normals"].numpy()
     shade = 0.6 + 0.4 * np.abs(normal @ (np.array([0.3, -0.45, 0.85]) / np.linalg.norm([0.3, -0.45, 0.85])))
     img = np.tile(np.asarray(background, np.float32), (len(rays), 1))
-    for n, (_xyz, faces, uv, image, colours) in enumerate(things):
+    for n, (_xyz, faces, uv, image, colours, wrap) in enumerate(things):
         here = np.flatnonzero(thing == n)
         if not len(here):
             continue
@@ -176,12 +217,11 @@ def _solid(things: list, cam, width: int, height: int, background) -> np.ndarray
         if image is not None:
             at = np.einsum("ni,nij->nj", weights, np.asarray(uv, np.float64)[corners])
             h, w = image.shape[:2]
-            c = np.clip(at[:, 0] * w, 0, w - 1).astype(int)
-            img[here] = image[np.clip(at[:, 1] * h, 0, h - 1).astype(int), c]  # its light is in the photos
-        elif colours is not None:
+            img[here] = image[_texel(at[:, 1], h, wrap[1]), _texel(at[:, 0], w, wrap[0])]  # its light is in the photos
+        elif colours is not None and colours.ndim == 2:
             img[here] = np.einsum("ni,nij->nj", weights, colours[corners])
         else:
-            img[here] = np.asarray(VOLUME) * shade[here, None]
+            img[here] = np.asarray(VOLUME if colours is None else colours) * shade[here, None]
     return img.reshape(height, width, 3)
 
 
@@ -201,7 +241,10 @@ def draw(site: Path, layers: list[dict], out: Path, paper: str) -> Path | None:
         else:
             files = [path]
         origin = np.asarray(layer.get("origin") or (0.0, 0.0, 0.0), float)
-        things += [(xyz + origin, *rest) for f in files for xyz, *rest in _read(f)]
+        read = [(xyz + origin, *rest) for f in files for xyz, *rest in _read(f)]
+        if layer["type"] == "volumes":  # their material says nothing: the viewer paints them
+            read = [(xyz, faces, None, None, None, None) for xyz, faces, *_ in read]
+        things += read
     spread = _spread(things)
     if not len(spread):
         return None
@@ -215,7 +258,7 @@ def draw(site: Path, layers: list[dict], out: Path, paper: str) -> Path | None:
         from ..gui.scene import splat
 
         points = np.concatenate([t[0] for t in things])
-        colours = np.concatenate([np.full(t[0].shape, 150.0) if t[4] is None else t[4] for t in things])
+        colours = np.concatenate([np.broadcast_to(150.0 if t[4] is None else t[4], t[0].shape) for t in things])
         # dots as large as the distance between the points: a surface, not a dust
         dot = int(np.clip(round(1.6 * np.sqrt(width * height / len(points))), 2, 12))
         image = splat(points, colours.astype(np.uint8), cam, width, height, size=dot, background=background)

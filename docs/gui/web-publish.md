@@ -570,10 +570,11 @@ records are. So that a wall, a roof or a stair can be hidden alone, give each it
 
 ## Opacity and style of the layers on the page
 
-The plan opens on what the orthophoto shows - the DEM, where there is no orthophoto - without its empty edges and the
-stray patches far from the rest (each under a hundredth of the largest one), and **Whole survey** goes back there (of the
-dates shown): a drawing or a unit far larger than the survey does not make it small, and is reached by zooming
-out. A site built with an older version takes this when it is built again.
+- **The plan opens** on what the orthophoto shows (the DEM, where there is none) without its empty edges and the smallest
+  stray patches, as long as these are together under a hundredth of it: many small trenches stay.
+- **Whole survey** shows all that the orthophoto covers, of the dates shown, those patches too.
+
+A drawing or a unit far larger than the survey does not make it small, and is reached by zooming out. A site built with an older version takes this when it is built again.
 
 Every layer of the plan - the orthophoto, the shaded relief, the other rasters, the stratigraphic units, the traces of
 the sections, the drawings and each of their groups (*Pietre*, *Curve di livello*...) - has a small **⚙** button at the

@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import logging
+import os
 import re
 import shutil
 import uuid
@@ -531,9 +533,12 @@ def default_pictures(site: Path, page: dict, manifest: dict, where: Path) -> dic
     """``{section: picture}`` made in the folder ``where`` for the cards ``page`` has no picture for, from what is in
     the site ``site`` already: the orthophoto, else the shaded relief, for the map; the first elevation or section with
     an image for the sections; a view of the model, else of the cloud, else of the volumes for the 3D, and of the model
-    with the looks for the reconstructions (:func:`.site_view.draw`); of the latest survey: by the date the page shows (:func:`shown_date`), else by that of the chunk, which is
-    then for this alone. The chunks of ``manifest`` carry their ``key`` and their ``date``, as in :func:`write_page`.
-    None for what the site does not have yet (the model is written last) or cannot be drawn."""
+    with the looks for the reconstructions (:func:`.site_view.draw`); of the latest survey: by the date the page shows
+    (:func:`shown_date`), else by that of the chunk, which is then for this alone. One made before in ``where`` from the
+    same files is taken as it is. The chunks of ``manifest`` carry their ``key`` and their ``date``, as in
+    :func:`write_page`.
+    None for what the site does not have yet or cannot be drawn; no view in 3D while a model or a cloud is still to come
+    (a layer without ``url``: they are written last, and the pictures made again)."""
     from . import site_view
 
     page, out = normalise(page), {}
@@ -556,15 +561,32 @@ def default_pictures(site: Path, page: dict, manifest: dict, where: Path) -> dic
             scenes.setdefault("3d", [solid])
         if "looks" in layers:
             scenes.setdefault("looks", [layers[k] for k in ("model", "looks") if k in layers])
+    if any(x.get("id") in ("model", "cloud") and not x.get("url")
+           for chunk in manifest.get("chunks") or [] for x in chunk.get("layers") or []):
+        scenes = {}
     paper = _COLOURS[page["theme"]]["paper"]
+
+    def made(section: str, layers: list[dict], draw) -> Path | None:
+        """The picture that ``draw(path)`` makes, or the one already there: its name says from what it was made."""
+        files = [site / "site.json", *(site / x["url"] for x in layers)]
+        stamps = [(p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else None for p in files]
+        source = json.dumps([str(site), paper, [[x["url"], x.get("origin")] for x in layers], stamps])
+        path = where / f"{section}-{hashlib.sha256(source.encode()).hexdigest()[:16]}.png"
+        if not path.exists():
+            new = draw(where / f"{section}-new.png")  # one left half written is never taken
+            if new is None:
+                return None
+            os.replace(new, path)
+        return path
+
     for section, url in found.items():
         if not page["cards"].get(section):
-            out[section] = _reduced(site / url, where / f"{section}.png", paper)
+            out[section] = made(section, [{"url": url}], lambda to, url=url: _reduced(site / url, to, paper))
     for section, layers in scenes.items():
         if page["cards"].get(section):
             continue
         try:
-            picture = site_view.draw(site, layers, where / f"{section}.png", paper)
+            picture = made(section, layers, lambda to, layers=layers: site_view.draw(site, layers, to, paper))
         except Exception as exc:  # noqa: BLE001 - a card without its picture never takes the site down
             log.warning("no picture for the card %s: %s", section, exc)
             continue

@@ -244,6 +244,32 @@ def test_a_page_left_by_an_older_version_is_ours(doc, tmp_path, page):
     assert site_publish.plan(folder, "scavo").ok
 
 
+def test_the_volumes_are_not_drawn_when_a_model_is_to_come(tmp_path, monkeypatch):
+    """The page is written before the model and again after it: one view is drawn, with the model."""
+    from test_site_sharp import _model
+
+    from pyarchinit_photogrammetry.io import site_view
+
+    drawn, draw = [], site_view.draw
+
+    def counted(site_, layers, *rest):
+        drawn.append([x["id"] for x in layers])
+        return draw(site_, layers, *rest)
+
+    monkeypatch.setattr(site_view, "draw", counted)
+    doc = _model(tmp_path / "m", "generic")[0].document
+    other = doc.add_chunk("Prima")  # an older survey, with its volumes
+    volumes = {"id": "volumes", "type": "volumes", "url": "proxies.glb"}
+    from pyarchinit_photogrammetry.io import site_page as sp
+
+    for later in ({"id": "model", "type": "tiles"}, {"id": "cloud", "type": "points"}):
+        chunks = [{"key": "0", "date": "2024-01-01", "layers": [volumes, later]},
+                  {"key": str(other.key), "date": "2020-01-01", "layers": [volumes]}]
+        assert sp.default_pictures(tmp_path, _page(), {"chunks": chunks}, tmp_path) == {} and drawn == []
+    _build(doc, tmp_path / "s", products=("model",), page=_page())
+    assert drawn == [["model"]]
+
+
 def test_default_pictures_of_the_cards(doc, tmp_path):
     files = sorted(p.name for p in Path(doc.path).parent.rglob("*"))
     folder, _ = _build(doc, tmp_path / "s", page=_page())
@@ -794,6 +820,7 @@ def test_the_plan_opens_on_the_survey(doc, tmp_path):
     assert chunk["extent"][2] - chunk["extent"][0] == pytest.approx(600, abs=0.01)
     x0, y0, x1, y1 = chunk["survey"]
     assert (x1 - x0, y1 - y0) == pytest.approx((5, 4), abs=0.05)                # without its empty sixth
+    assert chunk["surveyed"] == chunk["survey"]                                 # no stray patch here
     executable = find_browser()
     if executable is None:
         pytest.skip("no Chromium found (PPG_BROWSER names one)")
@@ -820,11 +847,25 @@ def test_the_plan_opens_on_the_survey(doc, tmp_path):
                 os.utime(folder / "site.json", (at_s, at_s))
 
             manifest["chunks"].append({**chunk, "id": "2", "label": "Disegni", "layers": [], "sections": []})
-            del manifest["chunks"][1]["survey"]
+            del manifest["chunks"][1]["survey"], manifest["chunks"][1]["surveyed"]
             written()
             _open(browser, at + "?two")
             assert browser.js(seen) == pytest.approx(first, abs=0.5)
             manifest["chunks"].pop()
+            # a stray patch 40 m away: not in the opening, the button shows it
+            chunk["surveyed"] = [x0, y0, x1 + 40, y1]
+            written()
+            _open(browser, at + "?stray")
+            assert browser.js(seen) == pytest.approx(first, abs=0.5)
+            browser.js("document.getElementById('fit').click()")
+            all_of_it = browser.js(seen)
+            assert all_of_it[0] < x0 and x1 + 40 < all_of_it[2] < x1 + 100
+            del chunk["surveyed"]  # a site of 2.5.3
+            written()
+            _open(browser, at + "?one")
+            browser.js(f"{view}.fit({json.dumps(chunk['extent'])})")
+            browser.js("document.getElementById('fit').click()")
+            assert browser.js(seen) == pytest.approx(first, abs=0.5)
             del chunk["survey"]
             written()
             _open(browser, at + "?before")
@@ -887,6 +928,50 @@ def test_the_plan_opens_on_the_orthophoto_without_stray_patches(tmp_path):
                 assert min(im.convert("RGB").getpixel((im.width - 9, 9))) > 200
 
 
+def test_small_trenches_stay_in_the_survey(tmp_path):
+    """A 30 x 30 m excavation with twenty 2 x 2 m pits around it, each a two-hundredth of it: together they are not
+    stray, the plan opens on them all. A scrap far away is left out of the opening, not of ``surveyed``."""
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.engine.dem import write_geotiff
+
+    d = ppg.Document()
+    ch = d.add_chunk("Saggio")
+    ch.crs = "EPSG:32633"
+    d.save(tmp_path / "progetto" / "scavo.ppg")
+    ch.data_dir.mkdir(parents=True, exist_ok=True)
+    rgba = np.zeros((4, 1000, 1000), np.uint8)
+    rgba[0] = 180
+    rgba[3, 300:600, 300:600] = 255
+    for n in range(10):
+        side = 20 + n % 2  # as measured: not all the same
+        rgba[3, 100:120, 50 + 70 * n:50 + 70 * n + side] = rgba[3, 700:720, 50 + 70 * n:50 + 70 * n + side] = 255
+    rgba[3, 990:993, 990:993] = 255
+    ch._set_product("orthomosaic", write_geotiff(ch.data_dir / "o.tif", rgba, (1000.0, 5100.0), 0.1, ch.crs))
+    folder, manifest = _build(d, tmp_path / "s", products=("orthomosaic",), frame="crs", page=_page())
+    chunk = manifest["chunks"][0]
+    assert chunk["survey"] == pytest.approx([1005, 5028, 1070.1, 5090], abs=0.11)
+    assert chunk["surveyed"] == pytest.approx([1005, 5000.7, 1099.3, 5090], abs=0.11)
+    with Image.open(folder / "page" / "card-plan.jpg") as im:  # the map card as the opening
+        assert im.width / im.height == pytest.approx(65.1 / 62, rel=0.03)
+
+
+@pytest.mark.parametrize("sizes, kept", [
+    ([10000], 1), ([10000, 99], 1), ([10000, 110], 2),      # alone: under a hundredth of all there is, or not
+    ([10000] + [49] * 20, 21), ([10000] + [49] * 20 + [1], 21),  # many: not stray, the crumb beside them is
+    ([10000, 2500, 3, 2, 1], 2)])
+def test_the_patches_left_out(sizes, kept):
+    """Those left out, together, are under a hundredth of what is covered, and never some of many alike."""
+    mask, at = np.zeros((120, 1200), bool), 0
+    ends = []
+    for size in sizes:
+        high = min(size, 100)
+        wide = -(-size // high)
+        mask[:high, at:at + wide] = np.arange(high * wide).reshape(high, wide) < size
+        ends.append(at + wide)
+        at += wide + 2
+    assert site._bulk(mask)[3] == ends[kept - 1]
+
+
 def _colours(path) -> dict:
     """Where the red, blue and green pixels of a picture are: ``{colour: (share, mean row)}``."""
     with Image.open(path) as im:
@@ -936,6 +1021,86 @@ def test_the_view_drawn_for_a_card(tmp_path):
     assert site_view.draw(tmp_path, [], tmp_path / "x.png", "#fbfaf7") is None
 
 
+def _gltf(blob: bytes, change, more: bytes = b"") -> bytes:
+    """The binary glTF ``blob`` with its JSON changed by ``change(json, where more begins)`` and ``more`` added."""
+    size = int.from_bytes(blob[12:16], "little")
+    head, data = json.loads(blob[20:20 + size]), blob[28 + size:]
+    change(head, len(data))
+    text = json.dumps(head).encode()
+    text += b" " * (-len(text) % 4)
+    data += more
+    return (b"glTF" + (2).to_bytes(4, "little") + (28 + len(text) + len(data)).to_bytes(4, "little")
+            + len(text).to_bytes(4, "little") + b"JSON" + text + len(data).to_bytes(4, "little") + b"BIN\0" + data)
+
+
+def test_the_materials_of_a_card(tmp_path):
+    """What another program writes in a glTF: a colour without a texture (linear), one that tints the texture, a
+    texture repeated, mirrored or held at its edge beyond 0-1, moved and turned (``KHR_texture_transform``)."""
+    import io
+
+    from pyarchinit_photogrammetry.io import site_view, web
+
+    image = np.zeros((64, 64, 3), np.uint8)
+    image[:32], image[32:] = (200, 40, 40), (40, 90, 200)  # red above, blue below
+    jpeg = io.BytesIO()
+    Image.fromarray(image).save(jpeg, "JPEG", quality=95)
+    corners = np.array([(-2, 0, 2), (2, 0, -2), (2, 4, -2), (-2, 4, 2)], float)  # Y up, towards the camera
+    wall = {"position": corners, "index": np.array([0, 1, 2, 0, 2, 3]),
+            "uv": np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float), "image": jpeg.getvalue()}
+    textured = web._glb([wall])
+    plain = web._glb([{k: wall[k] for k in ("position", "index")}])
+
+    def seen(blob, kind="tiles"):
+        (tmp_path / "t.glb").write_bytes(blob)
+        (tmp_path / "tileset.json").write_text(json.dumps({"root": {"content": {"uri": "t.glb"}}}))
+        (tmp_path / "looks.json").write_text(json.dumps({"looks": [{"model": "t.glb"}]}))
+        url = {"tiles": "tileset.json", "looks": "looks.json", "volumes": "t.glb"}[kind]
+        return _colours(site_view.draw(tmp_path, [{"type": kind, "url": url}], tmp_path / "x.png", "#fbfaf7"))
+
+    def factor(*rgb):
+        return lambda head, _at: head["materials"][0]["pbrMetallicRoughness"].update(baseColorFactor=[*rgb, 1.0])
+
+    # (40, 160, 60) in sRGB, shaded
+    green = factor(0.0212, 0.3515, 0.0452)
+    assert seen(_gltf(plain, green), "looks")["green"][0] > 0.05
+    assert seen(_gltf(plain, green), "volumes")["green"][0] == 0  # the volumes of the program: their own colour
+    as_is = seen(textured)
+    assert as_is["red"][0] > 0.05 and as_is["blue"][0] > 0.02
+    tinted = seen(_gltf(textured, factor(0.5, 1.0, 1.0)))
+    assert tinted["red"][0] == 0 and tinted["blue"][0] == pytest.approx(as_is["blue"][0], rel=0.1)
+
+    def coordinates(uv, wrap):
+        def change(head, at):
+            head["bufferViews"].append({"buffer": 0, "byteOffset": at, "byteLength": 32})
+            head["accessors"].append({"bufferView": len(head["bufferViews"]) - 1, "componentType": 5126, "count": 4,
+                                      "type": "VEC2"})
+            head["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_0"] = len(head["accessors"]) - 1
+            head["samplers"][0] = {} if wrap is None else {"wrapS": wrap, "wrapT": wrap}
+        return _gltf(textured, change, np.asarray(uv, "<f4").tobytes())
+
+    moved = wall["uv"] + (3, 1)  # a whole image further down
+    for wrap in (None, 10497):
+        here = seen(coordinates(moved, wrap))
+        assert here["red"][1] < here["blue"][1]                                   # as without
+    here = seen(coordinates(moved, 33071))
+    assert here["red"][0] == 0 and here["blue"][0] > 0.09                         # its last row
+    here = seen(coordinates(moved, 33648))
+    assert here["red"][1] > here["blue"][1]                                       # upside down
+
+    def transform(**how):
+        def change(head, _at):
+            head["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"]["extensions"] = \
+                {"KHR_texture_transform": how}
+        return _gltf(textured, change)
+
+    here = seen(transform(scale=[1, 0.5]))
+    assert here["blue"][0] < 0.01 < here["red"][0]                                # its upper half alone
+    here = seen(transform(scale=[1, 0.5], offset=[0, 0.5]))
+    assert here["red"][0] < 0.01 < here["blue"][0]
+    here = seen(transform(rotation=np.pi, offset=[1, 1]))
+    assert here["red"][1] > here["blue"][1]
+
+
 def test_the_card_of_the_3d_has_the_model(doc, tmp_path, monkeypatch):
     """The model is written after the page: its card has a view of it all the same, and each note of the page is said
     once. A view that cannot be drawn leaves the card without, never the site."""
@@ -959,3 +1124,31 @@ def test_the_card_of_the_3d_has_the_model(doc, tmp_path, monkeypatch):
     folder, manifest = _build(doc, tmp_path / "b", page=_page(cards={"sections": "persa.jpg"}))
     assert not list((folder / "page").glob("card-3d.*"))
     assert sum("persa.jpg" in n for n in manifest["build"]["notes"]) == 1
+
+
+def test_the_preview_keeps_its_pictures(doc, tmp_path, monkeypatch):
+    """Looked at again, the pictures drawn are taken as they are; drawn again for another theme, or a site built
+    again."""
+    from pyarchinit_photogrammetry.io import site_view
+
+    _two_surveys(doc, tmp_path, "2020-01-01", "2024-05-12")
+    options = {"chunks": ["0", "1"], "products": ["orthomosaic", "proxies"]}
+    sources, built = site.site_sources(doc, **options), tmp_path / "s"
+    site.record_site(doc, doc.export_site(built, page=_page(), **options), {}, sources)
+    (tmp_path / "vuota").mkdir()
+    drawn, reduced, draw, small = [], [], site_view.draw, site_page._reduced
+    monkeypatch.setattr(site_view, "draw", lambda *a: (drawn.append(1), draw(*a))[1])
+    monkeypatch.setattr(site_page, "_reduced", lambda *a: (reduced.append(1), small(*a))[1])
+
+    def look(**page):
+        site.preview_page(doc, tmp_path / "a", _page(**page), tmp_path / "vuota", options, built=built,
+                          keep=tmp_path / "keep")
+        return {n: (tmp_path / "a" / "page" / f"card-{n}.jpg").read_bytes() for n in ("plan", "3d")}
+
+    first = look()
+    assert (len(drawn), len(reduced)) == (1, 1)
+    assert look(title={"en": "Another"}) == first and (len(drawn), len(reduced)) == (1, 1)
+    assert look(theme="light")["3d"] != first["3d"] and len(drawn) == 2
+    later = (built / "site.json").stat().st_mtime + 60
+    os.utime(built / "site.json", (later, later))
+    assert look() == first and len(drawn) == 3

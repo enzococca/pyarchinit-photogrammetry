@@ -2533,14 +2533,15 @@ async function start() {
       resolution: pad / 256, minResolution: 0.0002, maxResolution: Math.max(pad / 128, 0.001),
     }),
   });
-  // on the survey of the chunks shown: what their rasters cover (``survey``), not a drawing far larger; everything,
-  // in ``extent``, can still be reached. Chunks of drawings alone, or a site built before: their extent
-  const fit = () => {
+  // on the survey of the chunks shown: what their rasters cover, without the stray patches when the plan opens
+  // (``survey``), all of it with the button (``surveyed``); not a drawing far larger, in ``extent``, which can still be
+  // reached. Chunks of drawings alone, or a site built before: their extent
+  const fit = (all) => {
     const chunks = shownChunks().length ? shownChunks() : site.chunks;
-    const surveys = chunks.map((c) => c.survey).filter(Boolean);
+    const surveys = chunks.map((c) => (all && c.surveyed) || c.survey).filter(Boolean);
     state.map.getView().fit(union(surveys.length ? surveys : chunks.map((c) => c.extent)), {padding: [24, 24, 24, 24]});
   };
-  fit();
+  fit(false);
   state.map.on('singleclick', clicked);
   addBar('plan', $('map'));
   if (state.recon) await readReconstructions(projection);
@@ -2548,7 +2549,7 @@ async function start() {
     if (state.tab === '3d' && state.view3d) state.view3d.home();
     else if (state.tab === 'sections' && state.section && state.sectionMap) {
       state.sectionMap.getView().fit(state.section.section.extent, {padding: [24, 24, 24, 24]});
-    } else fit();
+    } else fit(true);
   });
   $('distance').addEventListener('click', () => measure('LineString'));
   $('area').addEventListener('click', () => measure('Polygon'));
