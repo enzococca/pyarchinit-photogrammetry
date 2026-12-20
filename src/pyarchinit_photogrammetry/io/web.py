@@ -242,7 +242,7 @@ def _textured(v, f, lay, image: bytes) -> list[dict]:
              "uv": lay.uv.reshape(-1, 2)[first] / [lay.width, lay.height]}]
 
 
-def _cut_long(v, f, colours, longest: float):
+def _cut_long(v, f, colours, longest):
     """:func:`.tile_texture.shortened` for a mesh with the colours of its vertices (or None)."""
     from .tile_texture import shortened
 
@@ -270,7 +270,9 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
     this many pixels a side (:mod:`.tile_texture`); a tile that would need more is cut in smaller ones, so this is
     the size of a tile, not its sharpness. ``texel``: the size of a pixel of the finest level in units of the model
     (default: that of the texture of the project, on average); the size it came to is in the ``extras`` of the tileset,
-    ``texel`` on average (by area) and ``texel_max`` the largest. A face longer than a fifth of a texture is cut, with
+    ``texel`` on average, ``texel_max`` that of the coarsest tile and ``enlarged`` how many times larger than wanted the
+    texels of some tile are. Where the texture of the project is denser or coarser than its average so are the tiles, by
+    the same factor all over. A face longer than a fifth of a texture is cut, with
     those beside it (``extras.faces``: how many there were before). A model without a texture,
     or with one that cannot be read (said in ``notes``), keeps the vertex colours. Tiles written so have no lights
     (``KHR_materials_unlit``). ``max_total_faces``: a model with more faces is reduced to about that many first (vertex
@@ -307,14 +309,17 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         plain = None  # the faces no photo saw, grey in the texture: the colours of their vertices instead
         if colors is not None:
             plain = tile_texture.unseen(st, images, page)
-        longest = tile_texture.LONGEST * side * texel
+        # the texel wanted on every face: where the project has more detail the site has it too
+        wanted = tile_texture.sizes_of_texels(world, faces, st, texel)
+        short = tile_texture.LONGEST * side
         if not reduced:  # else the faces it is reduced to are cut, below
-            world, faces, colors, parent, at = _cut_long(world, faces, colors, longest)
+            world, faces, colors, parent, at = _cut_long(world, faces, colors, short * wanted)
             if len(faces) > asked:
                 st = np.einsum("nck,nkj->ncj", at, st[parent])
                 page, plain = page[parent], None if plain is None else plain[parent]
+                wanted = wanted[parent]
             del parent, at
-        whole = tile_texture.Source(world - centre, faces, st, images, page, native, plain, colors)
+        whole = tile_texture.Source(world - centre, faces, st, images, page, wanted, plain, colors)
         del uv, st
     same = True  # the faces of the leaves are those of the project
     if reduced:
@@ -324,7 +329,12 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         same = False
         asked = len(faces)
         if textured:
-            world, faces, colors = _cut_long(world, faces, colors, longest)[:3]
+            wanted = whole.size_at((world[faces].mean(1) - centre), np.zeros(3))
+            whole.free()  # searched again part by part, below
+            area = tile_texture.surface(world, faces)
+            wanted = wanted * texel * np.sqrt((area / wanted ** 2).sum() / area.sum())  # the pixels asked, no more
+            world, faces, colors, parent, _at = _cut_long(world, faces, colors, short * wanted)
+            wanted = wanted[parent]
     valence = np.bincount(faces.ravel(), minlength=len(world)) if textured else None
     folder = Path(folder)
     (folder / "tiles").mkdir(parents=True, exist_ok=True)
@@ -374,6 +384,10 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         if textured and hi[2] - lo[2] > max(hi[:2] - lo[:2]):  # a piece of a wall: in height as well
             i, j = int(np.argmax(hi[:2] - lo[:2])), 2
         q = (tri_centre[sel, i] >= mid[i]).astype(int) + 2 * (tri_centre[sel, j] >= mid[j]).astype(int)
+        if textured and len(sel) > 1 and (q == q[0]).all():  # a face much longer than the rest: by where the faces are
+            at = tri_centre[sel]
+            mid = (at.min(0) + at.max(0)) / 2
+            q = (at[:, i] >= mid[i]).astype(int) + 2 * (at[:, j] >= mid[j]).astype(int)
         return [sel[q == k] for k in range(4) if (q == k).any()]
 
     def coarse_error(size: float, target: int = max_faces) -> float:
@@ -392,7 +406,9 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
                 "content": {"uri": write_tile(dv, df, dc)}, "children": children}
 
     room = side * side * tile_texture.FILL  # texels of the faces of a tile
-    finest = [0.0, 0.0, 0.0]  # of the leaves: the largest texel, the area, the area by the texel
+    # of the leaves: the largest texel (the mean of a tile), the area, the texels, how many times larger than wanted
+    finest = [0.0, 0.0, 0.0, 1.0]
+    texels = tile_texture.surface(local, faces) / wanted ** 2 if textured else None
 
     def textured_node(sel: np.ndarray, near: np.ndarray, depth: int):
         """The tile of the faces ``sel`` and what is under it, and the tile as a source of colours for the one above it;
@@ -402,19 +418,22 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         last = depth >= 12 or len(parts) < 2
         bounds = {"box": box(v)}
         lay = None
-        if last or (len(sel) <= max_faces and tile_texture.surface(v, f).sum() / texel ** 2 <= room):
-            lay = tile_texture.layout(v, f, texel, side)
-            if lay.texel > texel * 1.001 and not last:  # its charts pack badly: in smaller tiles rather than blurred
+        if last or (len(sel) <= max_faces and texels[sel].sum() <= room):
+            lay = tile_texture.layout(v, f, wanted[sel], side)
+            if lay.grow > 1.001 and not last:  # its charts pack badly: in smaller tiles rather than blurred
                 lay = None
         if lay is not None:
             around = None if same else whole.part(near)
-            image = tile_texture.bake(v, f, lay, whole if same else around, sel if same else None)
+            image = tile_texture.bake(v, f, lay, whole if same else around, lay.grow * texel / native,
+                                      sel if same else None)
             done[0] += len(sel)
-            area = float(tile_texture.surface(v, f).sum())
-            finest[:] = max(finest[0], lay.texel), finest[1] + area, finest[2] + area * lay.texel
+            area = tile_texture.surface(v, f)
+            area, number = float(area.sum()), max(float((area / lay.size ** 2).sum()), 1e-30)
+            finest[:] = (max(finest[0], np.sqrt(area / number)), finest[1] + area, finest[2] + number,
+                         max(finest[3], lay.grow))
             return ({"boundingVolume": bounds, "geometricError": 0.0,
                      "content": {"uri": write_tile(v, f, c, lay, image)}},
-                    tile_texture.Source(v, f, lay.uv, [image], np.zeros(len(f), int), lay.texel))
+                    tile_texture.Source(v, f, lay.uv, [image], np.zeros(len(f), int), lay.size))
         # with as many as its children it would weigh as they do, and a face smaller than a few texels shows nothing
         fewer = int(min(max_faces, max(len(sel) // 3, 500), max(room / FACE_TEXELS, 500)))
         if len(sel) > fewer:
@@ -435,15 +454,17 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
             children.append(child)
             sources.append(source)
         under = tile_texture.joined(sources)
-        own = max(np.sqrt(tile_texture.surface(dv, df).sum() / room), 1.5 * under.texel)
-        lay = tile_texture.layout(dv, df, own, side)
-        image = tile_texture.bake(dv, df, lay, under)
+        middle = (v.min(0) + v.max(0)) / 2
+        own = under.size_at(dv[df].mean(1) - middle, middle)
+        grow = max(1.5, np.sqrt((tile_texture.surface(dv, df) / own ** 2).sum() / room))
+        lay = tile_texture.layout(dv, df, own, side, grow)
+        image = tile_texture.bake(dv, df, lay, under, lay.grow)
         error = max(lay.texel * SCREEN_ERROR / REFINE, *(1.01 * k["geometricError"] for k in children))
         if len(sel) > fewer:
             error = max(error, coarse_error(size, fewer))
         return ({"boundingVolume": bounds, "geometricError": float(error), "refine": "REPLACE",
                  "content": {"uri": write_tile(dv, df, None, lay, image)}, "children": children},
-                tile_texture.Source(dv, df, lay.uv, [image], np.zeros(len(df), int), lay.texel))
+                tile_texture.Source(dv, df, lay.uv, [image], np.zeros(len(df), int), lay.size))
 
     if textured:
         if not same:
@@ -460,8 +481,9 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         root["transform"] = _enu_to_ecef(chunk, centre)
         extras = {"crs": chunk.crs, "origin": [float(x) for x in centre]}
     if textured:
-        extras["texel"] = float(finest[2] / finest[1]) if finest[1] else float(finest[0])
+        extras["texel"] = float(np.sqrt(finest[1] / finest[2])) if finest[1] else float(texel)
         extras["texel_max"] = float(finest[0])
+        extras["enlarged"] = round(float(finest[3]), 3)
         if total > asked:
             extras["faces"] = asked
     tileset = {"asset": {"version": "1.1", "generator": "pyarchinit-photogrammetry"},

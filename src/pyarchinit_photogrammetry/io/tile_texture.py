@@ -6,7 +6,7 @@ every pair of faces a small cell of its own: neighbours in the image are strange
 be neither made smaller nor read outside the cell of a face. Here the faces of a tile get a new texture:
 
 * **charts** (:func:`layout`): faces that touch and look the same way (ten directions: up, down, eight around) are
-  laid flat side by side, at one size of a texel; large charts are cut in pieces that pack well; a face that another
+  laid flat side by side, every chart with the size of a texel the project has there; large charts are cut in pieces that pack well; a face that another
   one covers in its chart (a fold) goes in a chart of its own. The pieces are packed with a margin around them;
 * **colours** (:func:`bake`): the colour of a texel is the one of its own point of the surface, read in the full pages
   of the project (:class:`Source`): on the very face, or, for a model with fewer faces, at the nearest point of the
@@ -150,11 +150,21 @@ def _seen(scene, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 class Layout:
     """Where the faces of a tile lie in its texture: ``uv`` (F, 3, 2) in texels from the top left corner, ``piece``
-    (F,) the piece of every face, ``width`` and ``height``, ``texel`` the size of a texel in the units of the model."""
+    (F,) the piece of every face, ``width`` and ``height``, ``size`` (F,) the size of a texel on every face in the units
+    of the model, ``grow`` how many times larger than asked they are, to fit."""
 
-    def __init__(self, uv, piece, width, height, texel):
-        self.uv, self.piece, self.width, self.height, self.texel = uv, piece, int(width), int(height), float(texel)
+    def __init__(self, uv, piece, width, height, size, grow):
+        self.uv, self.piece, self.width, self.height = uv, piece, int(width), int(height)
+        self.size, self.grow = size, float(grow)
         self._scene = None
+
+    @property
+    def texel(self) -> float:
+        """The size half of the texels are within: one large face without detail does not count for more than it shows."""
+        d1, d2 = self.uv[:, 1] - self.uv[:, 0], self.uv[:, 2] - self.uv[:, 0]
+        order = np.argsort(self.size)
+        texels = np.cumsum(np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])[order])
+        return float(self.size[order[min(np.searchsorted(texels, texels[-1] / 2), len(order) - 1)]])
 
     @property
     def scene(self):
@@ -175,9 +185,11 @@ class Layout:
         return out & large
 
 
-def layout(v: np.ndarray, f: np.ndarray, texel: float, side: int) -> Layout:
-    """The faces ``f`` of the vertices ``v`` laid flat with texels of ``texel`` in a texture of at most ``side``
-    texels a side; with larger texels when they do not fit (:attr:`Layout.texel`)."""
+def layout(v: np.ndarray, f: np.ndarray, size, side: int, grow: float = 1.0) -> Layout:
+    """The faces ``f`` of the vertices ``v`` laid flat in a texture of at most ``side`` texels a side, with texels of
+    ``size`` (one, or (F,) one a face: every chart has the mean of its faces), ``grow`` times larger, or as much as it
+    takes for them to fit (:attr:`Layout.grow`)."""
+    size = np.broadcast_to(np.asarray(size, np.float64), (len(f),))
     v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
     normal = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     length = np.linalg.norm(normal, axis=1)
@@ -194,11 +206,13 @@ def layout(v: np.ndarray, f: np.ndarray, texel: float, side: int) -> Layout:
         low = np.full((n, 2), np.inf)
         np.minimum.at(low, comp, flat.min(1))
         flat -= low[comp][:, None]
+        chart = np.sqrt(np.bincount(comp, area) / np.bincount(comp, area / size ** 2))[comp]
+        flat /= chart[:, None, None]
         for _ in range(40):
-            out = _packed(flat, comp, texel, side)
+            out = _packed(flat, comp, chart, grow, side)
             if out.width <= side and out.height <= side:
                 break
-            texel *= max(1.02, np.sqrt(out.width * out.height / side ** 2) * 1.005, out.width / side)
+            grow *= max(1.02, np.sqrt(out.width * out.height / side ** 2) * 1.005, out.width / side)
         if fold == FOLDS:
             break
         under = out.covered()
@@ -214,9 +228,10 @@ def layout(v: np.ndarray, f: np.ndarray, texel: float, side: int) -> Layout:
     return out
 
 
-def _packed(flat: np.ndarray, comp: np.ndarray, texel: float, side: int) -> Layout:
-    """The charts ``comp`` of faces laid flat (``flat`` (F, 3, 2), units of the model) cut in pieces and packed."""
-    px = flat / texel
+def _packed(flat: np.ndarray, comp: np.ndarray, chart: np.ndarray, grow: float, side: int) -> Layout:
+    """The charts ``comp`` of faces laid flat (``flat`` (F, 3, 2), in texels of ``chart`` (F,)) made ``grow`` times smaller,
+    cut in pieces and packed."""
+    px = flat / grow
     size = min(PIECE, max(16, side // 3))
     cell = np.floor(px.mean(1) / size).astype(np.int64)
     span = cell.max(0) + 1
@@ -232,19 +247,20 @@ def _packed(flat: np.ndarray, comp: np.ndarray, texel: float, side: int) -> Layo
     wh = np.where(tall[:, None], wh[:, ::-1], wh)
     x, y, width, height = _shelves(wh[:, 0], wh[:, 1], side)
     uv += np.column_stack([x, y])[piece][:, None]
-    return Layout(uv, piece, -(-width // 4) * 4, -(-height // 4) * 4, texel)
+    return Layout(uv, piece, -(-width // 4) * 4, -(-height // 4) * 4, chart * grow, grow)
 
 
 # ------------------------------------------------------------------------------------------------ colours
 class Source:
     """A textured surface colours are read from: vertices ``v`` (N, 3) and faces ``f``, the places ``uv`` (F, 3, 2) of
-    the corners in ``images`` (RGB) in texels from the top left corner, ``page`` (F,) the image of every face, ``texel``
-    the size of a texel in the units of the model. ``plain`` (F, bool): the faces with no colour in the images, which
+    the corners in ``images`` (RGB) in texels from the top left corner, ``page`` (F,) the image of every face, ``size``
+    (F,) the size of a texel on it in the units of the model. ``plain`` (F, bool): the faces with no colour in the images, which
     have that of their vertices, ``colours`` (N, 3)."""
 
-    def __init__(self, v, f, uv, images, page, texel: float, plain=None, colours=None):
+    def __init__(self, v, f, uv, images, page, size, plain=None, colours=None):
         self.v, self.f = np.asarray(v, np.float64), np.asarray(f, np.int64)
-        self.uv, self.images, self.page, self.texel = np.asarray(uv, np.float32), images, np.asarray(page), float(texel)
+        self.uv, self.images, self.page = np.asarray(uv, np.float32), images, np.asarray(page)
+        self.size = np.broadcast_to(np.asarray(size, np.float64), (len(self.f),))
         self._scene = None
         self.plain = plain if plain is not None and colours is not None and plain.any() else None
         self.colours = None if self.plain is None else np.asarray(colours)[:, :3]
@@ -253,7 +269,8 @@ class Source:
         """The surface of ``faces`` alone, the images shared."""
         used, f = np.unique(self.f[faces], return_inverse=True)
         plain = (None, None) if self.plain is None else (self.plain[faces], self.colours[used])
-        return Source(self.v[used], f.reshape(-1, 3), self.uv[faces], self.images, self.page[faces], self.texel, *plain)
+        return Source(self.v[used], f.reshape(-1, 3), self.uv[faces], self.images, self.page[faces],
+                      self.size[faces], *plain)
 
     def colour(self, face: np.ndarray, u: np.ndarray, w: np.ndarray) -> np.ndarray:
         """The bilinear colour (N, 3) at the barycentric coordinates ``u``, ``w`` (of the second and third corner)."""
@@ -280,37 +297,65 @@ class Source:
         return out
 
     def nearest(self, p: np.ndarray, centre: np.ndarray) -> np.ndarray:
-        """The colour of the surface at its points nearest to ``p`` (relative to ``centre``, the same at every call)."""
+        """The colour of the surface at its points nearest to ``p`` (relative to ``centre``)."""
+        return self.colour(*self._closest(p, centre))
+
+    def size_at(self, p: np.ndarray, centre: np.ndarray) -> np.ndarray:
+        """The size of a texel at the points of the surface nearest to ``p`` (see :meth:`nearest`)."""
+        rows = range(0, len(p), ROWS)
+        return np.concatenate([self.size[self._closest(p[r:r + ROWS], centre)[0]] for r in rows])
+
+    def free(self) -> None:
+        """The search structure let go (it is large)."""
+        self._scene = None
+
+    def _closest(self, p, centre) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         import open3d as o3d
 
         if self._scene is None:
-            self._scene = _scene(self.v - centre, self.f)
+            self._scene, self._centre = _scene(self.v - centre, self.f), np.asarray(centre, np.float64)
+        shift = np.asarray(centre) - self._centre  # made around another centre
+        p = p + shift.astype(np.float32) if shift.any() else p
         ans = self._scene.compute_closest_points(o3d.core.Tensor(np.ascontiguousarray(p, np.float32)))
         uv = ans["primitive_uvs"].numpy()
-        return self.colour(ans["primitive_ids"].numpy().astype(np.int64), uv[:, 0], uv[:, 1])
+        return ans["primitive_ids"].numpy().astype(np.int64), uv[:, 0], uv[:, 1]
 
 
-def shortened(v: np.ndarray, f: np.ndarray, longest: float, most: int | None = None):
-    """The faces with an edge over ``longest`` cut at the middle of their long edges, until none is left: a face as long
+def shortened(v: np.ndarray, f: np.ndarray, longest, most: int | None = None):
+    """The faces with an edge over ``longest`` (one length, or (F,) one a face) cut at the middle of their long edges, until none is left: a face as long
     as a wall would have no more texels than one tile. Both faces of an edge are cut at the same place, so nothing opens
-    between them. ``v`` (N, 3 or more): the columns after the third are halved with the place. Returns the vertices (those
+    between them, also where each has its own vertex there. ``v`` (N, 3 or more): the columns after the third are halved with the place. Returns the vertices (those
     given, then the new ones), the faces, the face each comes from and its corners there (F, 3, 3: barycentric). With
     more than ``most`` faces to add (default :data:`MOST_CUTS`), ``longest`` is raised."""
     v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
     parent, at = np.arange(len(f)), np.broadcast_to(np.eye(3), (len(f), 3, 3))
     end = len(f) + (MOST_CUTS if most is None else most)
+    longest, grow, one = np.broadcast_to(np.asarray(longest, np.float64), (len(f),)), 1.0, None
     while len(f):
         ends = np.stack([f, f[:, [1, 2, 0]]], -1)  # (F, 3, 2)
         length = np.linalg.norm(v[ends[..., 0], :3] - v[ends[..., 1], :3], axis=-1)
-        while len(f) + int((length > longest).sum()) > end:
-            longest *= 1.25
-        long = length > longest
+        while True:
+            long = length > longest[parent][:, None] * grow
+            if long.any():
+                if one is None:  # the vertices in the same place are one
+                    _p, first, inverse = np.unique(v[:, :3], axis=0, return_index=True, return_inverse=True)
+                    one = first[inverse.ravel()]
+                ends = np.sort(one[ends], axis=-1)
+                key = ends[..., 0] * len(v) + ends[..., 1]
+                cut = np.zeros(len(v), bool)
+                cut[ends[long]] = True
+                near = np.flatnonzero(cut[one[f]].sum(1) > 1)  # the faces that may have one of the edges cut
+                long[near] |= np.isin(key[near], np.unique(key[long]))
+            if len(f) + int(long.sum()) <= end:
+                break
+            grow *= 1.25
         hit = np.flatnonzero(long.any(1))
         if not len(hit):
             break
-        pairs, number = np.unique(np.sort(ends[long], axis=1), axis=0, return_inverse=True)
+        pairs, number = np.unique(ends[long], axis=0, return_inverse=True)
         middle = np.full(long.shape, -1)
         middle[long] = len(v) + number.ravel()
+        one = np.concatenate([one, len(v) + np.arange(len(pairs))])
         v = np.concatenate([v, (v[pairs[:, 0]] + v[pairs[:, 1]]) / 2])
         new_f, new_parent, new_at = [np.delete(f, hit, 0)], [np.delete(parent, hit)], [np.delete(at, hit, 0)]
         cuts = long[hit].sum(1)
@@ -340,11 +385,13 @@ def joined(sources: list[Source]) -> Source:
     at = np.cumsum([0] + [len(s.v) for s in sources])
     return Source(np.concatenate([s.v for s in sources]), np.concatenate([s.f + a for s, a in zip(sources, at)]),
                   np.concatenate([s.uv for s in sources]), [s.images[0] for s in sources],
-                  np.repeat(np.arange(len(sources)), [len(s.f) for s in sources]), max(s.texel for s in sources))
+                  np.repeat(np.arange(len(sources)), [len(s.f) for s in sources]),
+                  np.concatenate([s.size for s in sources]))
 
 
-def bake(v: np.ndarray, f: np.ndarray, lay: Layout, source: Source, same=None) -> np.ndarray:
-    """The texture (H, W, 3) of the faces ``f`` laid out as ``lay``, coloured from ``source``. ``same`` (F,): the face of
+def bake(v: np.ndarray, f: np.ndarray, lay: Layout, source: Source, step: float = 1.0, same=None) -> np.ndarray:
+    """The texture (H, W, 3) of the faces ``f`` laid out as ``lay``, coloured from ``source``, whose
+    texels are ``step`` times smaller. ``same`` (F,): the face of
     the source every face is (the same corners in the same order): its colour is read on it, not looked for."""
     v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
     centre = (v[f[:, 0]].min(0) + v[f[:, 0]].max(0)) / 2
@@ -353,7 +400,7 @@ def bake(v: np.ndarray, f: np.ndarray, lay: Layout, source: Source, same=None) -
     w, h = lay.width, lay.height
     image = np.zeros((h, w, 3), np.uint8)
     valid = np.zeros((h, w), bool)
-    k = int(np.clip(np.round(lay.texel / max(source.texel, 1e-12)), 1, 4))  # points a side of a texel
+    k = int(np.clip(np.round(step), 1, 4))  # points a side of a texel
     rows = max(1, ROWS // (w * k * k))
     at = (np.arange(w * k) + 0.5) / k
     for r in range(0, h, rows):
@@ -422,6 +469,27 @@ def native_texel(v: np.ndarray, f: np.ndarray, uv: np.ndarray, page, sizes) -> f
     px = np.array([float(w) * h for w, h in sizes])
     on = 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) * (px[0] if page is None else px[np.asarray(page)])
     return float(np.sqrt(surface(v, f).sum() / max(on.sum(), 1.0)))
+
+
+def sizes_of_texels(v: np.ndarray, f: np.ndarray, st: np.ndarray, texel: float) -> np.ndarray:
+    """The size of a texel wanted on every face, in units of ``v``: as the texture of the project has it there (``st`` (F,
+    3, 2): the corners in texels), all by one factor, with as many texels together as the model with ``texel`` all over.
+
+    A face has the detail of the direction its texture is finest along (a wall under an orthophoto has none upwards, and
+    all of it sideways), within the texels it takes; its neighbours count with it, by their area."""
+    area = np.maximum(surface(v, f), 1e-30)
+    d1, d2 = st[:, 1] - st[:, 0], st[:, 2] - st[:, 0]
+    dense = 0.5 * np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / area
+    there = np.stack([np.linalg.norm(v[f[:, k]] - v[f[:, k - 1]], axis=1) for k in range(3)], 1)
+    here = np.stack([np.linalg.norm(st[:, k] - st[:, k - 1], axis=1) for k in range(3)], 1)
+    along = (here / np.maximum(there, 1e-30)).max(1) ** 2
+    dense = np.minimum(along, np.maximum(4 * dense, (here.max(1) / np.maximum(there.max(1), 1e-30)) ** 2))
+    total, weight = (np.bincount(f.ravel(), np.repeat(x, 3), minlength=len(v)) for x in (area * dense, area))
+    dense = total[f].sum(1) / weight[f].sum(1)
+    dense = np.maximum(dense, dense.max() * 1e-12)
+    if not dense.max() > 0:
+        return np.full(len(f), float(texel))
+    return np.sqrt((area * dense).sum() / area.sum() / dense) * texel
 
 
 def encode(image: np.ndarray, quality: int) -> bytes:

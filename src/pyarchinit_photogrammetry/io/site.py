@@ -1621,7 +1621,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 metres = 1000 * _metres_a_unit_of(ch.crs)
                 mine, worst, asked, theirs = (round(x * metres, 2) for x in (texel, extras["texel_max"], surface[1],
                                                                             item["model"][3][1]))
-                uneven = worst > mine * 1.5
+                uneven = extras["enlarged"] > 1.5  # some tile lost detail: not one as coarse as the project is there
                 if mine > theirs * 1.05 or uneven:
                     # the larger of the two steps: from the project to what the budget leaves, from that to the tiles
                     why = "budget" if mine > theirs * 1.05 and asked / theirs >= mine / asked else "tile"

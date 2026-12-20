@@ -295,7 +295,7 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
                    ("site.json", "data/units.geojson", "data/drawings.geojson", "index.html"))
     tileset_text = (_model_folder(site) / "tileset.json").read_text(encoding="utf-8")
     tileset = json.loads(tileset_text)
-    assert "transform" not in tileset_text and set(tileset.get("extras", {})) <= {"texel", "texel_max"}
+    assert "transform" not in tileset_text and set(tileset.get("extras", {})) <= {"texel", "texel_max", "enlarged"}
     # its numbers are the boxes and errors of the tiles, long decimals in which the digits of an easting turn up
     # by chance: they are checked as numbers (small, around the origin), its words as words
     assert not any(w in tileset_text for w in ("EPSG", "crs", '"origin"'))
@@ -364,7 +364,7 @@ def test_model_in_the_frame_of_the_plan(trench_site, tmp_path):
     assert layer["title"] == {"it": "Modello 3D", "en": "3D model"} and layer["textured"] is True
     tileset = json.loads((site / layer["url"]).read_text(encoding="utf-8"))
     assert tileset["asset"]["version"] == "1.1" and "transform" not in tileset["root"]
-    assert set(tileset["extras"]) == {"texel", "texel_max"} and layer["texel_mm"] == pytest.approx(
+    assert set(tileset["extras"]) == {"texel", "texel_max", "enlarged"} and layer["texel_mm"] == pytest.approx(
         1000 * tileset["extras"]["texel"], abs=0.01)
     leaves = _leaves(tileset["root"])
     assert len(leaves) > 1 and tileset["root"]["children"]  # a coarse root and finer tiles

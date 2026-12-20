@@ -378,6 +378,61 @@ def test_faces_longer_than_a_tile(tmp_path, shape):
         assert set(np.unique(e, axis=0, return_counts=True)[1].tolist()) == {2}
 
 
+def _uneven(kind: str):
+    """A ground whose texture is not equally dense: the generic mapping gives every face the same pixels. ``corner``: a
+    rough corner (x, y under 1.5 m) has faces six times smaller than the rest; ``stray``: one wrong triangle 30 m long
+    over an even ground. Returns the mesh with its texture and the faces that must lose nothing."""
+    from scipy.spatial import Delaunay
+
+    if kind == "stray":
+        v, f = _surface(0.04)
+        v = np.concatenate([v, [[-12.0, 1.0, 3.0], [18.0, 1.5, 3.0], [3.0, 31.0, 4.0]]])
+        f = np.concatenate([f, [[len(v) - 3, len(v) - 2, len(v) - 1]]])
+        fine = np.arange(len(f)) < len(f) - 1
+    else:
+        g, h = np.arange(0, 6.01, 0.06), np.arange(0, 1.5, 0.01)
+        p = np.concatenate([np.array(np.meshgrid(a, a)).reshape(2, -1).T for a in (g, h)])
+        p = p[(np.arange(len(p)) >= len(g) ** 2) | (p >= 1.5 - 1e-9).any(1)]
+        f = Delaunay(p).simplices
+        v = np.column_stack([p, 0.03 * np.sin(5 * p[:, 0]) * np.cos(4 * p[:, 1])])
+        fine = (p[f] < 1.45).all((1, 2))
+    page, uv = _cells(v, f)
+    return v, f, uv, [page], np.zeros(len(f), int), fine
+
+
+@pytest.mark.parametrize("thinned", [False, True])
+@pytest.mark.parametrize("kind", ["corner", "stray"])
+def test_a_part_with_a_denser_texture_keeps_it(tmp_path, kind, thinned):
+    """Every part of the surface has the texel the project has there, not the mean of the model; the pixels
+    together are those of the project, and nothing is said of a texture that lost nothing."""
+    from pyarchinit_photogrammetry.io.tile_texture import native_texel, surface
+    from pyarchinit_photogrammetry.io.web import export_3dtiles
+
+    *mesh, fine = _uneven(kind)
+    v, f, uv, pages, number = mesh
+    ch = _chunk(tmp_path, *mesh)
+    sizes = [p.shape[1::-1] for p in pages]
+    theirs = native_texel(v, f[fine], uv[fine], None, sizes)
+    path = export_3dtiles(ch, tmp_path / "t", max_faces=20_000, origin=(0.0, 0.0, 0.0), texture_size=512,
+                          max_total_faces=int(0.7 * len(f)) if thinned else None)
+    area = texels = pixels = 0.0
+    for node in (n for level in _levels(path) for n in level if not n.get("children")):
+        prim, = _tile(path.parent / node["content"]["uri"])
+        t = prim["uv"][prim["f"]] * prim["image"].shape[1::-1]
+        d1, d2 = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+        px, m2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2, surface(prim["p"], prim["f"])
+        c = prim["p"][prim["f"]]
+        on = (c[..., :2] < 1.4).all((1, 2)) if kind == "corner" else (c[..., 2] < 2).all(1)
+        area, texels, pixels = area + m2[on].sum(), texels + px[on].sum(), pixels + px.sum()
+    mine = np.sqrt(area / texels)
+    print(f"{kind} thinned={thinned}: {1000 * mine:.2f} mm for {1000 * theirs:.2f}")
+    assert mine < 1.2 * theirs
+    average = native_texel(v, f, uv, None, sizes)
+    assert pixels < 1.25 * surface(v, f).sum() / average ** 2
+    extras = json.loads(path.read_text(encoding="utf-8"))["extras"]
+    assert extras["texel"] == pytest.approx(average, rel=0.1) and extras["enlarged"] < 1.05
+
+
 def test_cutting_long_faces():
     """Every piece is where its corners in the face it comes from say, the area is the same, and a surface that would
     take too many pieces is cut less."""
