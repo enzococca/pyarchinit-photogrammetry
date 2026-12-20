@@ -2534,10 +2534,11 @@ async function start() {
     }),
   });
   // on the survey of the chunks shown: what their rasters cover (``survey``), not a drawing far larger; everything,
-  // in ``extent``, can still be reached. A site built before has the extent alone
+  // in ``extent``, can still be reached. Chunks of drawings alone, or a site built before: their extent
   const fit = () => {
     const chunks = shownChunks().length ? shownChunks() : site.chunks;
-    state.map.getView().fit(union(chunks.map((c) => c.survey || c.extent)), {padding: [24, 24, 24, 24]});
+    const surveys = chunks.map((c) => c.survey).filter(Boolean);
+    state.map.getView().fit(union(surveys.length ? surveys : chunks.map((c) => c.extent)), {padding: [24, 24, 24, 24]});
   };
   fit();
   state.map.on('singleclick', clicked);

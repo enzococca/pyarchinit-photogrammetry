@@ -813,8 +813,20 @@ def test_the_plan_opens_on_the_survey(doc, tmp_path):
             assert wide[2] - wide[0] > 590
             browser.js("document.getElementById('fit').click()")
             assert browser.js(seen) == pytest.approx(first, abs=0.2)           # the bar moves the page by a few pixels
+            # beside a chunk of drawings alone: still on the survey
+            def written():  # an hour apart: the browser asks for what changed since the second of the copy it has
+                at_s = (folder / "site.json").stat().st_mtime + 3600
+                (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+                os.utime(folder / "site.json", (at_s, at_s))
+
+            manifest["chunks"].append({**chunk, "id": "2", "label": "Disegni", "layers": [], "sections": []})
+            del manifest["chunks"][1]["survey"]
+            written()
+            _open(browser, at + "?two")
+            assert browser.js(seen) == pytest.approx(first, abs=0.5)
+            manifest["chunks"].pop()
             del chunk["survey"]
-            (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
+            written()
             _open(browser, at + "?before")
             before = browser.js(seen)
             assert before[2] - before[0] > 590
