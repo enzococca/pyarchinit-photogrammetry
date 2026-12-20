@@ -66,6 +66,28 @@ When the colours are values (a DEM, the slope, an index, the classes of a zoning
 has the **Legend of the colours**. Its limits are those of the view. If there are too many classes for the room there is,
 the window says how many are left out: try a larger sheet. An orthophoto has no legend.
 
+### Legend of the drawings
+
+![A plan with the legend of its drawings](../img/gui/print-drawings.jpg)
+
+The tick **Legend of the drawings** puts a band above the title block that explains what is drawn on the view:
+
+* the **stratigraphic units**, grouped by type, with their number and the definition of their record, if there is one;
+* the **areas** and the **lines**, by layer or by kind: contours, sections, break lines;
+* the **points**: markers and control points, check points, heights, finds;
+* the **states of the restoration** on an elevation, when they are drawn.
+
+Only what is inside the frame is there, with the colours, the strokes and the hatches of the view. Move the area or change the
+scale, and the legend follows. A layer that is off is not there.
+
+Under the tick you choose which groups to show and you can write another title; an empty title takes no room. The program
+remembers the tick and the groups.
+
+The band takes at most about a quarter of the height of the sheet, and the text never gets smaller. When the entries are too many the
+plate says how many are missing (*and 34 more units*) and the window tells you: try a larger sheet or take a group away.
+
+Names of layers that you typed are printed as you wrote them. The names of people in the records are never printed.
+
 ## Elevations and sections
 
 ![An elevation with the heights at its sides](../img/gui/print-elevation.jpg)
@@ -73,6 +95,11 @@ the window says how many are left out: try a larger sheet. An orthophoto has no 
 The heights are written at the sides, the distances along the wall below. There is no north arrow. The drawings of the
 elevation that are on in the view go on the plate too. For a plate with the states of a restoration there is also the
 [Restoration elevation](../plugins/conservation.md#restoration-elevations) of the *Conservation* plugin.
+
+![An elevation with the states of a restoration](../img/gui/print-states.jpg)
+
+In the [legend of the drawings](#legend-of-the-drawings) the parts restored and the parts lost drawn with *Conservation* have
+their names. The original parts and the hypothesis are there only when a layer of the view draws them.
 
 ## The 3D view
 
@@ -194,5 +221,8 @@ reduced the sheet: the bar still tells the truth, the ratio written does not.
   system, UTM for example, and make the elevation again. A plan instead is printed to scale: feet and degrees are turned
   into metres.
 * With coordinates in degrees a very wide plan is not to scale everywhere: the window says so and proposes a ratio.
+* The 3D view has no legend of its drawings.
+* The legend does not know when a drawing is wholly covered by another one: it names both.
+* The colours of the units repeat when there are many: the number on the drawing tells them apart.
 * The drawings are part of the image, not separate lines in the PDF. For a vector drawing there are the DXF exports.
 * The elements of the page have fixed places. For a free layout take the orthophoto to QGIS.

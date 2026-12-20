@@ -66,6 +66,29 @@ Quando i colori sono valori (un DEM, la pendenza, un indice, le classi di una zo
 la tavola ha la **Legenda dei colori**. I limiti sono quelli della vista. Se le classi sono troppe per il posto che c'è,
 la finestra dice quante ne restano fuori: prova un foglio più grande. Un'ortofoto non ha legenda.
 
+### Legenda dei disegni
+
+![Una pianta con la legenda dei suoi disegni](../img/gui/print-drawings.jpg)
+
+La spunta **Legenda dei disegni** mette sopra il cartiglio una fascia che spiega ciò che è disegnato sulla vista:
+
+* le **unità stratigrafiche**, raggruppate per tipo, con il numero e la definizione della scheda, se c'è;
+* le **aree** e le **linee**, per livello o per genere: curve di livello, sezioni, linee di rottura;
+* i **punti**: marker e punti di controllo, punti di verifica, quote, reperti;
+* gli **stati del restauro** su un prospetto, quando sono disegnati.
+
+C'è solo ciò che sta dentro la cornice, con i colori, i tratti e i retini della vista. Se sposti l'area o cambi la scala, la
+legenda segue. Un livello spento non c'è.
+
+Sotto la spunta scegli quali gruppi mostrare e puoi scrivere un altro titolo; un titolo vuoto non occupa posto. Il programma
+ricorda la spunta e i gruppi.
+
+La fascia occupa al massimo circa un quarto dell'altezza del foglio, e il testo non diventa mai più piccolo. Se le voci sono troppe, la
+tavola dice quante ne mancano (*e altre 34 unità*) e la finestra ti avvisa: prova un foglio più grande o togli un gruppo.
+
+I nomi dei livelli che hai scritto tu sono stampati come li hai scritti. I nomi delle persone nelle schede non sono mai
+stampati.
+
 ## Prospetti e sezioni
 
 ![Un prospetto con le quote ai lati](../img/gui/print-elevation.jpg)
@@ -73,6 +96,11 @@ la finestra dice quante ne restano fuori: prova un foglio più grande. Un'ortofo
 Le altezze sono scritte ai lati, le distanze lungo il muro sotto. Non c'è la freccia del nord. Vanno sulla tavola anche i
 disegni del prospetto accesi nella vista. Per una tavola con gli stati di restauro c'è anche il
 [Prospetto di restauro](../plugins/conservation.it.md#prospetti-di-restauro) del plugin *Conservazione*.
+
+![Un prospetto con gli stati di un restauro](../img/gui/print-states.jpg)
+
+Nella [legenda dei disegni](#legenda-dei-disegni) le parti restaurate e quelle perse disegnate con *Conservazione* hanno il
+loro nome. Le parti originali e l'ipotesi ci sono solo quando un livello della vista le disegna.
 
 ## La vista 3D
 
@@ -192,5 +220,8 @@ ridotto il foglio: la barra dice ancora il vero, il rapporto scritto no.
   metrico, per esempio UTM, e rifai il prospetto. Una pianta invece si stampa in scala: i piedi e i gradi sono portati in
   metri.
 * Con coordinate in gradi una pianta molto estesa non è in scala ovunque: la finestra lo dice e propone un rapporto.
+* La vista 3D non ha la legenda dei suoi disegni.
+* La legenda non sa quando un disegno è coperto del tutto da un altro: li nomina entrambi.
+* I colori delle unità si ripetono quando sono tante: a distinguerle è il numero sul disegno.
 * I disegni sono parte dell'immagine, non linee separate nel PDF. Per un disegno vettoriale ci sono le esportazioni in DXF.
 * Gli elementi della pagina hanno un posto fisso. Per una composizione libera porta l'ortofoto in QGIS.

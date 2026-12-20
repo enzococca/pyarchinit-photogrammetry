@@ -209,6 +209,12 @@ the next start (`ppg plugin` lists its command at once).
 | `free_drawings(chunk=None, layer=None)` | since 1.7.2: the free drawings in 3D of `chunk` (the active one), of `layer` only when given: records `id`, `layer`, `kind` (line, polygon, point), `name`, `xyz` (coordinates of the chunk), `attributes`, `created`, `modified`, `colour` when it has one; copies, read only (changing them changes nothing in the project); their measures with `archaeo.measures.feature_measures` |
 | `on_transform_changed(callback, keys=())` | since 1.7.2: `callback(chunk, M)` after the transform of a chunk was changed by the motion `M` of an orientation (or its undo and redo) - not after a georeference fitted again, an optimisation, the levelling of a local chunk, chunks aligned or a new system of the survey: move the plugin's data kept in the coordinates of the chunk by `M` there; `keys`: the keys of `chunk.meta` the plugin moves itself (those of plugins that do not listen are listed as not moved); also in the command line, stopped when the plugin goes away |
 
+**The legend of a printed view.** The plate explains what the plugin draws on the 2D view by itself: the layer's name and the
+colours, strokes and hatches of its items. Two attributes of a feature (`attrs=` of `add_polygon`, `add_line`, `add_point` of the
+view) say it better, since `supports("plate-legend")` (after 2.5.1): `"_legend"`, the words of its entry, a text or a pair
+`("italiano", "English")`, the same for all the features of one class; `"_state"`, one of `original`, `restored`, `lost`,
+`hypothesis`, to put it among the states of the restoration. Older programs ignore both. Never put the name of a person there.
+
 
 **On an elevation or a section.** While the 2D view shows an elevation or a section, what the window lends works in
 its frame: `request_polygon`, `request_line` and `request_point` give `(u, v)` - metres of the elevation, u along it
@@ -545,7 +551,7 @@ oldest version of the program a plugin works with (`min_app`): a plugin that use
 "since 1.3.2" asks for `min_app` 1.3.2, one that uses `on_refresh` 1.3.3, one that uses those "since 1.3.4"
 1.3.4, `add_rasters` and `rasters` 1.4.0, `add_units` 1.5.0, `orient`, `on_transform_changed` and `free_drawings` 1.7.2, `add_rail_group` and `add_action` after `activate` 1.7.4, `add_site_contributions` 1.10.0 (1.7.3 and older
 ignore an action added later), `shown_elevation`, `show_elevation`, `elevations`, `elevation_drawings` and `add_units(elevation=)` 1.10.0, `add_units(elevation=Context.PLAN)` (units of the plan while an elevation is shown: they are drawn when the plan is shown again) and `supports(feature)` 1.10.1, the site contributions of the kind `unit_groups` (`site_hook` 3) 2.1.0 and
-`unit_names` (`site_hook` 4) after 2.5.1, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (removing an elevation removes the drawings kept with it), `plan-units-while-elevation`, `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); with an older program `getattr(context, "supports", None)` is None. The plugins written before 1.3.4 put their pane among the tabs of the window with
+`unit_names` (`site_hook` 4) after 2.5.1, `add_ifc_contributions` (`ifc_hook` 1) 2.2.0, `add_assistant_tools` (`assistant_hook` 1) 2.4.0 - `Context.FEATURES`: `elevation-drawings`, `elevation-removal-takes-drawings` (removing an elevation removes the drawings kept with it), `plan-units-while-elevation`, `plate-legend` (after 2.5.1), `layer-register` (2.2.0: `publish_layer`, `withdraw_layer`, `layers`); with an older program `getattr(context, "supports", None)` is None. The plugins written before 1.3.4 put their pane among the tabs of the window with
 `window.left_tabs.addTab(pane, icon, title)`, show it with `window.left_tabs.setCurrentWidget(pane)`
 followed by `window.d_work.show()` and `window.d_work.raise_()`, and take it away with
 `removeTab(indexOf(pane))`: since 1.3.4 every pane is a dock of its own, and these calls still work -
