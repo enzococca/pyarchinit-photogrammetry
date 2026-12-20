@@ -451,6 +451,22 @@ def test_a_face_of_no_size_takes_no_texels(gap):
     assert np.allclose(sizes_of_texels(v, f, st, 0.01)[:-1], alone, rtol=0.05)
 
 
+@pytest.mark.parametrize("value", [np.nan, np.inf, 1000.0])
+def test_a_wrong_texture_coordinate_is_of_one_face(tmp_path, value):
+    """One corner without a coordinate, or with one far out of the page, as an imported model may have: the site is made,
+    and the other faces keep their colours."""
+    from pyarchinit_photogrammetry.io.web import export_3dtiles
+
+    v, f = _surface()
+    page, uv = _cells(v, f)
+    wrong = uv.copy()
+    wrong.reshape(-1, 3, 2)[300, 1] = value
+    ch = _chunk(tmp_path, v, f, wrong, [page], np.zeros(len(f), int))
+    path = export_3dtiles(ch, tmp_path / "t", max_faces=6000, origin=(0.0, 0.0, 0.0), texture_size=512)
+    leaves = [n for level in _levels(path) for n in level if not n.get("children")]
+    assert _error(_Project(v, f, uv, [page], np.zeros(len(f), int)), path.parent, leaves, 0.0) < 7.0
+
+
 def test_cutting_long_faces():
     """Every piece is where its corners in the face it comes from say, the area is the same, and a surface that would
     take too many pieces is cut less."""

@@ -300,7 +300,8 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
                 notes.append(str(e))
             textured, side = False, 0
     if textured:
-        uv = np.asarray(uv, np.float64).reshape(-1, 3, 2)
+        # within the page: one corner without a coordinate, or far out, would take the texels of all the others
+        uv = np.clip(np.nan_to_num(np.asarray(uv, np.float64).reshape(-1, 3, 2), nan=0.0, posinf=1.0, neginf=0.0), 0, 1)
         page = np.zeros(len(faces), int) if texnumber is None else np.asarray(texnumber, int)
         sizes = np.array([[im.shape[1], im.shape[0]] for im in images], np.float64)
         native = tile_texture.native_texel(world, faces, uv, page, sizes)
