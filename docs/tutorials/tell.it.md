@@ -119,7 +119,7 @@ anche come layer sul DEM.
 Le quote a colori e un'ombreggiatura sola nascondono quello che sporge o si abbassa di pochi
 centimetri: muri sotto la superficie, terrazzamenti, buche, tracciati. *Strumenti > DEM e terreno > Visualizzazioni
 del rilievo...* offre lo sky-view factor, l'openness positiva e negativa, il rilievo locale e
-multiscala e un'ombreggiatura illuminata da 16 direzioni. Qui il rilievo locale (SLRM): il DEM meno
+multiscala e un'ombreggiatura illuminata da più direzioni. Qui il rilievo locale (SLRM): il DEM meno
 la sua media nel raggio di ricerca, rosso dove il terreno sta sopra i dintorni, blu dove sta sotto.
 
 ![Visualizzazioni del rilievo](../img/tutorial/sultan-relief-dialog.png)

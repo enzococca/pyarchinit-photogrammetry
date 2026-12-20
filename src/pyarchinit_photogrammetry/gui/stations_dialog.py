@@ -82,7 +82,7 @@ class StationsDialog(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
-        self._relay = _Relay(self)
+        self._relay = _Relay()  # no parent: see look_view._LookRelay
         self._relay.loaded.connect(self._loaded)
         self.table.itemSelectionChanged.connect(self._chosen)
         self.table.cellDoubleClicked.connect(lambda _row, _column: self.accept() if self.selected() else None)

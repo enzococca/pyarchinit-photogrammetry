@@ -81,6 +81,10 @@ STONES_LAYER = "Pietre"  # stone-by-stone drawing (archaeo.stones), per raster: 
 PROFILE_LAYER = "Profilo della sezione"  # the line where the plane of a section cuts the model
 LINES_LAYER = "Linee di rottura"  # break lines, soft lines and outlines of the TIN (archaeo.breaklines)
 TIN_LAYER = "TIN"  # the edges of the TIN of the chunk (engine.tin), drawn from its file
+# what the legend of a plate says of them, in its language (gui.drawn_things)
+MARKER_WORDS = (("Marker e punti di controllo (GCP)", "Markers and control points (GCP)"), ("Punti di verifica", "Check points"))
+LINE_WORDS = {"breakline": ("Linea di rottura", "Break line"), "soft": ("Linea morbida", "Soft line"),
+              "boundary": ("Contorno del TIN", "Outline of the TIN")}
 QGIS_LAYER = "Disegni da QGIS"  # what is drawn in QGIS in a table of the plan without the name of a layer
 # chunk.meta: the edits made by hand (in QGIS; here, deletions in the 2D view and attributes changed in the Layers
 # pane) to the layers the program holds no data of (those of the plugins, drawn again from their own results), layer
@@ -7554,6 +7558,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             x, y, z = ch.to_world(m.position[None])[0]
             view.add_point(float(x), float(y), color="#00e5ff" if not m.checkpoint else "#ff9f1c", label=m.label,
                            layer="Marker", attrs={"marker": m.label, "z": round(float(z), 3),
+                                                  "_legend": MARKER_WORDS[bool(m.checkpoint)],
                                                   "_label_id": f"marker:{m.key}"})
 
     @staticmethod
@@ -9346,13 +9351,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                       ("openness_neg", "Openness negativa (fossati, buche)"),
                       ("slrm", "Rilievo locale (DEM meno la sua media)"),
                       ("msrm", "Rilievo multiscala (MSRM)"),
-                      ("multi_hillshade", "Ombreggiatura da 16 direzioni")]
+                      ("multi_hillshade", "Ombreggiatura da più direzioni")]
     RELIEF_HINTS = {"svf": "Sky-view factor: bianco cielo aperto, scuro nei fossati e al piede dei muri",
                     "openness_pos": "Openness positiva: chiari creste e muri, scuri i fondi (gradi sotto il cursore)",
                     "openness_neg": "Openness negativa: scuri fossati e buche (gradi sotto il cursore)",
                     "slrm": "Rilievo locale: rosso sopra i dintorni, blu sotto (cm sotto il cursore)",
                     "msrm": "Rilievo multiscala: rosso sopra i dintorni, blu sotto (cm sotto il cursore)",
-                    "multi_hillshade": "Ombreggiatura da 16 direzioni: nessun elemento nascosto dalla luce"}
+                    "multi_hillshade": "Ombreggiatura da più direzioni: nessun elemento nascosto dalla luce"}
 
     def relief_visualisation(self, method: str | None = None) -> None:
         """Strumenti > DEM e terreno > Visualizzazioni del rilievo (:mod:`archaeo.relief`), shown at once."""
@@ -9371,7 +9376,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             Field("radius", "Raggio di ricerca (m)", radius, minimum=res, maximum=relief.MAX_RADIUS_CELLS * res,
                   decimals=3, tip="Fin dove cercare l'orizzonte e la media dei dintorni: un po' più della metà "
                                   "degli elementi da vedere"),
-            Field("directions", "Direzioni", 16, minimum=4, maximum=64),
+            Field("directions", "Direzioni", 16, minimum=4, maximum=64,
+                  enabled_if=("method", lambda m: m in ("svf", "openness_pos", "openness_neg"))),  # the others read none
             Field("min_size", "Rilievo multiscala: elementi da (m)", round(4 * res, 3), minimum=res, maximum=1e4,
                   decimals=3),
             Field("max_size", "Rilievo multiscala: fino a (m)", 2 * radius, minimum=res, maximum=1e4, decimals=3)],
@@ -9769,7 +9775,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 view.add_line(line, "#ff2d2d", "", layer=PROFILE_LAYER, width=2.0)
             for label, u, v, d in E.markers_on(self.chunk, entry):
                 view.add_point(u, v, color="#00e5ff", label=label, layer="Marker",
-                               attrs={"marker": label, "d": round(d, 3)})
+                               attrs={"marker": label, "d": round(d, 3), "_legend": MARKER_WORDS[False]})
 
     def export_elevation(self, entry: dict) -> None:
         import shutil
@@ -12094,7 +12100,8 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         kind = rec["kind"]
         zs = [z for z in breaklines.heights(rec) if z is not None]
-        attrs = {"kind": kind, "tipo": tr(_bl_label(kind)), ID_FIELD: rec.get("id"), "_bline": i}
+        attrs = {"kind": kind, "tipo": tr(_bl_label(kind)), ID_FIELD: rec.get("id"), "_bline": i,
+                 "_legend": LINE_WORDS.get(kind)}
         if zs:
             attrs["z_min"], attrs["z_max"] = round(min(zs), 3), round(max(zs), 3)
         xy = np.array([[c[0], c[1]] for c in rec["coords"]], float)
@@ -12141,9 +12148,12 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if found is None:
             return
         segs, cons = found
-        self.ortho_view.add_segments(segs, "#a1887f", layer=TIN_LAYER, attrs={"tin": "triangoli"}, width=0.8)
+        self.ortho_view.add_segments(segs, "#a1887f", layer=TIN_LAYER, attrs={"tin": "triangoli", "_legend": ("TIN", "TIN")},
+                                     width=0.8)
         if len(cons):
-            self.ortho_view.add_segments(cons, "#ff7f0e", layer=TIN_LAYER, attrs={"tin": "spigoli vincolati"},
+            self.ortho_view.add_segments(cons, "#ff7f0e", layer=TIN_LAYER,
+                                         attrs={"tin": "spigoli vincolati",
+                                                "_legend": ("TIN: spigoli vincolati", "TIN: constrained edges")},
                                          width=2.0)
 
     def _sections_dir(self) -> Path:
@@ -14035,7 +14045,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if name.startswith((LAYER_PREFIX, "US ", "Sezioni", tr("Zone {0}", ""))) or name.startswith("Zone "):
             return True
         lay = self.ortho_view.layers.get(name)  # a feature that points to its record in the program's data
-        return lay is not None and any(str(k).startswith("_") and k not in ("_geom", "_default_label", "_shape")
+        return lay is not None and any(str(k).startswith("_") and k not in ("_geom", "_default_label", "_shape", "_legend", "_state")
                                        for _i, _l, attrs in lay["features"][:50] for k in attrs)
 
     def _plan_edits(self, name: str | None = None, create: bool = False):

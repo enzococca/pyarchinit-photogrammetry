@@ -27,7 +27,7 @@ OTHER_PRODUCTS = {"depth_maps": "Mappe di profondità", "coverage": "Copertura d
                   "dem_precision": "Precisione del DEM (sigma Z)", "slope": "Pendenza", "aspect": "Esposizione",
                   "svf": "Sky-view factor", "openness_pos": "Openness positiva", "openness_neg": "Openness negativa",
                   "slrm": "Rilievo locale (SLRM)", "msrm": "Rilievo multiscala (MSRM)",
-                  "multi_hillshade": "Ombreggiatura da 16 direzioni", "ms:reflectance": "Ortofoto di riflettanza",
+                  "multi_hillshade": "Ombreggiatura da più direzioni", "ms:reflectance": "Ortofoto di riflettanza",
                   "ms:thermal": "Ortofoto termica", "ms:thermal_anomaly": "Anomalie termiche",
                   "normal_map": "Mappa delle normali", "tin": "TIN"}
 
@@ -371,7 +371,7 @@ class WorkspaceTree(QTreeWidget):
                                    ("svf", "Sky-view factor", "SVF"), ("openness_pos", "Openness positiva", "gradi"),
                                    ("openness_neg", "Openness negativa", "gradi"),
                                    ("slrm", "Rilievo locale (SLRM)", "cm"), ("msrm", "Rilievo multiscala (MSRM)", "cm"),
-                                   ("multi_hillshade", "Ombreggiatura da 16 direzioni", "0-1")):
+                                   ("multi_hillshade", "Ombreggiatura da più direzioni", "0-1")):
                 path = ch.product_path(key)
                 if path is not None and path.exists():
                     it = QTreeWidgetItem([tr(text)])

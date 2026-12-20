@@ -2203,7 +2203,8 @@ spiegati in [Disegno pietra per pietra](gui/drawing.md#disegno-pietra-per-pietra
 sky-view factor (1 - seno medio dell'angolo dell'orizzonte), `openness_pos` / `openness_neg`
 (angolo zenitale medio dell'orizzonte, gradi), `slrm` (DEM meno la sua media sul raggio, metri),
 `msrm` (rilievo multiscala: differenza media dei livelli passa-basso di raggio `k ** scaling` da
-`min_size` a `max_size`), `multi_hillshade` (0-1); raggio predefinito circa 20 celle.
+`min_size` a `max_size`), `multi_hillshade` (quattro luci pesate secondo l'esposizione, 0-1,
+terreno piano 0.5; `directions` non vale); raggio predefinito circa 20 celle.
 
 ## Diagnostica dell'allineamento, calibrazione, marker
 

@@ -44,13 +44,15 @@ def error_text(exc: Exception) -> str:
 
 class BackgroundCheck(QObject):
     """A check that runs in a background thread, one at a time. ``finished(result, error, manual)`` is delivered in the
-    GUI thread: the checker lives there, so the connection to its receivers is queued."""
+    GUI thread: the checker lives there, so the connection to its receivers is queued. ``parent``, the window, keeps it but
+    is not its Qt parent: the window closed while the thread is in ``emit`` would delete it there, and the program
+    crashes (see :class:`.look_view._LookRelay`)."""
 
     finished = Signal(object, object, bool)
     thread_name = "ppg-check"
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__()
         self.running = False
         self.finished.connect(self._done)
 
@@ -67,9 +69,9 @@ class BackgroundCheck(QObject):
             except Exception as exc:  # a failed check must never break the interface
                 error = exc
             try:
-                self.finished.emit(result, error, manual)
-            except RuntimeError:  # the checker is gone - its window was closed - while the check went on
-                log.debug("%s: the window was closed before the check ended", self.thread_name)
+                self.finished.emit(result, error, manual)  # held by this thread; a window closed meanwhile does not hear it
+            except RuntimeError:  # the program is closing
+                log.debug("%s: the program was closed before the check ended", self.thread_name)
 
         threading.Thread(target=work, name=self.thread_name, daemon=True).start()
         return True

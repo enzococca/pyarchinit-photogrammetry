@@ -15,8 +15,11 @@ a single hillshade hide.
 * ``msrm`` - multi-scale relief model (Orengo and Petrie 2018): the mean difference between
   successive low-pass filtered DEMs whose radii grow as ``k ** scaling``, for features from
   ``min_size`` to ``max_size`` metres, in metres: features of all those sizes at once.
-* ``multi_hillshade`` - mean of the hillshades lit from ``directions`` azimuths (altitude 45°),
-  0 to 1: no direction hides a feature parallel to the light.
+* ``multi_hillshade`` - four hillshades lit from the south-west, west, north-west and north
+  (:data:`LIGHTS`, altitude 30°), each weighed by the square of the sine of the angle between its
+  light and the fall of the ground (Mark 1992): the light that grazes a slope counts most, so no
+  feature hides by running along the light. 0 to 1, level ground 0.5. (The plain mean of lights all
+  round is ``sin(altitude) cos(slope)``: the directions cancel out and gentle ground is all of one tone.)
 
 The DEM is processed by tiles of ``tile`` cells with the margin the method needs (the result is
 the same as on the whole DEM), several at a time, and written as a float32 GeoTIFF with the
@@ -24,6 +27,7 @@ georeference of the DEM (no data where the DEM has none).
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 import threading
@@ -34,8 +38,10 @@ import numpy as np
 
 from ..core.progress import Progress, as_progress
 from ..engine.dem import NODATA
+from ..io.files import replace_file
 
 METHODS = ("svf", "openness_pos", "openness_neg", "slrm", "msrm", "multi_hillshade")
+LIGHTS = (225.0, 270.0, 315.0, 360.0)  # azimuths of the multidirectional hillshade; their weights sum to 2
 MAX_RADIUS_CELLS = 400  # a horizon searched farther takes minutes even on a small DEM
 
 
@@ -133,6 +139,13 @@ def _hillshade(z: np.ndarray, resolution: float, azimuth: float, altitude: float
     return np.clip(np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect), 0, 1)
 
 
+def multidirectional_hillshade(z: np.ndarray, resolution: float, altitude: float = 30.0) -> np.ndarray:
+    """The hillshades of :data:`LIGHTS` weighed by the aspect (Mark 1992), 0 to 1."""
+    gy, gx = np.gradient(z, resolution, resolution)
+    aspect = np.arctan2(gy, -gx)
+    return sum(np.sin(np.radians(90.0 - a) - aspect) ** 2 / 2 * _hillshade(z, resolution, a, altitude) for a in LIGHTS)
+
+
 def compute(z: np.ndarray, resolution: float, method: str, radius: float | None = None, directions: int = 16,
             min_size: float | None = None, max_size: float | None = None, scaling: float = 2.0) -> np.ndarray:
     """The visualisation ``method`` of a DEM array (NaN = no data); see the module docstring."""
@@ -152,7 +165,7 @@ def compute(z: np.ndarray, resolution: float, method: str, radius: float | None 
         radii = msrm_radii(resolution, *_msrm_sizes(resolution, radius, min_size, max_size), scaling)
         out = (mean_filter(z, radii[0]) - mean_filter(z, radii[-1])) / (len(radii) - 1)
     else:
-        out = _mean_of(_hillshade(z, resolution, a) for a in np.arange(directions) * 360.0 / directions)
+        out = multidirectional_hillshade(z, resolution)
     return np.where(valid, out, np.nan)
 
 
@@ -210,19 +223,31 @@ def build_relief(dem_path: str | os.PathLike, out_path: str | os.PathLike, metho
             out = compute(z, res, method, radius, directions, min_size, max_size, scaling)
             return t, out[r - r0:r - r0 + h, c - c0:c - c0 + w]
 
-        with rasterio.open(out_path, "w", **profile) as dst, \
-                ThreadPoolExecutor(max(1, workers or min(8, os.cpu_count() or 1))) as ex:
-            for i, ((c, r, w, h), out) in enumerate(ex.map(work, tiles)):
-                progress.check()
-                if out is None:
-                    block = np.full((h, w), NODATA, np.float32)
-                else:
-                    block = np.where(np.isfinite(out), out, NODATA).astype(np.float32)
-                    v = out[np.isfinite(out)]
-                    if v.size:
-                        sample.append(v[::max(1, v.size // 20000)])
-                dst.write(block, 1, window=Window(c, r, w, h))
-                progress((i + 1) / len(tiles), f"Relief ({method}): tile {i + 1}/{len(tiles)}")
+        # beside the map and then in its place: one stopped half-way never passes for a whole one, nor takes the old one away
+        part = out_path.with_name(f"{out_path.stem}.part{out_path.suffix}")
+        try:
+            with rasterio.open(part, "w", **profile) as dst, \
+                    ThreadPoolExecutor(max(1, workers or min(8, os.cpu_count() or 1))) as ex:
+                for i, ((c, r, w, h), out) in enumerate(ex.map(work, tiles)):
+                    progress.check()
+                    if out is None:
+                        block = np.full((h, w), NODATA, np.float32)
+                    else:
+                        block = np.where(np.isfinite(out), out, NODATA).astype(np.float32)
+                        v = out[np.isfinite(out)]
+                        if v.size:
+                            sample.append(v[::max(1, v.size // 20000)])
+                    dst.write(block, 1, window=Window(c, r, w, h))
+                    progress((i + 1) / len(tiles), f"Relief ({method}): tile {i + 1}/{len(tiles)}")
+            replace_file(part, out_path)  # in one move, also under a program reading the map (RustGIS, QGIS)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
+        for beside in (".aux.xml", ".ovr"):  # of the old map: its statistics would set the colours of this one
+            try:
+                Path(f"{out_path}{beside}").unlink(missing_ok=True)
+            except OSError as exc:  # Windows, held open: the map is made all the same
+                logging.getLogger("pyarchinit_photogrammetry").warning("%s%s not deleted: %s", out_path.name, beside, exc)
     values = np.concatenate(sample) if sample else np.zeros(1)
     lo, hi = (float(x) for x in np.percentile(values, [2, 98]))
     return {"path": out_path, "method": method, "radius_m": radius, "directions": int(directions),

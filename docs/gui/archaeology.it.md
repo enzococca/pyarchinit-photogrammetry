@@ -283,7 +283,7 @@ diversi diventano confrontabili. Serve colour-science (in `[gui]`, `[all]` o `[m
 | **Openness positiva e negativa** | creste e muri, fossati e buche |
 | **Rilievo locale** | il DEM meno la sua media attorno: rosso sopra, blu sotto |
 | **Rilievo multiscala** (MSRM) | le forme da poche celle al diametro di ricerca insieme |
-| **Ombreggiatura da più direzioni** | un'ombreggiatura illuminata da 16 direzioni |
+| **Ombreggiatura da più direzioni** | quattro luci, da sud-ovest a nord, ognuna pesata secondo la direzione in cui scende il terreno: nessun muro si nasconde perché parallelo alla luce; il terreno piano è un grigio medio |
 
 La finestra propone un raggio di ricerca di circa 20 celle; il raster si vede subito (grigio stirato su tutto il raster,
 il terreno piano a metà per l'openness), resta nell'area di lavoro e il valore sotto il cursore è nella barra in basso.

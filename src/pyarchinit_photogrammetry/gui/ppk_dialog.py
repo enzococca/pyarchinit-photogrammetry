@@ -350,7 +350,7 @@ class PpkDialog(QDialog):
         self._aside.done.connect(self._aside_done)
         self._refused = False  # the error under the form is what *Avvia* said: kept through a background read
         opened = opening_kind(self.mrk)
-        self._relay = _ReadRelay(self)
+        self._relay = _ReadRelay()  # no parent: see look_view._LookRelay
         self._relay.read.connect(self._read_done)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
