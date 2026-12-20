@@ -91,6 +91,7 @@ def test_qgis_project(chunk, tmp_path):
     out = qfield.export_package(chunk, tmp_path / "q3", resolution=0.02)
     text = out["project"].read_text(encoding="utf-8")
     assert "./rilievo.gpkg" in text and "./ortofoto.tif" in text and "ValueMap" in text
+    assert "saveUser" not in text and str(tmp_path) not in text  # neither who works on it nor where
 
 
 def test_window_round_trip(chunk, tmp_path, monkeypatch):

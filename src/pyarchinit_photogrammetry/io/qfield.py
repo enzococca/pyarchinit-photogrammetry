@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 import uuid
@@ -257,6 +258,10 @@ def _write_project(folder: Path, name: str, crs: str | None, rasters: list[dict]
     line = next((ln for ln in r.stdout.splitlines() if ln.startswith("PPG_QGIS_REPORT ")), None)
     if line is None or not json.loads(line.split(" ", 1)[1]).get("written"):
         raise RuntimeError("the QField project was not written:\n" + (r.stderr or r.stdout)[-1500:])
+    # QGIS writes the login and the full name of who saves: not in a package given to others
+    head, mark, rest = project.read_bytes().partition(b"<qgis ")
+    tag, end, body = rest.partition(b">")
+    project.write_bytes(head + mark + re.sub(rb'saveUser(Full)?="[^"]*"\s*', b"", tag) + end + body)
     return project
 
 

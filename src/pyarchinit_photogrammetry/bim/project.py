@@ -244,7 +244,8 @@ class Report:
 
     def write_json(self, path=None) -> Path:
         path = Path(path) if path else Path(str(self.path) + ".json")
-        path.write_text(json.dumps(self.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        data = {**self.as_dict(), "path": Path(self.path).name if self.path else None}  # it goes with the IFC
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         return path
 
     def text(self, language: str = "it") -> str:

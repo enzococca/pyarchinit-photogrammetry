@@ -1040,10 +1040,12 @@ def _point_count(path) -> int | None:
 
 
 def _relative(path: Path, chunk) -> str:
+    """``path`` from the folder of the project, or its name alone when it is elsewhere: a folder holds the name of who
+    works on it."""
     try:
         return str(Path(path).resolve().relative_to(chunk.document.path.parent.resolve()))
     except (ValueError, AttributeError, OSError):
-        return Path(path).name
+        return str(path).replace("\\", "/").rstrip("/").rpartition("/")[2]  # a path of Windows too, on any system
 
 
 def _file_rows(w: Words, chunk, path: Path) -> list[tuple[str, str]]:

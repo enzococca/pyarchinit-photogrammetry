@@ -244,13 +244,15 @@ def export_cameras(chunk, path, fmt: str = "colmap") -> Path:
         return path
     if fmt in ("csv", "xlsx"):
         _, rot, _ = geometry.decompose_similarity(chunk.transform)
+        from .report_content import _relative
+
         header = ["label", "x", "y", "z", "omega", "phi", "kappa", "sensor", "path"]
         rows = []
         for cam in chunk.aligned_cameras:
             c = chunk.to_world(cam.center)
             o, p, k = opk_from_rotation(rot @ cam.transform[:3, :3])
             rows.append([cam.label, *(round(float(v), 4) for v in c), round(o, 5), round(p, 5), round(k, 5),
-                         chunk.sensor(cam).label, cam.path])
+                         chunk.sensor(cam).label, _relative(cam.path, chunk)])
         if fmt == "xlsx":
             from .tables import Sheet, write_xlsx
 
