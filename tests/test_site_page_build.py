@@ -249,9 +249,9 @@ def test_default_pictures_of_the_cards(doc, tmp_path):
     folder, _ = _build(doc, tmp_path / "s", page=_page())
     plan, section = folder / "page" / "card-plan.jpg", folder / "page" / "card-sections.jpg"
     assert _near(_centre(plan), (40, 160, 60)) and _near(_centre(section), (200, 60, 40))
-    with Image.open(plan) as im:  # the empty part takes the colour of the page, not black
-        assert max(im.size) <= site_page.SIDES["card"] and min(im.convert("RGB").getpixel((5, im.height // 2))) > 200
-    assert sorted(p.name for p in (folder / "page").glob("card-*")) == ["card-plan.jpg", "card-sections.jpg"]
+    with Image.open(plan) as im:  # without the empty sixth
+        assert im.size == (500, 400)
+    assert sorted(p.name for p in (folder / "page").glob("card-*")) == ["card-3d.jpg", "card-plan.jpg", "card-sections.jpg"]
     assert sorted(p.name for p in Path(doc.path).parent.rglob("*")) == files  # nothing made in the project
 
 
@@ -854,3 +854,108 @@ def test_the_survey_of_a_dem_with_empty_edges(tmp_path):
     chunk = manifest["chunks"][0]
     assert chunk["extent"] == pytest.approx([1000, 4970, 1040, 5000], abs=0.01)
     assert chunk["survey"] == pytest.approx([1020, 4985, 1026, 4990], abs=0.1)
+
+
+def test_the_plan_opens_on_the_orthophoto_without_stray_patches(tmp_path):
+    """An orthophoto of 8 x 8 m with a scrap 50 m away, in a DEM that goes far beyond it: the survey is the orthophoto,
+    and so is the picture of its card; without an orthophoto, the DEM without its scraps. A second trench is kept."""
+    import pyarchinit_photogrammetry as ppg
+    from pyarchinit_photogrammetry.engine.dem import write_geotiff
+
+    d = ppg.Document()
+    ch = d.add_chunk("Saggio")
+    ch.crs = "EPSG:32633"
+    d.save(tmp_path / "progetto" / "scavo.ppg")
+    ch.data_dir.mkdir(parents=True, exist_ok=True)
+    rgba = np.zeros((4, 600, 600), np.uint8)
+    rgba[0] = 180
+    for rows, cols in ((slice(100, 180), slice(100, 180)), (slice(590, 595), slice(590, 595))):
+        rgba[3, rows, cols] = 255
+    ch._set_product("orthomosaic", write_geotiff(ch.data_dir / "o.tif", rgba, (1000.0, 5060.0), 0.1, ch.crs))
+    dem = np.full((1, 600, 600), -9999.0, np.float32)
+    for rows, cols in ((slice(50, 350), slice(50, 350)), (slice(400, 440), slice(400, 440)), (0, 0), (599, 599)):
+        dem[0, rows, cols] = 12.0
+    ch._set_product("dem", write_geotiff(ch.data_dir / "d.tif", dem, (1000.0, 5060.0), 0.1, ch.crs, nodata=-9999.0))
+    for n, (products, expected) in enumerate(((("orthomosaic", "dem"), [1010, 5042, 1018, 5050]),
+                                              (("dem",), [1005, 5016, 1044, 5055]))):
+        folder, manifest = _build(d, tmp_path / f"s{n}", products=products, frame="crs", page=_page())
+        assert manifest["chunks"][0]["survey"] == pytest.approx(expected, abs=0.11), products
+        with Image.open(folder / "page" / "card-plan.jpg") as im:
+            wide, high = expected[2] - expected[0], expected[3] - expected[1]
+            assert im.width / im.height == pytest.approx(wide / high, rel=0.03)
+            if "orthomosaic" not in products:  # an empty part takes the colour of the page, not black
+                assert min(im.convert("RGB").getpixel((im.width - 9, 9))) > 200
+
+
+def _colours(path) -> dict:
+    """Where the red, blue and green pixels of a picture are: ``{colour: (share, mean row)}``."""
+    with Image.open(path) as im:
+        a = np.asarray(im.convert("RGB"), int)
+    out = {}
+    for name, colour in (("red", (200, 40, 40)), ("blue", (40, 90, 200)), ("green", (40, 160, 60))):
+        here = np.abs(a - colour).max(2) < 45
+        out[name] = (float(here.mean()), float(np.nonzero(here)[0].mean()) if here.any() else None)
+    return out
+
+
+def test_the_view_drawn_for_a_card(tmp_path):
+    """The glTF files of a site drawn without a window: a texture the right way up, colours given at the points, the
+    points of a cloud, a thing without colours; far crumbs do not make it small; nothing to draw is None."""
+    import io
+
+    from pyarchinit_photogrammetry.io import site_cloud, site_view, web
+
+    def y_up(xyz):
+        xyz = np.asarray(xyz, float)
+        return np.column_stack([xyz[:, 0], xyz[:, 2], -xyz[:, 1]])
+
+    image = np.zeros((64, 64, 3), np.uint8)
+    image[:32], image[32:] = (200, 40, 40), (40, 90, 200)  # red above, blue below
+    jpeg = io.BytesIO()
+    Image.fromarray(image).save(jpeg, "JPEG", quality=95)
+    # a wall that faces the camera (it looks from the south-east), red in its upper half, on a green ground
+    wall = {"position": y_up([(-2, -2, 0), (2, 2, 0), (2, 2, 4), (-2, -2, 4)]), "index": np.array([0, 1, 2, 0, 2, 3]),
+            "uv": np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float), "image": jpeg.getvalue()}
+    ground = {"position": y_up([(-4, -4, 0), (4, -4, 0), (4, 4, 0), (-4, 4, 0)]), "index": np.array([0, 1, 2, 0, 2, 3]),
+              "colour": np.full((4, 3), (40, 160, 60.0))}
+    crumb = {"position": y_up([(300, 300, 0), (300.1, 300, 0), (300, 300.1, 0)]), "index": np.arange(3),
+             "colour": np.full((3, 3), 90.0)}
+    (tmp_path / "t.glb").write_bytes(web._glb([wall, ground, crumb]))
+    (tmp_path / "tileset.json").write_text(json.dumps({"root": {"refine": "REPLACE", "content": {"uri": "t.glb"}}}))
+    out = site_view.draw(tmp_path, [{"type": "tiles", "url": "tileset.json"}], tmp_path / "model.png", "#fbfaf7")
+    seen = _colours(out)
+    assert Image.open(out).size == site_view.SIZE
+    assert all(share > 0.02 for share, _row in seen.values()), seen
+    assert seen["red"][1] < seen["blue"][1] < site_view.SIZE[1], seen
+
+    rng = np.random.default_rng(0)
+    points = np.column_stack([rng.random((20000, 2)) * 6, np.zeros(20000)])
+    site_cloud.write_cloud_tiles(tmp_path / "cloud", points, np.full((20000, 3), (40, 90, 200), np.uint8))
+    out = site_view.draw(tmp_path, [{"type": "points", "url": "cloud/tileset.json"}], tmp_path / "cloud.png", "#fbfaf7")
+    assert _colours(out)["blue"][0] > 0.3
+    assert site_view.draw(tmp_path, [], tmp_path / "x.png", "#fbfaf7") is None
+
+
+def test_the_card_of_the_3d_has_the_model(doc, tmp_path, monkeypatch):
+    """The model is written after the page: its card has a view of it all the same, and each note of the page is said
+    once. A view that cannot be drawn leaves the card without, never the site."""
+    from test_site_sharp import _model
+
+    from pyarchinit_photogrammetry.io import site_view
+
+    ch = _model(tmp_path / "m", "generic")[0]
+    page = _page(cards={"plan": "persa.jpg"})
+    folder, manifest = _build(ch.document, tmp_path / "s", products=("model",), page=page)
+    with Image.open(folder / "page" / "card-3d.jpg") as im:
+        a = np.asarray(im.convert("RGB"), float)
+    centre = a[a.shape[0] // 3:-a.shape[0] // 3, a.shape[1] // 3:-a.shape[1] // 3]
+    assert centre.std((0, 1)).min() > 15  # the stones of the texture, not a plain block
+    assert 'src="page/card-3d.jpg"' in (folder / "index.html").read_text(encoding="utf-8")
+
+    def broken(*_a):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(site_view, "draw", broken)
+    folder, manifest = _build(doc, tmp_path / "b", page=_page(cards={"sections": "persa.jpg"}))
+    assert not list((folder / "page").glob("card-3d.*"))
+    assert sum("persa.jpg" in n for n in manifest["build"]["notes"]) == 1

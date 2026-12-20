@@ -6,7 +6,7 @@
       index.html          the viewer (with a page that presents the site, :mod:`.site_page`, that page: the
                           viewer is map.html then, and en.html or it.html and page/ are there too)
       site.json           the manifest: title, languages, frame, the chunks with their extent, what
-                          their rasters cover (``survey``) and layers
+                          their orthophoto, or else the DEM, covers (``survey``) and layers
       app/                the viewer: plain ES modules, OpenLayers, three.js, 3DTilesRendererJS; no CDN, no build
       data/               (data/1/, data/2/... with several chunks)
         ortho.tif         the orthophoto, Cloud Optimized GeoTIFF, WebP with its alpha
@@ -571,20 +571,37 @@ def _raster_info(path: Path) -> dict:
                 "wkt": src.crs.to_wkt() if src.crs else None}
 
 
+LEAST_PATCH = 0.01  # of the largest: a smaller patch of a raster is a stray one
+
+
+def _bulk(mask: np.ndarray) -> tuple[int, int, int, int] | None:
+    """``(first row, last row + 1, first column, last column + 1)`` of what ``mask`` covers without its empty edges and
+    the stray patches (each smaller than :data:`LEAST_PATCH` of the largest one); None when it is empty."""
+    from scipy import ndimage
+
+    patches, count = ndimage.label(mask, np.ones((3, 3)))
+    if not count:
+        return None
+    sizes = np.bincount(patches.ravel(), minlength=count + 1)[1:]
+    kept = [box for box, n in zip(ndimage.find_objects(patches), sizes) if n >= LEAST_PATCH * sizes.max()]
+    return (min(r.start for r, _c in kept), max(r.stop for r, _c in kept),
+            min(c.start for _r, c in kept), max(c.stop for _r, c in kept))
+
+
 def _covered(path: Path) -> tuple[float, float, float, float] | None:
-    """The bounds of what the raster ``path`` shows (its mask, read reduced to about 1024 cells a side): its empty
-    edges left out; None when it is empty."""
+    """The bounds of what the raster ``path`` shows (:func:`_bulk` of its mask, read reduced to about 1024 cells a
+    side); None when it is empty."""
     import rasterio
 
     with rasterio.open(path) as src:
         shrink = max(1.0, max(src.width, src.height) / 1024)
         mask = src.dataset_mask(out_shape=(max(1, round(src.height / shrink)), max(1, round(src.width / shrink)))) > 0
         left, bottom, right, top = src.bounds
-    rows, cols = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
-    if not len(rows):
+    bulk = _bulk(mask)
+    if bulk is None:
         return None
     dx, dy = (right - left) / mask.shape[1], (top - bottom) / mask.shape[0]
-    return (left + cols[0] * dx, top - (rows[-1] + 1) * dy, left + (cols[-1] + 1) * dx, top - rows[0] * dy)
+    return left + bulk[2] * dx, top - bulk[1] * dy, left + bulk[3] * dx, top - bulk[0] * dy
 
 
 def _vrt(dst: Path, info: dict, bands: list[tuple], dtype: str, shift: _Shift, keep_crs: bool,
@@ -821,7 +838,7 @@ def _page_roots(document, roots: list[str]) -> list[str]:
 def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict], entries: list[dict],
                 roots: list[str]) -> list[str]:
     """The page that presents the site (:func:`.site_page.write_page`) in ``folder``, from the ``entries`` of the
-    chunks of ``plan`` while the model and the cloud are still to write; ``facts``: title, languages, licence. The
+    chunks of ``plan``, also while the model and the cloud are still to write; ``facts``: title, languages, licence. The
     chunks carry their ``key`` here and only here (``site.json`` never does), none for a chunk of another project:
     its key says nothing in this one; their date too, when the site is not by date. The pictures no one
     chose are made in a temporary folder. Return the notes."""
@@ -830,11 +847,13 @@ def _write_page(document, folder: Path, page: dict, facts: dict, plan: list[dict
     chunks = []
     for item, entry in zip(plan, entries):
         ch = item["chunk"]
-        later = [{"id": k, "type": t} for k, t in (("model", "tiles"), ("cloud", "points")) if item[k] is not None]
+        layers = entry["layers"] if isinstance(entry["layers"], list) else list(entry["layers"].values())
+        later = [{"id": k, "type": t} for k, t in (("model", "tiles"), ("cloud", "points"))
+                 if item[k] is not None and not any(x["id"] == k for x in layers)]
         chunks.append({**{k: entry[k] for k in ("label", "sections") if k in entry},
                        "date": entry.get("date") or chunk_date(ch),
                        "key": str(ch.key) if getattr(ch, "document", None) is document else "",
-                       "layers": list(entry["layers"].values()) + later})
+                       "layers": layers + later})
     facts = {**facts, "chunks": chunks}
     with tempfile.TemporaryDirectory(prefix=WORK, dir=folder) as tmp:
         return site_page.write_page(folder, page, facts, site_page.image_folder(document),
@@ -1409,7 +1428,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         data = folder / rel
         data.mkdir(parents=True, exist_ok=True)
         item["rel"], item["data"] = rel, data
-        layers, boxes, survey = {}, [], []
+        layers, boxes, survey = {}, [], None
         records = None
         # the volumes thinned and packed first: one left out (thinning, size) has no record and no match
         volumes = site_volumes.prepare(ch, item["volumes"], shift, frame, scrub, notes) if item["volumes"] else None
@@ -1434,7 +1453,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 vrt = _vrt(tmp / "ortho.vrt", info, bands, "Byte", shift, frame == "crs", step=step)
                 out = export_cog(vrt, data / "ortho.tif", "webp", quality)
                 layers["ortho"] = _image_layer("ortho", f"{rel}/ortho.tif", out, True)
-                survey.append(_covered(out))
+                survey = _covered(out)
                 boxes.append(_raster_info(out)["bounds"])
             if item["dem"] is not None:
                 sub(0.4, f"{ch.label}: DEM")
@@ -1454,7 +1473,7 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                     lo, hi = item["heights"]
                     layer["range"] = [round(lo - shift.dz, 3), round(hi - shift.dz, 3)]
                 layers["dem"] = layer
-                survey.append(_covered(out))
+                survey = survey or _covered(out)  # a DEM often goes far beyond the orthophoto, which is what one sees
                 boxes.append(_raster_info(out)["bounds"])
             if extra.get(id(ch)):
                 sub(0.7, f"{ch.label}: rasters")
@@ -1559,8 +1578,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         label = _lookup(labels, ch)
         entry = {"id": str(n + 1), "label": scrub(str(label if label else ch.label)), "layers": layers,
                  "boxes": boxes}
-        if _union(survey) is not None:  # what the plan opens on; its bounds may be far larger (a drawing, empty edges)
-            entry["survey"] = [round(v, DECIMALS) for v in _union(survey)]
+        if survey is not None:  # what the plan opens on; its bounds may be far larger (a drawing, empty edges)
+            entry["survey"] = [round(v, DECIMALS) for v in survey]
         if when.get(id(ch)):
             entry["date"] = when[id(ch)]
         if section_list:
@@ -1590,7 +1609,9 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         facts = {"title": _scrub(str(name), roots), "languages": languages}
         if paradata_build is not None:
             paradata_build.manifest(facts)  # the licence
-        notes += _write_page(document, folder, page, facts, plan, entries, roots)
+        page_notes = _write_page(document, folder, page, facts, plan, entries, roots)
+        before_page = len(notes)
+        notes += page_notes
     # then the model and the cloud, in what the budget leaves them
     viewer = _viewer_size()
     fixed = _size(folder) + viewer
@@ -1732,6 +1753,11 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         entry_keys = ["id", "label", "date", "extent", "survey", "layers", "sections", "plugins", "records", "paradata",
                       "media"]
         entries[n] = {k: entry[k] for k in entry_keys if k in entry}
+
+    if page is not None and any(item["model"] is not None or item["cloud"] is not None for item in plan):
+        # again, now that there is a model or a cloud to take the picture of its card from
+        notes[before_page:before_page + len(page_notes)] = _write_page(document, folder, page, facts, plan, entries,
+                                                                       roots)
 
     from .. import __version__
 

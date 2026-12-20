@@ -500,18 +500,27 @@ def _surveys(page: dict, manifest: dict, notes: list[str], roots: list[str]) -> 
 
 # ---------------------------------------------------------------------------------------------- the default pictures
 def _reduced(raster: Path, out: Path, paper: str) -> Path:
-    """The orthophoto ``raster`` of a site as a picture of a card, its empty parts in the colour ``paper``."""
+    """The orthophoto ``raster`` of a site as a picture of a card, its empty parts in the colour ``paper``; the empty
+    edges and the stray patches left out (:func:`.site._bulk`), or a small survey in a large raster would be a spot."""
     import numpy as np
     import rasterio
     from PIL import Image
     from rasterio.enums import Resampling
+    from rasterio.windows import Window
+
+    from .site import _bulk
 
     with rasterio.open(raster) as src:
-        scale = min(1.0, SIDES["card"] / max(src.width, src.height))
-        shape = max(1, round(src.height * scale)), max(1, round(src.width * scale))
-        rgb = src.read([1, 2, 3], out_shape=(3, *shape), resampling=Resampling.average)
-        alpha = src.read(4, out_shape=shape, resampling=Resampling.average) if src.count >= 4 \
-            else src.dataset_mask(out_shape=shape)
+        shrink = max(1.0, max(src.width, src.height) / 1024)
+        small = max(1, round(src.height / shrink)), max(1, round(src.width / shrink))
+        r0, r1, c0, c1 = _bulk(src.dataset_mask(out_shape=small) > 0) or (0, small[0], 0, small[1])
+        dy, dx = src.height / small[0], src.width / small[1]
+        window = Window(c0 * dx, r0 * dy, (c1 - c0) * dx, (r1 - r0) * dy)
+        scale = min(1.0, SIDES["card"] / max(window.width, window.height))
+        shape = max(1, round(window.height * scale)), max(1, round(window.width * scale))
+        rgb = src.read([1, 2, 3], window=window, out_shape=(3, *shape), resampling=Resampling.average)
+        alpha = src.read(4, window=window, out_shape=shape, resampling=Resampling.average) if src.count >= 4 \
+            else src.dataset_mask(window=window, out_shape=shape)
     picture = Image.new("RGB", shape[::-1], paper)
     picture.paste(Image.fromarray(np.moveaxis(rgb, 0, -1)), mask=Image.fromarray(alpha))
     picture.save(out)
@@ -520,26 +529,47 @@ def _reduced(raster: Path, out: Path, paper: str) -> Path:
 
 def default_pictures(site: Path, page: dict, manifest: dict, where: Path) -> dict[str, Path]:
     """``{section: picture}`` made in the folder ``where`` for the cards ``page`` has no picture for, from what is in
-    the site ``site`` already: the orthophoto for the map, the first elevation or section with an image for the
-    sections, of the latest survey: by the date the page shows (:func:`shown_date`), else by that of the chunk, which is
+    the site ``site`` already: the orthophoto, else the shaded relief, for the map; the first elevation or section with
+    an image for the sections; a view of the model, else of the cloud, else of the volumes for the 3D, and of the model
+    with the looks for the reconstructions (:func:`.site_view.draw`); of the latest survey: by the date the page shows (:func:`shown_date`), else by that of the chunk, which is
     then for this alone. The chunks of ``manifest`` carry their ``key`` and their ``date``, as in :func:`write_page`.
-    None for the 3D and the reconstructions: no file shows them."""
+    None for what the site does not have yet (the model is written last) or cannot be drawn."""
+    from . import site_view
+
     page, out = normalise(page), {}
     found: dict[str, str] = {}
+    scenes: dict[str, list[dict]] = {}
 
     def when(chunk: dict) -> str:
         return shown_date(page["surveys"].get(str(chunk.get("key", "")), {}), chunk.get("date")) or \
             str(chunk.get("date") or "")
 
     for chunk in sorted(manifest.get("chunks") or [], key=when, reverse=True):
-        rasters = [("plan", x.get("url")) for x in chunk.get("layers") or [] if x.get("id") == "ortho"]
+        layers = {x.get("id"): x for x in chunk.get("layers") or [] if x.get("url")}
+        rasters = [("plan", layers[k]["url"]) for k in ("ortho", "hillshade") if k in layers]
         rasters += [("sections", (x.get("ortho") or {}).get("url")) for x in chunk.get("sections") or []]
         for section, url in rasters:
             if url:
                 found.setdefault(section, url)
+        solid = next((layers[k] for k in ("model", "cloud", "volumes") if k in layers), None)
+        if solid is not None:
+            scenes.setdefault("3d", [solid])
+        if "looks" in layers:
+            scenes.setdefault("looks", [layers[k] for k in ("model", "looks") if k in layers])
+    paper = _COLOURS[page["theme"]]["paper"]
     for section, url in found.items():
         if not page["cards"].get(section):
-            out[section] = _reduced(site / url, where / f"{section}.png", _COLOURS[page["theme"]]["paper"])
+            out[section] = _reduced(site / url, where / f"{section}.png", paper)
+    for section, layers in scenes.items():
+        if page["cards"].get(section):
+            continue
+        try:
+            picture = site_view.draw(site, layers, where / f"{section}.png", paper)
+        except Exception as exc:  # noqa: BLE001 - a card without its picture never takes the site down
+            log.warning("no picture for the card %s: %s", section, exc)
+            continue
+        if picture is not None:
+            out[section] = picture
     return out
 
 

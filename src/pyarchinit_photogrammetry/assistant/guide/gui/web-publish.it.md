@@ -204,8 +204,9 @@ essere salvato.
   figura larga. Se mostra una ricostruzione, spunta **È un'ipotesi ricostruttiva**: la pagina scrive sotto l'immagine
   che non è lo stato attuale.
 - **Le figure di Esplora.** Senza una tua, la mappa prende l'ortofoto e i prospetti prendono il primo prospetto o la
-  prima sezione, dal rilievo più recente: quello con la data più recente sulla pagina. Il modello 3D e le ipotesi
-  ricostruttive restano senza figura finché non ne dai una. Nell'anteprima, le figure prese dal rilievo compaiono solo
+  prima sezione, dal rilievo più recente: quello con la data più recente sulla pagina. Il 3D prende una veduta
+  del modello, altrimenti della nuvola di punti o dei volumi, e le ipotesi ricostruttive una veduta di queste sul
+  modello, disegnate dal programma da sud-est: danne una tua per un altro lato. Nell'anteprima, le figure prese dal rilievo compaiono solo
   dopo che il sito è stato costruito una volta.
 - **Usa la vista 3D** prende quello che la vista 3D mostra in quel momento. Prima di aprire la finestra apri la scheda
   **Modello** e gira il modello come lo vuoi. Le camere, i marker, le barre di scala e la regione restano fuori dalla
@@ -588,9 +589,10 @@ delle schede. Perché un muro, un tetto o una scala si possano nascondere da sol
 
 ## Opacità e stile dei livelli nella pagina
 
-La pianta si apre su quello che mostrano l'ortofoto e il DEM, senza i loro bordi vuoti, e **Tutto il rilievo** torna lì
-(per le date mostrate): un disegno o una US molto più grandi del rilievo non lo rimpiccioliscono, e si raggiungono
-allontanando la vista. Un sito costruito prima della 2.5.3 si apre su tutto finché non viene ricostruito.
+La pianta si apre su quello che mostra l'ortofoto - il DEM, dove l'ortofoto non c'è - senza i suoi bordi vuoti e i
+frammenti isolati lontani dal resto (ciascuno sotto un centesimo del più grande), e **Tutto il rilievo** torna lì (per le
+date mostrate): un disegno o una US molto più grandi del rilievo non lo rimpiccioliscono, e si raggiungono allontanando la
+vista. Un sito costruito con una versione precedente lo prende quando viene ricostruito.
 
 Ogni livello della pianta - l'ortofoto, il rilievo ombreggiato, gli altri raster, le unità stratigrafiche, le tracce
 delle sezioni, i disegni e ciascuno dei loro gruppi (*Pietre*, *Curve di livello*...) - ha un piccolo pulsante **⚙** in

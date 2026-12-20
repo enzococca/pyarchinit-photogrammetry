@@ -195,8 +195,9 @@ camera) and keeps it beside the project; your file is not touched. A project nev
   If it shows a reconstruction, tick **It is a reconstruction hypothesis**: the page writes under the image that it is
   not the present state.
 - **The pictures of Explore.** Without one of yours, the map takes the orthophoto and the elevations take the first
-  elevation or section, from the latest survey: the one with the latest date on the page. The 3D model and the
-  reconstructions have no picture until you give them one. In the preview, the pictures taken from the survey appear
+  elevation or section, from the latest survey: the one with the latest date on the page. The 3D takes a view of the
+  model, else of the point cloud or of the volumes, and the reconstructions a view of them on the model, both drawn by
+  the program from the south-east: give your own for another side. In the preview, the pictures taken from the survey appear
   only after the site has been built once.
 - **Use the 3D view** takes what the 3D view shows at that moment. Before opening the window, open the **Model** tab
   and turn the model as you want it. The cameras, the markers, the scale bars and the region are left out of the
@@ -569,9 +570,10 @@ records are. So that a wall, a roof or a stair can be hidden alone, give each it
 
 ## Opacity and style of the layers on the page
 
-The plan opens on what the orthophoto and the DEM show, without their empty edges, and **Whole survey** goes back there
-(of the dates shown): a drawing or a unit far larger than the survey does not make it small, and is reached by zooming
-out. A site built before 2.5.3 opens on everything until it is built again.
+The plan opens on what the orthophoto shows - the DEM, where there is no orthophoto - without its empty edges and the
+stray patches far from the rest (each under a hundredth of the largest one), and **Whole survey** goes back there (of the
+dates shown): a drawing or a unit far larger than the survey does not make it small, and is reached by zooming
+out. A site built with an older version takes this when it is built again.
 
 Every layer of the plan - the orthophoto, the shaded relief, the other rasters, the stratigraphic units, the traces of
 the sections, the drawings and each of their groups (*Pietre*, *Curve di livello*...) - has a small **⚙** button at the
