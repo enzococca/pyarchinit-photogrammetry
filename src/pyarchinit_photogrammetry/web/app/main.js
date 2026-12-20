@@ -1268,11 +1268,11 @@ function elementList(box, model, index) {
             choose: () => choosePart(model, index, v, [id])});
         })});
     };
-    const group = (ul, g) => {
+    const group = (ul, g, within = false) => {
       const same = new Set(g.elements.map((v) => v.colour)).size === 1 && g.elements.length > 1;
       const own = (v) => (same ? null : v.colour); // one colour of all: once, at the head
       const inside = (inner) => {
-        for (const family of g.groups) group(inner, family);
+        for (const family of g.groups) group(inner, family, true);
         for (const v of g.groups.length ? g.rest : g.elements) element(inner, v, own(v));
       };
       if (!g.title) {
@@ -1280,7 +1280,7 @@ function elementList(box, model, index) {
         return;
       }
       row(ul, g.elements.flatMap(idsOf), g.title, {key: g.id, attribute: 'group', under: inside,
-        colour: same || def.groups ? g.colour || g.elements[0].colour : null, count: g.elements.length});
+        colour: !within && (same || def.groups) ? g.colour || g.elements[0].colour : null, count: g.elements.length});
     };
     const paint = () => {
       const hidden = hiddenOf(def);
