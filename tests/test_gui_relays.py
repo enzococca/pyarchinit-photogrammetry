@@ -47,6 +47,22 @@ def test_the_relays_of_the_3d_view_outlive_it_while_a_thread_holds_them(qapp, na
     qapp.processEvents()
 
 
+@pytest.mark.parametrize("name", ["UpdateChecker", "PluginUpdateChecker"])
+def test_a_check_is_not_a_child_of_the_window_that_started_it(qapp, name):
+    from PySide6.QtWidgets import QWidget
+
+    from pyarchinit_photogrammetry.gui import update_dialog
+
+    owner, heard = QWidget(), []
+    checker = getattr(update_dialog, name)(owner)
+    owner.destroyed.connect(lambda: heard.append("gone"))
+    shiboken6.delete(owner)
+    assert heard == ["gone"] and shiboken6.isValid(checker)
+    go = threading.Event()
+    assert checker._launch(False, lambda: go.wait(10))  # still at work without its window: nobody hears it
+    go.set()
+
+
 def test_the_relay_of_the_raster_view_outlives_it(qapp):
     from pyarchinit_photogrammetry.gui.image_views import RasterView
 
@@ -83,9 +99,39 @@ def test_measures_that_come_after_the_form_is_closed_are_dropped(qapp, monkeypat
         assert not fd._WAITING  # nothing kept behind
 
 
+def _run(code):
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0 and "alive" in out.stdout, out.stderr[-800:]
+
+
+def test_closing_the_window_while_checks_end_does_not_crash():
+    _run("""
+import sys, threading, time
+from PySide6.QtCore import QCoreApplication, QObject
+import shiboken6
+from pyarchinit_photogrammetry.gui.update_dialog import UpdateChecker
+app = QCoreApplication([])
+sys.setswitchinterval(1e-6)
+end = time.time() + 3
+while time.time() < end:
+    owner, go = QObject(), threading.Event()
+    checkers = [UpdateChecker(owner, check=lambda skip=None: go.wait(10)) for _ in range(20)]
+    for c in checkers:
+        c.start()
+    del c, checkers
+    go.set()
+    shiboken6.delete(owner)
+    for t in threading.enumerate():
+        if t.name == "ppg-update-check":
+            t.join()
+    app.processEvents()
+print("alive")
+""")
+
+
 def test_deleting_the_owner_while_threads_emit_does_not_crash():
     """The race itself, for two seconds, with the relay of the look: a child of the owner crashed within a moment."""
-    code = """
+    _run("""
 import sys, threading, time
 from PySide6.QtCore import QCoreApplication, QObject, Qt
 import shiboken6
@@ -115,6 +161,4 @@ while time.time() < end:
     [t.join() for t in threads]
     app.processEvents()
 print("alive")
-"""
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
-    assert out.returncode == 0 and "alive" in out.stdout, out.stderr[-800:]
+""")
