@@ -199,8 +199,9 @@ function textureBytes(object) {
 }
 
 // The volumes of a "volumes" layer: {key: {mesh, data}} with the mesh of each node of the glTF ``gltf`` named by a
-// volume of ``data`` (proxies.json), each with its own translucent material.
-function volumesOf(gltf, data) {
+// volume of ``data`` (proxies.json), each with its own translucent material. Without a stencil (``stencilled``) the
+// looks are not marked: a volume is drawn once, on a look as on the survey.
+function volumesOf(gltf, data, stencilled) {
   const byKey = new Map((data.volumes || []).map((v) => [v.key, v]));
   const nodes = (gltf.parser.json.nodes || []);
   const found = new Map();
@@ -225,7 +226,7 @@ function volumesOf(gltf, data) {
       ...stencil(THREE.EqualStencilFunc)}), Math.min(BEHIND_MOST, BEHIND_SHARE * thick))]);
   });
   for (const [object, volume, name, onLook] of volumes) { // once the scene is walked: it gets a mesh more each
-    const twin = again(object, onLook, 1);
+    const twin = stencilled ? again(object, onLook, 1) : null;
     found.set(name, {mesh: object, twin, data: volume, outline: null});
   }
   return found;
@@ -251,6 +252,9 @@ export async function createView(container, models) {
   const renderer = new THREE.WebGLRenderer({antialias: true, stencil: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0xdfe3e6);
+  // after a lost graphics context the renderer starts again with a black background
+  renderer.domElement.addEventListener('webglcontextrestored', () => renderer.setClearColor(0xdfe3e6));
+  const stencilled = renderer.getContext().getContextAttributes().stencil; // a browser may not give one
   container.append(renderer.domElement);
 
   const {lo, hi} = boxOf(models);
@@ -328,7 +332,7 @@ export async function createView(container, models) {
         const gltf = await new GLTFLoader().loadAsync(model.def.url);
         gltf.scene.rotation.x = Math.PI / 2; // Y up of glTF to the Z up of the site
         holder.add(gltf.scene);
-        volumes = volumesOf(gltf, data);
+        volumes = volumesOf(gltf, data, stencilled);
       } catch (error) {
         console.warn(`${model.def.url}: ${error && error.message}`);
         data = null;
@@ -361,7 +365,7 @@ export async function createView(container, models) {
     tiles.manager.addHandler(/\.(gltf|glb)$/i, gltfLoader(tiles.manager));
     tiles.lruCache.maxBytesSize = TILE_BYTES; // one cache for all the models and clouds of the page
     tiles.lruCache.minBytesSize = TILE_BYTES * 0.75;
-    tiles.downloadQueue.maxJobs = DOWNLOADS;
+    tiles.downloadQueue.maxJobsPerOrigin = DOWNLOADS;
     caches.add(tiles.lruCache);
     // a site of before: the pages of the texture, loaded once, shared by the tiles (which carry the page in their
     // material)
@@ -450,7 +454,7 @@ export async function createView(container, models) {
       });
       for (const mesh of meshes) {
         mesh.userData.look = look.data.key;
-        again(mesh, lookMaterial, 0.5);
+        if (stencilled) again(mesh, lookMaterial, 0.5);
       }
       look.object = gltf.scene;
       look.bytes = textureBytes(gltf.scene);
@@ -488,6 +492,14 @@ export async function createView(container, models) {
       cache.maxBytesSize = Math.max(LEAST_TILE_BYTES, TILE_BYTES - looks);
       cache.minBytesSize = cache.maxBytesSize * 0.75;
     }
+    // the models and clouds share one cache: the tiles of a hidden one, no longer updated, would stay in use in it and
+    // leave no room for those of the one shown; what did not fit beside them may fit now
+    for (const m of loaded) {
+      if (!m.tiles) continue;
+      m.seen = null;
+      if (!m.holder.visible) for (const tile of m.tiles.usedSet) m.tiles.lruCache.markUnused(tile);
+    }
+    for (const cache of caches) cache.scheduleUnload();
   }
   view.setMode = (mode) => {
     if (!['remains', 'reconstruction', 'both'].includes(mode)) return;
@@ -693,7 +705,9 @@ export async function createView(container, models) {
       if (!m.volumes) continue;
       for (const v of m.volumes.values()) {
         const on = items.includes(v);
-        v.mesh.material.opacity = v.twin.material.opacity = on ? SELECTED_OPACITY : restingOpacity(v.data);
+        const opacity = on ? SELECTED_OPACITY : restingOpacity(v.data);
+        v.mesh.material.opacity = opacity;
+        if (v.twin) v.twin.material.opacity = opacity;
         if (on && !v.outline) {
           v.outline = new THREE.LineSegments(new THREE.EdgesGeometry(v.mesh.geometry, 30), edgeMaterial);
           v.outline.renderOrder = 2;
