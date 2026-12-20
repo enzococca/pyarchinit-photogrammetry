@@ -132,6 +132,19 @@ def test_pane_is_in_the_bottom_area_and_asks(window):
     assert pane.chat.toPlainText().strip() == "" and pane.assistant.history == []
 
 
+def test_what_was_changed_is_said_by_the_program_apart_from_the_answer(window):
+    w, app = window
+    pane = w.assistant
+    claim = "Ho levato il materiale vuoto."
+    pane.set_provider(FakeProvider([text(claim)]))
+    pane.ask("rendi realistico il muro")
+    _wait(app, pane)
+    lines = [line for line in pane.chat.toPlainText().split("\n") if line.strip()]
+    assert claim in lines[-2]
+    assert lines[-1] == "Dal programma: Nessuna modifica fatta nel progetto."
+    assert pane.assistant.history[-1].text == claim
+
+
 def test_run_from_editor_goes_through_the_worker_and_undo(window):
     w, app = window
     pane = w.assistant

@@ -31,6 +31,7 @@ from typing import Any, Callable
 
 from . import inventory as _inventory
 from . import plugin_tools as _plugin_tools
+from .deeds import Deeds
 from .facts import TOOLS, action_name, run_tool
 from .knowledge import Index, guide_folder
 from .privacy import WARNING, Filter
@@ -104,6 +105,10 @@ _INSTRUCTIONS = {
         "raster, o uno di un altro tipo) e il prodotto c'è in più chunk o versioni.\n"
         "- Quando l'utente chiede di fare una cosa, falla con uno strumento che agisce se ce n'è uno; dai uno script "
         "quando chiede uno script.\n"
+        "- Non dire mai di aver modificato, tolto, creato o preparato qualcosa, nel progetto o in un altro programma, "
+        "se nessuno strumento di questa risposta l'ha fatto e riferito: il programma scrive sotto la risposta che cosa "
+        "è stato davvero modificato, e l'utente legge tutti e due. Se nessuno strumento fa quello che è chiesto, dillo "
+        "e di' come lo fa l'utente.\n"
         "- Alla fine della risposta, in una sola riga che inizia con \"Ho letto:\", elenca gli strumenti usati e le "
         "pagine della guida lette (o \"Ho letto: niente\")."),
     "en": (
@@ -124,6 +129,9 @@ _INSTRUCTIONS = {
         "the product exists in several chunks or versions.\n"
         "- When the user asks to do something, do it with a tool that acts when there is one; give a script when "
         "they ask for a script.\n"
+        "- Never say that you changed, removed, created or prepared something, in the project or in another program, "
+        "when no tool of this answer did it and reported it: the program writes under your answer what was really "
+        "changed, and the user reads both. When no tool does what is asked, say so and how the user does it.\n"
         "- At the end of the answer, in one line starting with \"I read:\", list the tools used and the guide pages "
         "read (or \"I read: nothing\")."),
 }
@@ -167,7 +175,8 @@ class Turn:
     it or not) and "strumento: <name> (<what it said>)" for each tool called; ``script``: the last ```python block
     of the answer; ``error``: why there is no answer (a refusal, the provider); ``note``: a word for the user
     (the project changed and a new conversation began); ``cancelled``: the answer was stopped by the user and
-    ``text`` is what had arrived."""
+    ``text`` is what had arrived; ``deeds``: what the answer really changed, in the words of the program
+    (:class:`.deeds.Deeds`) - never part of ``text`` and never sent."""
     role: str
     text: str
     sent: list[str] = field(default_factory=list)
@@ -176,6 +185,7 @@ class Turn:
     error: str | None = None
     note: str | None = None
     cancelled: bool = False
+    deeds: str | None = None
 
 
 def extract_script(text: str) -> str | None:
@@ -450,9 +460,10 @@ class Assistant:
         return out
 
     def _run_call(self, call: ToolCall, document: Any, act: Callable | None = None,
-                  plugins: dict | None = None) -> tuple[Message, str, dict]:
+                  plugins: dict | None = None, deeds: Deeds | None = None) -> tuple[Message, str, dict]:
         """The tool message of ``call``, its label for ``read`` and the result as the tool gave it. ``plugins``: the
-        tools of the plugins offered in this turn, by name; their results in a local frame keep their coordinates."""
+        tools of the plugins offered in this turn, by name; their results in a local frame keep their coordinates.
+        ``deeds``: told of the call, for what the program says was changed."""
         lang = self.language
         plugin = (plugins or {}).get(call.name)
         arguments = call.arguments if isinstance(call.arguments, dict) else {}
@@ -466,6 +477,8 @@ class Assistant:
             result = run_tool(call.name, arguments, document, self.index, act=act, **extra)
             if not isinstance(result, dict):
                 result = {"error": f"the tool {call.name} returned {type(result).__name__}, not an object"}
+        if deeds is not None:
+            deeds.ran(call.name, arguments, result)
         label = f"{TOOL_LABEL[lang]}: {read_label(call.name, result, lang)}"
         if call.from_text:
             label += f" - {FROM_TEXT[lang]}"
@@ -566,6 +579,7 @@ class Assistant:
                 turn.note = f"{turn.note} · {off}" if turn.note else off
         offered = _tools(actions, plugins)
         by_name = {t.spec.name: t for t in plugins}
+        deeds = Deeds(lang, by_name)
         # a plugin's work may need more rounds (a reconstruction read part by part); no tool round stays no round
         cap = max([self.max_tool_rounds] + [_rounds(t) for t in plugins]) if self.max_tool_rounds else 0
         messages = self._messages(block, actions, plugins)[:-1] + [Message("user", composed)]
@@ -610,7 +624,7 @@ class Assistant:
                         turn.read.append(f"{TOOL_LABEL[lang]}: {read_label(call.name, {'stopped': True}, lang)}")
                     else:
                         new_call = True
-                        message, label, result = self._run_call(call, document, act, by_name)
+                        message, label, result = self._run_call(call, document, act, by_name, deeds)
                         done[key] = message
                         turn.read.append(label)
                         if result.get("stopped") is True and action_name(call.name) is not None and not stopped:
@@ -630,6 +644,8 @@ class Assistant:
             turn.error = str(exc)
             if reply is None:
                 return turn
+        finally:
+            turn.deeds = deeds.text()
         if reply is None:
             return turn
         turn.cancelled = _cancelled(cancel) or stopped is not None

@@ -46,7 +46,7 @@ from .icons import icon
 
 log = logging.getLogger(__name__)
 
-COLOURS = {"green": "#2e7d32", "orange": "#ef6c00", "grey": "#757575"}
+COLOURS = {"green": "#2e7d32", "orange": "#ef6c00", "grey": "#757575", "blue": "#1e88e5"}
 SHUTDOWN_MS = 5000
 
 
@@ -762,6 +762,9 @@ class AssistantPane(QWidget):
             self._paragraph(f"<p><i>{html.escape(tr('(risposta fermata)'))}</i></p>")
         if turn.error:
             self._error_line(turn.error)
+        if turn.deeds:  # the program's word on what was changed, apart from what the model wrote
+            self._paragraph(f'<p style="color:{COLOURS["blue"]}"><b>{html.escape(tr("Dal programma"))}:</b> '
+                            f"{html.escape(turn.deeds)}</p>")
         self._set_busy(False)
 
     @Slot(str)

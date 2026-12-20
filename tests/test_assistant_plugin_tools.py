@@ -24,7 +24,7 @@ def test_registered_tools_are_prefixed_with_the_plugin(tmp_path):
     context = Context("blender-em", tmp_path)
     context.add_assistant_tools(provider)
     try:
-        assert Context.assistant_hook == 1
+        assert Context.assistant_hook == 2
         document = object()
         mine = [t for t in plugin_tools.tools(document) if t.spec.name.startswith("blender_em_")]
         assert [t.spec.name for t in mine] == ["blender_em_scene", "blender_em_check"]

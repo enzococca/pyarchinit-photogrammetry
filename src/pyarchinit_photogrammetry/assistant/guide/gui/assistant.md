@@ -70,6 +70,15 @@ runs is refused and the model is told.
 The actions also need room in the model's context: at least 8 000 characters free beyond the instructions and the
 project's block. With a smaller context (a local model with a short window) they are off, and the answer says so.
 
+### What was really changed
+
+A model may write that it did something it did not do. Under every answer a line of the program, *From the program*,
+therefore says what was really changed: *Changes made: ...*, or *No change was made in the project* (*in Blender or in
+the project* while a plugin works in Blender). The program writes it from the tools that ran and from what they
+answered, not from the words of the model: believe this line when the two differ. An action you declined is not a
+change; one that failed or was stopped is under *Not completed*; for a tool of a plugin that does not say whether it
+changes something, the program says that it does not know. The line is not sent to the model.
+
 ## The kinds of model
 
 | Kind | Where it runs | What it needs |

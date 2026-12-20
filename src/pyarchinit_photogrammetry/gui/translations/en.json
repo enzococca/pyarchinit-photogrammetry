@@ -5490,6 +5490,7 @@
   "Le posizioni di {0} foto non danno più l'orientamento: lo danno i marker di orientamento": "The positions of {0} photos no longer give the orientation: the orientation markers do",
   "La distanza A-B scritta prima ({0} m) era di altri punti: tolta": "The distance A-B typed before ({0} m) was of other points: removed",
   "Dati di plugin che non seguono l'orientamento: {0}": "Data of plugins that do not follow the orientation: {0}",
+  "Dal programma": "From the program",
   "Da rifare: {0}": "To build again: {0}",
   "Orientamento non possibile: {0}": "Orientation not possible: {0}",
   "e altri {0}": "and {0} more",

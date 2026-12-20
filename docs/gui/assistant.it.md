@@ -74,6 +74,16 @@ lo dice.
 `ppg assistant ask` dalla riga di comando non ha la finestra: lì l'assistente legge soltanto, le azioni non sono
 offerte.
 
+### Cosa è stato davvero modificato
+
+Un modello può scrivere di aver fatto una cosa che non ha fatto. Per questo sotto ogni risposta una riga del programma,
+*Dal programma*, dice cosa è stato davvero modificato: *Modifiche fatte: ...*, oppure *Nessuna modifica fatta nel
+progetto* (*in Blender o nel progetto* quando un plugin lavora in Blender). Il programma la scrive dagli strumenti che
+sono partiti e da quello che hanno risposto, non dalle parole del modello: se le due cose non vanno d'accordo, vale
+questa riga. Un'azione che hai rifiutato non è una modifica; una non riuscita o fermata sta sotto *Non portate a
+termine*; di uno strumento di un plugin che non dice se modifica qualcosa, il programma dice che non lo sa. La riga non
+viene inviata al modello.
+
 ## I tipi di modello
 
 | Tipo | Dove gira | Cosa serve |
