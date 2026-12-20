@@ -19,10 +19,13 @@ Cesium 3D Tiles; the cloud as COPC is in :mod:`.copc`.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 COMPRESSIONS = ("jpeg", "webp", "zstd", "deflate", "lzw")
 
@@ -138,14 +141,24 @@ def _enu_to_ecef(chunk, centre) -> list[float]:
 
 
 def _page_images(pages: list[Path]) -> list[np.ndarray]:
-    """The texture pages of the model (RGB), whole: what the textures of the tiles are made from."""
+    """The texture pages of the model (RGB), whole: what the textures of the tiles are made from. ``ValueError`` that
+    names the page that is missing or cannot be read."""
     from PIL import Image
 
     out = []
     for page in pages:
-        with Image.open(page) as im:
-            out.append(np.asarray(im.convert("RGB")))
+        try:
+            with Image.open(page) as im:
+                out.append(np.asarray(im.convert("RGB")))
+        except Exception as e:  # noqa: BLE001 - whatever Pillow raises on a broken file
+            raise ValueError(unreadable_page(page)) from e
     return out
+
+
+def unreadable_page(page: Path) -> str:
+    """What is said of a page of the texture that is missing or broken."""
+    return (f"the texture {page.name} {'cannot be read' if page.exists() else 'is missing'}: the model has the colours "
+            "of its vertices")
 
 
 def _glb(primitives: list[dict], names: list[str] | None = None) -> bytes:
@@ -229,6 +242,16 @@ def _textured(v, f, lay, image: bytes) -> list[dict]:
              "uv": lay.uv.reshape(-1, 2)[first] / [lay.width, lay.height]}]
 
 
+def _cut_long(v, f, colours, longest: float):
+    """:func:`.tile_texture.shortened` for a mesh with the colours of its vertices (or None)."""
+    from .tile_texture import shortened
+
+    out, f, parent, at = shortened(v if colours is None else np.column_stack([v, colours]), f, longest)
+    if colours is not None:
+        colours = np.round(out[:, 3:]).astype(np.uint8)
+    return out[:, :3], f, colours, parent, at
+
+
 TEXTURE_QUALITY = 85  # of the JPEG of a tile
 REFINE = 1.25  # pixels of the screen a texel of a tile takes before its children are shown
 FACE_TEXELS = 12  # texels of a face of a coarse tile at least, about
@@ -237,7 +260,7 @@ SCREEN_ERROR = 16.0  # pixels: the error a tile is refined at, of the viewer of 
 
 def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, progress=None, *,
                    origin=None, texture_size: int | None = None, max_total_faces: int | None = None,
-                   texel: float | None = None) -> Path:
+                   texel: float | None = None, notes: list[str] | None = None) -> Path:
     """The model as 3D Tiles 1.1 in ``folder`` (``tileset.json`` and ``tiles/*.glb``, see the
     module docstring): tiles of at most ``max_faces`` faces. Returns the tileset.
 
@@ -246,8 +269,10 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
     written anywhere. ``texture_size``: every tile of a model with a texture has one of its own, in its GLB, of at most
     this many pixels a side (:mod:`.tile_texture`); a tile that would need more is cut in smaller ones, so this is
     the size of a tile, not its sharpness. ``texel``: the size of a pixel of the finest level in units of the model
-    (default: that of the texture of the project, on average); the largest one used is ``extras.texel`` of the
-    tileset. A model without a texture keeps the vertex colours. Tiles written so have no lights
+    (default: that of the texture of the project, on average); the size it came to is in the ``extras`` of the tileset,
+    ``texel`` on average (by area) and ``texel_max`` the largest. A face longer than a fifth of a texture is cut, with
+    those beside it (``extras.faces``: how many there were before). A model without a texture,
+    or with one that cannot be read (said in ``notes``), keeps the vertex colours. Tiles written so have no lights
     (``KHR_materials_unlit``). ``max_total_faces``: a model with more faces is reduced to about that many first (vertex
     clustering, :func:`.mesh_ply.cluster_decimate`): the model of a web site that would not fit its size."""
     import trimesh
@@ -261,8 +286,18 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
     centre = (world.min(0) + world.max(0)) / 2 if origin is None else np.asarray(origin, np.float64)
     textured = texture_size is not None and bool(pages) and uv is not None
     whole = None  # the surface with the texture of the project
+    asked = len(faces)  # the faces of the model on the site, before the long ones are cut for the tiles
+    reduced = bool(max_total_faces) and asked > int(max_total_faces)
+    side = max(64, int(texture_size)) if textured else 0
     if textured:
-        images = _page_images(pages)
+        try:
+            images = _page_images(pages)
+        except ValueError as e:  # the model without its texture rather than no model
+            log.warning("3D Tiles: %s", e)
+            if notes is not None:
+                notes.append(str(e))
+            textured, side = False, 0
+    if textured:
         uv = np.asarray(uv, np.float64).reshape(-1, 3, 2)
         page = np.zeros(len(faces), int) if texnumber is None else np.asarray(texnumber, int)
         sizes = np.array([[im.shape[1], im.shape[0]] for im in images], np.float64)
@@ -272,14 +307,24 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         plain = None  # the faces no photo saw, grey in the texture: the colours of their vertices instead
         if colors is not None:
             plain = tile_texture.unseen(st, images, page)
+        longest = tile_texture.LONGEST * side * texel
+        if not reduced:  # else the faces it is reduced to are cut, below
+            world, faces, colors, parent, at = _cut_long(world, faces, colors, longest)
+            if len(faces) > asked:
+                st = np.einsum("nck,nkj->ncj", at, st[parent])
+                page, plain = page[parent], None if plain is None else plain[parent]
+            del parent, at
         whole = tile_texture.Source(world - centre, faces, st, images, page, native, plain, colors)
         del uv, st
     same = True  # the faces of the leaves are those of the project
-    if max_total_faces and len(faces) > int(max_total_faces):
+    if reduced:
         progress(0.02, f"3D Tiles: the model reduced to about {int(max_total_faces)} faces")
         world, faces, colors = cluster_decimate(world, lambda: iter([faces]), colors,
                                                 target_faces=int(max_total_faces))
         same = False
+        asked = len(faces)
+        if textured:
+            world, faces, colors = _cut_long(world, faces, colors, longest)[:3]
     valence = np.bincount(faces.ravel(), minlength=len(world)) if textured else None
     folder = Path(folder)
     (folder / "tiles").mkdir(parents=True, exist_ok=True)
@@ -324,8 +369,11 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         return n < valence[used]
 
     def quarters(sel, v) -> list[np.ndarray]:
-        mid = (v.min(0) + v.max(0)) / 2
-        q = (tri_centre[sel, 0] >= mid[0]).astype(int) + 2 * (tri_centre[sel, 1] >= mid[1]).astype(int)
+        lo, hi = v.min(0), v.max(0)
+        mid, i, j = (lo + hi) / 2, 0, 1
+        if textured and hi[2] - lo[2] > max(hi[:2] - lo[:2]):  # a piece of a wall: in height as well
+            i, j = int(np.argmax(hi[:2] - lo[:2])), 2
+        q = (tri_centre[sel, i] >= mid[i]).astype(int) + 2 * (tri_centre[sel, j] >= mid[j]).astype(int)
         return [sel[q == k] for k in range(4) if (q == k).any()]
 
     def coarse_error(size: float, target: int = max_faces) -> float:
@@ -343,9 +391,8 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         return {"boundingVolume": {"box": box(v)}, "geometricError": coarse_error(size), "refine": "REPLACE",
                 "content": {"uri": write_tile(dv, df, dc)}, "children": children}
 
-    side = max(64, int(texture_size)) if textured else 0
     room = side * side * tile_texture.FILL  # texels of the faces of a tile
-    finest = [0.0]  # the largest texel of the leaves
+    finest = [0.0, 0.0, 0.0]  # of the leaves: the largest texel, the area, the area by the texel
 
     def textured_node(sel: np.ndarray, near: np.ndarray, depth: int):
         """The tile of the faces ``sel`` and what is under it, and the tile as a source of colours for the one above it;
@@ -363,7 +410,8 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
             around = None if same else whole.part(near)
             image = tile_texture.bake(v, f, lay, whole if same else around, sel if same else None)
             done[0] += len(sel)
-            finest[0] = max(finest[0], lay.texel)
+            area = float(tile_texture.surface(v, f).sum())
+            finest[:] = max(finest[0], lay.texel), finest[1] + area, finest[2] + area * lay.texel
             return ({"boundingVolume": bounds, "geometricError": 0.0,
                      "content": {"uri": write_tile(v, f, c, lay, image)}},
                     tile_texture.Source(v, f, lay.uv, [image], np.zeros(len(f), int), lay.texel))
@@ -412,7 +460,10 @@ def export_3dtiles(chunk, folder: str | os.PathLike, max_faces: int = 150_000, p
         root["transform"] = _enu_to_ecef(chunk, centre)
         extras = {"crs": chunk.crs, "origin": [float(x) for x in centre]}
     if textured:
-        extras["texel"] = float(finest[0])
+        extras["texel"] = float(finest[2] / finest[1]) if finest[1] else float(finest[0])
+        extras["texel_max"] = float(finest[0])
+        if total > asked:
+            extras["faces"] = asked
     tileset = {"asset": {"version": "1.1", "generator": "pyarchinit-photogrammetry"},
                "geometricError": float(root.get("geometricError", 0.0)) * 2 or 1.0, "root": root}
     if extras:

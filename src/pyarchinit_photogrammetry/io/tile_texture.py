@@ -29,6 +29,8 @@ FILL = 0.5  # of a texture covered by faces, about: what tells the texels a tile
 SMALL = 12  # faces: a chart smaller than this goes into the chart beside it, where its faces look about the same way
 FOLDS = 4  # rounds in which covered faces are moved to other charts
 ROWS = 1 << 20  # texels baked at a time
+LONGEST = 0.2  # of the side of a texture: a longer face is cut (larger ones pack badly: 0.15 to 0.7 were tried)
+MOST_CUTS = 200_000  # faces added by cutting the long ones, at most
 _D = np.sqrt(0.5)
 DIRECTIONS = np.array([[0, 0, 1], [0, 0, -1], [1, 0, 0], [_D, _D, 0], [0, 1, 0], [-_D, _D, 0], [-1, 0, 0],
                        [-_D, -_D, 0], [0, -1, 0], [_D, -_D, 0]], np.float64)
@@ -108,9 +110,10 @@ def _frames(normal, area, label, comp) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _shelves(w: np.ndarray, h: np.ndarray, side: int) -> tuple[np.ndarray, np.ndarray, int, int]:
-    """Rectangles packed in rows, the highest first: their corners, the width and the height they take."""
+    """Rectangles packed in rows, the highest first: their corners, the width and the height they take
+    (the width over ``side`` when one of them is)."""
     total = float((w.astype(np.float64) * h).sum())
-    width = int(min(side, max(np.ceil(np.sqrt(total * 1.06)), w.max())))
+    width = max(int(min(side, np.ceil(np.sqrt(total * 1.06)))), int(w.max()))
     x, y = np.zeros(len(w), int), np.zeros(len(w), int)
     cx = cy = row = 0
     ws, hs = w.tolist(), h.tolist()
@@ -195,7 +198,7 @@ def layout(v: np.ndarray, f: np.ndarray, texel: float, side: int) -> Layout:
             out = _packed(flat, comp, texel, side)
             if out.width <= side and out.height <= side:
                 break
-            texel *= max(1.02, np.sqrt(out.width * out.height / side ** 2) * 1.005)
+            texel *= max(1.02, np.sqrt(out.width * out.height / side ** 2) * 1.005, out.width / side)
         if fold == FOLDS:
             break
         under = out.covered()
@@ -285,6 +288,51 @@ class Source:
         ans = self._scene.compute_closest_points(o3d.core.Tensor(np.ascontiguousarray(p, np.float32)))
         uv = ans["primitive_uvs"].numpy()
         return self.colour(ans["primitive_ids"].numpy().astype(np.int64), uv[:, 0], uv[:, 1])
+
+
+def shortened(v: np.ndarray, f: np.ndarray, longest: float, most: int | None = None):
+    """The faces with an edge over ``longest`` cut at the middle of their long edges, until none is left: a face as long
+    as a wall would have no more texels than one tile. Both faces of an edge are cut at the same place, so nothing opens
+    between them. ``v`` (N, 3 or more): the columns after the third are halved with the place. Returns the vertices (those
+    given, then the new ones), the faces, the face each comes from and its corners there (F, 3, 3: barycentric). With
+    more than ``most`` faces to add (default :data:`MOST_CUTS`), ``longest`` is raised."""
+    v, f = np.asarray(v, np.float64), np.asarray(f, np.int64)
+    parent, at = np.arange(len(f)), np.broadcast_to(np.eye(3), (len(f), 3, 3))
+    end = len(f) + (MOST_CUTS if most is None else most)
+    while len(f):
+        ends = np.stack([f, f[:, [1, 2, 0]]], -1)  # (F, 3, 2)
+        length = np.linalg.norm(v[ends[..., 0], :3] - v[ends[..., 1], :3], axis=-1)
+        while len(f) + int((length > longest).sum()) > end:
+            longest *= 1.25
+        long = length > longest
+        hit = np.flatnonzero(long.any(1))
+        if not len(hit):
+            break
+        pairs, number = np.unique(np.sort(ends[long], axis=1), axis=0, return_inverse=True)
+        middle = np.full(long.shape, -1)
+        middle[long] = len(v) + number.ravel()
+        v = np.concatenate([v, (v[pairs[:, 0]] + v[pairs[:, 1]]) / 2])
+        new_f, new_parent, new_at = [np.delete(f, hit, 0)], [np.delete(parent, hit)], [np.delete(at, hit, 0)]
+        cuts = long[hit].sum(1)
+        for n in (1, 2, 3):
+            rows = hit[cuts == n]
+            if not len(rows):
+                continue
+            # turned so that the cut edges come first: 0-1, then 1-2, then 2-0
+            turn = np.argmax(long[rows], 1) if n == 1 else (np.argmin(long[rows], 1) + 1) % 3
+            order = (turn[:, None] + np.arange(3)) % 3
+            c = np.take_along_axis(f[rows], order, 1)
+            m = np.take_along_axis(middle[rows], order, 1)
+            b = np.take_along_axis(at[rows], order[..., None], 1)
+            corner = np.concatenate([c, m], 1)  # 0-2 the corners, 3-5 the middles
+            place = np.concatenate([b, (b + b[:, [1, 2, 0]]) / 2], 1)
+            for t in {1: ((0, 3, 2), (3, 1, 2)), 2: ((3, 1, 4), (0, 3, 4), (0, 4, 2)),
+                      3: ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5))}[n]:
+                new_f.append(corner[:, t])
+                new_parent.append(parent[rows])
+                new_at.append(place[:, t])
+        f, parent, at = np.concatenate(new_f), np.concatenate(new_parent), np.concatenate(new_at)
+    return v, f, parent, at
 
 
 def joined(sources: list[Source]) -> Source:
