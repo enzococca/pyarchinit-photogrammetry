@@ -48,6 +48,7 @@ Its README and source code are in the
 | Curvatures, ruggedness | convex or concave along the slope and across it; how rough the surface is | breaks of slope, the edges of terraces and trenches, collapse and rubble against smooth ground |
 | Time in daylight | the share of the daylight hours of the year that every cell spends out of the shadow of the relief | the exposure of a slope, of a terrace, of an entrance |
 | Depressions and mounds | the hollows and the mounds, each one sliced into nested levels, with level, depth or height, area, volume, elongation | pits, cisterns, kilns, robber pits, burrows; tumuli, spoil heaps, mounds in a field |
+| Micro-relief | eight maps - local dominance, Hesse's local relief, difference of the opennesses, red relief... - and two first choices with the program's own | low walls, banks, ditches, mounds under the grass |
 | Viewshed | the cells visible from a point, with the eye at a height above the ground | what a tower, a tomb or a hilltop overlooks |
 
 It helps wherever the shape of the ground tells something: an earthwork under the grass, the
@@ -141,8 +142,8 @@ overlay*.
 </figure>
 
 From the top: a short description; the WhiteboxTools in use (or the notice that it will be downloaded
-at the first analysis); the buttons *Hydrology...*, *Geomorphometry...*, *Depressions and mounds...*
-and *Viewshed...*; the table of the products of the chunk; *Palette* and *Opacity*; *Overlay on the
+at the first analysis); the buttons *Hydrology...*, *Geomorphometry...*, *Depressions and mounds...*,
+*Viewshed...* and *Micro-relief...*; the table of the products of the chunk; *Palette* and *Opacity*; *Overlay on the
 view*, *Hide*, *Vectors into the layers*, *Export...*, *QGIS* and *Remove*; at the bottom, the values at
 the two ends of the colours shown.
 
@@ -270,7 +271,77 @@ A new search replaces the previous one of the same kind.
 The product is 1 where the ground of the cell can be seen from the eye, 0 where it is hidden; the status
 bar gives the share of the ground visible. A product is made for every point.
 
-### 5. Products on the view { #overlay }
+### 5. Micro-relief { #micro-relief }
+
+*Micro-relief...*, in the versions of the plugin after 0.2.0
+
+Maps that bring out what is low and narrow: walls just under the turf, banks, ditches, mounds, terraces. They need
+neither WhiteboxTools nor the internet: they use the numerical modules of
+[MorphoDEM](https://github.com/jordan-zav/MorphoDEM), by Jordan Zavaleta, which come with the plugin.
+
+<figure markdown="span">
+  ![The micro-relief maps of a synthetic site](../img/plugins/terrain/micro-relief.jpg)
+  <figcaption>A synthetic site of 120 m on cells of 25 cm - a building with walls 35 cm high, a wall, a mound, a ring ditch
+  with two entrances, a pit, a terrace, a hole in the DEM - in a plain hillshade (top left), in the maps of the
+  first choice for walls, in the other seven maps for features of 2 m, and in those of the first choice for mounds and ditches.</figcaption>
+</figure>
+
+The program has relief maps of its own - sky-view factor, positive and negative openness, local (SLRM) and multi-scale (MSRM)
+relief, multidirectional hillshade - in *Tools > DEM and terrain > Relief visualisations...*
+([Relief visualisations](../gui/archaeology.md#relief-visualisations)). The plugin adds eight more, and two first choices that
+take the best of both: begin from one of these. Each makes three maps at once.
+
+| First choice | The program's maps | The plugin's |
+|---|---|---|
+| `walls` - low walls and structures, 2 m | local relief, multi-scale relief | local dominance |
+| `mounds` - mounds and ditches, 15 m | local relief | difference of the opennesses, red relief |
+
+The program's land among its own products, in the workspace: the local relief with a radius of 2.5 times the size, the
+multi-scale one for features from the size to ten times it. One the plugin asked for with the same sizes, from a DEM whose
+contents have not changed, is taken as it is; otherwise it is made again. The project holds one of each, so **one made with other sizes is never overwritten**: the plugin makes Hesse's local
+relief in place of the local relief, skips the multi-scale one, and says so. The same when the DEM is too fine for the 400
+cells the program searches. A first choice stopped or failed half-way leaves the project as it was.
+
+| Field | What it does |
+|---|---|
+| *Map* | a first choice, or one of the eight maps; a sentence below says what it shows |
+| *Size of the features sought (m)* | the width of what you look for: 1-3 m for walls, 10-30 m for mounds. The search radius (2.5 times the size) and the windows come from it |
+| *Cell of the computation (m, 0 = the DEM's)* | larger cells are faster and quieter; the first choices set one by themselves on a DEM finer than they need. The program's maps (local and multi-scale relief) are always on the cells of the DEM |
+| *Smooth the grain of the DEM* | the maps that read single cells first smooth the DEM by a sixth of the size: a photogrammetric DEM has a grain that otherwise covers the walls |
+| *Azimuth of the axis* | only for the sky-view factor along an axis |
+
+| Map | `relief ...` | What it shows |
+|---|---|---|
+| Local relief of Hesse (LRM) | `lrm_hesse` | the DEM without the slope of the land, as the program's local relief, but with the ground taken where the relief is nil: to check whether the ditch beside a wall is real, its false halo is about half; to find walls use the program's |
+| Difference of the opennesses | `openness_diff` | positive minus negative: ridges light and hollows dark, with no light |
+| Anisotropic sky-view factor | `svf_anisotropic` | the share of sky seen, weighed along an axis (`--azimuth`) |
+| Hillshade PCA | `hillshade_pca` | what most sets sixteen lights apart, in one map |
+| Local dominance | `local_dominance` | how far a point looks down on its surroundings: what stands out is light |
+| Multi-scale topographic position | `mstp` | in colours: what stands out at a small (blue), middle (green), large (red) scale |
+| Red relief (RRIM) | `rrim` | in colours: red where steep, light on ridges, dark in ditches |
+| Archaeological blend | `vat` | hillshade, slope, openness and sky-view factor in equal parts: a simplified VAT |
+
+In the local relief red stands out and blue lies low; in local dominance and the opennesses what stands out is light and
+what lies low is dark. The colours compress the extremes.
+
+!!! warning "Not for measuring heights"
+    Both local reliefs give less than the true height: on a wall as wide as the size about 70 % with Hesse's, 80 % with the
+    program's. Measure heights on the DEM. On very smooth ground that slopes and bends, Hesse's shows steps and swells that
+    are not there: use the program's. The middle of a mound wider than five times the size drops in a step as well: give the size of the mound.
+
+* **Colours.** `mstp` and `rrim` are pictures in colours: the palette does not apply to them; the opacity, the layers of
+  the view, QGIS and the web site do.
+* **Edges and holes.** Holes stay holes. The maps made of slopes and horizons also lose the ring of cells around a hole.
+  Within a search radius of the edge the maps see one side only: on sloping ground the local relief there shows part of
+  the slope, not a structure.
+* **Units.** Sizes are in metres also when the DEM is in feet; heights stay in the unit of the DEM, taken to be the horizontal unit of its CRS.
+* **Wide searches.** A search too wide for the memory moves to a coarser cell by itself, and says so.
+* **Simplified.** The archaeological blend is a mean in equal parts, not the recipe of the Relief Visualization Toolbox.
+* **Time.** On a DEM of 24 million cells each map took from 4 to 20 seconds for features of 2 m, and up to about a
+  minute and a half for features of 15 m without a larger cell, with 1 to 1.5 GB of memory, on a recent computer: the DEM is
+  worked in tiles.
+
+### 6. Products on the view { #overlay }
 
 Select a product in the table, then:
 
@@ -328,6 +399,9 @@ ppg plugin terrain geomorph scavo.ppg profile_curvature --cell 0.5
 ppg plugin terrain depressions scavo.ppg --min-area 1 --min-depth 0.1
 ppg plugin terrain depressions scavo.ppg --min-area 1 --min-depth 0.3 --mounds
 ppg plugin terrain viewshed scavo.ppg 500120.5 4500812.0 --height 1.7
+ppg plugin terrain relief scavo.ppg walls
+ppg plugin terrain relief scavo.ppg rrim --size 15 --cell 0.5
+ppg plugin terrain relief maps
 ppg plugin terrain list scavo.ppg
 ppg plugin terrain export scavo.ppg tpi_10 tpi_10m.tif
 ppg plugin terrain export scavo.ppg terreno.gpkg
@@ -341,6 +415,7 @@ ppg plugin terrain remove scavo.ppg tpi_10
 | `geomorph PROJECT METRIC` | `METRIC`: `tpi`, `dev`, `geomorphons`, `ruggedness`, `profile_curvature`, `plan_curvature`, `daylight`; `--size` window or search distance, m (10); `--flatness` geomorphons, degrees (1); `--cell` cell of the computation, m, used when larger than the DEM's (0: the DEM's) |
 | `depressions PROJECT` | `--min-area` m² (1); `--min-depth` m (0.05); `--interval` m (0: a tenth of the depth); `--mounds` |
 | `viewshed PROJECT X Y` | the point in the reference system of the chunk; `--height` of the eye, m (1.7) |
+| `relief PROJECT MAP` | `MAP`: `walls`, `mounds` or one of the maps (`ppg plugin terrain relief maps` lists them); `--size` of the features, m; `--cell` cell of the computation, m; `--smooth` m (0: none); `--azimuth` degrees, for `svf_anisotropic` |
 | `list PROJECT` | every product with its id, name, kind, file, parameters and statistics |
 | `export PROJECT [ID] OUT` | `OUT` ending in `.gpkg`: every line and polygon in a GeoPackage; otherwise the product `ID` as a GeoTIFF |
 | `remove PROJECT ID` | deletes the product without asking, and its GeoPackage when no other product uses it; prints the files deleted |
@@ -495,7 +570,7 @@ parts, and the fields beyond become visible again.
   natural and made by people look alike.
 * **The DEM decides.** Holes, noise and vegetation of the DEM go into every product: build the DEM for
   the question asked (cell, ground class).
-* **One computer, one DEM in memory.** The rasters are read whole: a DEM of hundreds of millions of
+* **One computer, one DEM in memory.** But for the micro-relief, the rasters are read whole: a DEM of hundreds of millions of
   cells needs several gigabytes of memory.
 
 ## Files written { #files }
@@ -505,7 +580,8 @@ Everything goes into the folder of the chunk, next to the project file:
 project itself.
 
 * `<id>.tif`: every product on the grid of the DEM, as GeoTIFF: float32 with no value outside the data,
-  or 32-bit integers with 0 as no value for streams, basins, levels and geomorphons.
+  or 32-bit integers with 0 as no value for streams, basins, levels and geomorphons, or three bands of bytes with 0 as no value for the
+  micro-relief maps in colours.
 * `hydrology.gpkg`: tables `reticolo` (lines: `link`, `cells`, `area_m2`, `length_m`) and `bacini`
   (polygons: `basin`, `area_m2`).
 * `depressioni.gpkg`, `rilievi.gpkg`: one table each (`depressioni`, `rilievi`) with the nested

@@ -47,6 +47,7 @@ successiva. Il README e il codice sono nel
 | Curvature, rugosità | convesso o concavo lungo la pendenza e di traverso; quanto è scabra la superficie | rotture di pendenza, bordi di terrazzi e trincee, crolli e pietrame contro il terreno liscio |
 | Ore di luce | la parte delle ore di luce dell'anno che ogni cella passa fuori dall'ombra del rilievo | l'esposizione di un versante, di un terrazzo, di un ingresso |
 | Depressioni e rilievi | le conche e i rilievi, ognuno affettato in livelli annidati, con livello, profondità o altezza, area, volume, allungamento | fosse, cisterne, fornaci, buche di spoliazione, tane; tumuli, cumuli di terra di scavo, dossi in un campo |
+| Microrilievo | otto mappe - dominanza locale, rilievo locale di Hesse, differenza delle aperture, mappa rossa... - e due scelte per cominciare con quelle del programma | muri bassi, terrapieni, fossi, dossi sotto l'erba |
 | Visibilità | le celle visibili da un punto, con l'occhio a un'altezza sul terreno | che cosa domina una torre, una tomba o un'altura |
 
 Serve ogni volta che la forma del terreno racconta qualcosa: un terrapieno sotto l'erba, l'erosione di
@@ -142,8 +143,8 @@ analisi, e *Nascondi la sovrapposizione*.
 </figure>
 
 Dall'alto: una breve descrizione; il WhiteboxTools in uso (o l'avviso che verrà scaricato alla prima
-analisi); i pulsanti *Idrologia...*, *Geomorfometria...*, *Depressioni e rilievi...* e *Visibilità...*;
-la tabella dei prodotti del chunk; *Palette* e *Opacità*; *Sovrapponi alla vista*, *Nascondi*, *Vettori
+analisi); i pulsanti *Idrologia...*, *Geomorfometria...*, *Depressioni e rilievi...*, *Visibilità...* e
+*Microrilievo...*; la tabella dei prodotti del chunk; *Palette* e *Opacità*; *Sovrapponi alla vista*, *Nascondi*, *Vettori
 nei layer*, *Esporta...*, *QGIS* e *Rimuovi*; in fondo, i valori ai due estremi dei colori mostrati.
 
 La tabella ha una riga per prodotto: *Nome*, *Tipo* (*accumulo*, *classi / id*, *± 0* per i valori
@@ -270,7 +271,78 @@ tipo.
 Il prodotto vale 1 dove il terreno della cella si vede dall'occhio, 0 dove è nascosto; la barra di
 stato dà la parte del terreno visibile. Si crea un prodotto per ogni punto.
 
-### 5. I prodotti sulla vista { #overlay }
+### 5. Microrilievo { #micro-relief }
+
+*Microrilievo...*, nelle versioni del plugin successive alla 0.2.0
+
+Mappe che fanno emergere ciò che è basso e stretto: muri appena sotto l'erba, terrapieni, fossi, dossi, terrazzi. Non
+servono né WhiteboxTools né internet: usano i moduli di calcolo di
+[MorphoDEM](https://github.com/jordan-zav/MorphoDEM), di Jordan Zavaleta, compresi nel plugin.
+
+<figure markdown="span">
+  ![Le mappe di microrilievo di un sito sintetico](../img/plugins/terrain/micro-relief.jpg)
+  <figcaption>Un sito sintetico di 120 m su celle di 25 cm - un edificio con muri alti 35 cm, un muro, un dosso, un fossato
+  circolare con due ingressi, una buca, un terrazzo, un vuoto nel DEM - in un'ombreggiatura semplice (in alto a sinistra),
+  nelle mappe della scelta per i muri, nelle altre sette mappe per strutture di 2 m e in quelle della scelta per dossi e fossati.</figcaption>
+</figure>
+
+Il programma ha mappe di rilievo proprie - cielo visibile (sky-view factor), aperture positiva e negativa, rilievo locale (SLRM) e
+multiscala (MSRM), ombreggiatura da più direzioni - in *Strumenti > DEM e terreno > Visualizzazioni del rilievo...*
+([Visualizzazioni del rilievo](../gui/archaeology.md#visualizzazioni-del-rilievo)). Il plugin ne aggiunge altre otto, e due
+scelte per cominciare che prendono il meglio di entrambi: parti da una di queste. Ognuna crea tre mappe insieme.
+
+| Scelta | Le mappe del programma | Quelle del plugin |
+|---|---|---|
+| `walls` - muri e strutture basse, 2 m | rilievo locale, rilievo multiscala | dominanza locale |
+| `mounds` - dossi e fossati, 15 m | rilievo locale | differenza delle aperture, mappa rossa |
+
+Quelle del programma vanno fra i suoi prodotti, nell'area di lavoro: il rilievo locale con un raggio di 2,5 volte la
+dimensione, quello multiscala per strutture dalla dimensione a dieci volte tanto. Una chiesta dal plugin con le stesse
+misure, da un DEM il cui contenuto non è cambiato, viene presa com'è; altrimenti è rifatta. Il progetto ne tiene una per tipo, quindi **una fatta con altre misure non viene mai
+sovrascritta**: il plugin crea il rilievo locale di Hesse al posto del rilievo locale, salta quello multiscala, e lo dice. Lo
+stesso quando il DEM è troppo fine per le 400 celle in cui cerca il programma. Una scelta fermata o fallita a metà lascia il progetto
+com'era.
+
+| Campo | Che cosa fa |
+|---|---|
+| *Mappa* | una scelta pronta o una delle otto mappe; una frase sotto dice che cosa mostra |
+| *Dimensione delle strutture cercate (m)* | la larghezza di ciò che cerchi: 1-3 m per i muri, 10-30 m per i dossi. Da lì vengono il raggio di ricerca (2,5 volte la dimensione) e le finestre |
+| *Cella di calcolo (m, 0 = quella del DEM)* | celle più grandi sono più veloci e più pulite; le scelte pronte la impostano da sé su un DEM più fine del necessario. Le mappe del programma (rilievo locale e multiscala) restano sempre sulle celle del DEM |
+| *Leviga la grana del DEM* | le mappe che leggono le singole celle levigano prima il DEM di un sesto della dimensione: un DEM fotogrammetrico ha una grana che altrimenti copre i muri |
+| *Azimut dell'asse (gradi)* | solo per il cielo visibile lungo un asse |
+
+| Mappa | `relief ...` | Che cosa mostra |
+|---|---|---|
+| Rilievo locale di Hesse (LRM) | `lrm_hesse` | il DEM senza la pendenza del terreno, come il rilievo locale del programma, ma con il terreno preso dove il rilievo è nullo: per controllare se il fosso accanto a un muro è vero, il suo alone falso è circa la metà; per trovare i muri usa quello del programma |
+| Differenza delle aperture | `openness_diff` | positiva meno negativa: creste chiare e avvallamenti scuri, senza una luce |
+| Cielo visibile lungo un asse | `svf_anisotropic` | la parte di cielo visibile, pesata lungo un asse (`--azimuth`) |
+| Ombreggiature, PCA | `hillshade_pca` | ciò che più distingue sedici luci, in una mappa |
+| Dominanza locale | `local_dominance` | quanto un punto guarda dall'alto ciò che ha intorno: chiaro ciò che sporge |
+| Posizione topografica multiscala | `mstp` | a colori: ciò che spicca a scala piccola (blu), media (verde), grande (rosso) |
+| Mappa rossa (RRIM) | `rrim` | a colori: rosso dove è ripido, chiaro sulle creste, scuro nei fossi |
+| Fusione archeologica | `vat` | ombreggiatura, pendenza, apertura e cielo visibile in parti uguali: una VAT semplificata |
+
+Nel rilievo locale il rosso sporge e il blu sta in basso; nella dominanza locale e nelle aperture è chiaro ciò che sporge e
+scuro ciò che sta in basso. I colori comprimono gli estremi.
+
+!!! warning "Non per misurare altezze"
+    Tutti e due i rilievi locali danno meno dell'altezza vera: su un muro largo quanto la dimensione circa il 70 % quello di
+    Hesse, l'80 % quello del programma. Misura le altezze sul DEM. Su un terreno molto liscio, in pendenza e curvo, quello di
+    Hesse mostra gradini e gobbe che non ci sono: usa quello del programma. Anche il centro di un dosso più largo di cinque volte la dimensione si abbassa di colpo: indica la dimensione del dosso.
+
+* **Colori.** `mstp` e `rrim` sono immagini a colori: la palette non si applica; l'opacità, i layer della vista, QGIS e il
+  sito web sì.
+* **Bordi e vuoti.** I vuoti restano vuoti. Le mappe fatte di pendenze e orizzonti perdono anche l'anello di celle intorno a
+  un vuoto. Entro un raggio di ricerca dal bordo le mappe vedono un lato solo: su un terreno in pendenza il rilievo locale
+  vi mostra una parte della pendenza, non una struttura.
+* **Unità.** Le dimensioni sono in metri anche con un DEM in piedi; le altezze restano nell'unità del DEM, che si suppone quella orizzontale del suo CRS.
+* **Ricerche ampie.** Una ricerca troppo ampia per la memoria passa da sé a una cella più grande, e lo dice.
+* **Semplificate.** La fusione archeologica è una media in parti uguali, non la ricetta del Relief Visualization Toolbox.
+* **Tempi.** Su un DEM di 24 milioni di celle ogni mappa ha richiesto da 4 a 20 secondi per strutture di 2 m, e fino a circa un
+  minuto e mezzo per strutture di 15 m senza una cella più grande, con 1-1,5 GB di memoria, su un computer recente: il DEM è
+  lavorato a riquadri.
+
+### 6. I prodotti sulla vista { #overlay }
 
 Seleziona un prodotto nella tabella, poi:
 
@@ -327,6 +399,9 @@ ppg plugin terrain geomorph scavo.ppg profile_curvature --cell 0.5
 ppg plugin terrain depressions scavo.ppg --min-area 1 --min-depth 0.1
 ppg plugin terrain depressions scavo.ppg --min-area 1 --min-depth 0.3 --mounds
 ppg plugin terrain viewshed scavo.ppg 500120.5 4500812.0 --height 1.7
+ppg plugin terrain relief scavo.ppg walls
+ppg plugin terrain relief scavo.ppg rrim --size 15 --cell 0.5
+ppg plugin terrain relief maps
 ppg plugin terrain list scavo.ppg
 ppg plugin terrain export scavo.ppg tpi_10 tpi_10m.tif
 ppg plugin terrain export scavo.ppg terreno.gpkg
@@ -340,6 +415,7 @@ ppg plugin terrain remove scavo.ppg tpi_10
 | `geomorph PROGETTO METRICA` | `METRICA`: `tpi`, `dev`, `geomorphons`, `ruggedness`, `profile_curvature`, `plan_curvature`, `daylight`; `--size` finestra o distanza di ricerca, m (10); `--flatness` geomorphons, gradi (1); `--cell` cella di calcolo, m, usata se più grande di quella del DEM (0: quella del DEM) |
 | `depressions PROGETTO` | `--min-area` m² (1); `--min-depth` m (0.05); `--interval` m (0: un decimo della profondità); `--mounds` |
 | `viewshed PROGETTO X Y` | il punto nel sistema di riferimento del chunk; `--height` dell'occhio, m (1.7) |
+| `relief PROGETTO MAPPA` | `MAPPA`: `walls`, `mounds` o una delle mappe (`ppg plugin terrain relief maps` le elenca); `--size` delle strutture, m; `--cell` cella di calcolo, m; `--smooth` m (0: nessuna); `--azimuth` gradi, per `svf_anisotropic` |
 | `list PROGETTO` | ogni prodotto con id, nome, tipo, file, parametri e statistiche |
 | `export PROGETTO [ID] USCITA` | `USCITA` che finisce in `.gpkg`: tutte le linee e i poligoni in un GeoPackage; altrimenti il prodotto `ID` come GeoTIFF |
 | `remove PROGETTO ID` | elimina il prodotto senza chiedere, e il suo GeoPackage quando nessun altro prodotto lo usa; stampa i file cancellati |
@@ -494,7 +570,7 @@ le proprie parti basse, e i campi più lontani tornano visibili.
   naturale e costruito si somigliano.
 * **Decide il DEM.** Vuoti, rumore e vegetazione del DEM entrano in ogni prodotto: costruisci il DEM per
   la domanda che fai (cella, classe del terreno).
-* **Un DEM intero in memoria.** I raster vengono letti per intero: un DEM di centinaia di milioni di
+* **Un DEM intero in memoria.** Tranne che per il microrilievo, i raster vengono letti per intero: un DEM di centinaia di milioni di
   celle vuole diversi gigabyte di memoria.
 
 ## File scritti { #files }
@@ -504,7 +580,8 @@ Tutto va nella cartella del chunk, accanto al file del progetto:
 stesso.
 
 * `<id>.tif`: ogni prodotto sulla griglia del DEM, come GeoTIFF: float32 senza valore fuori dai dati,
-  oppure interi a 32 bit con 0 come assenza di valore per reticolo, bacini, livelli e geomorphons.
+  oppure interi a 32 bit con 0 come assenza di valore per reticolo, bacini, livelli e geomorphons,
+  oppure tre bande di byte con 0 come assenza di valore per le mappe di microrilievo a colori.
 * `hydrology.gpkg`: tabelle `reticolo` (linee: `link`, `cells`, `area_m2`, `length_m`) e `bacini`
   (poligoni: `basin`, `area_m2`).
 * `depressioni.gpkg`, `rilievi.gpkg`: una tabella ciascuno (`depressioni`, `rilievi`) con i poligoni
