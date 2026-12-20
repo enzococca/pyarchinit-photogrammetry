@@ -483,8 +483,8 @@ class Context:
 
         self.contributions.rasters.append(rastercalc.register(provider, owner=self.name))
 
-    site_hook = 3  # the form of add_site_contributions: 2 adds ``with_site``, 3 the kind ``unit_groups`` (absent
-    #                before: the program has no hook)
+    site_hook = 4  # the form of add_site_contributions: 2 adds ``with_site``, 3 the kind ``unit_groups``, 4 the kind
+    #                ``unit_names`` (absent before: the program has no hook)
 
     def add_site_contributions(self, provider: Callable, with_site: bool = False) -> None:
         """Since 1.10.0: what the plugin adds to the web site of a survey (``ppg web build``, the pane *Pubblica sul
@@ -505,7 +505,8 @@ class Context:
         values and pages can be ``{"it": ..., "en": ...}``. Since :attr:`site_hook` 3 (2.1.0) a contribution can
         also be ``{"kind": "unit_groups", "id", "title", "groups": [{"name", "title", "colour", "units": [{"tipo",
         "us", "area"}]}]}``: groups of the stratigraphic units that colour their volumes on the site, one set a
-        chunk (see :mod:`..io.site_plugins`). A plugin finds the hook with
+        chunk (see :mod:`..io.site_plugins`). Since :attr:`site_hook` 4 also ``{"kind": "unit_names", "id", "units":
+        [{"tipo", "us", "area", "title", "family"}]}``: what the units are called in the list of the 3D view. A plugin finds the hook with
         ``getattr(context, "site_hook", 1) if hasattr(context, "add_site_contributions") else 0``."""
         from ..io import site_plugins
 

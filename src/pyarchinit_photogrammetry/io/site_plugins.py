@@ -56,6 +56,16 @@ no volume is ignored; the volumes in no group keep the colours of the program, i
 set of groups a chunk: a second contribution is left out with a note; groups for a chunk without volumes are
 ignored. Names and titles are cleaned as every text; nothing of it goes in ``data/plugins/``.
 
+Since the fourth form (:data:`HOOK` 4): ``"unit_names"`` - what the units are called in the list of the elements of the
+3D view ("USVs 5 - Roof"), for those without a definition in a record of PyArchInit, whose words come first::
+
+    {"kind": "unit_names", "id": "em",
+     "units": [{"tipo": "USVs", "us": "5", "area": "1", "title": {"it": "Tetto", "en": "Roof"},
+                "family": {"it": "Coperture", "en": "Roofs"}}, ...]}
+
+``family`` (optional): the kind of the unit, or the unit it completes: those of one family are together in the list,
+hidden and shown at once. The units are named as in the groups; of two names of one unit the first is taken.
+
 What goes out: ``data/plugins/<plugin>/`` (``data/<n>/plugins/<plugin>/`` with several chunks) holds ``<id>.geojson``,
 ``<id>.json`` or ``<id>.html`` and the pictures (``<id>-<n>.jpg``); ``site.json`` lists them in ``plugins`` of the
 chunk (a layer also among the ``layers`` of the chunk, drawn by the plan as the drawings of the program).
@@ -88,9 +98,9 @@ from xml.sax.saxutils import escape, quoteattr
 
 log = logging.getLogger("pyarchinit_photogrammetry")
 
-KINDS = ("layer", "table", "html", "unit_groups")
-HOOK = 3  # the form of the hook: 2 since providers can take the site (``with_site``) and put layers on elevations,
-#           3 since they can group the units (``unit_groups``)
+KINDS = ("layer", "table", "html", "unit_groups", "unit_names")
+HOOK = 4  # the form of the hook: 2 since providers can take the site (``with_site``) and put layers on elevations,
+#           3 since they can group the units (``unit_groups``), 4 since they can name them (``unit_names``)
 WORDS = ("it", "en")  # the languages of a value given in both
 DECIMALS = 4  # of the coordinates, as the drawings of the program
 IMAGE_SIDE = 1600
@@ -337,14 +347,16 @@ def _features(data) -> list[dict]:
 
 
 def write(chunk, data: Path, rel: str, shift, clean, scrub, notes: list[str], frame: str = "local", crs=None,
-          languages=WORDS, sections=(), unit_groups: list | None = None) -> tuple[list[dict], list[dict], int]:
+          languages=WORDS, sections=(), unit_groups: list | None = None,
+          unit_names: list | None = None) -> tuple[list[dict], list[dict], int]:
     """The contributions of every registered plugin for ``chunk`` written under ``data/plugins``: the layers for the
     ``layers`` of the chunk in ``site.json``, the entries of its ``plugins`` (tables and pages; the layers too) and
     the bytes written. ``notes``: where what was left out is said. ``frame``, ``crs``, ``languages``: of the site, for
     the :class:`Site` of the providers of the second form; ``sections``: pairs ``(entry of the elevation in the chunk,
     its record in site.json)`` of the elevations published - a layer on one of them goes among the ``layers`` of its
     record. ``unit_groups``: the list the groups of the units go to (``{"plugin", "id", "title", "groups"}``, one
-    a chunk, for :func:`.site_volumes.apply_groups`); None: the site takes none, they are left out with a note."""
+    a chunk, for :func:`.site_volumes.apply_groups`); None: the site takes none, they are left out with a note.
+    ``unit_names``: the list the names of the units go to (``{"tipo", "us", "area", "title", "family"}``)."""
     sections = [(e, r) for e, r in sections or ()]
     site = Site(shift, frame, crs, languages,
                 [{"elevation": str(e.get("id")), "section": r["id"], "name": r.get("name", ""), "kind": r.get("kind"),
@@ -383,6 +395,11 @@ def write(chunk, data: Path, rel: str, shift, clean, scrub, notes: list[str], fr
                                        f"{unit_groups[0]['plugin']} {unit_groups[0]['id']} came first")
                     unit_groups.append({"plugin": owner, "id": cid, "title": _title(item.get("title"), scrub, cid),
                                         "groups": _unit_groups(item, cid, scrub)})
+                    continue
+                if kind == "unit_names":
+                    found = _unit_names(item, cid, scrub)
+                    if unit_names is not None:
+                        unit_names += found
                     continue
                 folder = data / "plugins" / owner
                 folder.mkdir(parents=True, exist_ok=True)
@@ -448,6 +465,26 @@ def _unit_groups(item: dict, cid: str, scrub) -> list[dict]:
         out.append({"name": name, "title": _title(g.get("title"), scrub, name),
                     "colour": _colour(g.get("colour"), PROXY_COLOURS[index % len(PROXY_COLOURS)]).lower(),
                     "units": units})
+    return out
+
+
+def _unit_names(item: dict, cid: str, scrub) -> list[dict]:
+    """The units of a ``unit_names`` contribution with a number and a title or a family."""
+    from .site_records import unit_text
+    from .site_volumes import short_name
+
+    given = item.get("units")
+    if not isinstance(given, list):
+        raise _Refused(f"unit names {cid}: 'units' is not a list")
+    out = []
+    for u in given:
+        if not isinstance(u, dict) or not unit_text(u.get("us")):
+            continue
+        said = {k: name for k in ("title", "family")
+                if (name := short_name(_words(u[k], scrub) if isinstance(u.get(k), dict) else scrub(u.get(k))))}
+        if said:
+            out.append({"tipo": unit_text(u.get("tipo")) or "US", "us": unit_text(u.get("us")),
+                        "area": unit_text(u.get("area")) or None, **said})
     return out
 
 

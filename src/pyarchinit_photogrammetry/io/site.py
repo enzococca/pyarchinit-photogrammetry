@@ -1476,10 +1476,11 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                                       "groups": groups}
                 boxes.append(_bounds(feats))
         unit_groups: list[dict] = []  # one set a chunk, for its volumes (ignored without volumes)
+        unit_names: list[dict] = []
         plugin_layers, plugin_list, _ = site_plugins.write(
             ch, data, rel, shift, clean, scrub, notes, frame=frame, crs=written_crs, languages=languages,
             sections=list(zip(item["sections"], section_list)),  # write_sections keeps the order of the entries
-            unit_groups=unit_groups)
+            unit_groups=unit_groups, unit_names=unit_names)
         for layer in plugin_layers:
             layers[layer["id"]] = layer
             path = folder / layer["url"]
@@ -1492,6 +1493,21 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
                 unit = site_records.volume_unit(entry, polygons, project_site)
                 return records.key(*unit) if unit is not None else None
 
+            drawn = [] if "units" not in products else [  # the names the plan of the site has already
+                {"tipo": u.tipo, "us": u.us, "area": u.area, "title": _attributes(u.attributes, roots, people).get("nome")}
+                for u in polygons if u.us]
+
+            def volume_words(_entry, volume, records=records, unit_names=unit_names, drawn=drawn):
+                """What the unit of a volume is called: its definition in its record, else what a plugin says, else
+                the name written with its polygon."""
+                record = (records.records.get(volume.get("record")) if records is not None else None) or {}
+                fields = {c: v for g in record.get("groups") or () for c, v in g["fields"]}
+                said = site_volumes.named([u for u in unit_names if u.get("title")], volume) or {}
+                plan = site_volumes.named([u for u in drawn if u["title"]], volume) or {}
+                family = site_volumes.named([u for u in unit_names if u.get("family")], volume) or {}
+                return {"name": fields.get("d_stratigrafica") or fields.get("d_interpretativa") or said.get("title")
+                        or plan.get("title"), "family": family.get("family")}
+
             # the looks decided before the volumes are written: only those that go give their volume ``look``
             checked = site_reconstructions.check(ch, volumes["kept"], notes, scrub, look_pixels // max(with_looks, 1)) \
                 if "looks" in products else []
@@ -1501,7 +1517,8 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
             layer = site_volumes.write(ch, volumes, data, rel, shift, scrub,
                                        None if records is None else volume_record,
                                        unit_groups[0] if unit_groups else None, notes,
-                                       looks={id(x["entry"]) for x in checked} if checked else None)
+                                       looks={id(x["entry"]) for x in checked} if checked else None,
+                                       words=volume_words)
             if layer is not None:
                 layers["volumes"] = layer
                 b = layer["box"]

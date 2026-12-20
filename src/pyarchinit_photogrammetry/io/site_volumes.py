@@ -15,10 +15,13 @@ entry.
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 
 import numpy as np
+
+log = logging.getLogger("pyarchinit_photogrammetry")
 
 VOLUME_FACES = 20_000
 CHUNK_VOLUME_FACES = 600_000
@@ -26,6 +29,10 @@ CHUNK_VOLUME_FACES = 600_000
 _VOLUME_TOLERANCE = 0.1  # relative
 _Z_TOLERANCE = 0.005  # metres, on the lowest and the highest point
 _FACE_SLACK = 1.1
+
+PIECE_GAP = 0.05  # metres: what is nearer than this on the ground is one piece of its unit
+PIECE_LEAST = 0.01  # of the plan of the unit: a smaller piece goes with the nearest one
+NAME_CHARS = 80
 
 
 def _sound(new, old, target_faces: int) -> bool:
@@ -239,16 +246,55 @@ def _thinned(chunk, loaded, target: int, notes: list[str]) -> list[tuple[dict, o
     return out
 
 
+def pieces(mesh) -> list[dict]:
+    """The separate pieces of the solid of a unit (the walls of one masonry unit), the largest first:
+    ``[{"faces": indices, "area": m² on the plan}, ...]``; ``[]`` when it is one piece.
+
+    Apart means apart on the ground, by :data:`PIECE_GAP`: the blocks of one wall that touch, overlap or lie one over
+    the other are one piece. A crumb (:data:`PIECE_LEAST`) goes with the piece nearest to it."""
+    import shapely
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    faces = np.asarray(mesh.faces)
+    edges = np.vstack([faces[:, :2], faces[:, 1:]])
+    n = len(mesh.vertices)
+    _, label = connected_components(coo_matrix((np.ones(len(edges), np.int8), edges.T), (n, n)), directed=False)
+    _, of_face = np.unique(label[faces[:, 0]], return_inverse=True)
+    of_face = of_face.reshape(-1)
+    if of_face.max() == 0:
+        return []
+    flat = np.asarray(mesh.vertices)[:, :2][faces]
+    flat = shapely.make_valid(shapely.polygons(flat - flat.reshape(-1, 2).min(axis=0)))
+    plans = np.array([shapely.union_all(flat[of_face == i]) for i in range(of_face.max() + 1)])
+    tree = shapely.STRtree(plans)
+    a, b = tree.query(plans, predicate="dwithin", distance=PIECE_GAP)
+    _, joined = connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), (len(plans),) * 2), directed=False)
+    plans = np.array([shapely.union_all(plans[joined == i]) for i in range(joined.max() + 1)])
+    areas = shapely.area(plans)
+    big = np.flatnonzero(areas >= PIECE_LEAST * areas.sum())
+    if len(big) < 2:
+        return []
+    home = {i: i if i in big else int(big[np.argmin(shapely.distance(plans[big], plans[i]))]) for i in range(len(plans))}
+    piece = np.array([home[i] for i in joined])[of_face]
+    total = {int(i): float(sum(areas[j] for j in home if home[j] == i)) for i in big}
+    order = sorted(total, key=lambda i: (-round(total[i], 3), i))
+    return [{"faces": np.flatnonzero(piece == i), "area": total[i]} for i in order]
+
+
 def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict | None:
     """The volumes ``loaded`` (:func:`load`) of ``chunk`` thinned and packed as ``proxies.glb``, before anything
-    is written: ``{"kept": [(entry, thinned mesh), ...], "keys", "blob", "lo", "hi", "origin"}``, None when no
+    is written: ``{"kept": [(entry, thinned mesh), ...], "keys", "parts", "blob", "lo", "hi", "origin"}``, None when no
     volume is left. Run before the records are matched (``kept`` are the volumes the site publishes).
 
     Each volume is thinned to ``min(VOLUME_FACES, CHUNK_VOLUME_FACES // n)`` faces (:func:`thin_volume`); a
     ``proxies.glb`` over the limit of a Pages file has its targets halved once, else the volumes are left out with
     a note. ``shift``: the local frame (``frame == "local"``); in ``"crs"`` the positions are around the centre of
-    the volumes, the ``origin`` of the layer. ``scrub``: what removes the paths of the computer from a text (the
+    the volumes, the ``origin`` of the layer. A measured unit in separate :func:`pieces` has a node each
+    (``USM20#1``...; ``parts``, one list a volume, empty for a unit in one piece); a hypothesis is one element, as it was
+    modelled. ``scrub``: what removes the paths of the computer from a text (the
     keys, the names of the nodes)."""
+    from ..archaeo.proxies import is_virtual
     from .site_publish import PAGES_FILE_BYTES
     from .web import _glb
 
@@ -269,7 +315,7 @@ def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict |
         else:
             centre = np.array([shift.dx, shift.dy, shift.dz], float)
             origin = None
-        keys, prims = [], []
+        keys, parts, names, prims = [], [], [], []
         for e, mesh in kept:
             key = scrub(_name(e)) or "volume"
             base, k = key, 2
@@ -277,19 +323,57 @@ def prepare(chunk, loaded, shift, frame: str, scrub, notes: list[str]) -> dict |
                 key, k = f"{base}-{k}", k + 1
             keys.append(key)
             v = np.asarray(mesh.vertices, float) - centre
-            prims.append({"position": np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]),
-                          "index": np.asarray(mesh.faces, np.uint32).ravel()})
-        blob = _glb(prims, names=keys)
+            faces = np.asarray(mesh.faces, np.uint32)
+            apart = [] if is_virtual(e) else _pieces(chunk, e, mesh)
+            parts.append([{"node": f"{key}#{k}", "area_m2": round(p["area"], 3)} for k, p in enumerate(apart, 1)])
+            for node, own in zip([p["node"] for p in parts[-1]] or [key], [faces[p["faces"]] for p in apart] or [faces]):
+                used, index = (np.arange(len(v)), own) if not apart else np.unique(own, return_inverse=True)
+                names.append(node)
+                prims.append({"position": np.column_stack([v[used, 0], v[used, 2], -v[used, 1]]),
+                              "index": np.asarray(index, np.uint32).ravel()})
+        blob = _glb(prims, names=names)
         if len(blob) <= PAGES_FILE_BYTES:
             notes.extend(tried)
-            return {"kept": kept, "keys": keys, "blob": blob, "lo": lo, "hi": hi, "origin": origin}
+            return {"kept": kept, "keys": keys, "parts": parts, "blob": blob, "lo": lo, "hi": hi, "origin": origin}
     notes.append(f"{chunk.label}: volumes left out (proxies.glb over {PAGES_FILE_BYTES // 2**20} MiB a file "
                  "even with half the faces)")
     return None
 
 
+def _pieces(chunk, entry: dict, mesh) -> list[dict]:
+    try:
+        return pieces(mesh)
+    except Exception:  # noqa: BLE001 - a shape that cannot be parted stays whole
+        log.exception("site: the volume %s of %s not parted in its pieces", _name(entry), chunk.label)
+        return []
+
+
+def short_name(value):
+    """What a unit is called, for a list: a text on one line of at most :data:`NAME_CHARS` characters, or one in each
+    language (``{"it", "en"}``); None for anything else or nothing."""
+    if isinstance(value, dict):
+        out = {k: t for k in ("it", "en") if isinstance(value.get(k), str) and (t := short_name(value[k]))}
+        return out or None
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    return (text if len(text) <= NAME_CHARS else text[:NAME_CHARS - 1].rstrip() + "…") or None
+
+
+def named(units, v: dict) -> dict | None:
+    """The first of ``units`` (``{"tipo", "us", "area"}``) that names the volume ``v``: its type (``US`` when not
+    given) and number, and its area when both have one."""
+    from .site_records import _type, unit_text
+
+    tipo, us, area = _type(v.get("tipo")), unit_text(v.get("us")), unit_text(v.get("area"))
+    if not us:
+        return None
+    return next((u for u in units or () if _type(u.get("tipo")) == tipo and unit_text(u.get("us")) == us
+                 and (not area or not unit_text(u.get("area")) or unit_text(u.get("area")) == area)), None)
+
+
 def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, notes: list[str],
-          looks=None) -> dict | None:
+          looks=None, words=None) -> dict | None:
     """Write the volumes ``prepared`` (:func:`prepare`) of ``chunk`` in ``data``: ``proxies.glb`` (one mesh and one
     node per volume, named by its key, Y-up as the tiles of the model) and ``proxies.json`` (what the viewer shows
     of each), and return their layer of ``site.json``; None when no volume is left (``prepared`` None).
@@ -302,7 +386,8 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
     Matrix and an ``opacity`` of its own, whatever its group; a volume that is an estimate
     (:func:`..archaeo.proxies.is_approximate`) has ``approximate: true``. ``looks``: the ids (``id(entry)``) of the
     hypotheses whose look goes on the site (:func:`.site_reconstructions.check`): those, and only those, have
-    ``look: true``."""
+    ``look: true``. ``words(entry, volume)``: what a unit is called, ``{"name", "family"}`` (:func:`short_name` of
+    each; written only when there is one). ``parts``: the pieces of a unit, the nodes of proxies.glb (:func:`prepare`)."""
     import json
 
     from ..archaeo.proxies import PROXY_COLOURS, VIRTUAL_COLOUR, VIRTUAL_OPACITY, is_approximate, is_virtual, \
@@ -333,6 +418,12 @@ def write(chunk, prepared, data, rel: str, shift, scrub, record_of, groups, note
             record = record_of(e)
             if record:
                 v["record"] = record
+        for field, value in (words(e, v) if words is not None else {}).items():
+            value = short_name(value)
+            if value:
+                v[field] = value
+        if prepared.get("parts") and prepared["parts"][n]:
+            v["parts"] = prepared["parts"][n]
         volumes.append(v)
     legend = apply_groups(volumes, groups)
     for (e, _mesh), v in zip(kept, volumes):
@@ -368,22 +459,13 @@ def apply_groups(volumes: list[dict], groups: dict | None) -> list[dict]:
     its area when both have one (trimmed text, the type in capitals). Returns the legend ``[{"name", "title",
     "colour", "count"}]``, one row a group, and last ``{"name": "", "title": Senza gruppo / No group, "colour":
     None}`` for the volumes in no group, which keep the colours of the program; ``[]`` without groups."""
-    from .site_records import _type, unit_text
-
     if not groups or not groups.get("groups"):
         return []
     legend = [{"name": g["name"], "title": g["title"], "colour": g["colour"], "count": 0} for g in groups["groups"]]
     rest = 0
     for v in volumes:
-        tipo, us, area = _type(v.get("tipo")), unit_text(v.get("us")), unit_text(v.get("area"))
-        found = None
-        for n, g in enumerate(groups["groups"]):
-            if any(_type(u.get("tipo")) == tipo and unit_text(u.get("us")) == us
-                   and (not area or not unit_text(u.get("area")) or unit_text(u.get("area")) == area)
-                   for u in g.get("units") or ()):
-                found = n
-                break
-        if not us or found is None:
+        found = next((n for n, g in enumerate(groups["groups"]) if named(g.get("units"), v)), None)
+        if found is None:
             rest += 1
             continue
         v["group"], v["colour"] = legend[found]["name"], legend[found]["colour"]
