@@ -101,7 +101,7 @@ class StakesDialog(QDialog):
         self.searching = False
         self._previews: dict = {}
         self._preview_wanted = None  # the key of the picture the window waits for (made in a thread)
-        self._preview_relay = _PreviewRelay(self)
+        self._preview_relay = _PreviewRelay()  # no parent: see look_view._LookRelay
         self._preview_relay.done.connect(self._preview_made)
         self.placed: dict | None = None  # the chunk of the proposals at search time: transform, alignment
 

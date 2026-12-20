@@ -569,7 +569,7 @@ class RasterView(_ZoomView):
         self.thermal_palette = "iron"  # the ramp of the temperatures (engine.thermal.PALETTES)
         self.thermal_range: tuple[float, float] | None = None  # the user's limits in degrees; None: 2nd-98th percentile
         self._detail_pool = ThreadPoolExecutor(1, thread_name_prefix="raster-detail")
-        self._detail_relay = _DetailRelay(self)
+        self._detail_relay = _DetailRelay()  # no parent: see look_view._LookRelay
         self._detail_relay.ready.connect(self._show_detail)
         self._detail_timer = QTimer(self)
         self._detail_timer.setSingleShot(True)
@@ -997,12 +997,13 @@ class RasterView(_ZoomView):
         return gen, to_qimage(rgba), scene
 
     def _read_detail_async(self, job) -> None:
+        relay = self._detail_relay  # held while it emits
         try:
             result = self._read_detail(job)
         except Exception:  # pragma: no cover - a file replaced while reading: the next view change retries
             return
         try:
-            self._detail_relay.ready.emit(*result)
+            relay.ready.emit(*result)
         except RuntimeError:  # pragma: no cover - the view was closed meanwhile
             pass
 
