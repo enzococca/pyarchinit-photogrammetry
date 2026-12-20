@@ -83,7 +83,9 @@ più lentamente.
 
 Pubblicare di nuovo invia solo ciò che è cambiato: Pages salta i file che ha già, e il programma ricorda i file inviati
 a R2 (`.ppg-publish.json` nella cartella del sito, mai pubblicato), così invia solo quelli nuovi o cambiati e cancella
-quelli che non sono più nel sito. Quando il sito viene costruito di nuovo dopo una pubblicazione, il passo 4 dice *da
+quelli che non sono più nel sito. Una connessione persa per un momento non interrompe la pubblicazione: il file viene
+ritentato dopo 5, 20, 60 e 120 secondi, e se ancora non va, pubblicare di nuovo riprende dai file già inviati. Quando il
+sito viene costruito di nuovo dopo una pubblicazione, il passo 4 dice *da
 rifare*.
 
 **Accedi a Cloudflare** (dalla 1.10.1). Quando il controllo dice che wrangler non ha l'accesso, il passo 4 mostra

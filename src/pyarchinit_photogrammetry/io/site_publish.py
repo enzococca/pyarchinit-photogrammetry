@@ -129,6 +129,28 @@ class WranglerFailed(RuntimeError):
         self.output = output
 
 
+RETRY_WAITS = (5.0, 20.0, 60.0, 120.0)  # seconds before a command that lost the connection is tried again
+# what wrangler (Node) says when the network or Cloudflare fails for a moment; a status only where it is one, not in the
+# number of a file
+_LOST = re.compile(r"(?i)fetch failed|socket hang up|other side closed|ECONNRE(SET|FUSED)|ECONNABORTED|ETIMEDOUT|"
+                   r"EAI_AGAIN|ENOTFOUND|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EPIPE|UND_ERR_|network (error|connection)|"
+                   r"connection (lost|reset|closed|timed out)|request timed out|too many requests|bad gateway|"
+                   r"service unavailable|gateway time-?out|internal server error|"
+                   r"\b(status|status code|http|http error|code)\b[ :=(]*(429|5\d\d)\b|"
+                   r"\b(429|5\d\d) (internal|bad|service|gateway|too many)")
+# what trying again does not cure, whatever else the answer says: the login, the quota, what is refused
+_REFUSED = re.compile(r"(?i)authenticat|not logged in|unauthori[sz]ed|forbidden|access denied|permission|"
+                      r"code: 10000\b|\b40[13] |quota|subscription|billing|payment|does not exist|only supports")
+
+
+def connection_lost(output: str, name: str = "") -> bool:
+    """Whether the ``output`` of a failed wrangler command tells of the network or of a moment of Cloudflare (a status
+    5xx, 429), worth another try; never for the login, the quota or what is refused. ``name``: the file the command
+    was about, whose name says nothing of the failure."""
+    text = output.replace(name, "") if name else output
+    return bool(_LOST.search(text)) and not _REFUSED.search(text)
+
+
 INSTALL_HINT = ("wrangler, the command line of Cloudflare, is not installed on this computer. Install Node.js "
                 "(https://nodejs.org), then in a terminal: npm install -g wrangler ; then wrangler login. "
                 "The program never installs it by itself.")
@@ -911,6 +933,24 @@ class Wrangler:
                                  scrub(out))
         return proc.returncode, out
 
+    def run_again(self, args: list[str], progress=None, what: str = "", name: str = "") -> str:
+        """``wrangler <args>`` tried again when the connection is lost (:func:`connection_lost`), after each of
+        :data:`RETRY_WAITS` seconds; a cancellation ends the wait. The output; :class:`WranglerFailed` when the last
+        try fails too, or at once for any other failure. ``what``: the start of the messages of ``progress``."""
+        progress = as_progress(progress)
+        for wait in (*RETRY_WAITS, None):
+            try:
+                return self.run(args, progress, check=True)[1]
+            except WranglerFailed as exc:
+                if wait is None or not connection_lost(exc.output, name):
+                    raise
+            progress.message(f"{what}: connection lost, trying again in {wait:g} s")
+            until = time.monotonic() + wait
+            while time.monotonic() < until:
+                progress.check()
+                time.sleep(min(0.1, max(0.0, until - time.monotonic())))
+        raise AssertionError  # pragma: no cover - the last try returns or raises
+
     def status(self, progress=None) -> Status:
         """Whether wrangler is there (``wrangler --version``) and logged in (``wrangler whoami --json``: its output,
         which names the account, is neither kept nor shown; only the exit code counts)."""
@@ -1269,9 +1309,13 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
         for key in upload:
             e = sizes[key]
             progress.sub(0.05 + 0.8 * done / total, 0.8 * e.size / total)(0.0, f"R2: sending {key}")
-            w.run(["r2", "object", "put", f"{bucket}/{key}", "--file", str((folder / key).resolve()),
-                   "--content-type", content_type(key), "--cache-control", CACHE_DATA, "--remote"], progress,
-                  check=True)
+            try:
+                w.run_again(["r2", "object", "put", f"{bucket}/{key}", "--file", str((folder / key).resolve()),
+                             "--content-type", content_type(key), "--cache-control", CACHE_DATA, "--remote"], progress,
+                            what=f"R2: {key}", name=key)
+            except WranglerFailed as exc:
+                raise WranglerFailed(f"{exc}\n{unchanged + sent} of {unchanged + len(upload)} files are in the bucket "
+                                     "already: publishing again goes on from there", exc.output) from None
             objects[key] = e.sha256
             _write_state(folder, state)  # a publication cancelled or failed starts again from here
             done += e.size
@@ -1308,8 +1352,8 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
     progress(0.9, f"Cloudflare Pages: sending {len(p.pages_files)} files")
     staged = stage(p, data_address)
     try:
-        _code, out = w.run(["pages", "deploy", str(staged), "--project-name", p.project, "--branch", branch,
-                            "--commit-dirty=true"], progress, check=True)
+        out = w.run_again(["pages", "deploy", str(staged), "--project-name", p.project, "--branch", branch,
+                           "--commit-dirty=true"], progress, what="Cloudflare Pages")
     finally:
         shutil.rmtree(staged, ignore_errors=True)
     if p.data == "r2":

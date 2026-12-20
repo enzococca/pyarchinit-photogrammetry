@@ -99,7 +99,9 @@ the pane and the error messages name the folder when they find it (they only che
 
 Publishing again sends only what changed: Pages skips the files it already has, and the program remembers the files
 sent to R2 (`.ppg-publish.json` in the site folder, never published) so that it sends only new or changed ones and
-deletes those no longer in the site. When the site is built again after a publication, step 4 says *to redo*.
+deletes those no longer in the site. A connection lost for a moment does not end the publication: the file is tried
+again after 5, 20, 60 and 120 seconds, and if it still fails, publishing again goes on from the files already sent. When
+the site is built again after a publication, step 4 says *to redo*.
 
 ## When the data go to R2
 

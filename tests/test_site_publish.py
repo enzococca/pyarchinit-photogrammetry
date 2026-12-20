@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -1109,3 +1110,69 @@ def test_contacts_are_read_from_the_page(tmp_path, more, contacts):
     (folder / "site.json").write_text(json.dumps(manifest), encoding="utf-8")
     p = sp.plan(folder, "scavo")
     assert p.page_contacts is contacts and p.page_photos == 0 and p.ok
+
+
+@pytest.mark.parametrize("text,again", [
+    ("fetch failed", True), ("read ECONNRESET", True), ("Received a malformed response: 502 Bad Gateway", True),
+    ("The request failed with status code: 503", True), ("Too many requests. [code: 429]", True),
+    ("Authentication error [code: 10000]", False), ("fetch failed: not logged in", False),
+    ("You have exceeded your storage quota (status 503)", False), ("The specified bucket does not exist.", False),
+    ("Wrangler only supports uploading files up to 300 MiB in size", False), ("Something else", False),
+])
+def test_what_is_tried_again(text, again):
+    assert sp.connection_lost(f"✘ [ERROR] {text}") is again
+    # the name of the file says nothing of the failure
+    assert not sp.connection_lost("Creating object data/fetch failed/502 Bad Gateway.glb\n[ERROR] refused",
+                                  "data/fetch failed/502 Bad Gateway.glb")
+
+
+def _three(tmp_path, monkeypatch, waits):
+    monkeypatch.setattr(sp, "RETRY_WAITS", waits)
+    folder = fake.make_site(tmp_path / "sito", data_files={"a.tif": 100, "b.tif": 200, "c.tif": 300})
+    return folder, lambda: sp.plan(folder, "scavo", bucket="scavo-dati", data="r2")
+
+
+def test_a_lost_connection_is_tried_again(tmp_path, wr, monkeypatch):
+    folder, plan = _three(tmp_path, monkeypatch, (0.01, 0.01, 0.01))
+    (wr / "lost").write_text("3")
+    said = []
+    result = sp.publish(plan(), public=True, progress=lambda f, m: said.append(m))
+    assert result.sent == 3 and len([c for c in fake.calls(wr) if c[:3] == ["r2", "object", "put"]]) == 6
+    assert sum("connection lost, trying again" in m for m in said) == 3
+
+
+def test_a_connection_that_does_not_come_back(tmp_path, wr, monkeypatch):
+    """After the last try the message says what is there already; publishing again sends the rest alone."""
+    folder, plan = _three(tmp_path, monkeypatch, (0.01,))
+    real = sp.Wrangler.run
+
+    def run(self, args, *a, **kw):  # the connection goes after the first file
+        if args[:3] == ["r2", "object", "put"] and args[3].endswith("b.tif") and not (wr / "lost").exists():
+            (wr / "lost").write_text("2")
+        return real(self, args, *a, **kw)
+
+    monkeypatch.setattr(sp.Wrangler, "run", run)
+    with pytest.raises(sp.WranglerFailed, match="1 of 3 files are in the bucket already: publishing again goes on"):
+        sp.publish(plan(), public=True)
+    result = sp.publish(plan(), public=True)
+    assert (result.sent, result.unchanged) == (2, 1)
+
+
+def test_what_is_refused_is_not_tried_again(tmp_path, wr, monkeypatch):
+    _folder, plan = _three(tmp_path, monkeypatch, (60.0,))
+    (wr / "lost").write_text("1 Authentication error [code: 10000]")
+    with pytest.raises(sp.WranglerFailed, match="0 of 3 files"):
+        sp.publish(plan(), public=True)
+    assert len([c for c in fake.calls(wr) if c[:3] == ["r2", "object", "put"]]) == 1
+
+
+def test_the_wait_is_cancelled(tmp_path, wr, monkeypatch):
+    from pyarchinit_photogrammetry.core.progress import Cancelled, Progress
+
+    _folder, plan = _three(tmp_path, monkeypatch, (60.0,))
+    (wr / "lost").write_text("9")
+    progress = Progress(lambda f, m: progress.cancel() if "trying again" in m else None)
+    began = time.monotonic()
+    with pytest.raises(Cancelled):
+        sp.publish(plan(), public=True, progress=progress)
+    assert time.monotonic() - began < 30
