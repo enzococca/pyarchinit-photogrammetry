@@ -306,7 +306,8 @@ def test_local_frame_gives_no_place_and_no_path(trench_site, tmp_path):
         assert max(abs(v) for a in header["accessors"] for v in a.get("max", []) + a.get("min", [])) < 100
     for word in ("EPSG", "crs\":{", '"origin"'):
         assert word not in text, word
-    assert not _coordinate_leaks(text), _coordinate_leaks(text)  # numbers, not digits inside other numbers
+    places = re.sub(r'"(?:bytes|size)"\s*:\s*\d+', '""', text)  # the weight of a file may fall on an easting by chance
+    assert not _coordinate_leaks(places), _coordinate_leaks(places)  # numbers, not digits inside other numbers
     extent = manifest["chunks"][0]["extent"]
     assert max(abs(v) for v in extent) < 100 and extent[0] < 0 < extent[2] and extent[1] < 0 < extent[3]
 
