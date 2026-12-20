@@ -182,7 +182,8 @@ def _layout(chunk, entries, max_side: int, notes: list[str]):
         notes.append(tr("{0} aspetti non mostrati (non c'è più spazio nella texture): i loro volumi in blu", dropped))
     cells = images + colours
     cols = max(1, int(np.ceil(np.sqrt(len(cells))))) if cells else 1
-    cell = max(1, min(LOOK_SIDE, max_side // cols))
+    largest = max([1024, *(max(p.image.size) for p in images)])  # no cell larger than the textures need
+    cell = max(1, min(LOOK_SIDE, largest, max_side // cols))
     return pieces, cells, cell
 
 

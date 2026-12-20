@@ -8,7 +8,7 @@ both under the chunk's ``proxies/`` folder. The volume stays the measured truth;
 
 In a site (product ``looks`` of :func:`.site.export_site`, with the volumes: :data:`NEED_VOLUMES` without them)
 :func:`check` decides which looks go - under the caps of a phone (:data:`LOOK_SIDE`, :data:`.site_volumes.VOLUME_FACES`
-faces, :data:`CHUNK_LOOK_BYTES` a chunk), on their volume - before the volumes are written (only those get
+faces, :data:`CHUNK_LOOK_BYTES` and :data:`CHUNK_LOOK_PIXELS` a chunk), on their volume - before the volumes are written (only those get
 ``"look": true`` in ``proxies.json``), and :func:`write` writes them: ``data/[<n>/]looks/<k>.glb`` and
 ``looks/<k>.png`` (``k`` sequential) and ``looks.json``. Every look is cleaned (:func:`repack_glb`): no ``extras``,
 no names, no generator or copyright, its images re-encoded without their metadata; no path, no id, no ``sito``.
@@ -23,7 +23,8 @@ from pathlib import Path, PurePosixPath
 
 import numpy as np
 
-LOOK_SIDE = 1024  # the side of a texture of a look and of its plan image, at most (never enlarged)
+LOOK_SIDE = 4096  # the side of a texture of a look and of its plan image, at most (never enlarged)
+CHUNK_LOOK_PIXELS = 32_000_000  # of the textures of the looks of a chunk together: 170 MB on a graphics card
 CHUNK_LOOK_BYTES = 60 * 2**20  # the looks of a chunk together, GLB and plan image, at most
 LOOK_VERSION = 1
 GROW = 0.1  # the box of a volume grown by this part of its size on every side: a look must meet it
@@ -197,11 +198,11 @@ def _image_side(data: bytes) -> tuple[int, int]:
         return im.size
 
 
-def clean_image(data: bytes, kind: str) -> bytes:
+def clean_image(data: bytes, kind: str, side: int | None = None) -> bytes:
     """The image ``data`` re-encoded as ``kind`` (``"JPEG"``, quality :data:`QUALITY`, or ``"PNG"``, its
     transparency kept) from its pixels alone: no EXIF, XMP, ICC profile, text or any other metadata; colours to 8
-    bits a sample; never resized, never turned (the pixels are what the UV coordinates and the bounds of the plan
-    point at). ``ValueError`` when Pillow cannot read it or a side is over :data:`LOOK_SIDE`."""
+    bits a sample; never turned (the UV coordinates and the bounds of the plan point at its parts), made smaller only to
+    ``side`` pixels a side when given. ``ValueError`` when Pillow cannot read it or a side is over :data:`LOOK_SIDE`."""
     import warnings
 
     from PIL import Image
@@ -223,6 +224,9 @@ def clean_image(data: bytes, kind: str) -> bytes:
                     im = im.convert("RGBA" if alpha else "RGB")
                 im = _to_srgb(im, icc, alpha)
                 im = im.convert("RGBA" if alpha else "RGB")
+                if side and max(im.size) > side:
+                    f = side / max(im.size)
+                    im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
                 clean = Image.frombytes(im.mode, im.size, im.tobytes())
     except ValueError:
         raise
@@ -236,12 +240,13 @@ def clean_image(data: bytes, kind: str) -> bytes:
     return out.getvalue()
 
 
-def repack_glb(data: bytes, translation, name: str) -> bytes:
+def repack_glb(data: bytes, translation, name: str, side: int | None = None) -> bytes:
     """The glTF binary ``data`` cleaned and placed: every ``extras``, every ``name`` and every extension but those of
     :data:`EXTENSIONS` dropped (``extensionsUsed`` rebuilt), ``asset`` reduced to ``{"version": "2.0", "generator":
     GENERATOR}``, its images (JPEG or PNG) re-encoded without their metadata (:func:`clean_image`), the
     binary chunk rebuilt from the buffer views (4-byte aligned), and one new root node named ``name`` with
-    ``translation`` (Y up) holding the roots of its scene, the one scene left.
+    ``translation`` (Y up) holding the roots of its scene, the one scene left. ``side``: its images made smaller to at
+    most this many pixels a side.
 
     ``ValueError`` when it is not a glTF 2.0 binary, names a file outside itself (``uri``), needs an extension
     other than :data:`EXTENSIONS` (``extensionsRequired``: a site carries no decoder), has an image of another type or over :data:`LOOK_SIDE`."""
@@ -264,7 +269,7 @@ def repack_glb(data: bytes, translation, name: str) -> bytes:
             raise ValueError("an image neither JPEG nor PNG")
         v = views[image["bufferView"]]
         start = int(v.get("byteOffset", 0))
-        images[image["bufferView"]] = clean_image(blob[start:start + int(v["byteLength"])], kind)
+        images[image["bufferView"]] = clean_image(blob[start:start + int(v["byteLength"])], kind, side)
     new_blob = bytearray()
     new_views = []
     for n, v in enumerate(views):
@@ -332,6 +337,40 @@ def _texture_side(data: bytes) -> int:
     return side
 
 
+def _texture_pixels(data: bytes) -> int:
+    """The pixels of the images of the GLB ``data`` together."""
+    gltf, blob = _chunks(data)
+    total = 0
+    for image in gltf.get("images") or []:
+        v = gltf["bufferViews"][image["bufferView"]]
+        w, h = _image_side(blob[int(v.get("byteOffset", 0)):int(v.get("byteOffset", 0)) + int(v["byteLength"])])
+        total += w * h
+    return total
+
+
+def _within(chunk, out: list[dict], notes: list[str], scrub) -> None:
+    """The textures of the looks ``out`` made smaller, the largest halved first, until together they have at most
+    :data:`CHUNK_LOOK_PIXELS`: a tablet keeps them all in the memory of its graphics card."""
+    from .site_volumes import _name
+
+    pixels = [_texture_pixels(x["glb"]) for x in out]
+    halved: dict[int, tuple[int, int]] = {}
+    while sum(pixels) > CHUNK_LOOK_PIXELS:
+        k = int(np.argmax(pixels))
+        side = _texture_side(out[k]["glb"])
+        if side < 256:  # many small ones: nothing more to take
+            break
+        # from the file of the look, not from the one halved before: one JPEG more, not two
+        source = out[k]["look"]["model"].read_bytes()
+        out[k]["glb"] = repack_glb(source, (0.0, 0.0, 0.0), "look", side // 2)
+        pixels[k] = _texture_pixels(out[k]["glb"])
+        halved[k] = (halved.get(k, (side, 0))[0], side // 2)
+    for k, (before, after) in halved.items():
+        name = scrub(_name(out[k]["entry"])) if scrub is not None else _name(out[k]["entry"])
+        notes.append(f"{chunk.label}: texture of the look of {name} reduced from {before} to {after} pixels a side (the "
+                     "graphics memory of a tablet)")
+
+
 def _look_mesh(data: bytes, origin):
     """``(mesh, reach)``: the look as one mesh in world coordinates (Z up), its positions (Y up, as glTF) plus
     ``origin``; ``reach``: the largest position of the GLB itself, in absolute value."""
@@ -364,7 +403,8 @@ def check(chunk, kept, notes: list[str], scrub=None) -> list[dict]:
     A hypothesis with a valid look goes when the look has at most :data:`.site_volumes.VOLUME_FACES` faces and its
     textures at most :data:`LOOK_SIDE` px a side, it meets the box of its volume grown by 10 % (in 3D, and its plan
     bounds in plan), its plan image is at most :data:`LOOK_SIDE` px a side, each file under the limit of a Pages
-    file, and the looks before it leave room in :data:`CHUNK_LOOK_BYTES`. Any other is left out with a note in
+    file, and the looks before it leave room in :data:`CHUNK_LOOK_BYTES`. Textures over :data:`CHUNK_LOOK_PIXELS`
+    together are made smaller (a note says which). Any other is left out with a note in
     ``notes`` (named by ``scrub`` of its name, as the volumes are) and its volume keeps no ``look``: the translucent
     volume on the site, as without a look. A look whose GLB has positions over :data:`MAX_POSITION` m is refused
     too: true coordinates in float32 (its ``origin`` missing). A look that fails in any other way is left out
@@ -441,6 +481,7 @@ def check(chunk, kept, notes: list[str], scrub=None) -> list[dict]:
             continue
         total += len(glb) + len(png)
         out.append({"entry": entry, "look": look, "glb": glb, "png": png, "mesh": mesh})
+    _within(chunk, out, notes, scrub)
     return out
 
 
@@ -532,5 +573,5 @@ def write(checked, keys, volumes_json, data, rel: str, shift, origin, polygons, 
     return layer
 
 
-__all__ = ["LOOK_SIDE", "CHUNK_LOOK_BYTES", "NEED_VOLUMES", "look_of", "present", "state", "repack_glb",
+__all__ = ["LOOK_SIDE", "CHUNK_LOOK_BYTES", "CHUNK_LOOK_PIXELS", "NEED_VOLUMES", "look_of", "present", "state", "repack_glb",
            "clean_image", "check", "write"]

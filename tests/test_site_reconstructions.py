@@ -220,7 +220,7 @@ def test_look_in_the_frame_of_the_site(tmp_path):
 
 
 def test_looks_under_the_caps(tmp_path, monkeypatch):
-    for n, kw in enumerate(({"side": 2048}, {"subdivide": 6}, {"png_side": 2048})):
+    for n, kw in enumerate(({"side": 4098}, {"subdivide": 6}, {"png_side": 4098})):
         doc, _ch = _doc(tmp_path / str(n), **kw)
         site, manifest = _build(doc, tmp_path / str(n) / "site")
         volumes = _volumes(site)
@@ -246,6 +246,22 @@ def test_looks_under_the_caps(tmp_path, monkeypatch):
     looks = json.loads((site / "data" / "looks.json").read_text(encoding="utf-8"))["looks"]
     assert [x["key"] for x in looks] == [first]
     assert any(second in note and "look left out" in note for note in manifest["build"]["notes"])
+
+
+def test_large_looks_fit_the_memory_of_a_tablet(tmp_path, monkeypatch):
+    """A texture over 1024 pixels goes as it is; the looks of a chunk that together have too many pixels for the
+    graphics card of a tablet have the largest halved, with a note."""
+    doc, _ch = _doc(tmp_path, both=True, side=2048)
+
+    def sides(site) -> list[int]:
+        return sorted(site_reconstructions._texture_side(p.read_bytes()) for p in (site / "data/looks").glob("*.glb"))
+
+    site, manifest = _build(doc, tmp_path / "site")
+    assert sides(site) == [512, 2048] and not any("reduced" in n for n in manifest["build"]["notes"])
+    monkeypatch.setattr(site_reconstructions, "CHUNK_LOOK_PIXELS", 1_500_000)
+    site, manifest = _build(doc, tmp_path / "small")
+    assert sides(site) == [512, 1024]
+    assert any("USVs14" in n and "from 2048 to 1024 pixels" in n for n in manifest["build"]["notes"])
 
 
 def test_a_look_away_from_its_volume_is_left_out(tmp_path):
