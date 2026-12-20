@@ -112,6 +112,7 @@ export function openViewer(items, at, {url, word, number, opener}) {
   }
 
   box.overlay.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return; // the browser's: back, forward
     if (event.target instanceof HTMLVideoElement) return; // there the arrows go along the video
     if (event.key === 'ArrowLeft') step(-1);
     else if (event.key === 'ArrowRight') step(1);
@@ -119,7 +120,7 @@ export function openViewer(items, at, {url, word, number, opener}) {
     event.preventDefault();
   });
   stage.addEventListener('click', (event) => { // beside the picture is outside it
-    if (event.target === stage || event.target === place) box.shut();
+    if ((event.target === stage || event.target === place) && box.pressedOn(stage, place)) box.shut();
   });
   let from = null;
   stage.addEventListener('touchstart', (event) => {

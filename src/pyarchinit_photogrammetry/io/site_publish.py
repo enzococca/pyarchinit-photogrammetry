@@ -135,7 +135,8 @@ RETRY_WAITS = (5.0, 20.0, 60.0, 120.0)  # seconds before a command that lost the
 _LOST = re.compile(r"(?i)fetch failed|socket hang up|other side closed|ECONNRE(SET|FUSED)|ECONNABORTED|ETIMEDOUT|"
                    r"EAI_AGAIN|ENOTFOUND|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EPIPE|UND_ERR_|network (error|connection)|"
                    r"connection (lost|reset|closed|timed out)|request timed out|too many requests|bad gateway|"
-                   r"service unavailable|gateway time-?out|internal server error|"
+                   r"service (temporarily )?unavailable|gateway time-?out|internal (server )?error|code: 10001\b|"
+                   r"\bterminated\b|socket disconnected|aborted due to timeout|handshake timeout|- 5\d\d:|"
                    r"\b(status|status code|http|http error|code)\b[ :=(]*(429|5\d\d)\b|"
                    r"\b(429|5\d\d) (internal|bad|service|gateway|too many)")
 # what trying again does not cure, whatever else the answer says: the login, the quota, what is refused
@@ -143,11 +144,13 @@ _REFUSED = re.compile(r"(?i)authenticat|not logged in|unauthori[sz]ed|forbidden|
                       r"code: 10000\b|\b40[13] |quota|subscription|billing|payment|does not exist|only supports")
 
 
-def connection_lost(output: str, name: str = "") -> bool:
+def connection_lost(output: str, *names: str) -> bool:
     """Whether the ``output`` of a failed wrangler command tells of the network or of a moment of Cloudflare (a status
-    5xx, 429), worth another try; never for the login, the quota or what is refused. ``name``: the file the command
-    was about, whose name says nothing of the failure."""
-    text = output.replace(name, "") if name else output
+    5xx, 429), worth another try; never for the login, the quota or what is refused. ``names``: the file the command
+    was about and the folders it read, whose names say nothing of the failure."""
+    text = output
+    for name in sorted({n for name in names if name for n in (name, name.replace("\\", "/"))}, key=len, reverse=True):
+        text = text.replace(name, "")
     return bool(_LOST.search(text)) and not _REFUSED.search(text)
 
 
@@ -578,6 +581,8 @@ ISSUES = {  # what a plan says, in English with its values; the window writes th
     "r2_subscription": "R2 needs an R2 subscription on the account (checkout in the Cloudflare dashboard, once)",
     "pages_video": "the videos ({0}) stay on Cloudflare Pages, which sends a file only whole: Safari (iPhone, iPad, "
                    "Mac) may not play them in the page; with a bucket they go to R2",
+    "bucket_left": "files of an earlier publication still public in the bucket {0}: {1}. This publication does not "
+                   "remove them: publish with that bucket, or remove the site from the web first",
     "cors_replaced": "the CORS rule of the bucket {0} is replaced with the one of this site: use a bucket for this "
                      "site alone",
     "true_coordinates": "the site holds the TRUE coordinates of the survey: publishing tells anyone where it is",
@@ -734,8 +739,13 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
     rest = [e for e in files if not e.path.startswith(DATA + "/")]
     too_big = [e for e in files if e.size > PAGES_FILE_BYTES]
     videos = [e for e in in_data if ATTACHMENT.match(e.path) and Path(e.path).suffix.lower() in VIDEO_TYPES]
-    if data == "auto":  # a video needs a host that answers a range of bytes: the bucket, when there is one
-        data = "r2" if (too_big or len(files) > PAGES_FREE_FILES or (videos and bucket)) else "pages"
+    state = read_state(folder).get("cloudflare")
+    state = state if isinstance(state, dict) else {}
+    recorded = state.get("objects") if isinstance(state.get("objects"), dict) else {}
+    sent = recorded if state.get("bucket") == bucket else {}
+    if data == "auto":  # a video needs a host that answers a range of bytes: the bucket, when there is one; with files
+        # sent there before, the data stay there, so that those no longer in the site are removed
+        data = "r2" if (too_big or len(files) > PAGES_FREE_FILES or (bucket and (videos or sent))) else "pages"
     p.data = data
     if data == "r2":
         headers = 0 if any(e.path == "_headers" for e in rest) else 1  # the one :func:`stage` adds
@@ -766,9 +776,6 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
         if biggest > R2_PUT_BYTES:
             p.add("problem", "r2_put_bytes", R2_PUT_BYTES // 10**6,
                   ", ".join(e.path for e in p.r2_files if e.size > R2_PUT_BYTES))
-        state = read_state(folder).get("cloudflare") or {}
-        sent = state.get("objects") if state.get("bucket") == bucket and isinstance(state.get("objects"), dict) \
-            else {}
         for e in p.r2_files:
             e.sha256 = _sha256(folder / e.path)
             (p.unchanged if sent.get(e.path) == e.sha256 else p.upload).append(e.path)
@@ -785,6 +792,8 @@ def plan(folder: str | os.PathLike, project: str, bucket: str | None = None, dat
         p.add("warning", "cors_replaced", bucket)
     elif videos:
         p.add("warning", "pages_video", len(videos))
+    if recorded and state.get("bucket") and (data == "pages" or not sent):
+        p.add("warning", "bucket_left", state["bucket"], len(recorded))
     if p.frame == "crs":
         p.add("warning", "true_coordinates")
     p.published = read_state(folder).get("published")
@@ -933,16 +942,17 @@ class Wrangler:
                                  scrub(out))
         return proc.returncode, out
 
-    def run_again(self, args: list[str], progress=None, what: str = "", name: str = "") -> str:
+    def run_again(self, args: list[str], progress=None, what: str = "", names: tuple[str, ...] = ()) -> str:
         """``wrangler <args>`` tried again when the connection is lost (:func:`connection_lost`), after each of
         :data:`RETRY_WAITS` seconds; a cancellation ends the wait. The output; :class:`WranglerFailed` when the last
-        try fails too, or at once for any other failure. ``what``: the start of the messages of ``progress``."""
+        try fails too, or at once for any other failure. ``what``: the start of the messages of ``progress``;
+        ``names``: as in :func:`connection_lost`."""
         progress = as_progress(progress)
         for wait in (*RETRY_WAITS, None):
             try:
                 return self.run(args, progress, check=True)[1]
             except WranglerFailed as exc:
-                if wait is None or not connection_lost(exc.output, name):
+                if wait is None or not connection_lost(exc.output, *names):
                     raise
             progress.message(f"{what}: connection lost, trying again in {wait:g} s")
             until = time.monotonic() + wait
@@ -1238,7 +1248,9 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
 
     # the Pages project
     progress(0.03, f"Cloudflare Pages: project {p.project}")
-    _code, out = w.run(["pages", "project", "list", "--json"], progress, check=True)
+    folders = (str(folder.resolve()), os.path.abspath(folder))
+    projects = "Cloudflare Pages: the list of the projects"
+    out = w.run_again(["pages", "project", "list", "--json"], progress, what=projects)
     if state.pop("removing", None) is not None:  # a removal left halfway (unpublish): from here on this publication
         _write_state(folder, state)  # makes again what that removed, so all its steps are to do again
     ok, entry = listed(out)
@@ -1282,9 +1294,10 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
     upload, remove, unchanged = list(p.upload), list(p.remove), len(p.unchanged)
     if p.data == "r2":
         bucket = p.bucket
-        code, _out = w.run(["r2", "bucket", "info", bucket], progress)
         created = False
-        if code:
+        try:
+            w.run_again(["r2", "bucket", "info", bucket], progress, what=f"R2: {bucket}")
+        except WranglerFailed:
             w.run(["r2", "bucket", "create", bucket], progress, check=True)
             created = True
         cf = state.get("cloudflare") if isinstance(state.get("cloudflare"), dict) else {}
@@ -1312,7 +1325,7 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
             try:
                 w.run_again(["r2", "object", "put", f"{bucket}/{key}", "--file", str((folder / key).resolve()),
                              "--content-type", content_type(key), "--cache-control", CACHE_DATA, "--remote"], progress,
-                            what=f"R2: {key}", name=key)
+                            what=f"R2: {key}", names=(key, *folders))
             except WranglerFailed as exc:
                 raise WranglerFailed(f"{exc}\n{unchanged + sent} of {unchanged + len(upload)} files are in the bucket "
                                      "already: publishing again goes on from there", exc.output) from None
@@ -1327,12 +1340,15 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
             if not cf.get("dev_url_enabled"):  # on already before the program (an existing bucket): not ours
                 was_on = False
                 if not created:
-                    code, before = w.run(["r2", "bucket", "dev-url", "get", bucket], progress)
-                    was_on = not code and _dev_url_on(before)
+                    try:
+                        was_on = _dev_url_on(w.run_again(["r2", "bucket", "dev-url", "get", bucket], progress,
+                                                         what=f"R2: {bucket}"))
+                    except WranglerFailed:
+                        pass  # not known: as off
                 if not was_on:
                     cf["dev_url_enabled"] = True
-            w.run(["r2", "bucket", "dev-url", "enable", bucket, "-y"], progress, check=True)
-            _code, out = w.run(["r2", "bucket", "dev-url", "get", bucket], progress, check=True)
+            w.run_again(["r2", "bucket", "dev-url", "enable", bucket, "-y"], progress, what=f"R2: {bucket}")
+            out = w.run_again(["r2", "bucket", "dev-url", "get", bucket], progress, what=f"R2: {bucket}")
             data_address = _r2_dev(out)
             if not data_address:
                 raise WranglerFailed(f"the r2.dev address of the bucket {bucket} was not found in the answer of "
@@ -1345,7 +1361,8 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump(rule, fh)
-            w.run(["r2", "bucket", "cors", "set", bucket, "--file", rule_path, "-y"], progress, check=True)
+            w.run_again(["r2", "bucket", "cors", "set", bucket, "--file", rule_path, "-y"], progress,
+                        what=f"R2: the CORS rule of {bucket}", names=(rule_path,))
         finally:
             Path(rule_path).unlink(missing_ok=True)
 
@@ -1353,7 +1370,8 @@ def publish(p: Plan, public: bool = False, coordinates: bool = False, wrangler: 
     staged = stage(p, data_address)
     try:
         out = w.run_again(["pages", "deploy", str(staged), "--project-name", p.project, "--branch", branch,
-                           "--commit-dirty=true"], progress, what="Cloudflare Pages")
+                           "--commit-dirty=true"], progress, what="Cloudflare Pages",
+                          names=(str(staged), str(staged.resolve()), *folders))
     finally:
         shutil.rmtree(staged, ignore_errors=True)
     if p.data == "r2":

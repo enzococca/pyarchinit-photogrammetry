@@ -1702,12 +1702,15 @@ function selectedRecord() {
 // PyArchInit keeps the code alone, the paradata say which record it is (only a node linked to this one, one for a code).
 function relationsOf(chunk, key, record) {
   const graph = readOf(state.paradata, chunk);
-  const linked = graph ? graph.edges.filter((e) => e[0] === key || e[1] === key).map((e) => (e[0] === key ? e[1] : e[0])) : [];
+  const same = (text) => String(text).trim().toLowerCase();
   return (record.relations || []).map((relation) => {
     const [kind, us, area, to] = relation;
-    if (to || !us) return relation;
+    // only these are links of the paradata: another relation names a unit, whatever document has its number
+    if (to || !us || !graph || !['>>', '<<'].includes(kind)) return relation;
+    const [here, there] = kind === '>>' ? [0, 1] : [1, 0];
+    const linked = graph.edges.filter((e) => e[here] === key).map((e) => e[there]);
     const found = [...new Set(linked)].filter((k) => graph.nodes[k] && graph.nodes[k].record
-      && String(graph.nodes[k].label || '').endsWith(` ${us}`));
+      && same(String(graph.nodes[k].label || '').replace(/^\S*\s/, '')) === same(us)); // the label without its type
     return found.length === 1 ? [kind, us, area, graph.nodes[found[0]].record] : relation;
   });
 }
