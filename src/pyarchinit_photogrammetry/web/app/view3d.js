@@ -290,9 +290,13 @@ export async function createView(container, models) {
     let used = 0;
     for (const tile of cache.usedSet) used += cache.getMemoryUsage(tile);
     const before = m.tiles.errorTarget;
-    const seen = camera.matrixWorld.elements.join();
-    if (seen !== m.seen) m.least = FINEST_ERROR; // another view: what did not fit may fit now
-    m.seen = seen;
+    // the controls change the last digits of a camera that stands still: another view is one moved by more than a
+    // millionth (of the scene, for its place), since the last one taken as such
+    const elements = camera.matrixWorld.elements;
+    if (!m.seen || m.seen.some((x, k) => Math.abs(x - elements[k]) > (k > 11 ? span : 1) * 1e-6)) {
+      m.least = FINEST_ERROR; // what did not fit may fit now
+      m.seen = [...elements];
+    }
     if (stats.refused > 0 || used >= cache.maxBytesSize) {
       m.tiles.errorTarget = Math.min(COARSEST_ERROR, before * 1.12);
       m.least = m.tiles.errorTarget; // not below it again for this view: no tiles loaded and dropped for ever

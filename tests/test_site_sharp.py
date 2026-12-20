@@ -535,6 +535,57 @@ def test_a_hidden_date_gives_its_memory_to_the_one_shown(tmp_path):
         browser.close()
 
 
+def test_models_over_the_memory_settle(tmp_path):
+    """Models that do not fit together are refined less, once: with the camera still nothing more is asked for, though
+    the last digits of its place change at every frame, as the controls leave them."""
+    import time
+
+    from test_site import Browser, _serving, find_browser
+
+    executable = find_browser()
+    if executable is None:
+        pytest.skip("no Chromium found (PPG_BROWSER names one)")
+    ch, *mesh = _model(tmp_path, "generic")
+    for k in range(2):
+        _chunk(tmp_path, *mesh, doc=ch.document, label=f"Dopo {k}")
+    ch.document.save()
+    site = ch.document.export_site(tmp_path / "site", title="Prova", products=["model"], model_faces=6000,
+                                   model_texture=256).parent
+    browser = Browser(executable, tmp_path / "profilo", size=(1000, 700))
+    try:
+        with _serving(site) as port:
+            browser.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"})
+            browser.wait("['ready', 'error'].includes(document.documentElement.dataset.state)", 60)
+            browser.js("document.getElementById('tab-3d').click()")
+            browser.wait("ppgSite.state.view3d && ppgSite.state.view3d.ready()", 60)
+            browser.js("""(() => { const v = window.v = ppgSite.state.view3d;
+              const cache = v.models[0].tiles.lruCache;
+              cache.minBytesSize = 3e6; cache.maxBytesSize = 4e6;
+              v.camera.position.sub(v.controls.target).multiplyScalar(0.35).add(v.controls.target);
+              const update = v.controls.update.bind(v.controls);
+              let sign = 1;
+              v.controls.update = (...a) => { const r = update(...a);
+                v.camera.position.multiplyScalar(1 + (sign = -sign) * 4e-16); return r; };
+              })()""")
+            time.sleep(1.0)
+            browser.wait("v.ready()", 30)
+            assert browser.js("Math.max(...v.models.map((m) => m.tiles.errorTarget))") > 16  # they did not fit
+            time.sleep(0.5)
+            before = len(browser.requests)
+            states = []
+            for _ in range(20):
+                time.sleep(0.15)
+                states.append(browser.js("v.ready()"))
+            assert all(states) and len(browser.requests) == before, (states, len(browser.requests) - before)
+            # another view is another matter: the error starts again from the finest
+            browser.js("v.camera.position.z += 0.5; v.models.forEach((m) => { m.least = 400; })")
+            time.sleep(0.5)
+            assert browser.js("Math.max(...v.models.map((m) => m.least))") < 400
+            assert not browser.errors, browser.errors
+    finally:
+        browser.close()
+
+
 # ------------------------------------------------------------------------------------------------ what the build says
 def _site(ch, folder, **kw):
     ch.document.save()
