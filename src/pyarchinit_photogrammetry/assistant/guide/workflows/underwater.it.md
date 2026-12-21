@@ -5,6 +5,12 @@ bolla e in scala il rilievo con il registro di profondità; il programma lo alli
 *Relitto* fa il disegno tecnico dello scafo e il catalogo dei suoi legni; il plugin *Mesh (MeshLab)* alleggerisce il
 modello per un visualizzatore o una presentazione.
 
+**Video** - *Dall'immersione al disegno dello scafo* (1:00) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-05-underwater.jpg" src="https://ppg-video.pyarchinit.com/cross-05-underwater.mp4" width="100%"></video>
+
+<small>Foto: data set Sea-thru D3 di D. Akkaynak e T. Treibitz, licenza [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).</small>
+
 ## Che cosa ottieni
 
 * le foto valutate, quelle sfocate e velate lasciate fuori, fotogrammi nitidi presi da video o da sequenze di ROV;

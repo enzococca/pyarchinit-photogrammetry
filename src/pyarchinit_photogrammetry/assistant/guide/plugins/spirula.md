@@ -10,6 +10,10 @@ photos with their cameras, the masks, the dense cloud as a starting point - runs
 progress, keeps the splat as a product of the chunk, extracts a mesh from it, opens it in the viewer of
 Spirula Studio and, when Spirula Studio is missing, installs it.
 
+**Video** - *Gaussian splatting* (0:43)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-spirula.jpg" src="https://ppg-video.pyarchinit.com/pl-spirula.mp4" width="100%"></video>
+
 This page describes version 0.1.2 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later
 and Spirula Studio (it was tried with release 2026.10.16). Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/spirula).

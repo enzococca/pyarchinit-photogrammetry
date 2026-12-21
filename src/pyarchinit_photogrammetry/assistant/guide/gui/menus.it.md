@@ -5,6 +5,10 @@ laterali delle viste e i [pannelli](panes.md) ripetono quelli che si usano più 
 in alto trova un comando qualsiasi dei menu da una parte del suo nome (++ctrl+k++, ++cmd+k++ su macOS). Questa pagina
 descrive i menu uno per uno, nell'ordine in cui compaiono.
 
+**Video** - *Un nuovo progetto* (0:50) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-03-project.jpg" src="https://ppg-video.pyarchinit.com/gs-03-project.mp4" width="100%"></video>
+
 | Menu | A cosa serve |
 | --- | --- |
 | [File](#file) | progetti, esportazioni e importazioni, rapporti |

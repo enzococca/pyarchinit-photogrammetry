@@ -5,6 +5,10 @@ distanze, aree e volumi, e SAM disegna unità e pietre al posto tuo. Ciò che di
 arriva in QGIS con il collegamento dal vivo e va in PyArchInit con *Pubblica*.
 Per mettere su carta la pianta o un prospetto con i suoi disegni: [Stampare una vista in scala](print-view.it.md).
 
+**Video** - *Sezioni, misure e tavole stampate* (0:49) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-09-sections.jpg" src="https://ppg-video.pyarchinit.com/core-09-sections.mp4" width="100%"></video>
+
 ## Gli strumenti di disegno
 
 ![La barra laterale con il gruppo Disegno aperto](../img/gui/toolbar-drawing.png)

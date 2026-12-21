@@ -7,6 +7,10 @@ sepolto) conta le fonti che vi vedono qualcosa di insolito, tra quelle che copro
 indipendenti concordano, le celle diventano un'**anomalia**: un poligono con la sua concordanza, le sue fonti e,
 quando ci sono carotaggi, il loro verdetto.
 
+**Video** - *Una mappa delle anomalie da più fonti* (0:34) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-anomalies.jpg" src="https://ppg-video.pyarchinit.com/pl-anomalies.mp4" width="100%"></video>
+
 Una fonte da sola sbaglia spesso. Una strada moderna appare come crop mark, un chiodo di ferro come dipolo
 magnetico, il confine di un campo come un gradino. Due fonti che vedono la stessa cosa nello stesso punto, con una
 fisica diversa, si ingannano molto meno. La mappa non sostituisce la lettura di ogni fonte. Indica dove conviene

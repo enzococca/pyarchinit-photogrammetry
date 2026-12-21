@@ -4,6 +4,14 @@ Le riprese di una camera multispettrale o termica hanno pannelli propri, *Multis
 destra), che seguono i passi in ordine; ogni passo dice cosa gli manca. *Strumenti > Multispettrale* e *Strumenti >
 Termico* hanno gli stessi comandi.
 
+**Video** - *Rilievi termici* (0:51) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-07-thermal.jpg" src="https://ppg-video.pyarchinit.com/core-07-thermal.mp4" width="100%"></video>
+
+**Video** - *Multispettrale: riflettanza e indici* (0:47) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-08-multispectral.jpg" src="https://ppg-video.pyarchinit.com/core-08-multispectral.mp4" width="100%"></video>
+
 <div class="grid" markdown>
 
 ![Il pannello Multispettrale](../img/gui/pane-multispectral.png)

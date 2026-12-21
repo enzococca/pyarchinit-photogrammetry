@@ -10,6 +10,10 @@ written: the em.json of the site, exported by PyArchInit, written by EMStudio an
 plugin itself from the US forms of the PyArchInit database connected. The plugin reads it, gives every proxy the name of its unit in the matrix - the name EMtools pairs a proxy
 with - and writes the files where an EM project keeps them.
 
+**Video** - *Unit proxies in Blender with EMtools* (0:57)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-blender-em.jpg" src="https://ppg-video.pyarchinit.com/pl-blender-em.mp4" width="100%"></video>
+
 This page describes version 0.5.0 of the plugin, which needs pyarchinit-photogrammetry 2.4.0 or later, also for the
 [reconstructions on request](#reconstructions).
 Its README and source code are in the

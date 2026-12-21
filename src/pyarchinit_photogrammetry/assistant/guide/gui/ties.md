@@ -6,6 +6,10 @@ no photos in common, surfaces that changed between one survey and the next. **Ti
 you choose yourself: the same point in two chunks, or a point of a chunk with known coordinates. All the chunks are
 then solved together, and a report shows the wrong ties **before** anything is applied.
 
+**Video** - *Several surveys: chunks, ties, merge* (0:54)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-05-chunks.jpg" src="https://ppg-video.pyarchinit.com/core-05-chunks.mp4" width="100%"></video>
+
 *Align chunks* stays as it is (markers, photos, clouds); ties are a second way, for when those do not work.
 
 ## What a tie is

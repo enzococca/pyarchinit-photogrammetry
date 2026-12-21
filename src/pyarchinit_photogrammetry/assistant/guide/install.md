@@ -1,5 +1,9 @@
 # Installation
 
+**Video** - *Install and first start* (1:00)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-01-install.jpg" src="https://ppg-video.pyarchinit.com/gs-01-install.mp4" width="100%"></video>
+
 ## Desktop application
 
 No Python needed: the button downloads the latest build for your system (macOS: the dmg; Windows: the

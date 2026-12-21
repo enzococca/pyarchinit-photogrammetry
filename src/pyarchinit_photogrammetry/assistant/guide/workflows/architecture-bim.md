@@ -6,6 +6,10 @@ makes the walls from their faces, with their USM; the *Conservation* plugin puts
 wall; the program exports the stratigraphic units. Each writes its own IFC file: the files are put side by
 side in the BIM program.
 
+**Video** - *From the model to IFC* (0:42)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-07-architecture-bim.jpg" src="https://ppg-video.pyarchinit.com/cross-07-architecture-bim.mp4" width="100%"></video>
+
 ## What you get
 
 * parametric solids (STEP and IFC) of the architectural elements, each with its fit to the model;

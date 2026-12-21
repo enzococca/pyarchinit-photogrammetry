@@ -4,6 +4,10 @@ From the aligned photos to the dense cloud, the model, the DEM and the orthophot
 *Workflow* menu in their order, then what can be done with the products afterwards. A complete example with
 real photos is the [tutorial](../tutorials/tell.md).
 
+**Video** - *From photos to orthophoto and DEM* (1:52)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-photos-to-ortho.jpg" src="https://ppg-video.pyarchinit.com/core-photos-to-ortho.mp4" width="100%"></video>
+
 !!! note "Saving and photos that cannot be read"
     The project is saved after each step once it has a file, with everything the step wrote in it. The steps that read the photos (depth maps,
     texture, orthophoto, *Process everything*) first list the photos that cannot be read - empty files kept

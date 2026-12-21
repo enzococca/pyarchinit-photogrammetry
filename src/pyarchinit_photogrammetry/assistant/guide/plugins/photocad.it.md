@@ -5,6 +5,10 @@ Il plugin *PhotoCAD* invia l'**ortofoto**, il **DEM** (come ombreggiatura) o l'*
 chunk sulla pianta, nei metri (u, v) del prospetto (e, se lo chiedi, in 3D sulla sua superficie). Il disegno diventa un
 layer della vista 2D, un DXF georeferenziato, un GeoPackage e un SVG; i suoi contorni chiusi possono diventare US o USM.
 
+**Video** - *Disegno vettoriale con PhotoCAD* (0:33) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-photocad.jpg" src="https://ppg-video.pyarchinit.com/pl-photocad.mp4" width="100%"></video>
+
 !!! warning "Un servizio esterno a pagamento"
     L'immagine **esce dal computer** e va a photocad.ai. Ogni conversione usa **un credito** (l'account parte con
     qualche conversione gratuita). Prima di ogni invio il plugin ti dice i crediti e le conversioni gratuite rimasti e

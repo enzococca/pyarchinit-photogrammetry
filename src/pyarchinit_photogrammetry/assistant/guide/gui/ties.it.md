@@ -6,6 +6,10 @@ nome, nessuna foto in comune, superfici cambiate da un rilievo all'altro. I **le
 scelti da te: lo stesso punto in due chunk, o un punto di un chunk con coordinate note. Poi tutti i chunk vengono
 stimati insieme, e un rapporto mostra i legami sbagliati **prima** di applicare qualsiasi cosa.
 
+**Video** - *Più rilievi: chunk, legami, unione* (0:54) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-05-chunks.jpg" src="https://ppg-video.pyarchinit.com/core-05-chunks.mp4" width="100%"></video>
+
 *Allinea chunk* resta com'è (marker, foto, nuvole); i legami sono una seconda strada, per quando quelle non funzionano.
 
 ## Che cos'è un legame

@@ -5,6 +5,10 @@ the views and the [panes](panes.md) repeat the ones used most. The search field 
 the menus by a part of its name (++ctrl+k++, ++cmd+k++ on macOS). This page describes the menus one by one, in the
 order they appear.
 
+**Video** - *A new project* (0:50)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-03-project.jpg" src="https://ppg-video.pyarchinit.com/gs-03-project.mp4" width="100%"></video>
+
 | Menu | What it is for |
 | --- | --- |
 | [File](#file) | projects, exports and imports, reports |

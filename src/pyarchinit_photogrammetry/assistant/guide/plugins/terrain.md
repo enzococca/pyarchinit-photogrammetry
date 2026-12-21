@@ -8,6 +8,10 @@ nested one inside the other, with their depth and volume; what can be seen from 
 lies on the grid of the DEM, in the reference system of the chunk, over the orthophoto or the DEM of
 the view.
 
+**Video** - *Terrain analysis of a DEM* (1:38)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain.mp4" width="100%"></video>
+
 This page describes version 0.1.1 of the plugin, which needs pyarchinit-photogrammetry 1.2.2 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/terrain).

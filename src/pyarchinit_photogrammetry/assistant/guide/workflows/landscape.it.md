@@ -6,6 +6,10 @@ e una simulazione di come la superficie può cambiare negli anni. Ogni plugin la
 sistema di riferimento, sopra la stessa ortofoto e lo stesso DEM; si incontrano nelle viste 2D e 3D, nelle versioni del
 DEM e nel progetto QGIS del programma.
 
+**Video** - *Un paesaggio: nuvole, terreno, cambiamento* (1:01) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-06-landscape.jpg" src="https://ppg-video.pyarchinit.com/cross-06-landscape.mp4" width="100%"></video>
+
 ## Che cosa ottieni
 
 * un modello del terreno (DTM) del sito;

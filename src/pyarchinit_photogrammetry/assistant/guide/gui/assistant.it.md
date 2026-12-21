@@ -5,6 +5,10 @@ Il pannello *Assistente* (in basso, accanto alla *Console Python*; *Vista > Assi
 programma, un editor di script per far girare sul progetto ciò che il modello propone - o ciò che scrivi tu - e le
 azioni che il modello fa sul progetto aperto quando gli chiedi di fare qualcosa.
 
+**Video** - *L'assistente* (1:13) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-04-assistant.jpg" src="https://ppg-video.pyarchinit.com/gs-04-assistant.mp4" width="100%"></video>
+
 ![Il pannello Assistente](../img/gui/pane-assistant.it.png)
 
 ## Su cosa risponde

@@ -6,6 +6,10 @@ other numeric raster bands can be used alone or combined with RGB. Its results a
 incorrect polygons, then convert the remaining or selected proposals into units or export a
 GeoPackage. It does not infer stratigraphic relationships.
 
+**Video** - *Learn segmentation from your drawings* (1:00)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geoai.jpg" src="https://ppg-video.pyarchinit.com/pl-geoai.mp4" width="100%"></video>
+
 Requires pyarchinit-photogrammetry 1.5.0. GeoAI can be installed independently; when SamGeo is also
 installed, both use the `geoai-env` environment and preserve each other's installed features.
 PyTorch and GeoAI run in a separate process, never alongside the application's pycolmap runtime.

@@ -3,6 +3,10 @@
 Il plugin *Murature* rileva muri, edifici e torri in pietra **per facce**. Ogni faccia è un prospetto del programma, su
 un piano, su un cilindro o lungo un muro tracciato in pianta che gira gli angoli. Su una faccia il plugin misura:
 
+**Video** - *Muri e torri per facce* (0:43) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-masonry.jpg" src="https://ppg-video.pyarchinit.com/pl-masonry.mp4" width="100%"></video>
+
 - **la forma**: strapiombo, spanciamento, sezioni orizzontali, asse di una torre tonda, due rilievi a confronto;
 - **le pietre**: misure, filari, quota di malta e una riga sul tipo di muratura che le misure suggeriscono;
 - **le USM**: rapporti proposti dalla geometria, che verifichi prima che vengano scritti in PyArchInit.

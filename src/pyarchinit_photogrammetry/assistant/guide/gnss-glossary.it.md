@@ -5,6 +5,10 @@ stazioni permanenti, sistemi di riferimento, geoide), nell'uso italiano della ge
 Dinamica Nazionale, manuali di topografia). Ogni termine ha la sua forma inglese, quella dell'interfaccia in
 inglese. Le varianti nella colonna *Non usare* non compaiono nell'interfaccia: un test le cerca nei testi.
 
+**Video** - *GNSS: RTK, PPK e sistemi di riferimento* (0:57) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-06-gnss.jpg" src="https://ppg-video.pyarchinit.com/core-06-gnss.mp4" width="100%"></video>
+
 ## Ricevitori e osservazioni
 
 | Termine | Inglese | Che cosa è | Non usare |
