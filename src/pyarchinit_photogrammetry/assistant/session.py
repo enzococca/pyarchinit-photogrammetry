@@ -34,7 +34,7 @@ from . import plugin_tools as _plugin_tools
 from .deeds import Deeds
 from .facts import TOOLS, action_name, run_tool
 from .knowledge import Index, guide_folder
-from .privacy import WARNING, Filter
+from .privacy import WARNINGS, Filter
 from .providers import ContextOverflow, Message, Provider, ProviderError, Reply, ToolCall
 
 log = logging.getLogger(__name__)
@@ -561,7 +561,7 @@ class Assistant:
             turn.note = PROJECT_CHANGED[lang]
             self.document_changed = False
         if self.external and not self._warned:
-            turn.sent.append(WARNING)
+            turn.sent.append(WARNINGS.get(lang, WARNINGS["it"]))
             self._warned = True
         if block:
             turn.sent.append(self._mark(block))

@@ -1010,9 +1010,13 @@ def run_script(chunk, window, source: str, progress=None) -> dict:
     namespace = {"doc": _document(chunk, window), "chunk": chunk, "app": ppg.app, "ppg": ppg, "np": np,
                  "window": window, "polygon": polygon, "cameras": cameras, "__name__": "__main__"}
     result = run(source, namespace, as_progress(progress), name="assistant")
-    return {"output": result.output[-4000:], "error": _no_paths(result.error),
-            "traceback": _no_paths(result.traceback[-2000:]) if result.traceback else None,
-            "external": list(dict.fromkeys(result.external)), "seconds": round(result.elapsed, 2)}
+    out = {"output": result.output[-4000:], "external": list(dict.fromkeys(result.external)),
+           "seconds": round(result.elapsed, 2)}
+    if result.error:  # only a failure has the key: "error" in a result means it failed (deeds, the result line)
+        out["error"] = _no_paths(result.error)
+        if result.traceback:
+            out["traceback"] = _no_paths(result.traceback[-2000:])
+    return out
 
 
 # a quoted absolute path (spaces allowed inside the quotes) and a bare one; never a URL ("https://host/a")

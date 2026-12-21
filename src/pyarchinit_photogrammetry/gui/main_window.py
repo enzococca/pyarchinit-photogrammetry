@@ -10266,7 +10266,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         if ch is None:
             return
-        n = self.photos.set_filter({k for m in ch.markers for k in m.projections}, "Foto con marker")
+        n = self.photos.set_filter({k for m in ch.markers for k in m.projections}, tr("Foto con marker"))
         self.statusBar().showMessage(tr("{0} foto con almeno un marker", n), 8000)
 
     def filter_photos_by_point(self, point, title: str | None = None) -> None:
@@ -10301,7 +10301,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         finally:
             QApplication.restoreOverrideCursor()
         keys = {r["key"] for r in rows if r.get("coverage", 0) > 0}
-        n = self.photos.set_filter(keys, "Foto dell'area selezionata")
+        n = self.photos.set_filter(keys, tr("Foto dell'area selezionata"))
         self._show_pane(self.bottom_tabs, self.photos_panel)
         self.statusBar().showMessage(tr("{0} foto inquadrano l'area", n), 8000)
 

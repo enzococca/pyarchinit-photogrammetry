@@ -37,6 +37,8 @@ ACCOUNT_FIELDS = ("last_modified_by", "created_by", "updated_by", "editing_by")
 ABSOLUTE_KEYS = ("bounds", "origin", "center", "centre", "corners", "transform", "x", "y", "z", "lat", "lon",
                  "latitude", "longitude", "easting", "northing", "gps", "gnss", "reference", "references")
 WARNING = "Il filtro non riconosce coordinate o nomi scritti nella domanda: non scriverli."
+WARNINGS = {"it": WARNING,
+            "en": "The filter does not recognise coordinates or names written in the question: do not write them."}
 
 # absolute elevations: the tools give the heights above the lowest point instead (``height_above_lowest``)
 ELEVATION_KEYS = ("z_min", "z_max", "z_mean", "z_median", "elevation", "elevation_min", "elevation_max",

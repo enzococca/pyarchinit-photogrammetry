@@ -171,6 +171,12 @@ def test_local_kind_sends_everything_and_logs_nothing_as_sent(doc, fake_tools):
     assert assistant.filter.mapping == {}
 
 
+def test_the_warning_sent_is_in_the_language_of_the_conversation(doc):
+    assistant, _fake = make(doc, [text("Understood.")], language="en")
+    first = assistant.ask("Is the point 4556123 N 317456 E inside the trench?")
+    assert first.sent[0] == privacy.WARNINGS["en"] and "coordinates" in first.sent[0]
+
+
 def test_sent_log_warns_that_typed_coordinates_are_not_recognised(doc):
     assistant, fake = make(doc, [text("Capito."), text("Ancora.")])
     first = assistant.ask("Il punto 4556123 N 317456 E è dentro lo scavo?")
