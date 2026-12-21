@@ -79,6 +79,69 @@ def test_series_of_a_tower(tmp_path):
     assert doc.path.read_bytes() == before  # an export never saves the project
 
 
+def test_the_rings_of_a_rough_surface_are_closed():
+    """The cut of a rough sphere far from the origin: two triangles that share an edge give the same point to within
+    the rounding, never a gap; the length is that of the segments."""
+    import trimesh
+
+    ball = trimesh.creation.icosphere(6, radius=3)
+    rng = np.random.default_rng(1)
+    turn = np.array([[.36, -.48, .8], [.8, .6, 0], [-.48, .64, .6]]) * 2.5  # world = internal turned and scaled
+    v = (ball.vertices + rng.normal(0, 0.004, ball.vertices.shape)) @ np.linalg.inv(turn).T @ turn.T + BASE
+    mesh = trimesh.Trimesh(v, ball.faces, process=False)
+    for z in np.arange(98.0, 102.0, 0.0131):
+        segs = trimesh.intersections.mesh_plane(mesh, [0, 0, 1.0], [0, 0, z])[..., :2]
+        lines = sections._join_segments(segs, np.ptp(segs[..., 0]) * 1e-7)
+        assert all(len(x) > 3 and np.allclose(x[0], x[-1], atol=1e-6) for x in lines), z  # closed: no gap
+        length = sum(np.linalg.norm(np.diff(x, axis=0), axis=1).sum() for x in lines)
+        assert length == pytest.approx(np.linalg.norm(segs[:, 1] - segs[:, 0], axis=1).sum(), abs=1e-6)
+
+
+def test_lines_apart_stay_apart():
+    """Two open lines a millimetre from each other are not joined; crossing points keep every segment."""
+    a = np.array([[[0, 0], [1, 0]], [[1, 0], [2, 0]], [[2.001, 0], [3, 0]]], float)
+    assert sorted(len(x) for x in sections._join_segments(a, 1e-7)) == [2, 3]
+    cross = np.array([[[0, 0], [1, 1]], [[1, 1], [2, 2]], [[0, 2], [1, 1]], [[1, 1], [2, 0]]], float)
+    lines = sections._join_segments(cross, 1e-7)
+    assert sum(np.linalg.norm(np.diff(x, axis=0), axis=1).sum() for x in lines) == pytest.approx(4 * 2 ** 0.5)
+    assert sections._join_segments(np.empty((0, 2, 2)), 1e-7) == []
+
+
+def test_file_names_never_collide():
+    heights = sections.slice_heights(0.0035, 0.0065, 0.001)
+    names = [sections.plan_slice_path("x", z).name for z in heights]
+    assert names == ["pianta_0.0035.dxf", "pianta_0.0045.dxf", "pianta_0.0055.dxf", "pianta_0.0065.dxf"]
+    zero = [z for z in sections.slice_heights(-0.3, 0.3, 0.1) if abs(z) < 1e-9]
+    assert len(zero) == 1 and sections.plan_slice_path("x", zero[0]).name == "pianta_0.000.dxf"
+    assert sections.plan_slice_path("x", -0.0).name == "pianta_0.000.dxf"
+    assert sections.plan_slice_path("x", 102.5).name == "pianta_102.500.dxf"
+
+
+def test_a_series_again_on_a_lower_model(tmp_path):
+    """The drawings of the series are replaced only when asked; the one of a height that no longer cuts goes, the
+    files that are not of this series stay."""
+    _doc, ch = make_project(tmp_path)
+    out = tmp_path / "out"
+    sections.export_plan_slices(ch, out, 104.0, 105.5, 0.5)
+    (out / "pianta_103.000.dxf").write_text("another series")
+    (out / "note.txt").write_text("mine")
+    from pyarchinit_photogrammetry.io.mesh_ply import write_mesh_ply
+
+    v, f = tower()
+    v[:, 2] *= 0.8  # the top at 104.8 now
+    write_mesh_ply(ch.product_path("model"), ch.to_internal(v + BASE), f, double=True)
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    with pytest.raises(FileExistsError, match="pianta_104.000.dxf"):
+        sections.export_plan_slices(ch, out, 104.0, 105.5, 0.5)
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    got = sections.export_plan_slices(ch, out, 104.0, 105.5, 0.5, overwrite=True)
+    assert got["empty"] == [105.0, 105.5]
+    assert [p.name for p in got["removed"]] == ["pianta_105.000.dxf", "pianta_105.500.dxf"]
+    assert sorted(p.name for p in out.iterdir()) == ["note.txt", "pianta_103.000.dxf", "pianta_104.000.dxf",
+                                                     "pianta_104.500.dxf"]
+    assert (out / "pianta_103.000.dxf").read_text() == "another series"
+
+
 def test_command_line(tmp_path):
     from typer.testing import CliRunner
 
@@ -89,6 +152,13 @@ def test_command_line(tmp_path):
     r = run(app, ["plan-slices", str(doc.path), str(tmp_path / "o"), "--start", "105", "--end", "107", "--step", "0.5"])
     assert r.exit_code == 0, r.output
     assert "2 DXF" in r.output and "nothing to cut at 106.000, 106.500, 107.000" in " ".join(r.output.split())
+    again = ["plan-slices", str(doc.path), str(tmp_path / "o"), "--start", "105", "--end", "107", "--step", "0.5"]
+    old = (tmp_path / "o" / "pianta_106.000.dxf")
+    old.write_text("of an earlier model")
+    r = run(app, again)
+    assert r.exit_code != 0 and "--overwrite" in r.output and old.exists()
+    r = run(app, [*again, "--overwrite"])
+    assert r.exit_code == 0 and "2 DXF" in r.output and "removed" in r.output and not old.exists()
     r = run(app, ["plan-slices", str(doc.path), str(tmp_path / "n"), "--start", "200", "--end", "201", "--step", "1"])
     assert r.exit_code == 1 and not list((tmp_path / "n").glob("*.dxf"))
     r = run(app, ["plan-slices", str(doc.path), str(tmp_path / "n"), "--start", "0", "--end", "1", "--step", "0"])
@@ -135,6 +205,14 @@ def test_dialog(tmp_path, monkeypatch):
         assert "2" in said[-1] and "106,000" in said[-1] and "106,500" in said[-1] and not asked
         go()  # the same files again: asked first, and here refused
         assert len(asked) == 1 and len(said) == 1
+        stale, other = out / "pianta_106.000.dxf", out / "pianta_99.000.dxf"
+        stale.write_text("of an earlier model")  # a height that does not cut now
+        other.write_text("another series")
+        monkeypatch.setattr(mw, "choice", lambda *a, **k: asked.append(a) or 0)
+        go()
+        assert not stale.exists() and other.exists() and "pianta_106.000.dxf" in asked[-1][3]
+        assert "pianta_106.000.dxf" in said[-1] and "1 " in said[-1].split("altre quote")[0][-60:]
+        said.pop()
         values["step"] = 0.0
         go()
         assert warned and len(said) == 1

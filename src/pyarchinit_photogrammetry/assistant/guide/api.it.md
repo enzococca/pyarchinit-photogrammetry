@@ -1393,7 +1393,7 @@ scelgono che cosa entra nei prodotti. Il rumore (`NOISE_CLASSES` = 7, 18) non fa
 | `sections.section(chunk, p1, p2, source=, classes=)` | una sezione attraverso la nuvola densa o il modello, limitata a queste classi |
 | `sections.sections_along(..., classes=)` | sezioni trasversali perpendicolari a una linea di base, con lo stesso filtro di classi |
 | `sections.plan_slice(chunk, z, classes=)` | una pianta a quota `z` tagliata nel modello, con lo stesso filtro di classi |
-| `sections.export_plan_slices(chunk, folder, start, end, step, classes=)` | piante a quota in serie, un DXF per quota; restituisce `files` (quota, percorso) ed `empty`, le quote senza niente da tagliare |
+| `sections.export_plan_slices(chunk, folder, start, end, step, classes=, overwrite=False)` | piante a quota in serie, un DXF per quota; restituisce `files` (quota, percorso), `empty`, le quote senza niente da tagliare, e `removed`, i loro vecchi file; `FileExistsError` se la cartella ha già file di queste quote e `overwrite` è falso |
 | `chunk.export_point_cloud(path, classes=[64])` | solo queste classi (il LAS conserva i codici delle classi) |
 | `PointCloud.class_mask(classes=None, exclude=())` | maschera booleana dei punti da usare |
 | `classify.classify_by_units(chunk, units, base_code=100, keep_manual=True)` | una classe per unità stratigrafica (`unit_class_name`: `US 12 (area 1)`), punti sul bordo compresi; restituisce una riga per unità |

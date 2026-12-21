@@ -16294,7 +16294,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         from ..archaeo import sections
 
-        out = (self.doc.path.parent if self.doc.path else Path.home()) / f"pianta_{z0:.3f}.dxf"
+        out = (self.doc.path.parent if self.doc.path else Path.home()) / sections.plan_slice_path("", z0)
 
         def job(p):
             s = sections.plan_slice(self.chunk, z0, classes=classes)
@@ -16349,11 +16349,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._warn(tr("Scegli la cartella dei DXF."))
             return
         folder, chunk = Path(v["folder"]), self.chunk
-        there = [p.name for p in (sections.plan_slice_path(folder, z) for z in heights) if p.exists()]
+        there = [p.name for p in sections.existing_slices(folder, heights)]
         if there:
             names = ", ".join(there[:5]) + (", ..." if len(there) > 5 else "")
             if choice(self, "question", tr("Piante a quota in serie"),
-                      tr("Nella cartella ci sono già: {0}. Sovrascriverli?", names), [tr("Sovrascrivi")]) != 0:
+                      tr("Nella cartella ci sono già piante di queste quote: {0}. Sostituirle? Quelle delle quote che "
+                         "ora non tagliano niente vengono tolte; gli altri file restano.", names),
+                      [tr("Sostituisci")]) != 0:
                 return
 
         def done(got):
@@ -16363,13 +16365,19 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             if empty and files:
                 text += "\n\n" + tr("Quote senza niente da tagliare ({0}), nessun file: {1}", len(empty),
                                     "; ".join(_it(z, 3) for z in empty))
+            if got["removed"]:
+                text += "\n\n" + tr("Tolte, di una serie precedente: {0}", ", ".join(p.name for p in got["removed"]))
+            others = sections.other_slices(folder, heights)
+            if others:
+                text += "\n\n" + tr("Nella cartella restano {0} piante di altre quote, non di questa serie.", others)
             if files:
                 self._info(tr("Piante a quota in serie"), text)
             else:
                 self._warn(text)
 
         self.run_task("Piante a quota in serie",
-                      lambda p: sections.export_plan_slices(chunk, folder, start, end, step, classes=classes, progress=p),
+                      lambda p: sections.export_plan_slices(chunk, folder, start, end, step, classes=classes, progress=p,
+                                                              overwrite=bool(there)),
                       done, refresh=False, save=False)
 
     def _chunk_heights(self) -> tuple[float, float]:

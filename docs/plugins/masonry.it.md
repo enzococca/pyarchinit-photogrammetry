@@ -296,8 +296,10 @@ la sua proiezione su quel piano.
   per misurare il muro com'era prima che cadesse la cima, o per lasciare fuori terreno, piante o un altro edificio.
 - Senza un'area disegnata, è ciò che il modello copre sulla faccia: a ogni passo lungo il muro, dal punto più basso al
   più alto con il modello. **Dove manca la cima del muro, manca anche nella lorda.** I vuoti dentro il muro ne fanno
-  parte. Un tratto senza modello a nessuna altezza resta fuori, e la tabella dice quanto è largo. Quello che sporge
-  sopra il muro dentro la fascia di profondità (una pianta, un palo) la fa crescere: in quel caso disegna l'area.
+  parte. Un tratto senza modello a nessuna altezza resta fuori, e la tabella dice quanto è largo. Vi entra tutto ciò
+  che sta nella fascia di profondità: il terreno al piede, una pianta, un muro dietro o davanti. Lo dice la riga della
+  faccia, nella tabella e nel CSV, con i metri quadrati che stanno a più di 30 cm dalla superficie della faccia. Per il
+  solo muro disegna l'area.
 
 **Aperture.** Vengono da due parti:
 
@@ -305,13 +307,23 @@ la sua proiezione su quel piano.
   questo plugin da solo; *Togli l'apertura disegnata*, nella tabella, ne toglie una.
 - le porte, le finestre e le altre aperture misurate da [Elementi architettonici](architecture.md) nello stesso chunk
   si trovano da sole, con l'arco che le chiude. Un'apertura è di una faccia quando il suo contorno esterno o interno
-  sta su di lei, dentro la fascia di profondità; la larghezza è quella del contorno più vicino, quindi una finestra
+  sta a meno di 20 cm dalla superficie misurata del muro accanto; una di un altro muro, che la fascia di profondità
+  lascia entrare, è elencata con la sua distanza e **non si sottrae**. La larghezza è quella del contorno più vicino, quindi una finestra
   strombata è più larga sulla faccia interna. Si leggono dal progetto: quel plugin può anche non essere installato.
   Con quel plugin da solo la superficie netta non c'è, perché non conosce facce di muro.
 
 Un'apertura in parte fuori dal muro conta solo per la parte dentro. Dove due si sovrappongono (anche la stessa finestra
 disegnata e misurata) la parte comune si sottrae **una volta sola**, con la prima. Le note della tabella dicono l'una
 e l'altra cosa. Una porta che arriva a terra, senza modello sotto, va disegnata o misurata per far parte della lorda.
+
+**Quando il chunk si sposta.** Le aperture e l'area disegnate restano con il loro posto sul muro: se il chunk viene
+spostato o orientato di nuovo, e il prospetto ricostruito, vengono rimesse lì. Quando non si può - è cambiata la scala,
+le foto sono state allineate di nuovo, il disegno non è più sulla faccia - l'apertura non si sottrae e la sua riga dice
+di ridisegnarla, e un'area disegnata è rifiutata finché non la ridisegni. Un'area disegnata con una versione precedente
+non ha un posto suo: si usa com'è, e la tabella lo dice.
+
+**Le facce che si sovrappongono** (lo stesso lato costruito due volte, due tratti uno sopra l'altro) sono nominate con
+i metri quadrati che hanno in comune: le somme del muro non cambiano, li contano due volte.
 
 Le superfici si rifiutano quando il chunk **non ha una scala**, o quando la faccia è stata costruita prima che
 cambiasse la georeferenziazione del chunk. Le aperture dell'altro plugin fatte prima di quel cambio non si sottraggono,

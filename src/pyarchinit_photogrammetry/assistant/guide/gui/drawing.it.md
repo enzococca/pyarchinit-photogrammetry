@@ -286,13 +286,15 @@ sola, per torri e muri: la prima quota, l'ultima e il passo fra l'una e l'altra,
 DXF suo (`pianta_102.500.dxf`), con la linea del taglio come polilinee 3D nelle coordinate del chunk: in un CAD i file
 stanno uno sopra l'altro. Anche l'ultima quota viene tagliata, quando cade su un passo; non viene mai superata. Alla
 fine il programma elenca le quote dove non c'era **niente da tagliare** (sopra o sotto il modello): per quelle non
-scrive file. Se nella cartella ci sono già alcuni di questi file, chiede prima di sovrascriverli. La serie è
+scrive file. Se nella cartella ci sono già piante di queste quote, chiede prima di sostituirle; quelle delle quote che
+non tagliano più niente vengono tolte, perché il disegno di un modello precedente non passi per un risultato. Gli altri
+file non si toccano, e le piante di altre quote rimaste nella cartella sono contate alla fine. La serie è
 un'esportazione: non disegna niente sull'ortofoto e non cambia il progetto.
 
 ??? example "Riga di comando e API"
     `ppg section scavo.ppg x1 y1 x2 y2 --out sezione.svg`; `archaeo.sections.section(chunk, p1, p2)`,
     `sections_along(chunk, baseline, interval, half_width)`, `plan_slice(chunk, elevation)`;
-    `ppg plan-slices scavo.ppg cartella --start 100 --end 106 --step 0.5`,
+    `ppg plan-slices scavo.ppg cartella --start 100 --end 106 --step 0.5 [--overwrite]`,
     `sections.export_plan_slices(chunk, folder, 100, 106, 0.5)`;
     `pa.publish_section_trace`
 

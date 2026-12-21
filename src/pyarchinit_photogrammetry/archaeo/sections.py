@@ -124,17 +124,35 @@ class Section:
         return path
 
 
+def _end_nodes(segments: np.ndarray, tol: float) -> np.ndarray:
+    """The number of the node of each end of the segments ``(N, 2)``: ends within ``tol`` of each other are one node.
+    By distance, not by rounding to a grid: two ends a nanometre apart on the two sides of a cell are the same."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    points, index = np.unique(segments.reshape(-1, 2), axis=0, return_inverse=True)
+    pairs = cKDTree(points - points.mean(axis=0)).query_pairs(tol, output_type="ndarray")
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(points), len(points)))
+    return connected_components(graph, directed=False)[1][index.ravel()].reshape(-1, 2)
+
+
 def _join_segments(segments: np.ndarray, tol: float) -> list[np.ndarray]:
-    """Chain 2D segments ``(N,2,2)`` into polylines."""
+    """Chain 2D segments ``(N,2,2)`` into polylines, joining the ends within ``tol``. A segment shorter than that is
+    a point of the line (left out: the walk could pass it by and leave it as a piece of its own)."""
     if len(segments) == 0:
         return []
     from collections import defaultdict
 
-    q = np.round(segments / tol).astype(np.int64)
+    q = _end_nodes(segments, tol)
+    long = q[:, 0] != q[:, 1]
+    if long.any():
+        segments, q = segments[long], q[long]
+    q = q.tolist()
     ends = defaultdict(list)
     for i, (a, b) in enumerate(q):
-        ends[tuple(a)].append((i, 0))
-        ends[tuple(b)].append((i, 1))
+        ends[a].append((i, 0))
+        ends[b].append((i, 1))
     used = np.zeros(len(segments), bool)
     lines = []
     for start in range(len(segments)):
@@ -143,7 +161,7 @@ def _join_segments(segments: np.ndarray, tol: float) -> list[np.ndarray]:
         used[start] = True
         chain = [segments[start, 0], segments[start, 1]]
         for direction in (1, 0):  # grow forward then backward
-            key = tuple(q[start, direction])
+            key = q[start][direction]
             while True:
                 nxt = next(((i, e) for i, e in ends[key] if not used[i]), None)
                 if nxt is None:
@@ -155,7 +173,7 @@ def _join_segments(segments: np.ndarray, tol: float) -> list[np.ndarray]:
                     chain.append(other)
                 else:
                     chain.insert(0, other)
-                key = tuple(q[i, 1 - e])
+                key = q[i][1 - e]
         lines.append(np.asarray(chain))
     return lines
 
@@ -297,7 +315,7 @@ def _slice(chunk, mesh, elevation: float, label: str | None = None, classes=None
     return sec
 
 
-MIN_SLICE_STEP = 0.001  # metres: the heights in the names of the files have millimetres
+MIN_SLICE_STEP = 0.001  # metres
 MAX_SLICES = 2000
 
 
@@ -313,36 +331,66 @@ def slice_heights(start: float, end: float, step: float) -> list[float]:
     if count > MAX_SLICES:
         raise ValueError(f"{count} heights are too many (at most {MAX_SLICES}): use a larger step")
     way = 1.0 if end >= start else -1.0
-    return [round(start + way * i * step, 6) for i in range(count)]
+    return [round(start + way * i * step, 6) + 0.0 for i in range(count)]  # + 0.0: never a minus zero
 
 
 def plan_slice_path(folder: str | Path, elevation: float) -> Path:
-    """The DXF of the slice at ``elevation`` in ``folder``."""
-    return Path(folder) / f"pianta_{elevation:.3f}.dxf"
+    """The DXF of the slice at ``elevation`` in ``folder``: :func:`height_text` in its name."""
+    return Path(folder) / f"pianta_{height_text(elevation)}.dxf"
+
+
+def height_text(elevation: float) -> str:
+    """A height with millimetres (``102.500``), with more decimals when it has them (``0.0035``): two heights of a
+    series never have the same text."""
+    z = round(float(elevation), 6) + 0.0
+    whole, decimals = f"{z:.6f}".split(".")
+    return f"{whole}.{decimals[:3]}{decimals[3:].rstrip('0')}"
 
 
 def export_plan_slices(chunk, folder: str | Path, start: float, end: float, step: float, classes=None,
-                       progress=None) -> dict:
+                       progress=None, overwrite: bool = False) -> dict:
     """Horizontal slices of the model in series: at each of :func:`slice_heights` the line of the cut as 3D polylines
     in the chunk's CRS, one DXF per height (``pianta_<height>.dxf``) in ``folder``. ``classes``: see
-    :func:`plan_slice`. Returns ``{"files": [(height, path)], "empty": [height]}``: ``empty`` the heights where there
-    was nothing to cut, for which no file is written."""
+    :func:`plan_slice`. Returns ``{"files": [(height, path)], "empty": [height], "removed": [path]}``: ``empty`` the
+    heights where there was nothing to cut, for which no file is written.
+
+    Files of these heights already in ``folder`` (:func:`existing_slices`) are refused (``FileExistsError``) unless
+    ``overwrite``: then they are replaced, and those of the heights that cut nothing any more are ``removed``, so that
+    a drawing of an earlier model is never taken for a result. No other file is touched."""
     from ..core.progress import as_progress
 
     progress = as_progress(progress)
     heights = slice_heights(start, end, step)
+    there = existing_slices(folder, heights)
+    if there and not overwrite:
+        raise FileExistsError(f"already in {folder}: {', '.join(p.name for p in there)}")
     progress(0.0, "Reading the model")
     mesh = _world_mesh(chunk)
     points = None if classes is None else _class_points(chunk)
     folder = Path(folder)
-    files, empty = [], []
+    files, empty, removed = [], [], []
     for i, z in enumerate(heights):
         progress(0.1 + 0.9 * i / len(heights), f"Slice at {z:.3f} m ({i + 1}/{len(heights)})")
         sec = _slice(chunk, mesh, z, classes=classes, points=points)
         if not sec.polylines:
             empty.append(z)
+            path = plan_slice_path(folder, z)
+            if path.exists():
+                path.unlink()
+                removed.append(path)
             continue
         folder.mkdir(parents=True, exist_ok=True)
         files.append((z, sec.to_dxf(plan_slice_path(folder, z), world=True)))
     progress(1.0, f"{len(files)} slices written")
-    return {"files": files, "empty": empty}
+    return {"files": files, "empty": empty, "removed": removed}
+
+
+def existing_slices(folder: str | Path, heights) -> list[Path]:
+    """The files of the slices at ``heights`` that ``folder`` already holds."""
+    return [p for p in (plan_slice_path(folder, z) for z in heights) if p.exists()]
+
+
+def other_slices(folder: str | Path, heights) -> int:
+    """How many plan slices of other heights ``folder`` holds (another series, or slices made one by one)."""
+    mine = {plan_slice_path(folder, z).name for z in heights}
+    return sum(1 for p in Path(folder).glob("pianta_*.dxf") if p.name not in mine)

@@ -5970,7 +5970,10 @@
   "Disegni 3D: {0}": "3D drawings: {0}",
   "Quote o passo non validi: il passo dev'essere di almeno 1 mm e le quote al massimo {0}.": "Heights or step not valid: the step must be at least 1 mm and the heights {0} at most.",
   "Piante scritte: {0} DXF in {1}.": "Plan slices written: {0} DXF in {1}.",
-  "Quote senza niente da tagliare ({0}), nessun file: {1}": "Heights with nothing to cut ({0}), no file: {1}"
+  "Quote senza niente da tagliare ({0}), nessun file: {1}": "Heights with nothing to cut ({0}), no file: {1}",
+  "Nella cartella ci sono già piante di queste quote: {0}. Sostituirle? Quelle delle quote che ora non tagliano niente vengono tolte; gli altri file restano.": "The folder already holds slices of these heights: {0}. Replace them? Those of the heights that cut nothing now are removed; the other files stay.",
+  "Tolte, di una serie precedente: {0}": "Removed, of an earlier series: {0}",
+  "Nella cartella restano {0} piante di altre quote, non di questa serie.": "The folder still holds {0} slices of other heights, not of this series."
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",

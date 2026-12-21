@@ -292,7 +292,9 @@ counts as its projection on that plane.
 - With no area drawn, it is what the model covers on the face: at every step along the wall, from the lowest to the
   highest point with the model. **Where the top of the wall is missing, it is missing from the gross area too.** The
   voids inside the wall belong to it. A stretch with no model at any height is left out, and the table says how wide
-  it is. Anything that stands above the wall within the depth band (a plant, a pole) raises it: draw the area then.
+  it is. It takes in whatever else is within the depth band: the ground at the foot, a plant, a wall behind or in front.
+  The row of the face says so, in the table and in the CSV, with the square metres that are more than 30 cm from the
+  surface of the face. For the wall alone, draw the area.
 
 **Openings.** They come from two places:
 
@@ -300,13 +302,23 @@ counts as its projection on that plane.
   *Remove the opening drawn*, in the table, takes one away.
 - the doors, windows and other openings measured by [Architectural elements](architecture.md) in the same chunk are
   found by themselves, with the arch that closes them. An opening belongs to a face when its outer or inner outline
-  lies on it, within its depth band; the width is that of the nearer outline, so a splayed window is wider on the
+  is within 20 cm of the measured surface of the wall beside it; one of another wall that the depth band also lets in is
+  listed with its distance, **not subtracted**. The width is that of the nearer outline, so a splayed window is wider on the
   inner face. They are read from the project: that plugin need not be installed. With that plugin alone there is no
   net area, because it knows no wall face.
 
 An opening partly outside the wall counts only for the part inside. Where two overlap (also the same window drawn and
 measured) the common part is subtracted **once**, from the first. The notes of the table say both. A door that reaches
 the ground, with no model below it, must be drawn or measured to be part of the gross area.
+
+**When the chunk moves.** The openings and the area drawn are kept with their place on the wall: when the chunk is
+moved or oriented again, and the elevation rebuilt, they are put back there. When that cannot be done - the scale
+changed, the photos were aligned again, the drawing is not on the face any more - the opening is not subtracted and its
+row says to draw it again, and an area drawn is refused until you do. An area drawn with an earlier version has no
+place of its own: it is used as it is, and the table says so.
+
+**Faces that overlap** (the same side built twice, two stretches one over the other) are named with how many square
+metres they share: the sums of the wall are not changed, they count them twice.
 
 The areas are refused when the chunk has **no scale**, or when the face was built before the chunk's georeference
 changed. Openings of the other plugin made before that change are not subtracted, and the table names them. Every

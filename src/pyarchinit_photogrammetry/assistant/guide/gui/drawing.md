@@ -282,13 +282,15 @@ towers and walls: the first height, the last one and the step between them, and 
 of its own (`pianta_102.500.dxf`), with the line of the cut as 3D polylines in the coordinates of the chunk, so the
 files lie one above the other in a CAD. The last height is cut too when it falls on a step; it is never passed. At
 the end the program lists the heights that had **nothing to cut** (above or below the model): no file is written for
-them. If the folder already holds some of these files, the program asks before overwriting them. The series is an
-export: it draws nothing on the orthophoto and changes nothing in the project.
+them. If the folder already holds slices of these heights, the program asks before replacing them; those of the heights
+that cut nothing any more are removed, so that a drawing of an earlier model does not pass for a result. No other file
+is touched, and the slices of other heights left in the folder are counted at the end. The series is an export: it
+draws nothing on the orthophoto and changes nothing in the project.
 
 ??? example "Command line and API"
     `ppg section scavo.ppg x1 y1 x2 y2 --out sezione.svg`; `archaeo.sections.section(chunk, p1, p2)`,
     `sections_along(chunk, baseline, interval, half_width)`, `plan_slice(chunk, elevation)`;
-    `ppg plan-slices scavo.ppg cartella --start 100 --end 106 --step 0.5`,
+    `ppg plan-slices scavo.ppg cartella --start 100 --end 106 --step 0.5 [--overwrite]`,
     `sections.export_plan_slices(chunk, folder, 100, 106, 0.5)`;
     `pa.publish_section_trace`
 
