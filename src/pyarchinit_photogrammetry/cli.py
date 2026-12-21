@@ -3582,6 +3582,8 @@ def assistant_ask(project: Path = typer.Argument(..., help="the .ppg project the
         typer.echo(turn.note)
     if turn.text:
         typer.echo(turn.text)
+    if turn.deeds:
+        typer.echo(f"\n[{turn.deeds}]")
     if show_sent:
         typer.echo("\n--- sent ---\n" + "\n\n".join(_LAST_SENT))
     if turn.error:

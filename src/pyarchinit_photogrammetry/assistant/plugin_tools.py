@@ -20,7 +20,7 @@ from .providers import ToolSpec
 
 log = logging.getLogger(__name__)
 
-HOOK = 1  # the form of the hook (Context.assistant_hook)
+HOOK = 2  # the form of the hook (Context.assistant_hook); 2: PluginTool.changes and .where
 
 _providers: list[tuple[str, Callable]] = []
 
@@ -32,11 +32,20 @@ class PluginTool:
     (what :data:`.privacy.SHIFT_KEYS` and any key with ``shift`` hold does not). The filter knows a coordinate by its
     key (``bounds``, ``location``, ``x``...) and, with ``local_frame``, a list by its numbers beyond 1e5: a tool must
     not return absolute coordinates counting on it (:meth:`.privacy.Filter.facts`); ``rounds``: the rounds of tool
-    calls a request may need when this tool is offered (0: the assistant's own limit)."""
+    calls a request may need when this tool is offered (0: the assistant's own limit).
+
+    ``changes`` (``HOOK`` 2) tells the program what a call that did not answer ``error`` changed, so that the answer says
+    it whatever the model writes (:mod:`.deeds`): False, nothing, it only reads; a function ``changes(arguments, result)``
+    -> a few words for the user, in the language of the interface, or None when that call changed nothing; True, always,
+    and the name of the tool is told; None (the default), not said, and the user reads that the program does not know, also
+    of an ``error``. An ``error`` answer with a ``done`` field (what was made before it failed) goes to the function too.
+    ``where``: the other program the changes are in ("Blender"), for the words "no change was made in ..."."""
     spec: ToolSpec
     run: Callable[[dict], dict]
     local_frame: bool = False
     rounds: int = 0
+    changes: Callable[[dict, dict], str | None] | bool | None = None
+    where: str = ""
 
 
 def _prefix(owner: str) -> str:

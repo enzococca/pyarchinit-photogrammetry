@@ -46,7 +46,7 @@ from .icons import icon
 
 log = logging.getLogger(__name__)
 
-COLOURS = {"green": "#2e7d32", "orange": "#ef6c00", "grey": "#757575"}
+COLOURS = {"green": "#2e7d32", "orange": "#ef6c00", "grey": "#757575", "blue": "#1e88e5"}
 SHUTDOWN_MS = 5000
 
 
@@ -673,6 +673,8 @@ class AssistantPane(QWidget):
             if not future.done():  # stopped meanwhile: the question already ended saying so
                 title = tr(ACTION_TITLES.get(name, name))
                 self._action_lines.append(f"{tr('Azione: {0}', title)}: {result_line(name, result)}")
+            elif result.get("ran"):  # its answer said the program did not know: now it does
+                self._late_deed(name)
             resolve_future(future, result)
 
         self._main.run_action(name, action["args"], done)
@@ -692,7 +694,7 @@ class AssistantPane(QWidget):
         if not action["future"].done():
             stopped = tr("fermata") if why is None else tr("fermata: {0}", tr(STOP_REASONS.get(why, why)))
             self._action_lines.append(f"{tr('Azione: {0}', title)}: {stopped}")
-        resolve_future(action["future"], {"stopped": True, "reason": why} if why else {"stopped": True})
+        resolve_future(action["future"], {"stopped": True, "began": bool(action["running"]), **({"reason": why} if why else {})})
 
     def project_changed(self) -> None:
         """The window shows another project: an action of the old one waiting or running is stopped (the model is
@@ -762,7 +764,24 @@ class AssistantPane(QWidget):
             self._paragraph(f"<p><i>{html.escape(tr('(risposta fermata)'))}</i></p>")
         if turn.error:
             self._error_line(turn.error)
+        if turn.deeds:  # the program's word on what was changed, apart from what the model wrote
+            self._deed(turn.deeds)
         self._set_busy(False)
+
+    def _deed(self, text: str) -> None:
+        """A word of the program on what was changed, with its label in the language of the conversation."""
+        from ..assistant.deeds import LABEL
+
+        label = LABEL.get(getattr(self.assistant, "language", ""), LABEL["en"])
+        self._paragraph(f'<p style="color:{COLOURS["blue"]}"><b>{html.escape(label)}:</b> {html.escape(text)}</p>')
+
+    def _late_deed(self, name: str) -> None:
+        """An action stopped that ran to the end all the same: the program says so, under what it said before."""
+        from ..assistant.actions import TITLES
+        from ..assistant.deeds import late
+
+        language = getattr(self.assistant, "language", "en")
+        self._deed(late(language, TITLES.get(language, TITLES["en"]).get(name, name)))
 
     @Slot(str)
     def _on_failed(self, text: str) -> None:
