@@ -1265,7 +1265,11 @@ class ReferencePane(QWidget):
             self._filling = False
             return
         self.crs_label.setText(tr("Sistema di riferimento: <b>{0}</b>  -  scala {1:.6g}", chunk.crs, chunk.scale))
-        errs = {e["label"]: e for e in gcp.marker_errors(chunk)}
+        try:
+            errs = {e["label"]: e for e in gcp.marker_errors(chunk)}
+        except Exception:  # a damaged marker must not leave the pane empty: the rows without their errors
+            logging.getLogger("pyarchinit_photogrammetry").exception("errors of the markers")
+            errs = {}
         if not self._est_chosen:  # no reference coordinates: the estimated ones are what there is to see
             self.b_est.blockSignals(True)
             self.b_est.setChecked(not any(m.reference.location for m in chunk.markers)

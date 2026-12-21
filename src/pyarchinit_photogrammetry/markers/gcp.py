@@ -257,7 +257,10 @@ def marker_reprojection_errors(chunk, marker: Marker) -> dict[int, float]:
     for cam_key, proj in marker.projections.items():
         if not proj.measured:  # an estimate falls where the marker is: no error to speak of
             continue
-        cam = chunk.camera(cam_key)
+        try:
+            cam = chunk.camera(cam_key)
+        except KeyError:  # a photo no longer in the chunk (removed, or the chunk split): nothing to measure on
+            continue
         if not cam.aligned:
             continue
         px, depth = cam.project(chunk.sensor(cam), marker.position[None, :])
