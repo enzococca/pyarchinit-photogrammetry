@@ -1523,8 +1523,8 @@ class LassoOverlay(QWidget):
             p.drawPolygon(QPolygonF(pts))  # filled and outlined in one call (see image_views.polyline_path)
             p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QColor("white"))
-        p.drawText(10, 20, "Lazo: clic per i vertici (o trascina), doppio clic o Invio per chiudere, "
-                           "clic destro toglie l'ultimo, Esc annulla")
+        p.drawText(10, 20, tr("Lazo: clic per i vertici (o trascina), doppio clic o Invio per chiudere, "
+                              "clic destro toglie l'ultimo, Esc annulla"))
         p.end()
 
     def mousePressEvent(self, ev) -> None:
