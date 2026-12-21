@@ -132,3 +132,25 @@ def test_a_failure_is_reported_in_the_language_of_the_interface(english):
     MainWindow._exc(fake, "Importazione dei disegni 3D non riuscita", RuntimeError("boom"))
     assert said[0] == "Creating the site failed: boom"
     assert all("non riuscita" not in s and s.endswith(": boom") for s in said), said
+
+
+def test_every_intro_and_field_of_a_parameter_dialog_has_its_english():
+    """``ParamDialog.ask(..., intro="...")`` and ``Field(name, "label", ...)``: texts the translating filter looks up
+    whole, so a sentence changed in the code and not in the catalog stays Italian (the reflectance orthophoto)."""
+    import ast
+    from pathlib import Path
+
+    cat = i18n.catalog()
+    missing = []
+    for path in sorted(Path(i18n.__file__).parent.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            texts = [k.value for k in node.keywords if k.arg == "intro"]
+            if isinstance(node.func, ast.Name) and node.func.id == "Field" and len(node.args) > 1:
+                texts.append(node.args[1])
+            for t in texts:
+                if isinstance(t, ast.Constant) and isinstance(t.value, str) and len(t.value.split()) >= 3 \
+                        and t.value not in cat:  # "File", "US", "Metashape Pro" are the same in English
+                    missing.append(f"{path.name}:{node.lineno} {t.value[:80]!r}")
+    assert not missing, "\n".join(missing)
