@@ -287,8 +287,10 @@ DXF suo (`pianta_102.500.dxf`), con la linea del taglio come polilinee 3D nelle 
 stanno uno sopra l'altro. Anche l'ultima quota viene tagliata, quando cade su un passo; non viene mai superata. Alla
 fine il programma elenca le quote dove non c'era **niente da tagliare** (sopra o sotto il modello): per quelle non
 scrive file. Se nella cartella ci sono già piante di queste quote, chiede prima di sostituirle; quelle delle quote che
-non tagliano più niente vengono tolte, perché il disegno di un modello precedente non passi per un risultato. Gli altri
-file non si toccano, e le piante di altre quote rimaste nella cartella sono contate alla fine. La serie è
+non tagliano più niente vengono tolte, perché il disegno di un modello precedente non passi per un risultato. Si
+sostituiscono solo le piante di questo chunk, riconosciute da un segno dentro il DXF: se un file con uno di questi nomi
+è altro (di un altro chunk, disegnato a mano, illeggibile, o fatto prima di spostare il progetto o rinominare il chunk)
+il programma lo nomina e non scrive niente. Le piante di altre quote rimaste nella cartella sono contate alla fine. La serie è
 un'esportazione: non disegna niente sull'ortofoto e non cambia il progetto.
 
 ??? example "Riga di comando e API"

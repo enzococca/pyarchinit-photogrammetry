@@ -2789,8 +2789,9 @@ def plan_slices(project: Path, folder: Path = typer.Argument(..., help="where th
                 end: float = typer.Option(..., help="the last height"),
                 step: float = typer.Option(..., help="metres between two heights"),
                 classes: Optional[str] = typer.Option(None, help="only the parts on these " + CLASSES_HELP),
-                overwrite: bool = typer.Option(False, "--overwrite", help="replace the files of these heights already "
-                                               "in the folder, and remove those of the heights that cut nothing now"),
+                overwrite: bool = typer.Option(False, "--overwrite", help="replace the slices of this chunk at these "
+                                               "heights already in the folder, and remove those of the heights that "
+                                               "cut nothing now (other files are never touched)"),
                 chunk: Optional[str] = None):
     """Horizontal sections of the model in series (towers, walls): one DXF per height."""
     from .archaeo import sections as sec_mod
@@ -2799,12 +2800,15 @@ def plan_slices(project: Path, folder: Path = typer.Argument(..., help="where th
         heights = sec_mod.slice_heights(start, end, step)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
-    there = sec_mod.existing_slices(folder, heights)
+    _, ch = _open(project, chunk)
+    there, foreign = sec_mod.existing_slices(ch, folder, heights)
+    if foreign:
+        typer.echo(f"{sec_mod.ForeignFiles(folder, foreign)}. Nothing written")
+        raise typer.Exit(1)
     if there and not overwrite:
         typer.echo(f"already in {folder}: {', '.join(p.name for p in there)}. Nothing written: --overwrite replaces "
                    "them, or choose another folder")
         raise typer.Exit(1)
-    _, ch = _open(project, chunk)
     got = sec_mod.export_plan_slices(ch, folder, start, end, step, classes=_classes(classes), overwrite=overwrite)
     typer.echo(f"{len(got['files'])} DXF in {folder}")
     if got["empty"]:

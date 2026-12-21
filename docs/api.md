@@ -1346,7 +1346,7 @@ choose what goes into the products. Noise (`NOISE_CLASSES` = 7, 18) never makes 
 | `sections.section(chunk, p1, p2, source=, classes=)` | a section through the dense cloud or the model, limited to these classes |
 | `sections.sections_along(..., classes=)` | cross sections perpendicular to a baseline, with the same class filter |
 | `sections.plan_slice(chunk, z, classes=)` | a horizontal slice of the model at height `z`, with the same class filter |
-| `sections.export_plan_slices(chunk, folder, start, end, step, classes=, overwrite=False)` | horizontal slices in series, one DXF per height; returns `files` (height, path), `empty`, the heights with nothing to cut, and `removed`, their old files; `FileExistsError` when the folder holds files of these heights and `overwrite` is false |
+| `sections.export_plan_slices(chunk, folder, start, end, step, classes=, overwrite=False)` | horizontal slices in series, one DXF per height; returns `files` (height, path), `empty`, the heights with nothing to cut, and `removed`, their old files; `FileExistsError` when the folder holds its files of these heights and `overwrite` is false, and always when a file of such a name is not of this chunk |
 | `chunk.export_point_cloud(path, classes=[64])` | only these classes (LAS keeps the class codes) |
 | `PointCloud.class_mask(classes=None, exclude=())` | boolean mask of the points to use |
 | `classify.classify_by_units(chunk, units, base_code=100, keep_manual=True)` | one class per stratigraphic unit (`unit_class_name`: `US 12 (area 1)`), points on the edge included; returns a row per unit |

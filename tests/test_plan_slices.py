@@ -142,6 +142,51 @@ def test_a_series_again_on_a_lower_model(tmp_path):
     assert (out / "pianta_103.000.dxf").read_text() == "another series"
 
 
+def test_only_the_files_of_this_chunk_are_replaced(tmp_path):
+    """With consent too: the slices of another chunk, a drawing made by hand with such a name and a file that cannot be
+    read are never written over nor deleted; they are named and nothing is written."""
+    import ezdxf
+
+    doc, ch = make_project(tmp_path)
+    other = doc.add_chunk("Altra torre")
+    other.crs, other.transform = ch.crs, np.array(ch.transform)
+    v, f = tower()
+    from pyarchinit_photogrammetry.io.mesh_ply import write_mesh_ply
+
+    other._set_product("model", write_mesh_ply(other.data_dir / "model.ply", other.to_internal(v + BASE), f,
+                                               double=True))
+    out = tmp_path / "out"
+    path = out / "pianta_104.500.dxf"
+
+    def refused(start=104.0, end=107.0):  # 104.5 cuts, 106.5 does not
+        before = {p.name: p.read_bytes() for p in out.iterdir()}
+        for overwrite in (False, True):
+            with pytest.raises(FileExistsError, match=path.name):
+                sections.export_plan_slices(ch, out, start, end, 0.5, overwrite=overwrite)
+        assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+
+    sections.export_plan_slices(other, out, 104.5, 104.5, 0.5)
+    refused()
+    hand = ezdxf.new("R2010")
+    hand.modelspace().add_line((0, 0), (1, 1))
+    for path in (path, out / "pianta_106.500.dxf"):
+        for p in out.iterdir():
+            p.unlink()
+        hand.saveas(path)
+        refused()
+        path.write_bytes(b"\x00\xff not a drawing")
+        refused()
+    path.unlink()
+    got = sections.export_plan_slices(ch, out, 104.0, 107.0, 0.5)
+    first = got["files"][0][1]
+    text = first.read_text()
+    assert str(tmp_path) not in text and "Torre" not in text  # the mark says nothing of the project
+    assert ezdxf.readfile(first).audit().has_errors is False
+    first.write_text(text[:len(text) // 2])  # cut short: with the mark, but not a drawing any more
+    path = first
+    refused()
+
+
 def test_command_line(tmp_path):
     from typer.testing import CliRunner
 
@@ -154,11 +199,16 @@ def test_command_line(tmp_path):
     assert "2 DXF" in r.output and "nothing to cut at 106.000, 106.500, 107.000" in " ".join(r.output.split())
     again = ["plan-slices", str(doc.path), str(tmp_path / "o"), "--start", "105", "--end", "107", "--step", "0.5"]
     old = (tmp_path / "o" / "pianta_106.000.dxf")
-    old.write_text("of an earlier model")
+    old.write_bytes((tmp_path / "o" / "pianta_105.500.dxf").read_bytes())  # this chunk's, of an earlier model
     r = run(app, again)
     assert r.exit_code != 0 and "--overwrite" in r.output and old.exists()
     r = run(app, [*again, "--overwrite"])
     assert r.exit_code == 0 and "2 DXF" in r.output and "removed" in r.output and not old.exists()
+    old.write_text("by hand")
+    r = run(app, [*again, "--overwrite"])
+    assert r.exit_code != 0 and "pianta_106.000.dxf" in r.output and "Traceback" not in r.output
+    assert old.read_text() == "by hand"
+    old.unlink()
     r = run(app, ["plan-slices", str(doc.path), str(tmp_path / "n"), "--start", "200", "--end", "201", "--step", "1"])
     assert r.exit_code == 1 and not list((tmp_path / "n").glob("*.dxf"))
     r = run(app, ["plan-slices", str(doc.path), str(tmp_path / "n"), "--start", "0", "--end", "1", "--step", "0"])
@@ -206,13 +256,19 @@ def test_dialog(tmp_path, monkeypatch):
         go()  # the same files again: asked first, and here refused
         assert len(asked) == 1 and len(said) == 1
         stale, other = out / "pianta_106.000.dxf", out / "pianta_99.000.dxf"
-        stale.write_text("of an earlier model")  # a height that does not cut now
+        stale.write_bytes((out / "pianta_105.500.dxf").read_bytes())  # a height that does not cut now
         other.write_text("another series")
         monkeypatch.setattr(mw, "choice", lambda *a, **k: asked.append(a) or 0)
         go()
         assert not stale.exists() and other.exists() and "pianta_106.000.dxf" in asked[-1][3]
         assert "pianta_106.000.dxf" in said[-1] and "1 " in said[-1].split("altre quote")[0][-60:]
         said.pop()
+        stale.write_text("by hand")  # not of this chunk: nothing asked, nothing written, the file named
+        n = len(asked)
+        go()
+        assert len(asked) == n and len(said) == 1 and "pianta_106.000.dxf" in warned.pop()
+        assert stale.read_text() == "by hand"
+        stale.unlink()
         values["step"] = 0.0
         go()
         assert warned and len(said) == 1

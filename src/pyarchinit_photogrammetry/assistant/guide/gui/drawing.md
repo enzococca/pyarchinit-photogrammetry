@@ -283,8 +283,10 @@ of its own (`pianta_102.500.dxf`), with the line of the cut as 3D polylines in t
 files lie one above the other in a CAD. The last height is cut too when it falls on a step; it is never passed. At
 the end the program lists the heights that had **nothing to cut** (above or below the model): no file is written for
 them. If the folder already holds slices of these heights, the program asks before replacing them; those of the heights
-that cut nothing any more are removed, so that a drawing of an earlier model does not pass for a result. No other file
-is touched, and the slices of other heights left in the folder are counted at the end. The series is an export: it
+that cut nothing any more are removed, so that a drawing of an earlier model does not pass for a result. Only the
+slices of this chunk are replaced, known by a mark inside the DXF: when a file with one of these names is something else
+(another chunk's, drawn by hand, unreadable, or made before the project was moved or the chunk renamed) the program
+names it and writes nothing. The slices of other heights left in the folder are counted at the end. The series is an export: it
 draws nothing on the orthophoto and changes nothing in the project.
 
 ??? example "Command line and API"

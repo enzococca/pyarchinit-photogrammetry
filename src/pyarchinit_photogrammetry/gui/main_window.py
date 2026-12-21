@@ -16349,12 +16349,19 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             self._warn(tr("Scegli la cartella dei DXF."))
             return
         folder, chunk = Path(v["folder"]), self.chunk
-        there = [p.name for p in sections.existing_slices(folder, heights)]
+        def names_of(paths):
+            return ", ".join(p.name for p in paths[:5]) + (", ..." if len(paths) > 5 else "")
+
+        there, foreign = sections.existing_slices(chunk, folder, heights)
+        if foreign:
+            self._warn(tr("Nella cartella ci sono file con i nomi di queste piante che non sono di questo chunk o non si "
+                          "leggono: {0}. Non vengono toccati e non è stato scritto niente: spostali o scegli un'altra "
+                          "cartella.", names_of(foreign)))
+            return
         if there:
-            names = ", ".join(there[:5]) + (", ..." if len(there) > 5 else "")
             if choice(self, "question", tr("Piante a quota in serie"),
                       tr("Nella cartella ci sono già piante di queste quote: {0}. Sostituirle? Quelle delle quote che "
-                         "ora non tagliano niente vengono tolte; gli altri file restano.", names),
+                         "ora non tagliano niente vengono tolte; gli altri file restano.", names_of(there)),
                       [tr("Sostituisci")]) != 0:
                 return
 

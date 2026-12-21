@@ -302,8 +302,9 @@ counts as its projection on that plane.
   *Remove the opening drawn*, in the table, takes one away.
 - the doors, windows and other openings measured by [Architectural elements](architecture.md) in the same chunk are
   found by themselves, with the arch that closes them. An opening belongs to a face when its outer or inner outline
-  is within 20 cm of the measured surface of the wall beside it; one of another wall that the depth band also lets in is
-  listed with its distance, **not subtracted**. The width is that of the nearer outline, so a splayed window is wider on the
+  is on the wall measured just beside it, so also between pilasters, beyond a step or where the wall bows. One clearly
+  of another wall that the depth band also lets in, more than half a metre from what is beside it, is listed with its
+  distance, **not subtracted**. The width is that of the nearer outline, so a splayed window is wider on the
   inner face. They are read from the project: that plugin need not be installed. With that plugin alone there is no
   net area, because it knows no wall face.
 
@@ -313,9 +314,10 @@ the ground, with no model below it, must be drawn or measured to be part of the 
 
 **When the chunk moves.** The openings and the area drawn are kept with their place on the wall: when the chunk is
 moved or oriented again, and the elevation rebuilt, they are put back there. When that cannot be done - the scale
-changed, the photos were aligned again, the drawing is not on the face any more - the opening is not subtracted and its
-row says to draw it again, and an area drawn is refused until you do. An area drawn with an earlier version has no
-place of its own: it is used as it is, and the table says so.
+changed, the photos were aligned again - the opening is not subtracted and its row says to draw it again, and an area
+drawn is refused until you do. An opening drawn on a face is always of that face: if the chunk moved away from its plane
+it is still subtracted, with a note. An area or an opening drawn with an earlier version has no place of its own: it is
+used as it is, and the table says so.
 
 **Faces that overlap** (the same side built twice, two stretches one over the other) are named with how many square
 metres they share: the sums of the wall are not changed, they count them twice.

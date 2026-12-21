@@ -54,16 +54,20 @@ class Section:
         return np.column_stack([xy, poly[:, 1]])
 
     # ----------------------------------------------------------- drawing
-    def to_dxf(self, path: str | Path, world: bool = False, grid: float | bool | None = True) -> Path:
+    def to_dxf(self, path: str | Path, world: bool = False, grid: float | bool | None = True,
+               mark: str | None = None) -> Path:
         """DXF in metres. ``world=False``: section coordinates (x = distance, y = elevation)
         with an elevation grid (``grid``: spacing in metres, True for a round spacing that
         suits the height of the section, None for no grid); ``world=True``: true 3D
-        polylines placed in the CRS. The profile has a 0.5 mm line weight, the grid 0.13 mm."""
+        polylines placed in the CRS. The profile has a 0.5 mm line weight, the grid 0.13 mm.
+        ``mark``: a text kept in the custom properties of the drawing (:data:`SERIES_TAG`), which a CAD ignores."""
         import ezdxf
 
         doc = ezdxf.new("R2010", setup=True)
         doc.units = ezdxf.units.M
         doc.header["$LWDISPLAY"] = 1  # show line weights
+        if mark:
+            doc.header.custom_vars.append(SERIES_TAG, mark)
         msp = doc.modelspace()
         for name, color, weight in (("SEZ_PROFILO", 7, 50), ("SEZ_PUNTI", 8, 18), ("SEZ_GRIGLIA", 9, 13),
                                     ("SEZ_TESTI", 1, 18)):
@@ -354,14 +358,18 @@ def export_plan_slices(chunk, folder: str | Path, start: float, end: float, step
     :func:`plan_slice`. Returns ``{"files": [(height, path)], "empty": [height], "removed": [path]}``: ``empty`` the
     heights where there was nothing to cut, for which no file is written.
 
-    Files of these heights already in ``folder`` (:func:`existing_slices`) are refused (``FileExistsError``) unless
-    ``overwrite``: then they are replaced, and those of the heights that cut nothing any more are ``removed``, so that
-    a drawing of an earlier model is never taken for a result. No other file is touched."""
+    Each file carries the mark of the chunk (:func:`series_mark`). Files of these heights already in ``folder`` with
+    this mark are refused (``FileExistsError``) unless ``overwrite``: then they are replaced, and those of the heights
+    that cut nothing any more are ``removed``, so that a drawing of an earlier model is never taken for a result. A file
+    of such a name without this mark (another chunk's, made by hand, unreadable) is always refused, by its name, before
+    anything is written. No other file is touched."""
     from ..core.progress import as_progress
 
     progress = as_progress(progress)
     heights = slice_heights(start, end, step)
-    there = existing_slices(folder, heights)
+    there, foreign = existing_slices(chunk, folder, heights)
+    if foreign:
+        raise ForeignFiles(folder, foreign)
     if there and not overwrite:
         raise FileExistsError(f"already in {folder}: {', '.join(p.name for p in there)}")
     progress(0.0, "Reading the model")
@@ -369,6 +377,7 @@ def export_plan_slices(chunk, folder: str | Path, start: float, end: float, step
     points = None if classes is None else _class_points(chunk)
     folder = Path(folder)
     files, empty, removed = [], [], []
+    mark = series_mark(chunk)
     for i, z in enumerate(heights):
         progress(0.1 + 0.9 * i / len(heights), f"Slice at {z:.3f} m ({i + 1}/{len(heights)})")
         sec = _slice(chunk, mesh, z, classes=classes, points=points)
@@ -380,14 +389,51 @@ def export_plan_slices(chunk, folder: str | Path, start: float, end: float, step
                 removed.append(path)
             continue
         folder.mkdir(parents=True, exist_ok=True)
-        files.append((z, sec.to_dxf(plan_slice_path(folder, z), world=True)))
+        files.append((z, sec.to_dxf(plan_slice_path(folder, z), world=True, mark=mark)))
     progress(1.0, f"{len(files)} slices written")
     return {"files": files, "empty": empty, "removed": removed}
 
 
-def existing_slices(folder: str | Path, heights) -> list[Path]:
-    """The files of the slices at ``heights`` that ``folder`` already holds."""
-    return [p for p in (plan_slice_path(folder, z) for z in heights) if p.exists()]
+SERIES_TAG = "PPG_PLAN_SLICES"  # the custom property of a DXF written by export_plan_slices
+
+
+class ForeignFiles(FileExistsError):
+    """Files of the names a series needs that are not of the series of this chunk: ``paths``."""
+
+    def __init__(self, folder, paths):
+        self.paths = list(paths)
+        super().__init__(f"not slices in series of this chunk, never replaced: "
+                         f"{', '.join(p.name for p in self.paths)} in {folder}. Move them or choose another folder")
+
+
+def series_mark(chunk) -> str:
+    """What tells the slices in series of ``chunk`` from any other file: a digest of where its files are, its key and
+    its name (nothing of them can be read in it). A project moved elsewhere has another one: its old files are then not
+    recognised, and kept."""
+    import hashlib
+
+    text = "\0".join((str(Path(chunk.data_dir).resolve()), str(chunk.key), str(chunk.label)))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def _marked(path: Path, mark: str) -> bool:
+    """Whether ``path`` is a DXF that can be read and carries ``mark``."""
+    import ezdxf
+
+    try:
+        return path.is_file() and ezdxf.readfile(path).header.custom_vars.get(SERIES_TAG) == mark
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, it is not known to be ours
+        return False
+
+
+def existing_slices(chunk, folder: str | Path, heights) -> tuple[list[Path], list[Path]]:
+    """``(own, foreign)``: the files of the slices at ``heights`` that ``folder`` already holds, those of the series of
+    ``chunk`` (:func:`series_mark`) and all the others."""
+    own, foreign, mark = [], [], series_mark(chunk)
+    for path in (plan_slice_path(folder, z) for z in heights):
+        if path.exists() or path.is_symlink():
+            (own if _marked(path, mark) else foreign).append(path)
+    return own, foreign
 
 
 def other_slices(folder: str | Path, heights) -> int:

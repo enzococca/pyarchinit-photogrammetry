@@ -307,8 +307,9 @@ la sua proiezione su quel piano.
   questo plugin da solo; *Togli l'apertura disegnata*, nella tabella, ne toglie una.
 - le porte, le finestre e le altre aperture misurate da [Elementi architettonici](architecture.md) nello stesso chunk
   si trovano da sole, con l'arco che le chiude. Un'apertura è di una faccia quando il suo contorno esterno o interno
-  sta a meno di 20 cm dalla superficie misurata del muro accanto; una di un altro muro, che la fascia di profondità
-  lascia entrare, è elencata con la sua distanza e **non si sottrae**. La larghezza è quella del contorno più vicino, quindi una finestra
+  sta sul muro misurato subito accanto a lei, quindi anche fra le lesene, oltre una risega o dove il muro è curvo. Una
+  che è chiaramente di un altro muro, lasciato entrare dalla fascia di profondità, a più di mezzo metro da ciò che ha
+  accanto, è elencata con la sua distanza e **non si sottrae**. La larghezza è quella del contorno più vicino, quindi una finestra
   strombata è più larga sulla faccia interna. Si leggono dal progetto: quel plugin può anche non essere installato.
   Con quel plugin da solo la superficie netta non c'è, perché non conosce facce di muro.
 
@@ -318,9 +319,10 @@ e l'altra cosa. Una porta che arriva a terra, senza modello sotto, va disegnata 
 
 **Quando il chunk si sposta.** Le aperture e l'area disegnate restano con il loro posto sul muro: se il chunk viene
 spostato o orientato di nuovo, e il prospetto ricostruito, vengono rimesse lì. Quando non si può - è cambiata la scala,
-le foto sono state allineate di nuovo, il disegno non è più sulla faccia - l'apertura non si sottrae e la sua riga dice
-di ridisegnarla, e un'area disegnata è rifiutata finché non la ridisegni. Un'area disegnata con una versione precedente
-non ha un posto suo: si usa com'è, e la tabella lo dice.
+le foto sono state allineate di nuovo - l'apertura non si sottrae e la sua riga dice di ridisegnarla, e un'area
+disegnata è rifiutata finché non la ridisegni. Un'apertura disegnata su una faccia è sempre di quella faccia: se il
+chunk si è allontanato dal suo piano si sottrae lo stesso, con una nota. Un'area o un'apertura disegnata con una
+versione precedente non ha un posto suo: si usa com'è, e la tabella lo dice.
 
 **Le facce che si sovrappongono** (lo stesso lato costruito due volte, due tratti uno sopra l'altro) sono nominate con
 i metri quadrati che hanno in comune: le somme del muro non cambiano, li contano due volte.

@@ -5973,7 +5973,8 @@
   "Quote senza niente da tagliare ({0}), nessun file: {1}": "Heights with nothing to cut ({0}), no file: {1}",
   "Nella cartella ci sono già piante di queste quote: {0}. Sostituirle? Quelle delle quote che ora non tagliano niente vengono tolte; gli altri file restano.": "The folder already holds slices of these heights: {0}. Replace them? Those of the heights that cut nothing now are removed; the other files stay.",
   "Tolte, di una serie precedente: {0}": "Removed, of an earlier series: {0}",
-  "Nella cartella restano {0} piante di altre quote, non di questa serie.": "The folder still holds {0} slices of other heights, not of this series."
+  "Nella cartella restano {0} piante di altre quote, non di questa serie.": "The folder still holds {0} slices of other heights, not of this series.",
+  "Nella cartella ci sono file con i nomi di queste piante che non sono di questo chunk o non si leggono: {0}. Non vengono toccati e non è stato scritto niente: spostali o scegli un'altra cartella.": "The folder holds files with the names of these slices that are not of this chunk or cannot be read: {0}. They are not touched and nothing was written: move them or choose another folder."
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",
