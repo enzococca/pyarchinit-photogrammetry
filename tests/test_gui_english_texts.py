@@ -154,3 +154,20 @@ def test_every_intro_and_field_of_a_parameter_dialog_has_its_english():
                         and t.value not in cat:  # "File", "US", "Metashape Pro" are the same in English
                     missing.append(f"{path.name}:{node.lineno} {t.value[:80]!r}")
     assert not missing, "\n".join(missing)
+
+
+def test_photo_positions_in_a_local_frame_are_not_called_wgs_84(english):
+    """Positions read from a file in local coordinates (the chunk's system, or a ``reference_crs`` that is local): the
+    step Sistema e quote of the GNSS pane says local coordinates, not an unknown frame on WGS 84."""
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.core import crs as crs_mod
+    from pyarchinit_photogrammetry.gui.gnss_pane import _frames_text
+
+    def cam(meta):
+        return SimpleNamespace(reference=SimpleNamespace(location=[1.0, 2.0, 3.0]), meta=meta)
+
+    chunk = SimpleNamespace(crs=crs_mod.LOCAL, cameras=[cam({}), cam({"reference_crs": crs_mod.LOCAL}),
+                                                        cam({"reference_crs": "EPSG:4979", "gnss": {"frame": "unknown"}})])
+    text = _frames_text(chunk)
+    assert text == "Positions of the photos: local coordinates, no reference frame 2, frame unknown (WGS 84) 1.", text
