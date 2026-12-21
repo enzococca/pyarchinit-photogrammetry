@@ -12242,6 +12242,14 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._dirty(True)
         self.statusBar().showMessage(tr("Opzioni delle sezioni salvate: traccia la sezione sull'ortofoto"), 8000)
 
+    def _new_section_label(self, n: int) -> str:
+        """The name of a new section, "Sezione n" / "Section n" in the language of the interface, the first from
+        ``n`` that no section of the project has (the sections of before keep their names)."""
+        names = {x.get("label") for x in self.sections}
+        while f"{tr('Sezione')} {n}" in names:
+            n += 1
+        return f"{tr('Sezione')} {n}"
+
     def _section_drawn(self, a, b) -> None:
         if self._plan_only():
             return
@@ -12255,7 +12263,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         n = len(self.sections) + 1
         while (out_dir / f"sezione_{n}.svg").exists():
             n += 1
-        label = f"Sezione {n}"
+        label = self._new_section_label(n)
 
         def job(p):
             p(0.1, "Taglio del modello" if source == "model" else "Punti della nuvola lungo la traccia")
@@ -14608,11 +14616,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             p1, p2 = [float(coords[0][0]), float(coords[0][1])], [float(coords[-1][0]), float(coords[-1][1])]
             length = float(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))
             if s is None:
-                n = len(self.sections) + 1
-                names = {x["label"] for x in self.sections}
-                while f"Sezione {n}" in names:
-                    n += 1
-                s = {"label": label or f"Sezione {n}", "p1": p1, "p2": p2, "length": length, "svg": "", "dxf": "",
+                s = {"label": label or self._new_section_label(len(self.sections) + 1), "p1": p1, "p2": p2, "length": length, "svg": "", "dxf": "",
                      "dxf3d": "", "kind": "vertical", ID_FIELD: f.id}
                 self.sections.append(s)
                 recut.append(s)
