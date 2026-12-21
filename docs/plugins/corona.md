@@ -91,9 +91,11 @@ step it had reached (`ppg plugin corona run ... --resume RUN`).
 6. The products, and the hold-out check (below).
 
 The option *Correct the film distortion* adds CSM linescan cameras and ASP's `jitter_solve` with control points made
-from the reference DEM. It is experimental. Its DEMs are kept only when they fit the reference in the box better than
-those of the panoramic model; otherwise both figures go into the note. On the trial pair it did not improve the
-result, so it is off by default.
+from the reference DEM. It is on by default and takes about 12 minutes more on an 8 km box. Its DEMs are kept only
+when they fit the reference in the box better than those of the panoramic model; otherwise both figures go into the
+note. On the trial pair it brought the NMAD in the box from 2.6 to 2.2 m, and on the half of the box left out of the
+control from 3.0-3.4 to 2.3-2.9 m, with biases of 0.2-0.6 m instead of 1-5 m (two of the four halves were checked).
+The check on the halves in the note is that of the panoramic model before the correction.
 
 Each tool writes a log in the run's `logs` folder, beginning with its command. The work files take about 10 GB for an
 8 km box.
@@ -129,6 +131,8 @@ On the trial pair (KH-4B, a box of 8.5 x 9 km on gently rolling ground):
 | before the alignment | about 50 m | about 11 m |
 | after the alignment, in the box | 0.2 m | 2.7 m |
 | on the halves not used for the alignment | up to about 5 m | 3.0-3.6 m |
+| with the film distortion corrected, in the box | 0.1 m | 2.2 m |
+| with the correction, on the halves left out of the control (2 of 4) | 0.2-0.6 m | 2.3-2.9 m |
 | far from the box (beyond a few km) | | 15 m and more |
 
 The figures hold only near the box. The differences from a modern DEM include the errors of the reference
@@ -154,7 +158,7 @@ ppg plugin corona clean PROJECT.ppg RUN
 ppg plugin corona remove PROJECT.ppg RUN
 ```
 
-`run` also takes `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--distortion`, `--date YYYY-MM-DD`, `--work
+`run` also takes `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--no-distortion`, `--date YYYY-MM-DD`, `--work
 FOLDER` (the work files on another disk), `--chunk LABEL` and `--resume RUN`. It prints the products and the figures
 as JSON.
 

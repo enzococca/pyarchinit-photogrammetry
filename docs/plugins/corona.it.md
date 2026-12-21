@@ -92,9 +92,12 @@ riprende dal passo che aveva raggiunto (`ppg plugin corona run ... --resume RUN`
 6. I prodotti, e la verifica sulle metà (sotto).
 
 L'opzione *Correggi la deformazione del film* aggiunge camere CSM linescan e `jitter_solve` di ASP con punti di
-controllo ricavati dal DEM di riferimento. È sperimentale. I suoi DEM sono tenuti solo se nel riquadro si accordano
-col riferimento meglio di quelli del modello panoramico; altrimenti entrambe le cifre vanno nella nota. Sulla coppia
-di prova non ha migliorato il risultato, perciò è spenta di base.
+controllo ricavati dal DEM di riferimento. È attiva di base e richiede circa 12 minuti in più su un riquadro di 8 km.
+I suoi DEM sono tenuti solo se nel riquadro si accordano col riferimento meglio di quelli del modello panoramico;
+altrimenti entrambe le cifre vanno nella nota. Sulla coppia di prova ha portato l'NMAD nel riquadro da 2,6 a 2,2 m e,
+sulla metà del riquadro esclusa dal controllo, da 3,0-3,4 a 2,3-2,9 m, con scarti medi di 0,2-0,6 m invece di 1-5 m
+(verificate due metà su quattro). La verifica sulle metà nella nota è quella del modello panoramico prima della
+correzione.
 
 Ogni strumento scrive un log nella cartella `logs` dell'elaborazione, che comincia col suo comando. I file di lavoro
 occupano circa 10 GB per un riquadro di 8 km.
@@ -130,6 +133,8 @@ Sulla coppia di prova (KH-4B, un riquadro di 8,5 x 9 km su terreno dolcemente on
 | prima dell'allineamento | circa 50 m | circa 11 m |
 | dopo l'allineamento, nel riquadro | 0,2 m | 2,7 m |
 | sulle metà non usate per l'allineamento | fino a circa 5 m | 3,0-3,6 m |
+| con la deformazione del film corretta, nel riquadro | 0,1 m | 2,2 m |
+| con la correzione, sulle metà escluse dal controllo (2 su 4) | 0,2-0,6 m | 2,3-2,9 m |
 | lontano dal riquadro (oltre pochi km) | | 15 m e più |
 
 Le cifre valgono solo vicino al riquadro. Le differenze da un DEM moderno comprendono gli errori del riferimento
@@ -155,7 +160,7 @@ ppg plugin corona clean PROGETTO.ppg RUN
 ppg plugin corona remove PROGETTO.ppg RUN
 ```
 
-`run` accetta anche `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--distortion`, `--date AAAA-MM-GG`,
+`run` accetta anche `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--no-distortion`, `--date AAAA-MM-GG`,
 `--work CARTELLA` (i file di lavoro su un altro disco), `--chunk ETICHETTA` e `--resume RUN`. Stampa i prodotti e le
 cifre in JSON.
 
