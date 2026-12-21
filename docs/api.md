@@ -1346,6 +1346,7 @@ choose what goes into the products. Noise (`NOISE_CLASSES` = 7, 18) never makes 
 | `sections.section(chunk, p1, p2, source=, classes=)` | a section through the dense cloud or the model, limited to these classes |
 | `sections.sections_along(..., classes=)` | cross sections perpendicular to a baseline, with the same class filter |
 | `sections.plan_slice(chunk, z, classes=)` | a horizontal slice of the model at height `z`, with the same class filter |
+| `sections.export_plan_slices(chunk, folder, start, end, step, classes=)` | horizontal slices in series, one DXF per height; returns `files` (height, path) and `empty`, the heights with nothing to cut |
 | `chunk.export_point_cloud(path, classes=[64])` | only these classes (LAS keeps the class codes) |
 | `PointCloud.class_mask(classes=None, exclude=())` | boolean mask of the points to use |
 | `classify.classify_by_units(chunk, units, base_code=100, keep_manual=True)` | one class per stratigraphic unit (`unit_class_name`: `US 12 (area 1)`), points on the edge included; returns a row per unit |
@@ -2988,7 +2989,7 @@ assistant ("limited for scripts" under 2).
 | `markers.flights` | `flight_groups`, `joint_fit`, `flight_errors`, `off_flights`, `current`, `summary_lines`, `GAP_S`, `OPTION`, `RECORD` |
 | `markers.gcp` | `import_reference`, `export_reference`, `triangulate_markers`, `update_transform`, `similarity_with_bars`, `marker_errors`, `scalebar_errors`, `import_scalebars`, `resolve_marker`, `cameras_span_their_accuracy`, `orientation_set_aside` |
 | `engine.chunks` | `align_chunks`, `cloud_distances`, `DistanceSurface`, `preview_points`, `shown_in`, `merge_chunks`, `duplicate_chunk`, `cameras_in_area`, `common_markers`, `common_cameras`, `pose_similarity`, `icp`, `global_guesses`, `ransac_rigid`, `registration_quality` |
-| `archaeo.sections` | `section`, `sections_along`, `plan_slice`, `Section.to_dxf/to_svg`, `drawing_scale`, `grid_step` |
+| `archaeo.sections` | `section`, `sections_along`, `plan_slice`, `slice_heights`, `export_plan_slices`, `Section.to_dxf/to_svg`, `drawing_scale`, `grid_step` |
 | `archaeo.pottery` | `estimate_axis` (candidate axes from the normal lines, robust to handles and fracture faces, refined through the centres of the sections on whole vessels and large sherds, the one with the thinnest profile kept; `sections=False` for the normals only), `profile_at`, `best_profile`, `Profile.measurements`, `rim` (circle of the lip: diameter, arc kept `rim_preserved_pct` and `rim_arc_deg` - the sectors around the centre whose highest point lies on the plane of the lip -, reliability), `rim_diameter_around` (rim diameter as the median of the sections all around the axis, used when the lip does not follow a circle: one section alone can be half a centimetre off on a mesh made from photos), `measure` (profile and measurements of a vessel or sherd, axis moved to the centre of the rim), `percent_class`, `signature`, `signature_distance`, `draw` (SVG, DXF, PNG) |
 | `archaeo.terrain` | `contours` (simplified, optional smoothing), `suggest_interval`, `dem_range`, `export_contours`, `volume`, `hillshade`, `slope_degrees` |
 | `engine.tin` | `build_tin`, `chunk_tin`, `tin_to_dem`, `contours`, `tin_contours`, `volume`, `tin_volume`, `export`, `read_landxml`, `report`, `triangulate`, `rasterize`, `contour_segments`, `prism_volume`, `Tin` |

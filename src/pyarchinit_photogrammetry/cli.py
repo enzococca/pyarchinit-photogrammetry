@@ -2783,6 +2783,29 @@ def section(project: Path, x1: float, y1: float, x2: float, y2: float, out: Path
     typer.echo(f"{p} ({len(s.polylines)} polylines, length {s.length:.3f} m)")
 
 
+@app.command("plan-slices")
+def plan_slices(project: Path, folder: Path = typer.Argument(..., help="where the DXF files go, one per height"),
+                start: float = typer.Option(..., help="the first height (metres, the heights of the chunk)"),
+                end: float = typer.Option(..., help="the last height"),
+                step: float = typer.Option(..., help="metres between two heights"),
+                classes: Optional[str] = typer.Option(None, help="only the parts on these " + CLASSES_HELP),
+                chunk: Optional[str] = None):
+    """Horizontal sections of the model in series (towers, walls): one DXF per height."""
+    from .archaeo import sections as sec_mod
+
+    try:
+        sec_mod.slice_heights(start, end, step)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    _, ch = _open(project, chunk)
+    got = sec_mod.export_plan_slices(ch, folder, start, end, step, classes=_classes(classes))
+    typer.echo(f"{len(got['files'])} DXF in {folder}")
+    if got["empty"]:
+        typer.echo(f"nothing to cut at {', '.join(f'{z:.3f}' for z in got['empty'])}")
+    if not got["files"]:
+        raise typer.Exit(1)
+
+
 @app.command()
 def contours(project: Path, interval: float = typer.Option(0.0, help="metres (0: a round value for the relief)"),
              out: Path = Path("curve.dxf"), chunk: Optional[str] = None):

@@ -16315,6 +16315,82 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
         self.run_task("Pianta a quota", job, done, refresh=False, save=False)
 
+    def plan_slices(self) -> None:
+        """*Piante a quota in serie (DXF)...*: the model cut at every height between two, one DXF per height."""
+        if not self._need_chunk(product="model"):
+            return
+        from ..archaeo import sections
+
+        low, high = self._chunk_heights()
+        choices, codes = self._cloud_class_choices()
+        v = ParamDialog.ask(self, tr("Piante a quota in serie"), [
+            Field("start", tr("Prima quota (m)"), low, minimum=-10000.0, maximum=100000.0, decimals=3),
+            Field("end", tr("Ultima quota (m)"), high, minimum=-10000.0, maximum=100000.0, decimals=3),
+            Field("step", tr("Passo fra le quote (m)"), 0.5, minimum=sections.MIN_SLICE_STEP, maximum=1000.0,
+                  decimals=3),
+            Field("folder", tr("Cartella dei DXF"), str(Path(self._last_dir()) / "piante"), kind="dir")]
+            + ([Field("classes", "Classi", codes, choices=choices, kind="checklist")] if len(codes) > 1 else []),
+            intro=tr("Il modello viene tagliato con un piano orizzontale a ogni quota, dalla prima all'ultima, e ogni "
+                     "taglio va in un DXF suo (pianta_QUOTA.dxf), nelle coordinate del chunk: per torri e muri."))
+        if not v:
+            return
+        classes = self._chosen_classes(v)
+        if classes == []:
+            self._warn("Scegli almeno una classe.")
+            return
+        start, end, step = float(v["start"]), float(v["end"]), float(v["step"])
+        try:
+            heights = sections.slice_heights(start, end, step)
+        except ValueError:
+            self._warn(tr("Quote o passo non validi: il passo dev'essere di almeno 1 mm e le quote al massimo {0}.",
+                          _it(sections.MAX_SLICES)))
+            return
+        if not str(v["folder"] or "").strip():
+            self._warn(tr("Scegli la cartella dei DXF."))
+            return
+        folder, chunk = Path(v["folder"]), self.chunk
+        there = [p.name for p in (sections.plan_slice_path(folder, z) for z in heights) if p.exists()]
+        if there:
+            names = ", ".join(there[:5]) + (", ..." if len(there) > 5 else "")
+            if choice(self, "question", tr("Piante a quota in serie"),
+                      tr("Nella cartella ci sono già: {0}. Sovrascriverli?", names), [tr("Sovrascrivi")]) != 0:
+                return
+
+        def done(got):
+            files, empty = got["files"], got["empty"]
+            text = tr("Piante scritte: {0} DXF in {1}.", len(files), folder) if files else \
+                tr("Nessuna pianta scritta: nessuna quota taglia il modello.")
+            if empty and files:
+                text += "\n\n" + tr("Quote senza niente da tagliare ({0}), nessun file: {1}", len(empty),
+                                    "; ".join(_it(z, 3) for z in empty))
+            if files:
+                self._info(tr("Piante a quota in serie"), text)
+            else:
+                self._warn(text)
+
+        self.run_task("Piante a quota in serie",
+                      lambda p: sections.export_plan_slices(chunk, folder, start, end, step, classes=classes, progress=p),
+                      done, refresh=False, save=False)
+
+    def _chunk_heights(self) -> tuple[float, float]:
+        """The lowest and the highest height of the active chunk, to propose: of the DEM, else of the tie points, else (an
+        imported model) of the model."""
+        try:
+            if self.chunk.dem_path:
+                from ..archaeo.terrain import dem_range
+
+                low, high = dem_range(self.chunk.dem_path)[:2]
+            else:
+                points = getattr(self.chunk.tie_points, "xyz", None)
+                if points is None or not len(points):
+                    from ..io.mesh_ply import read_mesh
+
+                    points = read_mesh(self.chunk.product_path("model")).xyz
+                low, high = np.percentile(self.chunk.to_world(np.asarray(points, float))[:, 2], [0.5, 99.5])
+        except Exception:  # noqa: BLE001 - only what the dialog proposes
+            return 0.0, 0.0
+        return round(float(low), 3), round(float(high), 3)
+
     def pottery_profile(self) -> None:
         """Strumenti > Archeologia > Profilo ceramico da mesh: drawing and measurements of a vessel or a sherd, in a
         window that searches the similar forms of PyArchInit and saves them in a pottery form."""

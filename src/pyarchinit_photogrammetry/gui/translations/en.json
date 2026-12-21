@@ -4567,7 +4567,17 @@
   "Lesioni": "Cracks",
   "Interventi": "Treatments",
   "Perso": "Lost",
-  "Proposte": "Proposals"
+  "Proposte": "Proposals",
+  "Piante a quota in serie (DXF)...": "Plan slices in series (DXF)...",
+  "Il modello tagliato a quote regolari, un DXF per quota: torri e muri": "The model cut at regular heights, one DXF per height: towers and walls",
+  "Piante a quota in serie": "Plan slices in series",
+  "Prima quota (m)": "First height (m)",
+  "Ultima quota (m)": "Last height (m)",
+  "Passo fra le quote (m)": "Step between the heights (m)",
+  "Cartella dei DXF": "Folder of the DXF files",
+  "Il modello viene tagliato con un piano orizzontale a ogni quota, dalla prima all'ultima, e ogni taglio va in un DXF suo (pianta_QUOTA.dxf), nelle coordinate del chunk: per torri e muri.": "The model is cut with a horizontal plane at every height, from the first to the last, and each cut goes into a DXF of its own (pianta_HEIGHT.dxf), in the coordinates of the chunk: for towers and walls.",
+  "Scegli la cartella dei DXF.": "Choose the folder of the DXF files.",
+  "Nessuna pianta scritta: nessuna quota taglia il modello.": "No plan slice written: no height cuts the model."
  },
  "formats": {
   "Con l'esagerazione verticale x{0} la vista non è in scala: togli l'esagerazione, guarda dall'alto, o stampa la tavola non in scala.": "With the vertical exaggeration x{0} the view is not to scale: take the exaggeration off, look from above, or print the plate not to scale.",
@@ -5957,7 +5967,10 @@
   "paradati: {0}": "paradata: {0}",
   "{0} prodotti pubblicati in PyArchInit, sito «{1}»:": "{0} products published in PyArchInit, site «{1}»:",
   "Pubblicato in PyArchInit, sito «{0}»:": "Published in PyArchInit, site «{0}»:",
-  "Disegni 3D: {0}": "3D drawings: {0}"
+  "Disegni 3D: {0}": "3D drawings: {0}",
+  "Quote o passo non validi: il passo dev'essere di almeno 1 mm e le quote al massimo {0}.": "Heights or step not valid: the step must be at least 1 mm and the heights {0} at most.",
+  "Piante scritte: {0} DXF in {1}.": "Plan slices written: {0} DXF in {1}.",
+  "Quote senza niente da tagliare ({0}), nessun file: {1}": "Heights with nothing to cut ({0}), no file: {1}"
  },
  "engine": {
   "Contatto {0}": "Contacting {0}",

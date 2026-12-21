@@ -168,23 +168,27 @@ def _world_mesh(chunk):
     return mesh
 
 
-def _segments_of_classes(chunk, segs: np.ndarray, classes, normal, origin) -> np.ndarray:
-    """The segments of a mesh cut (``(n, 2, 3)``, world) that lie on dense points of ``classes``:
-    each segment takes the class of the nearest point of the cloud (noise ignored) among
-    those near the cutting plane, so the parts the mesh interpolates (the sides of a bush
-    in a 2.5D model) go with the object they come from."""
-    from scipy.spatial import cKDTree
-
+def _class_points(chunk) -> tuple[np.ndarray, np.ndarray]:
+    """The dense points in world coordinates and their classes, noise left out."""
     from ..core.pointcloud import NOISE_CLASSES
 
     pc = chunk.point_cloud
     if pc is None:
         raise RuntimeError("the classes come from the dense cloud: build it first")
+    keep = pc.class_mask(exclude=NOISE_CLASSES)
+    return chunk.to_world(pc.xyz[keep]), pc.classification[keep]
+
+
+def _segments_of_classes(chunk, segs: np.ndarray, classes, normal, origin, points=None) -> np.ndarray:
+    """The segments of a mesh cut (``(n, 2, 3)``, world) that lie on dense points of ``classes``:
+    each segment takes the class of the nearest point of the cloud (noise ignored) among
+    those near the cutting plane, so the parts the mesh interpolates (the sides of a bush
+    in a 2.5D model) go with the object they come from. ``points``: :func:`_class_points` already read."""
+    from scipy.spatial import cKDTree
+
+    xyz, codes = _class_points(chunk) if points is None else points
     seg_len = np.linalg.norm(segs[:, 1] - segs[:, 0], axis=1)
     slab = 20.0 * float(np.median(seg_len))  # mesh edges on either side of the plane: the ground below too
-    keep_pts = pc.class_mask(exclude=NOISE_CLASSES)
-    xyz = chunk.to_world(pc.xyz[keep_pts])
-    codes = pc.classification[keep_pts]
     near = np.abs((xyz - np.asarray(origin, float)) @ np.asarray(normal, float)) <= slab
     wanted = np.isin(codes, np.asarray([int(c) for c in classes]))
     if not (near & wanted).any():
@@ -274,12 +278,16 @@ def sections_along(chunk, baseline, interval: float, half_width: float, source: 
 def plan_slice(chunk, elevation: float, label: str | None = None, classes=None) -> Section:
     """Horizontal slice of the model at ``elevation`` (e.g. the plan of a wall at a given level);
     ``classes``: only the parts next to dense points of these classes (see :func:`section`)."""
+    return _slice(chunk, _world_mesh(chunk), elevation, label, classes)
+
+
+def _slice(chunk, mesh, elevation: float, label: str | None = None, classes=None, points=None) -> Section:
+    """:func:`plan_slice` on a world ``mesh`` (and :func:`_class_points`) already read."""
     import trimesh
 
-    mesh = _world_mesh(chunk)
     segs = trimesh.intersections.mesh_plane(mesh, [0, 0, 1.0], [0, 0, float(elevation)])
     if len(segs) and classes is not None:
-        segs = _segments_of_classes(chunk, segs, classes, [0, 0, 1.0], [0, 0, float(elevation)])
+        segs = _segments_of_classes(chunk, segs, classes, [0, 0, 1.0], [0, 0, float(elevation)], points)
     sec = Section(np.array([0, 0, elevation], float), np.array([1, 0, elevation], float),
                   label=label or f"Pianta a quota {elevation:.3f}", kind="plan")
     if len(segs):
@@ -287,3 +295,54 @@ def plan_slice(chunk, elevation: float, label: str | None = None, classes=None) 
         scale = max(np.ptp(seg2d[..., 0]), 1e-3)
         sec.polylines = _join_segments(seg2d, tol=scale * 1e-7)
     return sec
+
+
+MIN_SLICE_STEP = 0.001  # metres: the heights in the names of the files have millimetres
+MAX_SLICES = 2000
+
+
+def slice_heights(start: float, end: float, step: float) -> list[float]:
+    """The heights from ``start`` to ``end`` every ``step`` metres: ``end`` too when it falls on a step, never past it;
+    downwards when ``end`` is the lower one."""
+    start, end, step = float(start), float(end), float(step)
+    if not np.isfinite([start, end, step]).all():
+        raise ValueError("the heights and the step must be numbers")
+    if step < MIN_SLICE_STEP:
+        raise ValueError(f"the step between two heights must be at least {MIN_SLICE_STEP} m")
+    count = int(np.floor(abs(end - start) / step + 1e-6)) + 1
+    if count > MAX_SLICES:
+        raise ValueError(f"{count} heights are too many (at most {MAX_SLICES}): use a larger step")
+    way = 1.0 if end >= start else -1.0
+    return [round(start + way * i * step, 6) for i in range(count)]
+
+
+def plan_slice_path(folder: str | Path, elevation: float) -> Path:
+    """The DXF of the slice at ``elevation`` in ``folder``."""
+    return Path(folder) / f"pianta_{elevation:.3f}.dxf"
+
+
+def export_plan_slices(chunk, folder: str | Path, start: float, end: float, step: float, classes=None,
+                       progress=None) -> dict:
+    """Horizontal slices of the model in series: at each of :func:`slice_heights` the line of the cut as 3D polylines
+    in the chunk's CRS, one DXF per height (``pianta_<height>.dxf``) in ``folder``. ``classes``: see
+    :func:`plan_slice`. Returns ``{"files": [(height, path)], "empty": [height]}``: ``empty`` the heights where there
+    was nothing to cut, for which no file is written."""
+    from ..core.progress import as_progress
+
+    progress = as_progress(progress)
+    heights = slice_heights(start, end, step)
+    progress(0.0, "Reading the model")
+    mesh = _world_mesh(chunk)
+    points = None if classes is None else _class_points(chunk)
+    folder = Path(folder)
+    files, empty = [], []
+    for i, z in enumerate(heights):
+        progress(0.1 + 0.9 * i / len(heights), f"Slice at {z:.3f} m ({i + 1}/{len(heights)})")
+        sec = _slice(chunk, mesh, z, classes=classes, points=points)
+        if not sec.polylines:
+            empty.append(z)
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        files.append((z, sec.to_dxf(plan_slice_path(folder, z), world=True)))
+    progress(1.0, f"{len(files)} slices written")
+    return {"files": files, "empty": empty}

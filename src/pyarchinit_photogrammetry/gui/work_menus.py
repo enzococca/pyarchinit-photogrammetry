@@ -494,6 +494,8 @@ class WorkMenus:
                          "chunk"))
         self.a_slice = self._act(parent, tr("Pianta a quota (slice orizzontale)..."), self.plan_slice, processing=True,
                                  icon_name="slice")
+        self._act(parent, tr("Piante a quota in serie (DXF)..."), self.plan_slices, processing=True, icon_name="slice",
+                  tip=tr("Il modello tagliato a quote regolari, un DXF per quota: torri e muri"))
         self._act(parent, tr("Opzioni delle sezioni..."), self.section_options, icon_name="line")
 
     def _tools_archaeology(self, parent) -> None:
