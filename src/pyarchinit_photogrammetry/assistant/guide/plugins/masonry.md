@@ -276,6 +276,44 @@ The plate is written in `<chunk data>/masonry/<wall>/<face>/classificato/tavola_
 value; for `usm` it needs one (`all` or the numbers of the proposals): a bare `--accept` there is an error, so that
 no relationship is accepted by mistake.
 
+## Net area
+
+**Net area...** (section *Areas* of the pane; plugin later than 0.3.1) gives, for quantities and restoration, the
+**gross area** of each face of the wall, the area of **each opening** and what is left: the **net area**, in square
+metres, with the sums of the wall when it has several faces. The table is exported with **Export CSV...**; there the
+area of an opening is negative, so the rows of a face add up to its net area.
+
+**Gross area.** It is measured on the reference surface of the face, **not on the rough surface of the stones**: the
+vertical plane of the face, the development of a cylinder, the wall unrolled along its trace. A face that leans
+counts as its projection on that plane.
+
+- With an area drawn by **Wall area...**, the gross area is that polygon; a hole in it counts as an opening. Draw it
+  to measure the wall as it was before the top fell, or to leave out ground, plants or another building.
+- With no area drawn, it is what the model covers on the face: at every step along the wall, from the lowest to the
+  highest point with the model. **Where the top of the wall is missing, it is missing from the gross area too.** The
+  voids inside the wall belong to it. A stretch with no model at any height is left out, and the table says how wide
+  it is. Anything that stands above the wall within the depth band (a plant, a pole) raises it: draw the area then.
+
+**Openings.** They come from two places:
+
+- **Draw opening...** traces the outline of a door, a window or a gap on the face. This works with this plugin alone;
+  *Remove the opening drawn*, in the table, takes one away.
+- the doors, windows and other openings measured by [Architectural elements](architecture.md) in the same chunk are
+  found by themselves, with the arch that closes them. An opening belongs to a face when its outer or inner outline
+  lies on it, within its depth band; the width is that of the nearer outline, so a splayed window is wider on the
+  inner face. They are read from the project: that plugin need not be installed. With that plugin alone there is no
+  net area, because it knows no wall face.
+
+An opening partly outside the wall counts only for the part inside. Where two overlap (also the same window drawn and
+measured) the common part is subtracted **once**, from the first. The notes of the table say both. A door that reaches
+the ground, with no model below it, must be drawn or measured to be part of the gross area.
+
+The areas are refused when the chunk has **no scale**, or when the face was built before the chunk's georeference
+changed. Openings of the other plugin made before that change are not subtracted, and the table names them. Every
+opening is subtracted, however small, and the surface of the reveals is not added: price lists that say otherwise are applied to the
+table by hand. Without an area drawn, the edge of the wall is known to about one pixel of the face. The areas are
+measured again each time and are not kept in the project; only the openings drawn are.
+
 ## USM and their relationships
 
 Draw the units on the face with the program's *Disegna US* (`unita_tipo` USM) and fill their fields. **Propose
@@ -374,6 +412,8 @@ ppg plugin masonry shape PROJECT Tower --axis [--heights Z1,Z2,Z3]
 ppg plugin masonry stones PROJECT "North wall" [FACE] [--region "POLYGON((u v, ...))"] [--export FOLDER]
 ppg plugin masonry classified PROJECT "North wall" [FACE] [--file DRAWING] [--plate plate.png] [--accept [--replace]]
     [--joint-cover 0.5] [--min-stone 0.05] [--pair-isolation 1.5] [--with-units] [--param KEY=VALUE ...]
+ppg plugin masonry area PROJECT "North wall" [FACE] [--out areas.csv] [--json]
+    [--opening "POLYGON((u v, ...))" [--name Window]] [--remove-opening NAME]
 ppg plugin masonry usm PROJECT "North wall" [FACE] [--accept all|1,3] [--write --config config.cfg]
 ppg plugin masonry plate|export PROJECT "North wall" [FACE] --out FOLDER [--scale 20]
 ppg plugin masonry ifc PROJECT "North wall" --out wall.ifc [--thickness 0.6]

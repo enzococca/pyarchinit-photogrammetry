@@ -225,6 +225,9 @@ l'**architrave** come quote e come altezze dal suolo del DEM del chunk davanti a
 rispetto alla normale della faccia esterna, positiva quando l'apertura si allarga verso la faccia interna; sinistra e
 destra come si vedono da fuori; l'area del vano sulla faccia esterna.
 
+Con il plugin [Murature](masonry.md#superficie-netta) le aperture si sottraggono dall'area delle facce del muro
+(*Superficie netta...*).
+
 *Modifica parametri...* cambia la soglia, l'architrave (non con la parte alta ad arco: viene dall'arco), la larghezza
 alla faccia esterna (i due stipiti spostati di metà della differenza, con la loro strombatura) e lo spessore del muro:
 quanto misurato resta com'è, cambia solo il solido.
