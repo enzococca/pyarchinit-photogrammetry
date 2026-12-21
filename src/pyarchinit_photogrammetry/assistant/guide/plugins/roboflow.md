@@ -7,6 +7,10 @@ run is a **layer of proposals** on the 2D view, coloured by class: you check it,
 then turn it into stratigraphic units, classes of the dense cloud or a GeoPackage. The tiles where the model was
 unsure can go back to your Roboflow project, to be labelled there and to train a better version of the model.
 
+**Video** - *Find objects with a Roboflow model* (0:37)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-roboflow.jpg" src="https://ppg-video.pyarchinit.com/pl-roboflow.mp4" width="100%"></video>
+
 Where [Samgeo](samgeo.md) finds what you *write* and [GeoAI](geoai.md) learns on your computer from the units
 you drew, Roboflow uses a model trained on the Roboflow platform, with its labelling and evaluation tools. It
 suits classes that come back from one season or one site to the next, such as the types of sherd of a

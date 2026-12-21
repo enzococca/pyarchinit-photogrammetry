@@ -3,6 +3,14 @@
 Tutto ciò che entra nell'allineamento: le foto e le loro maschere, i marker misurati su di esse, le barre di
 scala tra i marker.
 
+**Video** - *Punti di controllo, di verifica e scala* (1:09) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-02-gcp.jpg" src="https://ppg-video.pyarchinit.com/core-02-gcp.mp4" width="100%"></video>
+
+**Video** - *Foto: maschere, qualità, gruppi* (0:56) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-03-photos.jpg" src="https://ppg-video.pyarchinit.com/core-03-photos.mp4" width="100%"></video>
+
 ## Aggiungere le foto
 
 | Comando | Cosa aggiunge |

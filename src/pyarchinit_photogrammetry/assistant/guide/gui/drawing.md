@@ -5,6 +5,10 @@ measure distances, areas and volumes, and SAM draws units and stones for you. Wh
 project, reaches QGIS through the live link and goes into PyArchInit with *Publish*. To put the plan
 or an elevation with its drawings on paper: [Printing a view to scale](print-view.md).
 
+**Video** - *Sections, measures and printed plates* (0:49)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-09-sections.jpg" src="https://ppg-video.pyarchinit.com/core-09-sections.mp4" width="100%"></video>
+
 ## The drawing tools
 
 ![The tool rail with the group Drawing open](../img/gui/toolbar-drawing.png)

@@ -8,6 +8,10 @@ elaborazione, le posa sul rilievo con i picchetti della griglia di prospezione, 
 ti fa disegnare le anomalie che vi leggi e le esporta per un GIS. Anomalia e scavo, mappa magnetica e ortofoto finiscono nello stesso posto e
 nello stesso sistema di riferimento.
 
+**Video** - *Griglie geofisiche ed ERT* (0:48) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geophysics.jpg" src="https://ppg-video.pyarchinit.com/pl-geophysics.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o
 successiva. La
 versione 0.2.0 aggiunge la [tomografia di resistività elettrica](#ert): le letture di un

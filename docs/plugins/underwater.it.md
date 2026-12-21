@@ -5,6 +5,12 @@ con le foto di un subacqueo o le immagini di un ROV. Fa tre cose che il resto de
 colori che l'acqua toglie, dice quali foto e quali fotogrammi di un video vale la pena usare, e usa la profondità
 della camera, letta da un sensore di pressione o da un computer subacqueo, dove un rilievo a terra userebbe il GPS.
 
+**Video** - *Foto subacquee* (1:03) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-underwater.jpg" src="https://ppg-video.pyarchinit.com/pl-underwater.mp4" width="100%"></video>
+
+<small>Foto: data set Sea-thru D3 di D. Akkaynak e T. Treibitz, licenza [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).</small>
+
 Questa pagina descrive la versione 0.1.1 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o successiva. Il
 README e il codice sorgente sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/underwater).
@@ -259,7 +265,6 @@ che punto è il chunk attivo.
   <figcaption>La finestra con il pannello <em>Subacqueo</em> aperto a destra, prima di fare qualsiasi cosa: 20 foto allineate del dataset Sea-thru D3.</figcaption>
 </figure>
 
-
 ### 1. Valutare le foto
 
 1. Fai clic su *Valuta le foto*. Ogni foto riceve tre numeri: *qualità* (nitidezza rispetto alle foto più nitide
@@ -274,7 +279,6 @@ che punto è il chunk attivo.
   <figcaption>Le foto valutate, con la <em>Qualità minima</em> alzata a 0,85: cinque foto segnate come mosse. Con lo 0,50 predefinito nessuna di queste foto viene segnata: D3 è un buon set.</figcaption>
 </figure>
 
-
 ### 2. Un primo sguardo ai colori
 
 1. Metti *Metodo* su *Correzione rapida*, scegli una foto nell'elenco sotto le opzioni, fai clic su *Anteprima*: la
@@ -287,7 +291,6 @@ che punto è il chunk attivo.
   ![L'anteprima della correzione rapida](../img/plugins/underwater/pane-quick.png)
   <figcaption>L'anteprima della correzione rapida su una foto con la tabella dei colori: rosso ricostruito dal verde, bilanciamento del bianco.</figcaption>
 </figure>
-
 
 ### 3. Allineare le foto
 
@@ -307,7 +310,6 @@ dell'esempio si allineano in pochi secondi.
   <figcaption>Il registro importato con lo scarto a 0: 114 campioni fra 7,61 e 8,38 m, una profondità per ognuna delle 20 foto, il chunk non ancora in bolla.</figcaption>
 </figure>
 
-
 3. *Stima lo scarto* prova gli scarti entro un quarto d'ora da quello del riquadro e tiene quello con cui le
    quote delle camere spiegano meglio le profondità; lo scrive nel riquadro e associa di nuovo le profondità.
    Nell'esempio trova 7,08 secondi per un orologio avanti di 7 secondi.
@@ -319,7 +321,6 @@ dell'esempio si allineano in pochi secondi.
   ![Lo scarto stimato e il chunk in bolla](../img/plugins/underwater/pane-levelled.png)
   <figcaption>Lo scarto stimato (7,08 s) e il chunk messo in bolla e in scala su 20 camere: scarto quadratico 1,1 cm, incertezza della verticale 0,49°.</figcaption>
 </figure>
-
 
 Nell'esempio le camere restano entro 0,8 m di profondità e la scala trovata differisce del 7 % da quella delle mappe
 di profondità metriche del dataset: meno cambia la profondità, meno dice sulla scala. Con piccoli cambi di
@@ -335,7 +336,6 @@ spuntato.
   ![Il dialogo della nuvola densa impostato per le sole mappe di profondità](../img/plugins/underwater/dialog-depth-maps.png)
   <figcaption><em>Flusso di lavoro > Costruisci nuvola densa...</em> impostato per il ripristino: PatchMatch, solo le mappe di profondità.</figcaption>
 </figure>
-
 
 Il motore automatico, per le foto scattate vicino al soggetto, usa lo stereo a coppie di foto: veloce, ma sulle foto
 dell'esempio copre circa un quinto di ogni foto, PatchMatch tre quarti (in 9 secondi su 20 foto). Dove le mappe non
@@ -358,7 +358,6 @@ attenuazione βD e retrodiffusione βB di rosso, verde e blu - quando il chunk �
   ![Il riquadro Colori dopo il ripristino](../img/plugins/underwater/pane-restored.png)
   <figcaption>Il ripristino: l'anteprima di una foto, 20 foto corrette in uso, l'attenuazione dai punti visti due volte e i coefficienti dell'acqua al metro.</figcaption>
 </figure>
-
 
 ### 7. I prodotti
 
@@ -409,7 +408,6 @@ la profondità del suo sensore di pressione e una traiettoria calcolata con COLM
 Figura pubblicata con il permesso degli autori del dataset: M. Ferrera, V. Creuze, J. Moras, P. Trouvé-Peloux,
 AQUALOC: An Underwater Dataset for Visual-Inertial-Pressure Localization, The International Journal of Robotics
 Research, 2019; pagina del dataset [lirmm.fr/aqualoc](https://www.lirmm.fr/aqualoc/).*
-
 
 **Sea-thru D3** (D. Akkaynak, T. Treibitz, CVPR 2019): 68 foto RAW di una formazione di corallo nel Mar Rosso, con
 una tabella dei colori, e mappe di profondità in metri fatte con Metashape. Sviluppate con il bilanciamento del

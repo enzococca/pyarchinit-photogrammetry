@@ -8,6 +8,10 @@ destripe, high-pass...), lays them over the orthophoto or the DEM with the trans
 lets you draw the anomalies you read on them, and exports them for a GIS. Anomaly and excavation,
 magnetic map and orthophoto end up in the same place and the same reference system.
 
+**Video** - *Geophysical grids and ERT* (0:48)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geophysics.jpg" src="https://ppg-video.pyarchinit.com/pl-geophysics.mp4" width="100%"></video>
+
 This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
 Version 0.2.0 adds
 [electrical resistivity tomography](#ert): the readings of a resistivity meter, inverted with pyGIMLi,

@@ -6,6 +6,10 @@ termiche o altri raster numerici, da soli o combinati con l'RGB.
 Produce proposte da controllare: elimina i poligoni errati nella vista, poi trasforma quelli rimasti
 o selezionati in US oppure esportali in GeoPackage. Non deduce i rapporti stratigrafici.
 
+**Video** - *Imparare la segmentazione dai propri disegni* (1:00) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geoai.jpg" src="https://ppg-video.pyarchinit.com/pl-geoai.mp4" width="100%"></video>
+
 Richiede pyarchinit-photogrammetry 1.5.0. GeoAI si installa autonomamente; quando è presente anche
 SamGeo, i due plugin condividono `geoai-env` preservando le funzionalità già installate.
 PyTorch e GeoAI girano in un processo separato dal programma.

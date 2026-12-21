@@ -10,6 +10,10 @@ confrontarle o per tornare indietro. MeshLab lavora attraverso
 un processo separato: un filtro che fallisce, o che fa chiudere MeshLab di colpo, lascia il modello
 com'era.
 
+**Video** - *Pulire e alleggerire il modello (MeshLab)* (0:41) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-mesh-tools.jpg" src="https://ppg-video.pyarchinit.com/pl-mesh-tools.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.1.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/mesh-tools).

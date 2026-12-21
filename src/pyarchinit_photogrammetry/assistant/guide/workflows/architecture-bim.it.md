@@ -6,6 +6,10 @@ architettonici* adatta colonne, modanature, archi, volte, porte e finestre come 
 suo muro; il programma esporta le unità stratigrafiche. Ognuno scrive il proprio file IFC: i file si affiancano nel
 programma BIM.
 
+**Video** - *Dal modello all'IFC* (0:42) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-07-architecture-bim.jpg" src="https://ppg-video.pyarchinit.com/cross-07-architecture-bim.mp4" width="100%"></video>
+
 ## Che cosa ottieni
 
 * solidi parametrici (STEP e IFC) degli elementi architettonici, ciascuno con il suo scarto dal modello;

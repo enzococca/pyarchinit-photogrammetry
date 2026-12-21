@@ -6,6 +6,10 @@ one grid. For each cell and each target (a buried **wall** or a **ditch**) it co
 unusual there, out of those that cover the cell. Where at least two independent sources agree, the cells become an
 **anomaly**: a polygon with its concordance, its sources and, when there are boreholes, whether they confirm it.
 
+**Video** - *An anomaly map from several sources* (0:34)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-anomalies.jpg" src="https://ppg-video.pyarchinit.com/pl-anomalies.mp4" width="100%"></video>
+
 One source alone is often wrong. A modern road shows as a crop mark, an iron nail as a magnetic dipole, a
 field boundary as an edge. Two sources that see the same thing in the same place, by different physics, are much
 harder to fool. The map does not replace reading each source. It points to where reading them together is most

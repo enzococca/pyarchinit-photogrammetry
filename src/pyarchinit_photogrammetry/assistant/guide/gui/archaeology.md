@@ -4,6 +4,10 @@ The tools that turn the survey into excavation records: the link with PyArchInit
 the stratigraphic proposal for the Extended Matrix, the phases of the excavation, pottery, colours, relief
 visualisations, the raster calculator, the classification of the cloud and BIM.
 
+**Video** - *Classify the dense cloud* (1:06)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-04-classes.jpg" src="https://ppg-video.pyarchinit.com/core-04-classes.mp4" width="100%"></video>
+
 ## PyArchInit
 
 PyArchInit stays the source of the forms and of the relationships: the program writes into its database the units,

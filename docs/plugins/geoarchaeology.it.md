@@ -6,6 +6,10 @@ fotogrammetrico: la colonna di ogni sondaggio, la superficie dove comincia ogni 
 volume di ogni unità, sezioni lungo qualsiasi linea e un modello 3D con un solido per unità. Tutto sta sul
 DEM e sull'ortofoto del progetto, nel suo sistema di riferimento.
 
+**Video** - *Carotaggi e superfici di contatto* (1:01) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geoarchaeology.jpg" src="https://ppg-video.pyarchinit.com/pl-geoarchaeology.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
 successiva; il modello implicito gira su LoopStructural 1.12. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/geoarchaeology).

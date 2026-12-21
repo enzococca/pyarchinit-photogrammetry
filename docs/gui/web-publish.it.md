@@ -5,6 +5,10 @@ Il pannello **Pubblica sul web** costruisce il sito di un rilievo come cartella 
 **Cloudflare**, gratis, con il tuo account Cloudflare; la cartella può anche andare a mano su qualsiasi altro hosting
 statico (in fondo a questa pagina).
 
+**Video** - *Dal rilievo a una ricostruzione sul web* (1:36) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-reconstruction-web.jpg" src="https://ppg-video.pyarchinit.com/cross-reconstruction-web.mp4" width="100%"></video>
+
 Il programma non chiede, non legge e non conserva mai password, token o chiavi: esegue **wrangler**, il programma a
 riga di comando di Cloudflare, che installi tu e con cui fai tu l'accesso. Legge solo quello che wrangler risponde, e
 quello che ne mostra o ne conserva è ripulito da tutto ciò che somiglia a un token, a un identificativo di account o a

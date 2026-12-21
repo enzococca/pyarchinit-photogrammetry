@@ -1,5 +1,9 @@
 # Installazione
 
+**Video** - *Installazione e primo avvio* (1:00) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-01-install.jpg" src="https://ppg-video.pyarchinit.com/gs-01-install.mp4" width="100%"></video>
+
 ## Applicazione desktop
 
 Senza installare Python: il pulsante scarica l'ultima versione per il tuo sistema (macOS: il dmg; Windows: lo

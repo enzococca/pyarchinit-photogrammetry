@@ -4,6 +4,10 @@ Dalle foto allineate alla nuvola densa, al modello, al DEM e all'ortofoto: i com
 lavoro* nel loro ordine, poi ciò che si può fare dopo con i prodotti. Un esempio completo con foto vere è il
 [tutorial](../tutorials/tell.md).
 
+**Video** - *Dalle foto all'ortofoto e al DEM* (1:52) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-photos-to-ortho.jpg" src="https://ppg-video.pyarchinit.com/core-photos-to-ortho.mp4" width="100%"></video>
+
 !!! note "Salvataggio e foto che non si leggono"
     Il progetto viene salvato dopo ogni passo, una volta che ha un file, con tutto ciò che il passo vi ha scritto. I passi che leggono le foto (mappe di
     profondità, texture, ortofoto, *Elabora tutto*) elencano prima le foto che non si leggono - file vuoti

@@ -5,6 +5,10 @@ command calls the same functions, so anything done in the window can be repeated
 script. This page shows the window and how it is organised; the other pages of this section go into each
 part.
 
+**Video** - *A tour of the window* (1:01)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-02-tour.jpg" src="https://ppg-video.pyarchinit.com/gs-02-tour.mp4" width="100%"></video>
+
 <div class="grid cards" markdown>
 
 - :material-menu: **[Menus](menus.md)** - every command, menu by menu

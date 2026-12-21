@@ -9,6 +9,12 @@ masks clouds and shadows, computes three vegetation indices for every clear date
 through the seasons, and makes composites and crop-mark maps that lie over the orthophoto or the DEM
 of the survey and go into QGIS. It needs no account and no key.
 
+**Video** - *Sentinel-2 time series for crop marks* (1:02)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-sentinel2.jpg" src="https://ppg-video.pyarchinit.com/pl-sentinel2.mp4" width="100%"></video>
+
+<small>Contains modified Copernicus Sentinel data 2024.</small>
+
 This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/sentinel2).

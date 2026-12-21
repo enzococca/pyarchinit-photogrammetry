@@ -3,6 +3,10 @@
 Il bridge (`pyarchinit_photogrammetry.pyarchinit`) funziona senza QGIS. Rispecchia le convenzioni
 di PyArchInit 5 (riferimento: branch `Stratigraph_00001`).
 
+**Video** - *PyArchInit: unità, media ed esportazioni* (0:46) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-10-pyarchinit.jpg" src="https://ppg-video.pyarchinit.com/core-10-pyarchinit.mp4" width="100%"></video>
+
 ## Connessione
 
 | Sorgente | Come |
@@ -74,7 +78,6 @@ Convenzioni:
 * pubblicare due volte lo stesso file solleva `FileExistsError`; `overwrite=True` rinnova il file
   e le anteprime e mantiene lo stesso `id_media`;
 * la registrazione di un media è una sola transazione: se un'anteprima fallisce non resta nulla.
-
 
 ## Connessioni, siti e il database dimostrativo (0.3)
 

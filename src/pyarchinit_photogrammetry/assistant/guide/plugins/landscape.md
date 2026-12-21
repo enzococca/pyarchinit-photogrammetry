@@ -10,6 +10,10 @@ Modeling System), run by the plugin in a process of its own; the results come ba
 the DEM: final surface, erosion and deposition, drainage area, intermediate surfaces and the balance of
 the volumes moved.
 
+**Video** - *Landscape through time (Landlab)* (0:41)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-landscape.jpg" src="https://ppg-video.pyarchinit.com/pl-landscape.mp4" width="100%"></video>
+
 This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/landscape).

@@ -6,6 +6,10 @@ the column of every borehole, the surface where each unit begins, the thickness 
 each unit, sections along any line and a 3D model with one solid per unit. Everything lies on the DEM
 and the orthophoto of the project, in its reference system.
 
+**Video** - *Boreholes and contact surfaces* (1:01)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geoarchaeology.jpg" src="https://ppg-video.pyarchinit.com/pl-geoarchaeology.mp4" width="100%"></video>
+
 This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later; its implicit
 model runs on LoopStructural 1.12.
 Its README and source code are in the

@@ -7,6 +7,10 @@ freccia, spessore, larghezza, soglia, architrave) scritto come STEP e come solid
 parametrico accanto alla mesh, per un modello HBIM; ognuno tiene il profilo misurato sul modello e dice sempre
 **quanto il modello si discosta dal solido**, perché nessuno scambi l'ideale per il reale.
 
+**Video** - *Colonne, modanature, archi dal modello* (0:48) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-architecture.jpg" src="https://ppg-video.pyarchinit.com/pl-architecture.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o successivo. Il
 README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/architecture).

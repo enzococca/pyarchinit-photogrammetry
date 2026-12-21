@@ -7,6 +7,10 @@ pietre, i marker, il DEM e l'ortofoto - e ogni riga porta il progetto, il chunk 
 Così un solo database può raccogliere i rilievi di uno scavo intero, campagna dopo campagna, e aprirsi
 in QGIS o in qualsiasi GIS.
 
+**Video** - *Il progetto in un database GIS* (0:34) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-gis-archive.jpg" src="https://ppg-video.pyarchinit.com/pl-gis-archive.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.1.1 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/gis-archive).

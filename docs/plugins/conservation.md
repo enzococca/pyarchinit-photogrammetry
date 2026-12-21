@@ -3,6 +3,10 @@
 The *Conservation* plugin maps **the state of a wall face** on the program's elevations, as a restorer does on a
 rectified photograph:
 
+**Video** - *Decay mapping on elevations* (0:57)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-conservation.jpg" src="https://ppg-video.pyarchinit.com/pl-conservation.mp4" width="100%"></video>
+
 - **decay** as areas, each with its term from a shared glossary;
 - **cracks** as lines, with their opening;
 - **interventions**: the parts to treat and the parts already treated;

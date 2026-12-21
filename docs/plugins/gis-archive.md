@@ -7,6 +7,10 @@ sections, the stones, the markers, the DEM and the orthophoto - and every row ca
 chunk and the site it comes from. So one database can collect the surveys of a whole excavation,
 campaign after campaign, and be opened in QGIS or in any GIS.
 
+**Video** - *The project into a GIS database* (0:34)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-gis-archive.jpg" src="https://ppg-video.pyarchinit.com/pl-gis-archive.mp4" width="100%"></video>
+
 This page describes version 0.1.1 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/gis-archive).

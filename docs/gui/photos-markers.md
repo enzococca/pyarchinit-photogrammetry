@@ -3,6 +3,14 @@
 Everything that goes into the alignment: the photos and their masks, the markers measured in them, the scale
 bars between markers.
 
+**Video** - *Control points, check points and scale* (1:09)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-02-gcp.jpg" src="https://ppg-video.pyarchinit.com/core-02-gcp.mp4" width="100%"></video>
+
+**Video** - *Photos: masks, quality, groups* (0:56)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-03-photos.jpg" src="https://ppg-video.pyarchinit.com/core-03-photos.mp4" width="100%"></video>
+
 ## Adding photos
 
 | Command | What it adds |

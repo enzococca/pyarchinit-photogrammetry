@@ -5,6 +5,10 @@ before going to the field, the photos placed by their GNSS positions, the DEM an
 relief read with the Terrain plugin, stones and walls proposed by Samgeo, the drawings archived in
 PyArchInit or in a GIS database, and the site published on the web.
 
+**Video** - *From a survey to its web site* (0:59)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-02-survey-to-site.jpg" src="https://ppg-video.pyarchinit.com/cross-02-survey-to-site.mp4" width="100%"></video>
+
 ## What you get
 
 * a flight plan in the format of your drone, with the GNSS targets as descents, and after the flight the

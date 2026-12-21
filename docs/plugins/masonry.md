@@ -3,6 +3,10 @@
 The *Masonry* plugin records walls, buildings and stone towers **by their faces**. Each face is an elevation of the
 program, on a plane, on a cylinder or along a wall traced on the plan round its corners. On a face the plugin measures:
 
+**Video** - *Walls and towers by their faces* (0:43)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-masonry.jpg" src="https://ppg-video.pyarchinit.com/pl-masonry.mp4" width="100%"></video>
+
 - **its shape**: lean, bulge, horizontal sections, the axis of a round tower, two surveys compared;
 - **its stones**: sizes, courses, mortar share, and a line on the masonry type that the measures suggest;
 - **its USM**: relationships proposed from the geometry, which you check before they are written to PyArchInit.

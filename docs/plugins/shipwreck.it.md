@@ -4,6 +4,10 @@ Il plugin *Relitto* fa il disegno tecnico di uno scafo scavato dal suo modello 3
 scafo a ogni stazione, i piani, e un elenco numerato dei legni con le loro misure. Oggi tutto questo si disegna a mano su un'ortofoto.
 Il plugin misura quello che c'è. Non ricostruisce quello che manca e non sposta una linea dal modello per carenarla.
 
+**Video** - *Il disegno di uno scafo* (0:55) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-shipwreck.jpg" src="https://ppg-video.pyarchinit.com/pl-shipwreck.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.5.0 del plugin, che richiede pyarchinit-photogrammetry 1.7.1 o successiva (1.7.7 per i disegni classificati e il livello dell'acqua del chunk). Il README e il codice
 sono nel [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/shipwreck).
 

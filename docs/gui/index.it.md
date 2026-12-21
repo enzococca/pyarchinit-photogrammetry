@@ -4,6 +4,10 @@ L'interfaccia fa con il mouse tutto quello che l'[API Python](../api.md) fa negl
 le stesse funzioni, quindi ciò che si fa nella finestra si può ripetere nella console o in uno script. Questa
 pagina mostra la finestra e come è organizzata; le altre pagine di questa sezione entrano in ogni parte.
 
+**Video** - *Un giro della finestra* (1:01) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-02-tour.jpg" src="https://ppg-video.pyarchinit.com/gs-02-tour.mp4" width="100%"></video>
+
 <div class="grid cards" markdown>
 
 - :material-menu: **[Menu](menus.md)** - tutti i comandi, menu per menu

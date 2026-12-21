@@ -8,6 +8,10 @@ and their apps read - DJI WPML KMZ, DJI Fly, Litchi, QGroundControl, Mission Pla
 GeoPackage and a flight sheet in Excel or HTML. **After the flight** it compares the plan with the photos taken and
 the coverage obtained.
 
+**Video** - *Plan a drone flight* (0:42)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-flightplan.jpg" src="https://ppg-video.pyarchinit.com/pl-flightplan.mp4" width="100%"></video>
+
 !!! warning "Airspace, permits and safety are the pilot's"
     The plugin computes a route: it does not know the airspace, the no-fly zones, the obstacles (trees, poles,
     buildings, cranes), the weather or the rules of your country. Checking that the flight is allowed and safe, and

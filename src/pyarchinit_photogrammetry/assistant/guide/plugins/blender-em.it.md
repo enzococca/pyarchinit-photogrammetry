@@ -11,6 +11,10 @@ del database PyArchInit collegato. Il plugin lo legge, dà a ogni proxy
 il nome della sua unità nella matrice (il nome con cui EMtools abbina un proxy) e scrive i file dove un
 progetto EM li tiene.
 
+**Video** - *Proxy delle unità in Blender con EMtools* (0:57) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-blender-em.jpg" src="https://ppg-video.pyarchinit.com/pl-blender-em.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.5.0 del plugin, che richiede pyarchinit-photogrammetry 2.4.0 o successiva, anche per
 le [ricostruzioni su richiesta](#reconstructions). README e codice sorgente sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/blender-em).

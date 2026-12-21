@@ -4,6 +4,14 @@ The captures of a multispectral or a thermal camera have panes of their own, *Mu
 the right), that walk through the steps in order; every step says what it lacks. *Tools > Multispectral* and *Tools >
 Thermal* have the same commands.
 
+**Video** - *Thermal surveys* (0:51)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-07-thermal.jpg" src="https://ppg-video.pyarchinit.com/core-07-thermal.mp4" width="100%"></video>
+
+**Video** - *Multispectral: reflectance and indices* (0:47)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-08-multispectral.jpg" src="https://ppg-video.pyarchinit.com/core-08-multispectral.mp4" width="100%"></video>
+
 <div class="grid" markdown>
 
 ![The Multispectral pane](../img/gui/pane-multispectral.png)

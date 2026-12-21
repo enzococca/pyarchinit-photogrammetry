@@ -5,6 +5,10 @@ addestrato sui disegni che hai controllato e applicato al rilievo di un altro gi
 trasformate in proxy 3D con il loro volume; i proxy in Blender con l'Extended Matrix del sito, in un modello IFC e nel
 sito web.
 
+**Video** - *La stratigrafia in 3D* (0:41) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-04-stratigraphy-3d.jpg" src="https://ppg-video.pyarchinit.com/cross-04-stratigraphy-3d.mp4" width="100%"></video>
+
 ## Che cosa ottieni
 
 * le unità disegnate, numerate, con le schede US e i rapporti in PyArchInit;

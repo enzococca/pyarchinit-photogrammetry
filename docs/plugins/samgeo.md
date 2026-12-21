@@ -10,6 +10,10 @@ written, [SAM 2.1](https://github.com/facebookresearch/sam2) draws the outline i
 Grounding DINO and SAM 2.1 run on your computer, with open weights and no account. You can also
 choose SAM 3; it requires personal access approved by Meta, as explained below.
 
+**Video** - *Find what you write (Grounding DINO + SAM)* (0:44)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-samgeo.jpg" src="https://ppg-video.pyarchinit.com/pl-samgeo.mp4" width="100%"></video>
+
 Version 0.2.0 adds SAM 3 as an optional engine; the plugin needs pyarchinit-photogrammetry 1.5.0 or
 later. Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/samgeo).

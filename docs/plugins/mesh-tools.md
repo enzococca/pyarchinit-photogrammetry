@@ -9,6 +9,10 @@ chunk, to compare the two or to go back. MeshLab works through
 [pymeshlab](https://github.com/cnr-isti-vclab/PyMeshLab), by the Visual Computing Lab of ISTI-CNR, in
 a process of its own: a filter that fails, or makes MeshLab crash, leaves the model as it was.
 
+**Video** - *Clean and lighten the model (MeshLab)* (0:41)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-mesh-tools.jpg" src="https://ppg-video.pyarchinit.com/pl-mesh-tools.mp4" width="100%"></video>
+
 This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/mesh-tools).

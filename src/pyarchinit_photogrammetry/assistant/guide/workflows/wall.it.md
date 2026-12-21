@@ -4,6 +4,10 @@ Un muro fotografato faccia per faccia diventa un prospetto del programma; il plu
 le pietre e propone i rapporti delle sue USM; il plugin *Conservazione* mappa il suo stato sullo stesso prospetto;
 *PhotoCAD* può vettorializzarlo; i risultati vanno in PyArchInit, in DXF e in IFC.
 
+**Video** - *Un muro: prospetti, pietre, conservazione* (1:04) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-03-wall.jpg" src="https://ppg-video.pyarchinit.com/cross-03-wall.mp4" width="100%"></video>
+
 ## Che cosa ottieni
 
 * un'ortofoto e un rilievo del paramento, in metri del muro (`u` lungo il muro, `v` verso l'alto);

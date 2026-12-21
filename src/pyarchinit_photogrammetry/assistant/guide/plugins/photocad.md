@@ -5,6 +5,10 @@ The *PhotoCAD* plugin sends the **orthophoto**, the **DEM** (as a hillshade) or 
 the chunk on the plan, in the (u, v) metres of the elevation (and, if you ask, in 3D on its surface). The drawing
 becomes a layer of the 2D view, a georeferenced DXF, a GeoPackage and an SVG; its closed outlines can become US or USM.
 
+**Video** - *Vector drawing with PhotoCAD* (0:33)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-photocad.jpg" src="https://ppg-video.pyarchinit.com/pl-photocad.mp4" width="100%"></video>
+
 !!! warning "An external paid service"
     The image **leaves the computer** and goes to photocad.ai. Every conversion uses **one credit** (the account
     starts with a few free conversions). Before each upload the plugin tells you the credits and free conversions left

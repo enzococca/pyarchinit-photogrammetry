@@ -7,6 +7,10 @@ punti dove il drone scende a fotografarli. Poi scrive i file che leggono i droni
 Litchi, QGroundControl, Mission Planner, Parrot - insieme a KML, GeoJSON, GeoPackage e una scheda del volo in Excel o
 HTML. **Dopo il volo** confronta il piano con le foto scattate e la copertura ottenuta.
 
+**Video** - *Pianificare un volo da drone* (0:42) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-flightplan.jpg" src="https://ppg-video.pyarchinit.com/pl-flightplan.mp4" width="100%"></video>
+
 !!! warning "Spazio aereo, permessi e sicurezza sono del pilota"
     Il plugin calcola una rotta: non conosce lo spazio aereo, le zone vietate, gli ostacoli (alberi, pali, edifici,
     gru), il meteo né le regole del tuo paese. Controllare che il volo sia consentito e sicuro, e chiedere i permessi,

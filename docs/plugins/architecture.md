@@ -6,6 +6,10 @@ through a wall. Each one is a solid with parameters (radius, height, span, rise,
 as STEP and as a parametric IFC solid beside the mesh, for an HBIM model; each one keeps the profile measured on the
 model and always says **how far the model is from the solid**, so that nobody takes the ideal for the real.
 
+**Video** - *Columns, mouldings, arches from the model* (0:48)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-architecture.jpg" src="https://ppg-video.pyarchinit.com/pl-architecture.mp4" width="100%"></video>
+
 This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later. The README and
 the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/architecture).

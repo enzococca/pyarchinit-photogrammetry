@@ -13,6 +13,10 @@ lines of a DEM of any size; it burns breaklines, spot heights and excavated area
 opens many lidar tiles, or the surveys of several years, as one cloud; it reads a vector layer of the web over
 the survey only; it exports the cloud for laser-scanning software and the orthophoto as tiles for web maps.
 
+**Video** - *Point clouds of any format* (0:55)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-terrio.jpg" src="https://ppg-video.pyarchinit.com/pl-terrio.mp4" width="100%"></video>
+
 This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later
 (1.3.4 or later to see the points found and the values in the 3D view and to have the *terrio* pane) and
 terrio 0.5 up to the 0.14 releases (0.14.0 is the one the program downloads). An older terrio

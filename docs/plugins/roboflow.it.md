@@ -8,6 +8,10 @@ dopo lo trasformi in unità stratigrafiche, classi della nuvola densa o un GeoPa
 è stato incerto possono tornare nel tuo progetto Roboflow, per essere etichettati là e addestrare una versione
 migliore del modello.
 
+**Video** - *Trovare oggetti con un modello Roboflow* (0:37) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-roboflow.jpg" src="https://ppg-video.pyarchinit.com/pl-roboflow.mp4" width="100%"></video>
+
 Mentre [Samgeo](samgeo.md) trova quello che *scrivi* e [GeoAI](geoai.md) impara sul tuo computer dalle US che
 hai disegnato, Roboflow usa un modello addestrato sulla piattaforma Roboflow, con i suoi strumenti di
 etichettatura e di valutazione. È adatto a classi che ritornano da una campagna o da un sito all'altro, come i

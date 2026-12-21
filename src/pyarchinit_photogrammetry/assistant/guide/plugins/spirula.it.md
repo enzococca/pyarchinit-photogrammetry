@@ -11,6 +11,10 @@ partenza - fa partire l'addestramento con il suo avanzamento, tiene lo splat com
 ricava una mesh, lo apre nel visualizzatore di Spirula Studio e, quando Spirula Studio manca, lo
 installa.
 
+**Video** - *Gaussian splatting* (0:43) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-spirula.jpg" src="https://ppg-video.pyarchinit.com/pl-spirula.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.1.2 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
 successiva e Spirula Studio (è stato provato con la release 2026.10.16). Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/spirula).

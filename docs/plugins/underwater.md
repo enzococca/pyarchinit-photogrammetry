@@ -6,6 +6,12 @@ it gives back the colours that the water takes away, it says which photos and wh
 using, and it uses the depth of the camera, read by a pressure sensor or a dive computer, where a survey on land
 would use the GPS.
 
+**Video** - *Underwater photos* (1:03)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-underwater.jpg" src="https://ppg-video.pyarchinit.com/pl-underwater.mp4" width="100%"></video>
+
+<small>Photos: Sea-thru D3 data set by D. Akkaynak and T. Treibitz, licence [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).</small>
+
 This page describes version 0.1.1 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later. Its README
 and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/underwater).
@@ -254,7 +260,6 @@ active chunk stands.
   <figcaption>The window with the <em>Underwater</em> pane open on the right, before anything is done: 20 aligned photos of the Sea-thru D3 dataset.</figcaption>
 </figure>
 
-
 ### 1. Score the photos
 
 1. Click *Score the photos*. Every photo gets three numbers: *quality* (sharpness against the sharpest photos of
@@ -269,7 +274,6 @@ active chunk stands.
   <figcaption>The photos scored, with <em>Least quality</em> raised to 0.85: five photos flagged as blurred. With the default 0.50 none of these photos is flagged - D3 is a good set.</figcaption>
 </figure>
 
-
 ### 2. A first look at the colours
 
 1. Set *Method* to *Quick correction*, choose a photo in the list under the options, click *Preview*: the photo
@@ -282,7 +286,6 @@ active chunk stands.
   ![The preview of the quick correction](../img/plugins/underwater/pane-quick.png)
   <figcaption>The preview of the quick correction on a photo with the colour chart: red rebuilt from the green, white balance.</figcaption>
 </figure>
-
 
 ### 3. Align the photos
 
@@ -302,7 +305,6 @@ align in a few seconds.
   <figcaption>The log imported with the offset at 0: 114 samples between 7.61 and 8.38 m, a depth for each of the 20 photos, the chunk not levelled yet.</figcaption>
 </figure>
 
-
 3. *Estimate the offset* tries the offsets within a quarter of an hour of the one in the box and keeps the one
    with which the heights of the cameras explain the depths best; it writes it in the box and matches the depths
    again. In the example it finds 7.08 seconds for a clock 7 seconds ahead.
@@ -314,7 +316,6 @@ align in a few seconds.
   ![The offset estimated and the chunk levelled](../img/plugins/underwater/pane-levelled.png)
   <figcaption>The offset estimated (7.08 s) and the chunk levelled and scaled on 20 cameras: 1.1 cm RMS, uncertainty of the vertical 0.49°.</figcaption>
 </figure>
-
 
 In the example the cameras stay within 0.8 m of depth, and the scale found differs by 7 % from the one of the metric
 depth maps of the dataset: the less the depth changes, the less it says about the scale. With small depth changes,
@@ -329,7 +330,6 @@ Build dense cloud...*, **Engine: PatchMatch multi-view** and **Depth maps only**
   ![The dialog of the dense cloud set to build the depth maps only](../img/plugins/underwater/dialog-depth-maps.png)
   <figcaption><em>Workflow > Build dense cloud...</em> set for the restoration: PatchMatch, depth maps only.</figcaption>
 </figure>
-
 
 The automatic engine uses the stereo of photo pairs for photos taken close to the subject: fast, but on the photos
 of the example it covers about a fifth of each photo, PatchMatch three quarters (in 9 seconds on 20 photos). Where
@@ -352,7 +352,6 @@ water per metre - attenuation βD and backscatter βB of red, green and blue - w
   ![The box Colours after the restoration](../img/plugins/underwater/pane-restored.png)
   <figcaption>The restoration: the preview of a photo, 20 corrected photos in use, the attenuation from the points seen twice and the coefficients of the water per metre.</figcaption>
 </figure>
-
 
 ### 7. The products
 
@@ -403,7 +402,6 @@ depth of its pressure sensor, and a trajectory computed with COLMAP as reference
 lowest (blue). Figure published with the permission of the dataset's authors: M. Ferrera, V. Creuze, J. Moras,
 P. Trouvé-Peloux, AQUALOC: An Underwater Dataset for Visual-Inertial-Pressure Localization, The International Journal
 of Robotics Research, 2019; dataset page [lirmm.fr/aqualoc](https://www.lirmm.fr/aqualoc/).*
-
 
 **Sea-thru D3** (D. Akkaynak, T. Treibitz, CVPR 2019): 68 RAW photos of a coral head in the Red Sea, with a colour
 chart, and depth maps in metres made with Metashape. Developed with the white balance of

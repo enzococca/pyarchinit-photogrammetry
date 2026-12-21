@@ -14,6 +14,10 @@ apre molti tasselli lidar, o i rilievi di più anni, come una nuvola sola; legge
 solo sopra il rilievo; esporta la nuvola per i programmi di laser scanning e l'ortofoto come tasselli per le
 mappe web.
 
+**Video** - *Nuvole di punti di ogni formato* (0:55) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-terrio.jpg" src="https://ppg-video.pyarchinit.com/pl-terrio.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
 successiva (1.3.4 o successiva per vedere nella vista 3D i punti trovati e i valori e per avere il pannello
 *terrio*) e terrio dalla 0.5 alle 0.14 (il programma scarica la 0.14.0). Un

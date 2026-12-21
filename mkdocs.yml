@@ -214,6 +214,7 @@ nav:
   - Tutorials:
       - tutorials/index.md
       - tutorials/tell.md
+      - tutorials/videos.md
   - Plugin guides:
       - Overview: plugins/guides.md
       - Geoarchaeology: plugins/geoarchaeology.md

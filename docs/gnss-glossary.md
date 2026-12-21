@@ -5,6 +5,10 @@ permanent stations, reference frames, geoid), with the Italian term of the Itali
 geodesy and surveying (IGM, Rete Dinamica Nazionale, surveying handbooks). The variants in the column *Not used* do
 not appear in the Italian interface: a test looks for them.
 
+**Video** - *GNSS: RTK, PPK and frames* (0:57)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-06-gnss.jpg" src="https://ppg-video.pyarchinit.com/core-06-gnss.mp4" width="100%"></video>
+
 ## Receivers and observations
 
 | Term | Italian | What it is | Not used (Italian) |
