@@ -370,6 +370,14 @@ class _ZoomView(QGraphicsView):
         return pen
 
 
+def _set_outline(item, path) -> None:
+    """A new outline for a drawn feature and for its halo (:meth:`RasterView.add_polygon`)."""
+    item.setPath(path)
+    for child in item.childItems():
+        if isinstance(child, QGraphicsPathItem) and child.data(NOT_PICKED):
+            child.setPath(path)
+
+
 NOT_PRINTED = 3  # data key of a graphics item that is a notice or a tool of the view: it stays out of its prints
 NOT_PICKED = 2  # data key of a graphics item that clicks, queries and selections pass through (the edges of a TIN)
 
@@ -1121,9 +1129,17 @@ class RasterView(_ZoomView):
         self._changed()
 
     def add_polygon(self, xy, label: str = "", color: str = "#ff3030", fill_alpha: int = 50,
-                    layer: str = "Unita' stratigrafiche", attrs: dict | None = None):
+                    layer: str = "Unita' stratigrafiche", attrs: dict | None = None, halo: str | None = None):
+        """A polygon of ``layer``; ``halo``: a wider outline of that colour behind it, so a dark line still reads
+        on a dark or busy raster (the stones on an elevation). The halo follows its polygon (shown, hidden, removed)
+        and is never picked."""
         path = polyline_path([self.scene_pt(x, y) for x, y in xy], close=True)
         item = self.scene().addPath(path, self._pen(color, 2))
+        if halo:
+            back = QGraphicsPathItem(path, item)
+            back.setPen(self._pen(halo, 5))
+            back.setFlag(back.GraphicsItemFlag.ItemStacksBehindParent)
+            back.setData(NOT_PICKED, True)
         c = QColor(color)
         c.setAlpha(fill_alpha)
         item.setBrush(QBrush(c))
@@ -2158,7 +2174,7 @@ class RasterView(_ZoomView):
         if commit and ed["xy"] != ed["orig"]:
             self.vertices_edited.emit(ed["layer"], ed["attrs"], np.array(ed["xy"], float))
         elif shiboken6.isValid(ed["item"]):
-            ed["item"].setPath(ed["path"])
+            _set_outline(ed["item"], ed["path"])
 
     def move_vertex(self, index: int, x: float, y: float) -> None:
         """Vertex ``index`` of the outline being edited to world ``x``, ``y``."""
@@ -2202,7 +2218,7 @@ class RasterView(_ZoomView):
         pts = [self.scene_pt(x, y) for x, y in ed["xy"]]
         path = polyline_path(pts, close=True)
         if shiboken6.isValid(ed["item"]):
-            ed["item"].setPath(path)
+            _set_outline(ed["item"], path)
         pen = self._pen("#202020", 1.2)
         for k, p in enumerate(pts):
             m = self.scene().addRect(QRectF(-4.5, -4.5, 9, 9), pen,

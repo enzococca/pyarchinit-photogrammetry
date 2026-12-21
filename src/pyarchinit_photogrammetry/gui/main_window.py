@@ -18469,7 +18469,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             for i, g in enumerate(self.shown_stones.get(self._stones_key(), [])):
                 for part in getattr(g, "geoms", [g]):
                     view.add_polygon(np.asarray(part.exterior.coords)[:, :2], "", "#5b3a1e", fill_alpha=0,
-                                     layer=STONES_LAYER, attrs={"n": i + 1, "area_m2": round(g.area, 4),
+                                     halo="#fff8e1", layer=STONES_LAYER, attrs={"n": i + 1, "area_m2": round(g.area, 4),
                                                                 "size_m": round(size_of(g), 3), "_stone": i})
 
     def export_stones_drawing(self) -> None:
