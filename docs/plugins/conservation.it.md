@@ -3,6 +3,10 @@
 Il plugin *Conservazione* mappa **lo stato di conservazione di un paramento** sui prospetti del programma, come fa un
 restauratore su un fotopiano:
 
+**Video** - *Mappatura del degrado sui prospetti* (0:57) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-conservation.jpg" src="https://ppg-video.pyarchinit.com/pl-conservation.mp4" width="100%"></video>
+
 - il **degrado** come aree, ciascuna con il suo termine di un glossario condiviso;
 - le **lesioni** come linee, con la loro apertura;
 - gli **interventi**: le parti da trattare e quelle già trattate;

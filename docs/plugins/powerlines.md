@@ -7,6 +7,10 @@ conductors end are placed and measured; the points of the wires and of the poles
 own in the cloud. The lines go onto the orthophoto and the DEM of the program and out as 3D GeoPackage,
 DXF and CSV.
 
+**Video** - *Overhead lines in the dense cloud* (0:47)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-powerlines.jpg" src="https://ppg-video.pyarchinit.com/pl-powerlines.mp4" width="100%"></video>
+
 On an archaeological survey a line is part of the setting to record, an obstacle for the machines, the
 cranes and the drones of the excavation, and a thin object that spoils a mesh or a DEM: once its points
 are classed, the DEM and the model can be built without them, by unticking their classes

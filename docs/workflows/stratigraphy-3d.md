@@ -5,6 +5,10 @@ GeoAI model trained on the drawings you reviewed and applied to the survey of an
 trench; the units turned into 3D proxies with their volume; the proxies in Blender with the Extended
 Matrix of the site, in an IFC model and on the web site.
 
+**Video** - *Stratigraphy in 3D* (0:41)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-04-stratigraphy-3d.jpg" src="https://ppg-video.pyarchinit.com/cross-04-stratigraphy-3d.mp4" width="100%"></video>
+
 ## What you get
 
 * the units drawn, numbered, with their US forms and relationships in PyArchInit;

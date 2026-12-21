@@ -5,6 +5,10 @@ shape of the hull at each station, the plans, and a numbered list of the timbers
 drawn by hand on an orthophoto. The plugin measures what is there. It does not reconstruct what is missing, and it does not
 fair a line away from the model.
 
+**Video** - *The drawing of a hull* (0:55)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-shipwreck.jpg" src="https://ppg-video.pyarchinit.com/pl-shipwreck.mp4" width="100%"></video>
+
 This page describes version 0.5.0 of the plugin, which needs pyarchinit-photogrammetry 1.7.1 or later (1.7.7 for the classified drawings and the water level of the chunk). The README and the
 code are in the [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/shipwreck).
 

@@ -3,6 +3,10 @@
 The bridge (`pyarchinit_photogrammetry.pyarchinit`) works without QGIS. It mirrors the
 conventions of PyArchInit 5 (reference: branch `Stratigraph_00001`).
 
+**Video** - *PyArchInit: units, media and exports* (0:46)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-10-pyarchinit.jpg" src="https://ppg-video.pyarchinit.com/core-10-pyarchinit.mp4" width="100%"></video>
+
 ## Connection
 
 | Source | How |
@@ -74,7 +78,6 @@ Conventions:
 * publishing the same file twice raises `FileExistsError`; `overwrite=True` refreshes the
   file and previews and keeps the same `id_media`;
 * media registration is a single transaction: if a preview fails nothing is left behind.
-
 
 ## Connections, sites and the demo database (0.3)
 

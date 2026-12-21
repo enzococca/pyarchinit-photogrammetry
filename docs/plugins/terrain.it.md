@@ -7,6 +7,10 @@ del terreno a cui appartiene; la curvatura e la rugosità del suolo; le conche e
 l'uno nell'altro, con profondità e volume; che cosa si vede da un punto. Ogni risultato sta sulla
 griglia del DEM, nel sistema di riferimento del chunk, sopra l'ortofoto o il DEM della vista.
 
+**Video** - *Analisi del terreno di un DEM* (1:38) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain.mp4" width="100%"></video>
+
 Questa pagina descrive la versione 0.1.1 del plugin, che richiede pyarchinit-photogrammetry 1.2.2 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/terrain).

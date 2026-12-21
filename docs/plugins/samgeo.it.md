@@ -11,6 +11,10 @@ che è scritto, [SAM 2.1](https://github.com/facebookresearch/sam2) disegna il c
 riquadro. Grounding DINO e SAM 2.1 girano sul tuo computer, con pesi aperti e senza account. Puoi
 scegliere anche SAM 3: richiede un accesso personale approvato da Meta; vedi la sezione qui sotto.
 
+**Video** - *Trovare ciò che scrivi (Grounding DINO + SAM)* (0:44) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-samgeo.jpg" src="https://ppg-video.pyarchinit.com/pl-samgeo.mp4" width="100%"></video>
+
 La versione 0.2.0 aggiunge SAM 3 come motore opzionale; richiede pyarchinit-photogrammetry 1.5.0 o
 successivo. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/samgeo).

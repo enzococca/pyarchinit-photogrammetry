@@ -4,6 +4,10 @@ Gli strumenti che trasformano il rilievo in documentazione di scavo: il collegam
 delle unità, la proposta stratigrafica per l'Extended Matrix, le fasi dello scavo, la ceramica, i colori, le
 visualizzazioni del rilievo, il calcolatore raster, la classificazione della nuvola e il BIM.
 
+**Video** - *Classificare la nuvola densa* (1:06) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/core-04-classes.jpg" src="https://ppg-video.pyarchinit.com/core-04-classes.mp4" width="100%"></video>
+
 ## PyArchInit
 
 PyArchInit resta la fonte delle schede e dei rapporti: il programma scrive nel suo database le unità, le quote e i

@@ -5,6 +5,10 @@ The pane **Publish on the web** builds the site of a survey as a folder (see
 **Cloudflare** for free with your own Cloudflare account; the folder can also go to any other static hosting by hand
 (at the end of this page).
 
+**Video** - *From the survey to a reconstruction on the web* (1:36)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-reconstruction-web.jpg" src="https://ppg-video.pyarchinit.com/cross-reconstruction-web.mp4" width="100%"></video>
+
 The program never asks for, reads or keeps a password, a token or a key: it runs **wrangler**, the command line of
 Cloudflare, which you install and log in to yourself. It reads only what wrangler answers, and what it shows or keeps of
 it is cleaned of anything that looks like a token, an account id or an e-mail address. The project keeps only the

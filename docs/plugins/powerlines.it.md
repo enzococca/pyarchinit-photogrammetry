@@ -7,6 +7,10 @@ in cui i conduttori terminano vengono posizionati e misurati; i punti dei cavi e
 proprie nella nuvola. Le linee vanno sull'ortofoto e sul DEM del programma ed escono in GeoPackage 3D,
 DXF e CSV.
 
+**Video** - *Linee aeree nella nuvola densa* (0:47) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-powerlines.jpg" src="https://ppg-video.pyarchinit.com/pl-powerlines.mp4" width="100%"></video>
+
 In un rilievo archeologico una linea è parte del contesto da documentare, un ostacolo per i mezzi, le
 gru e i droni dello scavo, e un oggetto sottile che rovina una mesh o un DEM: una volta classificati i
 suoi punti, DEM e modello si possono costruire senza di essi, togliendo le loro classi

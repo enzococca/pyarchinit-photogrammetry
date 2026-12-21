@@ -5,6 +5,10 @@ prima di andare sul campo, le foto posizionate dalle loro coordinate GNSS, il DE
 il plugin Terreno, pietre e muri proposti da Samgeo, i disegni archiviati in PyArchInit o in un database GIS, e il
 sito pubblicato sul web.
 
+**Video** - *Da un rilievo al suo sito web* (0:59) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-02-survey-to-site.jpg" src="https://ppg-video.pyarchinit.com/cross-02-survey-to-site.mp4" width="100%"></video>
+
 ## Che cosa ottieni
 
 * un piano di volo nel formato del tuo drone, con i target GNSS come discese, e dopo il volo il confronto fra gli

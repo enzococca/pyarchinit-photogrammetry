@@ -5,6 +5,12 @@ colours and levels and scales the survey with the depth log; the program aligns 
 *Shipwreck* plugin makes the technical drawing of the hull and the catalogue of its timbers; the *Mesh
 (MeshLab)* plugin lightens the model for a viewer or a presentation.
 
+**Video** - *From the dive to the hull drawing* (1:00)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-05-underwater.jpg" src="https://ppg-video.pyarchinit.com/cross-05-underwater.mp4" width="100%"></video>
+
+<small>Photos: Sea-thru D3 data set by D. Akkaynak and T. Treibitz, licence [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).</small>
+
 ## What you get
 
 * the photos scored, the blurred and hazy ones left out, sharp frames taken from videos or ROV sequences;

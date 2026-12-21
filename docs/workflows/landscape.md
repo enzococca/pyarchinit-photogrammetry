@@ -6,6 +6,10 @@ boreholes of the geoarchaeologist, and a simulation of how the surface may chang
 plugin works on the same chunk, in the same reference system, over the same orthophoto and DEM; they meet on
 the 2D and 3D views, in the versions of the DEM and in the QGIS project of the program.
 
+**Video** - *A landscape: clouds, terrain, change* (1:01)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-06-landscape.jpg" src="https://ppg-video.pyarchinit.com/cross-06-landscape.mp4" width="100%"></video>
+
 ## What you get
 
 * a ground model (DTM) of the site;

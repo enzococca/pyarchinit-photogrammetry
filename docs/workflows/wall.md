@@ -4,6 +4,10 @@ A wall photographed face by face becomes an elevation of the program; the *Mason
 shape and its stones and proposes the relationships of its USM; the *Conservation* plugin maps its state
 on the same elevation; *PhotoCAD* can vectorise it; the results go to PyArchInit, to DXF and to IFC.
 
+**Video** - *A wall: elevations, stones, conservation* (1:04)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/cross-03-wall.jpg" src="https://ppg-video.pyarchinit.com/cross-03-wall.mp4" width="100%"></video>
+
 ## What you get
 
 * an orthophoto and a relief of the face, in metres of the wall (`u` along it, `v` upwards);

@@ -5,6 +5,10 @@ Assistant > Open the assistant*) is a conversation with a language model about y
 a script editor to run on the project what the model proposes - or what you write yourself - and the actions the
 model carries out on the open project when you ask it to do something.
 
+**Video** - *The assistant* (1:13)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/gs-04-assistant.jpg" src="https://ppg-video.pyarchinit.com/gs-04-assistant.mp4" width="100%"></video>
+
 ![The Assistant pane](../img/gui/pane-assistant.png)
 
 ## What it answers with
