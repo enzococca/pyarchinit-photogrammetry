@@ -92,11 +92,11 @@ the list of the products as not finished: select it and click *Resume* to go on 
    final pass at 2 m.
 6. The correction of the film distortion (below), the hold-out check and the products.
 
-The option *Correct the film distortion* adds CSM linescan cameras and ASP's `jitter_solve` with control points made
-from the reference DEM. It is on by default; with its check it takes about 35 minutes more on an 8 km box. The
+The option *Correct the film distortion (experimental)* adds CSM linescan cameras and ASP's `jitter_solve` with control points made
+from the reference DEM. It is off by default; with its check it takes about 35 minutes more on an 8 km box. The
 corrected DEMs and orthophoto are delivered only when they improve the halves of the box left out of the control
 ([Accuracy](#accuracy)); otherwise the panoramic model is delivered and both figures go into the note. On the trial
-pair it did not improve them, and the panoramic model was delivered. Without the option (`--no-distortion`) an 8 km
+pair it did not improve them, and the panoramic model was delivered. Without the option an 8 km
 box takes about 15 minutes.
 
 Each tool writes a log in the run's `logs` folder, beginning with its command. The work files take about 11 GB for an
@@ -167,7 +167,7 @@ ppg plugin corona clean PROJECT.ppg RUN
 ppg plugin corona remove PROJECT.ppg RUN
 ```
 
-`run` also takes `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--no-distortion`, `--date YYYY-MM-DD`, `--work
+`run` also takes `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--distortion`, `--date YYYY-MM-DD`, `--work
 FOLDER` (the work files on another disk), `--chunk LABEL` and `--resume RUN`. It prints the products and the figures
 as JSON.
 

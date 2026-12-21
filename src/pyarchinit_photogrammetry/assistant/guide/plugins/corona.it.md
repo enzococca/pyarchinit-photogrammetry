@@ -95,12 +95,12 @@ passo che aveva raggiunto (`ppg plugin corona run PROGETTO.ppg --resume RUN`).
    esso, e il passaggio finale a 2 m.
 6. La correzione della deformazione del film (sotto), la verifica sulle metà e i prodotti.
 
-L'opzione *Correggi la deformazione del film* aggiunge camere CSM linescan e `jitter_solve` di ASP con punti di
-controllo ricavati dal DEM di riferimento. È attiva di base; con la sua verifica richiede circa 35 minuti in più su un
+L'opzione *Correggi la deformazione del film (sperimentale)* aggiunge camere CSM linescan e `jitter_solve` di ASP con punti di
+controllo ricavati dal DEM di riferimento. È spenta di base; con la sua verifica richiede circa 35 minuti in più su un
 riquadro di 8 km. I DEM e l'ortofoto corretti sono consegnati solo se migliorano le metà del riquadro tenute fuori dal
 controllo ([Accuratezza](#accuracy)); altrimenti si consegna il modello panoramico ed entrambe le cifre vanno nella
 nota. Sulla coppia di prova non le ha migliorate, ed è stato consegnato il modello panoramico. Senza l'opzione
-(`--no-distortion`) un riquadro di 8 km richiede circa 15 minuti.
+un riquadro di 8 km richiede circa 15 minuti.
 
 Ogni strumento scrive un log nella cartella `logs` dell'elaborazione, che comincia col suo comando. I file di lavoro
 occupano circa 11 GB per un riquadro di 8 km.
@@ -169,7 +169,7 @@ ppg plugin corona clean PROGETTO.ppg RUN
 ppg plugin corona remove PROGETTO.ppg RUN
 ```
 
-`run` accetta anche `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--no-distortion`, `--date AAAA-MM-GG`,
+`run` accetta anche `--reference DEM.tif --datum egm2008|egm96|ellipsoid`, `--distortion`, `--date AAAA-MM-GG`,
 `--work CARTELLA` (i file di lavoro su un altro disco), `--chunk ETICHETTA` e `--resume RUN`. Stampa i prodotti e le
 cifre in JSON.
 
