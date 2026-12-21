@@ -545,6 +545,27 @@ def chunk_alignment_lines(report: dict, reference: str, metric: bool) -> list[st
     return lines
 
 
+def publish_summary(out: dict, sito: str, names: dict) -> str:
+    """What *PyArchInit > Pubblica* put in the database, in a few lines in the language of the interface: per
+    product its document, the file copied (its name, never the folders), the ids of the records and the paradata
+    beside it. ``out``: the results of ``publish_orthomosaic`` / ``publish_dem`` / ``publish_model`` by product
+    (``ortofoto``, ``dem``, ``modello``); ``names``: the name of each document."""
+    kinds = {"ortofoto": tr("Ortofoto"), "dem": tr("DEM"), "modello": tr("Modello 3D")}
+    lines = []
+    for key, res in out.items():
+        paradata = Path(str(res.get("paradata") or "")).name
+        file = Path(str(res["path"])).name if res.get("path") else paradata.removesuffix(".prov.jsonld")
+        lines.append(tr("{0} «{1}»: file {2} (media {3}, documentazione {4})", kinds.get(key, key),
+                        names.get(key, ""), file, res.get("id_media"), res.get("id_documentazione")))
+        if isinstance(res.get("footprint_gid"), str):  # SpatiaLite missing: media and documentation written
+            lines.append("  " + tr("contorno non disegnato in pyarchinit_documentazione (SpatiaLite assente)"))
+        if paradata:
+            lines.append("  " + tr("paradati: {0}", paradata))
+    head = (tr("{0} prodotti pubblicati in PyArchInit, sito «{1}»:", len(out), sito) if len(out) > 1
+            else tr("Pubblicato in PyArchInit, sito «{0}»:", sito))
+    return "\n".join([head] + lines)
+
+
 def licences_url() -> str:
     """Where the texts of the licences are: the folder ``licenses/`` of the packaged application (GPL 3 and 2, the
     third-party notices), else the licence of the source on GitHub."""
@@ -2970,7 +2991,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             log.warning("%s: %s", prefix, exc)
             self._grid_missing(missing, prefix)
             return
-        self._error(f"{prefix}: {exc}", traceback.format_exc(), logged=False)
+        self._error(f"{tr(prefix)}: {exc}", traceback.format_exc(), logged=False)  # the step in the window's language
 
     def _grid_missing(self, exc, label: str, retry=None) -> None:
         """A step that needs a grid of a geoid PROJ does not have (:class:`..gnss.heights.GridMissing`, ``label`` the
@@ -9629,11 +9650,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     uv = frame.coords(np.asarray(view["corners"], float))[:, :2]
                     bounds = (float(uv[:, 0].min()), float(uv[:, 1].min()), float(uv[:, 0].max()),
                               float(uv[:, 1].max()))
-                name = v.get("name") or ("Sezione dalla vista 3D" if what == "section" else "Ortofoto dalla vista 3D")
+                name = v.get("name") or (tr("Sezione dalla vista 3D") if what == "section" else tr("Ortofoto dalla vista 3D"))
             elif kind == "points":
                 world = ch.to_world(np.asarray(points, float))
                 frame = E.plane_from_markers(world, world[0], world[1], toward=cams.mean(axis=0))
-                name = v.get("name") or ("Sezione per tre punti" if what == "section" else "Prospetto per tre punti")
+                name = v.get("name") or (tr("Sezione per tre punti") if what == "section" else tr("Prospetto per tre punti"))
             elif kind == "section":
                 a, b = np.asarray(section["p1"], float), np.asarray(section["p2"], float)
                 side = None
@@ -9642,7 +9663,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     left = np.array([-d[1], d[0]])
                     side = (a + b) / 2 + (left if v["side"] == "left" else -left)
                 frame = E.plane_from_line(ch, a, b, side)
-                name = v.get("name") or f"{'Sezione' if what == 'section' else 'Prospetto'} {section['label']}"
+                name = v.get("name") or f"{tr('Sezione') if what == 'section' else tr('Prospetto')} {section['label']}"
             elif kind == "markers":
                 ms = [ch.marker_by_key(k) for k in self.reference.selected_markers()]
                 placed = {m.key: ch.to_world(m.position[None])[0] for m in ms if m.position is not None}
@@ -9663,7 +9684,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 if v.get("vert_from") is not None and v.get("vert_to") is not None:
                     c, d = at(v["vert_from"]), at(v["vert_to"])
                 frame = E.plane_from_markers(list(placed.values()), a, b, c, d, toward=cams.mean(axis=0))
-                name = v.get("name") or ("Sezione sui marker" if what == "section" else "Prospetto sui marker")
+                name = v.get("name") or (tr("Sezione sui marker") if what == "section" else tr("Prospetto sui marker"))
             else:
                 if axis_points is not None:
                     ring = pending["ring"]
@@ -9706,7 +9727,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     if choice(self, "question", tr("Asse dello sviluppo"), text, [tr("Costruisci")]) is None:
                         return
                 self.statusBar().showMessage(tr("Sviluppo cilindrico: {0}", said), 15000)
-                name = v.get("name") or ("Sviluppo interno" if frame.inside else "Sviluppo esterno")
+                name = v.get("name") or (tr("Sviluppo interno") if frame.inside else tr("Sviluppo esterno"))
                 what = "elevation"
         except Exception as exc:
             self._exc("Superficie del prospetto non valida", exc)
@@ -10072,7 +10093,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         catalog = rastercalc.rasters(ch)
         if not catalog:
-            self._warn("Il chunk non ha ancora raster: costruisci il DEM o l'ortofoto.")
+            self._warn(tr("Il chunk non ha ancora raster: costruisci il DEM o l'ortofoto."))
             return
         v = RasterCalculatorDialog.ask(catalog, self, formula, name)
         if not v:
@@ -10266,7 +10287,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         if ch is None:
             return
-        n = self.photos.set_filter({k for m in ch.markers for k in m.projections}, "Foto con marker")
+        n = self.photos.set_filter({k for m in ch.markers for k in m.projections}, tr("Foto con marker"))
         self.statusBar().showMessage(tr("{0} foto con almeno un marker", n), 8000)
 
     def filter_photos_by_point(self, point, title: str | None = None) -> None:
@@ -10301,7 +10322,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         finally:
             QApplication.restoreOverrideCursor()
         keys = {r["key"] for r in rows if r.get("coverage", 0) > 0}
-        n = self.photos.set_filter(keys, "Foto dell'area selezionata")
+        n = self.photos.set_filter(keys, tr("Foto dell'area selezionata"))
         self._show_pane(self.bottom_tabs, self.photos_panel)
         self.statusBar().showMessage(tr("{0} foto inquadrano l'area", n), 8000)
 
@@ -12242,6 +12263,14 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         self._dirty(True)
         self.statusBar().showMessage(tr("Opzioni delle sezioni salvate: traccia la sezione sull'ortofoto"), 8000)
 
+    def _new_section_label(self, n: int) -> str:
+        """The name of a new section, "Sezione n" / "Section n" in the language of the interface, the first from
+        ``n`` that no section of the project has (the sections of before keep their names)."""
+        names = {x.get("label") for x in self.sections}
+        while f"{tr('Sezione')} {n}" in names:
+            n += 1
+        return f"{tr('Sezione')} {n}"
+
     def _section_drawn(self, a, b) -> None:
         if self._plan_only():
             return
@@ -12255,7 +12284,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         n = len(self.sections) + 1
         while (out_dir / f"sezione_{n}.svg").exists():
             n += 1
-        label = f"Sezione {n}"
+        label = self._new_section_label(n)
 
         def job(p):
             p(0.1, "Taglio del modello" if source == "model" else "Punti della nuvola lungo la traccia")
@@ -14608,11 +14637,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             p1, p2 = [float(coords[0][0]), float(coords[0][1])], [float(coords[-1][0]), float(coords[-1][1])]
             length = float(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))
             if s is None:
-                n = len(self.sections) + 1
-                names = {x["label"] for x in self.sections}
-                while f"Sezione {n}" in names:
-                    n += 1
-                s = {"label": label or f"Sezione {n}", "p1": p1, "p2": p2, "length": length, "svg": "", "dxf": "",
+                s = {"label": label or self._new_section_label(len(self.sections) + 1), "p1": p1, "p2": p2, "length": length, "svg": "", "dxf": "",
                      "dxf3d": "", "kind": "vertical", ID_FIELD: f.id}
                 self.sections.append(s)
                 recut.append(s)
@@ -19309,9 +19334,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 out["modello"] = self.pa.publish_model(self.chunk, v["sito"], v["nome_doc"] + tr(" modello"), **kw)
             return out
 
+        names = {"ortofoto": v["nome_doc"], "dem": v["nome_doc"] + " DEM", "modello": v["nome_doc"] + tr(" modello")}
+
         def done(out):
             self.pa_pane.refresh()
-            self._info("PyArchInit", tr("Pubblicato:\n") + json.dumps(out, indent=1, default=str))
+            self._info("PyArchInit", publish_summary(out, v["sito"], names))
 
         self.run_task("Pubblicazione in PyArchInit", job, done, refresh=False, save=False)
 

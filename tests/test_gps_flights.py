@@ -569,3 +569,19 @@ def test_offsets_survive_an_optimisation_that_moves_the_internal_frame():
     out = sfm._follow_internal_frame(ch, frame)
     assert out["followed"]
     assert flights.camera_offsets(ch) == pytest.approx(offsets)
+
+
+def test_the_aligned_column_of_the_cameras_follows_the_language(qapp):
+    from pyarchinit_photogrammetry.gui import i18n
+    from pyarchinit_photogrammetry.gui.panels import ReferencePane
+
+    i18n.set_current("en")
+    try:
+        ch, _truth = _survey()
+        ch.update_transform()
+        pane = ReferencePane()
+        pane.set_chunk(ch)
+        shown = {pane.cams.item(r, 1).text() for r in range(pane.cams.rowCount())}
+        assert shown <= {"yes", "no"} and "yes" in shown
+    finally:
+        i18n.set_current(None)

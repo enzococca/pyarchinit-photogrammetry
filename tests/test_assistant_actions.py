@@ -303,7 +303,11 @@ def test_export_and_run_script_headless(project, tmp_path):
     with pytest.raises(ValueError, match="orthomosaic"):
         actions.export(ch, None, "foto", "jpg", path=tmp_path / "x.jpg")
     r = actions.run_script(ch, None, "print(chunk.label, len(chunk.cameras))")
-    assert r["error"] is None and r["output"].strip() == f"{ch.label} {len(ch.cameras)}"
+    assert "error" not in r and "traceback" not in r and r["output"].strip() == f"{ch.label} {len(ch.cameras)}"
+    from pyarchinit_photogrammetry.assistant.deeds import Deeds  # noqa: F401  (a success is not a failure)
+    from pyarchinit_photogrammetry.gui.assistant_actions import result_line
+
+    assert "rror" not in result_line("run_script", r)
     r = actions.run_script(ch, None, "1 / 0")
     assert r["error"].startswith("ZeroDivisionError")
     import json

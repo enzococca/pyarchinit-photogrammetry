@@ -1371,7 +1371,7 @@ class ReferencePane(QWidget):
             entry = cam_refs.get(cam.key, {})
             ref = entry.get("reference")
             ref = ref if ref is not None else (cam.reference.location or [None, None, None])
-            row = [cam.label, "si" if cam.aligned else "no", _fmt(c[0], 3), _fmt(c[1], 3), _fmt(c[2], 3),
+            row = [cam.label, tr("sì") if cam.aligned else tr("no"), _fmt(c[0], 3), _fmt(c[1], 3), _fmt(c[2], 3),
                    _fmt(ref[0], 3), _fmt(ref[1], 3), _fmt(ref[2], 3), _fmt(entry.get("error"), 3),
                    _precision(cam.meta.get("precision")),
                    str(groups[cam.key]) if groups.get(cam.key) else tr("senza ora"), _fmt(entry.get("offset"), 3)]

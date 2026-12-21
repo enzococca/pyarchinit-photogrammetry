@@ -122,7 +122,7 @@ def describe(s: dict, doc=None) -> str:
             continue
         shown = dict(f.choices or []).get(v, v)
         if isinstance(v, bool):
-            shown = tr("sì") if v else "no"
+            shown = tr("sì") if v else tr("no")
         parts.append(f"{tr(f.label.split(' (')[0])}: {tr(shown) if isinstance(shown, str) else shown}")
     extra = ", ".join(parts)
     chunks = s.get("chunks", "all")

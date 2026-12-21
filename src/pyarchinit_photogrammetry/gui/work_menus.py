@@ -224,7 +224,7 @@ class WorkMenus:
         for mode, label in ((None, "Nessun disegno (marker)"),
                             ("mask", "Disegna la maschera sulla foto (clic sui vertici, doppio clic chiude)"),
                             ("unmask", "Togli la maschera (poligono; anche Maiusc + doppio clic)")):
-            a = QAction(label, self, checkable=True)
+            a = QAction(tr(label), self, checkable=True)
             a.setChecked(mode is None)
             a.triggered.connect(lambda _=False, md=mode: self.set_mask_mode(md))
             mgroup.addAction(a)

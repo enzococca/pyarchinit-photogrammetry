@@ -104,6 +104,27 @@ def test_section_goes_to_pane_and_is_persisted(window, qapp):
     w._delete_section(w.sections[-1]) if False else None  # deletion asks a question: covered manually
 
 
+def test_a_new_section_is_named_in_the_language_of_the_interface(window, qapp):
+    from pyarchinit_photogrammetry.gui import i18n
+
+    w = window
+    w.sections.append({"label": "Sezione 1", "p1": [0, 0], "p2": [1, 0], "length": 1.0, "svg": "", "dxf": "",
+                       "dxf3d": "", "kind": "vertical", "ppg_id": "old"})  # a project of before: its name kept
+    a = np.array([2480000.0 + 1.0, 4500000.0 + 2.0])
+    b = np.array([2480000.0 + 3.0, 4500000.0 + 2.0])
+    i18n.set_current("en")
+    try:
+        w._section_drawn(a, b)
+        w.runner.wait()
+    finally:
+        i18n.set_current("it")
+    assert w.sections[0]["label"] == "Sezione 1"
+    assert w.sections[-1]["label"].startswith("Section ") and w.sections[-1]["label"][8:].isdigit()
+    w._section_drawn(a + [0, 0.5], b + [0, 0.5])
+    w.runner.wait()
+    assert w.sections[-1]["label"].startswith("Sezione ")
+
+
 def test_section_preview_lines_are_visible(qapp, tmp_path):
     """A drawing metres long on paper is reduced many times in the pane: its lines and
     label are thickened for the preview (the SVG file stays as it is)."""
