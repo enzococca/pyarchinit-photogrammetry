@@ -165,6 +165,17 @@ def _layer(manifest, name):
 
 
 # ------------------------------------------------------------------------------------------------ the folder
+def test_the_columns_of_a_unit_have_their_names_without_records(trench_site):
+    """A unit drawn with the columns of its PyArchInit form (``d_stratigrafica``) on a site published without records:
+    the page names them in the site's languages, not by the name of the column."""
+    *_rest, manifest = trench_site
+    assert "records" not in manifest["chunks"][0]
+    units = json.loads((trench_site[3] / "data/units.geojson").read_text(encoding="utf-8"))
+    assert units["features"][0]["properties"]["d_stratigrafica"] == "Strato"
+    assert manifest["fields"]["d_stratigrafica"] == {"it": "Definizione stratigrafica",
+                                                     "en": "Stratigraphic definition"}
+
+
 def test_local_site_folder_and_manifest(trench_site):
     import rasterio
 

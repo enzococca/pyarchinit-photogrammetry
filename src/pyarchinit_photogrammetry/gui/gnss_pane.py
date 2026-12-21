@@ -172,17 +172,26 @@ def ppk_state(chunk) -> str:
     return text
 
 
+LOCAL_POSITIONS = "local"  # the positions of photos read in local coordinates (no frame)
+
+
 def _frames_text(chunk) -> str:
     """The reference frames of the positions of the photos of ``chunk``, how many each, with the epochs of those in a
     frame that moves with time."""
     placed = [cam for cam in chunk.cameras if cam.reference.location]
     if not placed:
         return tr("Nessuna posizione delle foto.")
-    counts = Counter(frames.position_frame(cam.meta.get("gnss")) for cam in placed)
+    def frame_of(cam) -> str:  # a position read in local coordinates has no frame at all
+        if crs_mod.is_local(cam.meta.get("reference_crs", chunk.crs)):
+            return LOCAL_POSITIONS
+        return frames.position_frame(cam.meta.get("gnss"))
+
+    counts = Counter(frame_of(cam) for cam in placed)
     parts = []
     for frame, n in sorted(counts.items(), key=lambda pair: -pair[1]):
-        text = f"{frame_text(frame)} {n}"
-        epochs = sorted(float(epoch) for cam in placed if frames.position_frame(cam.meta.get("gnss")) == frame
+        name = tr("coordinate locali, nessun sistema di riferimento") if frame == LOCAL_POSITIONS else frame_text(frame)
+        text = f"{name} {n}"
+        epochs = sorted(float(epoch) for cam in placed if frame_of(cam) == frame
                         and (epoch := (cam.meta.get("gnss") or {}).get("epoch")) is not None)
         if frame in frames.DYNAMIC and epochs:
             first, last = year(epochs[0]), year(epochs[-1])

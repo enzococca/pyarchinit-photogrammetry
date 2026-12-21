@@ -2597,13 +2597,13 @@
   "US sotto": "Lower US",
   "Ultima unità disegnata": "Last drawn unit",
   "Umidità relativa (%)": "Relative humidity (%)",
-  "Un GeoTIFF a virgola mobile con una banda per banda spettrale, sulla griglia dell'ortofoto.": "A floating-point GeoTIFF with a band per spectral band, on the grid of the orthomosaic.",
+  "Un GeoTIFF a virgola mobile con una banda per banda spettrale, sulla griglia dell'ortofoto. Il pareggio porta le foto alla stessa riflettanza dove si sovrappongono (un guadagno per foto e banda, livello medio conservato): le strisciate di direzione opposta non si vedono più.": "A floating-point GeoTIFF with a band per spectral band, on the grid of the orthomosaic. The balancing brings the photos to the same reflectance where they overlap (a gain per photo and band, the mean level kept): the strips flown in opposite directions no longer show.",
   "Un GeoTIFF a virgola mobile in gradi Celsius, con i parametri di misura nei tag. Le termiche DJI si decodificano con il DJI Thermal SDK (sul Mac in Docker: deve essere avviato).": "A floating-point GeoTIFF in degrees Celsius, with the measure parameters in its tags. DJI thermal frames are decoded with the DJI Thermal SDK (on the Mac in Docker: it must be running).",
   "Un OBJ con un oggetto per US (US12, USM3...)": "An OBJ with one object per US (US12, USM3...)",
   "Un chunk con il DEM per ogni rilievo dello scavo: volume asportato da una fase all'altra e per US, rapporti stratigrafici suggeriti dall'ordine in cui le US sono state scavate": "One chunk with a DEM for every survey of the excavation: volume removed from one phase to the next and per US, stratigraphic relationships suggested by the order in which the US were dug",
   "Un file (il modello resta com'è)": "A file (the model stays as it is)",
   "Un file di testo con una riga per foto: nome, x, y, quota e, se ci sono, le deviazioni standard o l'accuratezza e lo stato (drone costruito in casa, soluzione PPK di un altro programma)": "A text file with a line per photo: name, x, y, height and, when there are any, the standard deviations or the accuracy and the state (a home-built drone, a PPK solution of another program)",
-  "Un file per banda di ogni scatto, fianco a fianco (IMG_0001_1.tif ... _5.tif, DJI_0001_MS_G.TIF ...). La banda di riferimento viene allineata e ricostruita come una foto qualsiasi; le altre bande le si sovrappongono con una omografia trovata sulle immagini.": "One file per band of every capture, side by side (IMG_0001_1.tif ... _5.tif, DJI_0001_MS_G.TIF ...). The reference band is aligned and reconstructed as any photo; the other bands are laid on it with a homography found on the images.",
+  "Un file per banda di ogni scatto, fianco a fianco (IMG_0001_1.tif ... _5.tif, DJI_0001_MS_G.TIF ...), anche in sottocartelle (100MEDIA, 101MEDIA). La banda di riferimento viene allineata e ricostruita come una foto qualsiasi; le altre bande le si sovrappongono con una omografia trovata sulle immagini. Altre cartelle dello stesso volo si aggiungono una dopo l'altra.": "One file per band of every capture, side by side (IMG_0001_1.tif ... _5.tif, DJI_0001_MS_G.TIF ...), also in subfolders (100MEDIA, 101MEDIA). The reference band is aligned and reconstructed as any photo; the other bands are laid on it with a homography found on the images. Further folders of the same flight are added one after the other.",
   "Un piano orizzontale, verticale, per tre punti o inclinato: tieni una parte o una fetta come modello, oppure salva le due parti o una serie di fette (anche dal pulsante Taglia della vista 3D)": "A horizontal, vertical, three-point or dipping plane: keep one part or a slice as the model, or save both parts or a series of slices (also from the Cut button of the 3D view)",
   "Un riquadro attorno a una ColorChecker fotografata nello scavo: i colori Munsell misurati con Misura area diventano confrontabili tra giorni e camere diversi": "A box around a ColorChecker photographed in the trench: the Munsell colours measured with Measure area become comparable between days and cameras",
   "Un valore non è un numero.": "A value is not a number.",
@@ -4552,7 +4552,8 @@
   "Identificazione delle unità non riuscita": "Identifying the units failed",
   "Esportazione dei disegni 3D non riuscita": "Exporting the 3D drawings failed",
   "Importazione dei disegni 3D non riuscita": "Importing the 3D drawings failed",
-  "Il chunk non ha ancora raster: costruisci il DEM o l'ortofoto.": "The chunk has no raster yet: build the DEM or the orthophoto."
+  "Il chunk non ha ancora raster: costruisci il DEM o l'ortofoto.": "The chunk has no raster yet: build the DEM or the orthophoto.",
+  "coordinate locali, nessun sistema di riferimento": "local coordinates, no reference frame"
  },
  "formats": {
   "Con l'esagerazione verticale x{0} la vista non è in scala: togli l'esagerazione, guarda dall'alto, o stampa la tavola non in scala.": "With the vertical exaggeration x{0} the view is not to scale: take the exaggeration off, look from above, or print the plate not to scale.",

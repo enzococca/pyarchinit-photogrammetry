@@ -441,7 +441,8 @@ def camera_reference_errors(chunk) -> dict:
     georeferenced chunk, the estimated centre and ``estimated - reference`` in metres. A
     reference in ITRF2020 converts at its own epoch, one written before the frames as before
     (:func:`_converted`). Nothing of the chunk changes; references that cannot be compared yet
-    (a chunk still in local coordinates) are left out. When the georeference estimated a vertical offset for the
+    (in a real system while the chunk is still in local coordinates) are left out; references in the local frame of a
+    local chunk (a positions file) are compared there. When the georeference estimated a vertical offset for the
     flight of a photo (:mod:`.flights`, ``meta["gps_height_by_flight"]``) the entry has ``"offset"`` and the camera is
     compared with its reference less that offset (``reference`` stays the position as read)."""
     from .flights import camera_offsets
@@ -454,7 +455,8 @@ def camera_reference_errors(chunk) -> dict:
     out = {}
     for ref_crs, cams in groups.items():
         locs = np.array([cam.reference.location for cam in cams], float).reshape(-1, 3)
-        if ref_crs != chunk.crs:
+        same = ref_crs == chunk.crs or (crs_mod.is_local(ref_crs) and crs_mod.is_local(chunk.crs))
+        if not same:
             if crs_mod.is_local(ref_crs) or crs_mod.is_local(chunk.crs) or crs_mod.is_geographic(chunk.crs):
                 continue
             locs = _converted(chunk, cams, locs, ref_crs, chunk.crs)
@@ -464,7 +466,7 @@ def camera_reference_errors(chunk) -> dict:
             if cam.key in shifted:
                 entry["offset"] = shifted[cam.key]
                 target = loc - np.array([0.0, 0.0, shifted[cam.key]])
-            if cam.aligned and not crs_mod.is_local(chunk.crs):
+            if cam.aligned:  # in the chunk's own system, local too: the transform puts the camera there
                 est = np.asarray(chunk.to_world(cam.center), float)
                 entry.update(estimated=est, delta=est - target, error=float(np.linalg.norm(est - target)))
             out[cam.key] = entry

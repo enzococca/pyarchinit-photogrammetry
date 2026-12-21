@@ -132,3 +132,42 @@ def test_a_failure_is_reported_in_the_language_of_the_interface(english):
     MainWindow._exc(fake, "Importazione dei disegni 3D non riuscita", RuntimeError("boom"))
     assert said[0] == "Creating the site failed: boom"
     assert all("non riuscita" not in s and s.endswith(": boom") for s in said), said
+
+
+def test_every_intro_and_field_of_a_parameter_dialog_has_its_english():
+    """``ParamDialog.ask(..., intro="...")`` and ``Field(name, "label", ...)``: texts the translating filter looks up
+    whole, so a sentence changed in the code and not in the catalog stays Italian (the reflectance orthophoto)."""
+    import ast
+    from pathlib import Path
+
+    cat = i18n.catalog()
+    missing = []
+    for path in sorted(Path(i18n.__file__).parent.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            texts = [k.value for k in node.keywords if k.arg == "intro"]
+            if isinstance(node.func, ast.Name) and node.func.id == "Field" and len(node.args) > 1:
+                texts.append(node.args[1])
+            for t in texts:
+                if isinstance(t, ast.Constant) and isinstance(t.value, str) and len(t.value.split()) >= 3 \
+                        and t.value not in cat:  # "File", "US", "Metashape Pro" are the same in English
+                    missing.append(f"{path.name}:{node.lineno} {t.value[:80]!r}")
+    assert not missing, "\n".join(missing)
+
+
+def test_photo_positions_in_a_local_frame_are_not_called_wgs_84(english):
+    """Positions read from a file in local coordinates (the chunk's system, or a ``reference_crs`` that is local): the
+    step Sistema e quote of the GNSS pane says local coordinates, not an unknown frame on WGS 84."""
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.core import crs as crs_mod
+    from pyarchinit_photogrammetry.gui.gnss_pane import _frames_text
+
+    def cam(meta):
+        return SimpleNamespace(reference=SimpleNamespace(location=[1.0, 2.0, 3.0]), meta=meta)
+
+    chunk = SimpleNamespace(crs=crs_mod.LOCAL, cameras=[cam({}), cam({"reference_crs": crs_mod.LOCAL}),
+                                                        cam({"reference_crs": "EPSG:4979", "gnss": {"frame": "unknown"}})])
+    text = _frames_text(chunk)
+    assert text == "Positions of the photos: local coordinates, no reference frame 2, frame unknown (WGS 84) 1.", text

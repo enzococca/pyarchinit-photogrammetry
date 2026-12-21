@@ -18,7 +18,7 @@ GOLDEN_VOLUMES = {
     "data/proxies.glb": "90157ebdf9b774996c1a3af9936c0b51d7b55f5491aef70ce4328854fbe54127",
     "data/proxies.json": "07c61d23e62a6d7a1ac5c0bd18fe9f8e7c8a94befb9f32533e9987da356050eb",
     "data/units.geojson": "0b6982cb9aceebca515ec54c8b0f58f691ffb080d783c4c1469e171a772308f7",
-    "site.json": "29176302a3013826bd58864eba64b469ebfa36dda67823ce38c6627b536c7024",
+    "site.json": "920ee118b04bf6ed2ea59c84aa9f0aefa5b3b16f3e5b4875bff35001c7b60bc1",  # + the US columns named
 }
 
 

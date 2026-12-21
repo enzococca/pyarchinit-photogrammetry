@@ -1784,7 +1784,10 @@ def export_site(document, folder: str | os.PathLike, chunks=None, products=None,
         "languages": languages,
         "frame": frame, "crs": written_crs, "unit": "m",
         "people": bool(people),
-        "fields": FIELDS | site_records.COLUMN_TITLES if with_records else FIELDS,
+        # the columns of the US form named also without records - a unit drawn with them carries them as attributes -
+        # but for the names of people, which a unit without records never shows unless asked
+        "fields": FIELDS | (site_records.COLUMN_TITLES if with_records else
+                            {k: v for k, v in site_records.COLUMN_TITLES.items() if not _personal(k, people)}),
     }
     if paradata_build is not None:
         paradata_build.manifest(manifest)
