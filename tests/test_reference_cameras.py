@@ -68,3 +68,29 @@ def test_camera_errors_in_the_reference_pane(gps_cameras, qapp):
     world_x = float(pane.cams.item(row, 2).text())
     assert float(pane.cams.item(row, 5).text()) == pytest.approx(world_x + offset[0], abs=2e-3)  # metres, not degrees
     assert "Camere (GPS): errore 2.29 m" in pane.summary.text()
+
+
+def test_camera_errors_of_positions_in_the_local_frame_of_the_chunk(processed, tmp_path, qapp):
+    """A chunk in local coordinates georeferenced on positions of the photos read in that same local frame (a
+    positions file, no markers): after Aggiorna the cameras have their errors, as with GPS in a real system."""
+    from orient_helpers import local_copy
+
+    from pyarchinit_photogrammetry.gui.panels import ReferencePane
+
+    _doc, ch, _ = local_copy(processed, tmp_path)
+    rng = np.random.default_rng(0)
+    for cam in ch.aligned_cameras:
+        loc = ch.to_world(cam.center) + rng.normal(0, 0.05, 3)
+        cam.reference.location, cam.reference.enabled = [float(v) for v in loc], True
+        cam.meta["reference_crs"] = crs_mod.LOCAL
+    ch.update_transform()
+    assert crs_mod.is_local(ch.crs)
+    errors = camera_reference_errors(ch)
+    assert len(errors) == len(ch.aligned_cameras)
+    for cam in ch.aligned_cameras:
+        e = errors[cam.key]
+        assert np.allclose(e["estimated"], ch.to_world(cam.center)) and 0 < e["error"] < 0.3
+    pane = ReferencePane()
+    pane.set_chunk(ch)
+    filled = [pane.cams.item(r, 8).text() for r in range(pane.cams.rowCount()) if pane.cams.item(r, 8) is not None]
+    assert len([t for t in filled if t.strip()]) == len(ch.aligned_cameras)
