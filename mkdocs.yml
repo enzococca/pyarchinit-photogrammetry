@@ -239,6 +239,7 @@ nav:
       - PhotoCAD: plugins/photocad.md
       - Flight plans: plugins/flightplan.md
       - Anomaly map: plugins/anomalies.md
+      - CORONA: plugins/corona.md
   - Workflows:
       - workflows/index.md
       - From the flight plan to the web site: workflows/survey-to-site.md
