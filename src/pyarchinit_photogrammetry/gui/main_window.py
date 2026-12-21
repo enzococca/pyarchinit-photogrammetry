@@ -9629,11 +9629,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     uv = frame.coords(np.asarray(view["corners"], float))[:, :2]
                     bounds = (float(uv[:, 0].min()), float(uv[:, 1].min()), float(uv[:, 0].max()),
                               float(uv[:, 1].max()))
-                name = v.get("name") or ("Sezione dalla vista 3D" if what == "section" else "Ortofoto dalla vista 3D")
+                name = v.get("name") or (tr("Sezione dalla vista 3D") if what == "section" else tr("Ortofoto dalla vista 3D"))
             elif kind == "points":
                 world = ch.to_world(np.asarray(points, float))
                 frame = E.plane_from_markers(world, world[0], world[1], toward=cams.mean(axis=0))
-                name = v.get("name") or ("Sezione per tre punti" if what == "section" else "Prospetto per tre punti")
+                name = v.get("name") or (tr("Sezione per tre punti") if what == "section" else tr("Prospetto per tre punti"))
             elif kind == "section":
                 a, b = np.asarray(section["p1"], float), np.asarray(section["p2"], float)
                 side = None
@@ -9642,7 +9642,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     left = np.array([-d[1], d[0]])
                     side = (a + b) / 2 + (left if v["side"] == "left" else -left)
                 frame = E.plane_from_line(ch, a, b, side)
-                name = v.get("name") or f"{'Sezione' if what == 'section' else 'Prospetto'} {section['label']}"
+                name = v.get("name") or f"{tr('Sezione') if what == 'section' else tr('Prospetto')} {section['label']}"
             elif kind == "markers":
                 ms = [ch.marker_by_key(k) for k in self.reference.selected_markers()]
                 placed = {m.key: ch.to_world(m.position[None])[0] for m in ms if m.position is not None}
@@ -9663,7 +9663,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 if v.get("vert_from") is not None and v.get("vert_to") is not None:
                     c, d = at(v["vert_from"]), at(v["vert_to"])
                 frame = E.plane_from_markers(list(placed.values()), a, b, c, d, toward=cams.mean(axis=0))
-                name = v.get("name") or ("Sezione sui marker" if what == "section" else "Prospetto sui marker")
+                name = v.get("name") or (tr("Sezione sui marker") if what == "section" else tr("Prospetto sui marker"))
             else:
                 if axis_points is not None:
                     ring = pending["ring"]
@@ -9706,7 +9706,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                     if choice(self, "question", tr("Asse dello sviluppo"), text, [tr("Costruisci")]) is None:
                         return
                 self.statusBar().showMessage(tr("Sviluppo cilindrico: {0}", said), 15000)
-                name = v.get("name") or ("Sviluppo interno" if frame.inside else "Sviluppo esterno")
+                name = v.get("name") or (tr("Sviluppo interno") if frame.inside else tr("Sviluppo esterno"))
                 what = "elevation"
         except Exception as exc:
             self._exc("Superficie del prospetto non valida", exc)
