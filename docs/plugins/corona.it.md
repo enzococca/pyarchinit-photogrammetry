@@ -23,7 +23,7 @@ registro dei livelli). Il README e il codice sorgente sono nel
 5. Indica il riquadro del sito: il centro in longitudine e latitudine e i lati (8 km di base), oppure disegnalo sulla
    mappa.
 6. Tieni Copernicus GLO-30 come riferimento, o scegli il DEM del chunk o un file.
-7. Fai clic su *Elabora*. Circa 15 minuti per un riquadro di 8 km; i prodotti si aprono nella vista ed entrano nel
+7. Fai clic su *Elabora*. Circa 50 minuti per un riquadro di 8 km; i prodotti si aprono nella vista ed entrano nel
    registro dei livelli.
 
 ## I passi del pannello { #steps }
@@ -34,8 +34,8 @@ esclamativo per un problema.
 ### 1. Ames Stereo Pipeline { #asp }
 
 ASP ha licenza Apache-2.0 e non è mai incluso nel plugin. *Scarica e installa* prende la versione ufficiale per il
-computer (macOS arm64 e x86_64, Linux x86_64 e aarch64, circa 600-900 MB) e ne controlla lo SHA-256. ASP non
-funziona in un percorso con spazi. Quando la cartella del plugin ha spazi nel percorso (come su macOS, sotto
+computer (macOS arm64 e x86_64, Linux x86_64 e aarch64, circa 370-700 MB) e ne controlla lo SHA-256. ASP non
+funziona in un percorso con spazi o simboli. Quando la cartella del plugin ne ha nel percorso (come su macOS, sotto
 *Application Support*), ASP va in `~/.ppg-corona/asp` e il plugin lo dice.
 
 Per usare una copia propria, imposta la variabile d'ambiente `PPG_ASP` sulla sua cartella, o metti `parallel_stereo`
@@ -45,16 +45,17 @@ ASP non esiste per Windows. Su Windows, usa il programma sotto WSL o su Linux.
 
 ### 2. Scansioni e coppia { #scans }
 
-Earth Explorer fornisce ogni fotogramma come file NITF col nome della sua entità, per esempio `DS1102-2081DF045`:
-missione 1102, passaggio 2081, camera avanti (`DF`; `DA` è la camera indietro), fotogramma 45. La missione dà il
+Earth Explorer fornisce ogni fotogramma come file NITF col nome della sua entità, per esempio `DS1117-9999DF501` (inventato):
+missione 1117, passaggio 9999, camera avanti (`DF`; `DA` è la camera indietro), fotogramma 501. La missione dà il
 sistema: KH-4 (missioni 9031-9062), KH-4A (1001-1052) o KH-4B (1101-1117).
 
 Gli angoli del fotogramma vengono, in quest'ordine, dall'intestazione NITF (IGEOLO), dai GCP di un GeoTIFF, o dal
 file dei metadati di Earth Explorer salvato accanto alla scansione con lo stesso nome e `.txt`. Quel file dà anche la
-data delle fotografie. Senza, indica la data nel pannello (passo 5).
+data delle fotografie. Senza, indica la data nel pannello (passo 5). Una scansione tagliata in pezzi (`_a`, `_b`
+...) è rifiutata: il modello della camera vuole il fotogramma intero.
 
 Il plugin accoppia un fotogramma avanti col fotogramma indietro dello stesso passaggio che lo sovrappone di più al
-suolo. L'elenco mostra la sovrapposizione. Una coppia richiede che almeno metà del fotogramma avanti sia coperta.
+suolo. L'elenco mostra la sovrapposizione. Una coppia richiede una sovrapposizione di almeno metà del fotogramma più piccolo.
 
 ### 3. Riquadro del sito { #area }
 
@@ -62,7 +63,8 @@ Il plugin elabora un riquadro di pochi km attorno al sito, non tutta la striscia
 17 x 230 km e il modello della camera tiene bene solo localmente. Indica il centro in longitudine e latitudine e i due
 lati in km (da 1 a 30 km), oppure fai clic su *Disegna sulla mappa* su un chunk in un sistema proiettato.
 
-I prodotti sono fatti nel sistema del chunk quando è proiettato in metri, altrimenti nel fuso UTM del sito. Il
+I prodotti sono fatti nel sistema del chunk quando è proiettato in metri, altrimenti nel fuso UTM del sito. Un
+sistema verticale del chunk è lasciato da parte: le quote sono sempre EGM2008. Il
 riquadro è allineato a una griglia di 10 m. Il pannello avvisa quando il riquadro esce dalla parte comune dei
 fotogrammi, quando è entro 2 km dai loro bordi, o quando è più grande di 12 km.
 
@@ -73,14 +75,16 @@ Il riferimento allinea il DEM storico e lo misura.
 * **Copernicus GLO-30**: il DEM a 30 m dell'Agenzia spaziale europea, scaricato tessera per tessera dal suo archivio
   pubblico su AWS e tenuto nella cache del plugin. Le sue quote sono sul geoide EGM2008.
 * **Il DEM del chunk**, quando ne ha uno.
-* **Un file**: un GeoTIFF con quote su EGM2008, EGM96 o sull'ellissoide.
+* **Un file**: un GeoTIFF in qualunque sistema di riferimento, con quote in metri o piedi su EGM2008, EGM96 o
+  sull'ellissoide.
 
 Il plugin porta il riferimento a quote ellissoidiche per l'elaborazione e i prodotti di nuovo su EGM2008.
 
 ### 5. Elaborazione { #process }
 
 L'elaborazione gira in background, con la sua barra di avanzamento, e si può fermare. Un'elaborazione fermata
-riprende dal passo che aveva raggiunto (`ppg plugin corona run ... --resume RUN`).
+o fallita resta nell'elenco dei prodotti come non finita: selezionala e fai clic su *Riprendi* per andare avanti dal
+passo che aveva raggiunto (`ppg plugin corona run PROGETTO.ppg --resume RUN`).
 
 1. Le scansioni sono copiate, quella indietro girata di 180 gradi, e ridotte a 1/16 per i primi passi.
 2. Le camere panoramiche (il modello *optical bar* di ASP) sono costruite dagli angoli. I valori di base sono quelli
@@ -89,18 +93,17 @@ riprende dal passo che aveva raggiunto (`ppg plugin corona run ... --resume RUN`
 4. La focale e il moto del film sono ricavati, con le quote tenute al riferimento.
 5. Il riquadro a piena risoluzione, in due passaggi: a 4 m con un margine di 2 km, poi le camere allineate su di
    esso, e il passaggio finale a 2 m.
-6. I prodotti, e la verifica sulle metà (sotto).
+6. La correzione della deformazione del film (sotto), la verifica sulle metà e i prodotti.
 
 L'opzione *Correggi la deformazione del film* aggiunge camere CSM linescan e `jitter_solve` di ASP con punti di
-controllo ricavati dal DEM di riferimento. È attiva di base e richiede circa 12 minuti in più su un riquadro di 8 km.
-I suoi DEM sono tenuti solo se nel riquadro si accordano col riferimento meglio di quelli del modello panoramico;
-altrimenti entrambe le cifre vanno nella nota. Sulla coppia di prova ha portato l'NMAD nel riquadro da 2,6 a 2,2 m e,
-sulla metà del riquadro esclusa dal controllo, da 3,0-3,4 a 2,3-2,9 m, con scarti medi di 0,2-0,6 m invece di 1-5 m
-(verificate due metà su quattro). La verifica sulle metà nella nota è quella del modello panoramico prima della
-correzione.
+controllo ricavati dal DEM di riferimento. È attiva di base; con la sua verifica richiede circa 35 minuti in più su un
+riquadro di 8 km. I DEM e l'ortofoto corretti sono consegnati solo se migliorano le metà del riquadro tenute fuori dal
+controllo ([Accuratezza](#accuracy)); altrimenti si consegna il modello panoramico ed entrambe le cifre vanno nella
+nota. Sulla coppia di prova non le ha migliorate, ed è stato consegnato il modello panoramico. Senza l'opzione
+(`--no-distortion`) un riquadro di 8 km richiede circa 15 minuti.
 
 Ogni strumento scrive un log nella cartella `logs` dell'elaborazione, che comincia col suo comando. I file di lavoro
-occupano circa 10 GB per un riquadro di 8 km.
+occupano circa 11 GB per un riquadro di 8 km.
 
 ### 6. Prodotti { #products }
 
@@ -123,18 +126,24 @@ una volta fatti i prodotti; i prodotti e i log restano.
 Per ogni elaborazione si misurano due cifre, sul terreno stabile (pendenza sotto i 5 gradi):
 
 * l'**NMAD nel riquadro**: la dispersione della differenza dal riferimento, dopo l'allineamento sul riquadro stesso;
-* la **verifica sulle metà**: il DEM allineato su una metà del riquadro e misurato sull'altra, in quattro modi (da
-  ovest a est, da est a ovest, da sud a nord, da nord a sud). Si danno il peggiore NMAD e il peggiore scarto medio.
+* la **verifica sulle metà**, per il modello consegnato: il riferimento di una metà del riquadro è tolto, il riquadro
+  è allineato (e la deformazione del film corretta) con l'altra metà, e il DEM è misurato sulla metà tolta. Si fa in
+  quattro modi (da ovest a est, da est a ovest, da sud a nord, da nord a sud); si danno il peggiore NMAD e il
+  peggiore scarto medio.
+
+La verifica rifà senza la metà misurata l'allineamento del riquadro, i punti di controllo e `jitter_solve`. Non rifà
+l'orientamento dell'intera striscia a 1/16 (allineamento, focale e moto del film), che ha usato il riferimento di
+tutta la striscia, con entrambe le metà. Su terreno davvero mai visto le cifre possono essere un po' peggiori.
 
 Sulla coppia di prova (KH-4B, un riquadro di 8,5 x 9 km su terreno dolcemente ondulato):
 
 | | Scarto medio | NMAD |
 |---|---|---|
 | prima dell'allineamento | circa 50 m | circa 11 m |
-| dopo l'allineamento, nel riquadro | 0,2 m | 2,7 m |
-| sulle metà non usate per l'allineamento | fino a circa 5 m | 3,0-3,6 m |
-| con la deformazione del film corretta, nel riquadro | 0,1 m | 2,2 m |
-| con la correzione, sulle metà escluse dal controllo (2 su 4) | 0,2-0,6 m | 2,3-2,9 m |
+| modello panoramico (consegnato), nel riquadro | 0,2 m | 2,6 m |
+| modello panoramico, sulle metà tenute fuori | fino a 5,3 m | 3,1-3,5 m |
+| deformazione del film corretta, sulle metà tenute fuori | fino a 4,7 m | 2,9-5,7 m |
+| deformazione del film corretta, nel riquadro su cui è adattata | 0,1 m | 2,2 m |
 | lontano dal riquadro (oltre pochi km) | | 15 m e più |
 
 Le cifre valgono solo vicino al riquadro. Le differenze da un DEM moderno comprendono gli errori del riferimento
