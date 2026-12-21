@@ -2991,7 +2991,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             log.warning("%s: %s", prefix, exc)
             self._grid_missing(missing, prefix)
             return
-        self._error(f"{prefix}: {exc}", traceback.format_exc(), logged=False)
+        self._error(f"{tr(prefix)}: {exc}", traceback.format_exc(), logged=False)  # the step in the window's language
 
     def _grid_missing(self, exc, label: str, retry=None) -> None:
         """A step that needs a grid of a geoid PROJ does not have (:class:`..gnss.heights.GridMissing`, ``label`` the
@@ -10093,7 +10093,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         ch = self.chunk
         catalog = rastercalc.rasters(ch)
         if not catalog:
-            self._warn("Il chunk non ha ancora raster: costruisci il DEM o l'ortofoto.")
+            self._warn(tr("Il chunk non ha ancora raster: costruisci il DEM o l'ortofoto."))
             return
         v = RasterCalculatorDialog.ask(catalog, self, formula, name)
         if not v:

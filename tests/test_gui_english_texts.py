@@ -116,3 +116,19 @@ def test_the_published_box_is_a_short_sentence(english):
                                         "paradata": "/a/b/Scavo.obj.prov.jsonld"}}, "Saggio",
                            {"modello": "Scavo"})
     assert "Modello 3D" in text and "Scavo.obj" in text and "/a/b" not in text
+
+
+def test_a_failure_is_reported_in_the_language_of_the_interface(english):
+    from types import SimpleNamespace
+
+    from pyarchinit_photogrammetry.gui.main_window import MainWindow
+
+    said = []
+    fake = SimpleNamespace(_error=lambda summary, details="", logged=True: said.append(summary))
+    MainWindow._exc(fake, "Creazione del sito non riuscita", RuntimeError("boom"))
+    MainWindow._exc(fake, "Pubblicazione UT non riuscita", RuntimeError("boom"))
+    MainWindow._exc(fake, "Identificazione delle unità non riuscita", RuntimeError("boom"))
+    MainWindow._exc(fake, "Esportazione dei disegni 3D non riuscita", RuntimeError("boom"))
+    MainWindow._exc(fake, "Importazione dei disegni 3D non riuscita", RuntimeError("boom"))
+    assert said[0] == "Creating the site failed: boom"
+    assert all("non riuscita" not in s and s.endswith(": boom") for s in said), said
