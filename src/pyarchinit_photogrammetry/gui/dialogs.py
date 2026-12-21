@@ -1512,9 +1512,9 @@ class UsFormDialog(QDialog):
                 edit = QPlainTextEdit(val) if multi else QLineEdit(val)
                 if multi:
                     edit.setMaximumHeight(90)
-                form.addRow(label.rstrip("*"), edit)
+                form.addRow(tr(label.rstrip("*")), edit)
                 self.fields[name] = edit
-            self.tabs.addTab(w, page)
+            self.tabs.addTab(w, tr(page))
         if "rapporti" in self.cols:
             self.tabs.addTab(self.rel_page, tr("Rapporti"))
         try:

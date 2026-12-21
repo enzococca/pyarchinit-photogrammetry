@@ -4537,7 +4537,11 @@
   "Stati del restauro": "States of the restoration",
   "Aree": "Areas",
   "Il titolo della legenda dei disegni; vuoto: nessun titolo": "The title of the legend of the drawings; empty: no title",
-  "La vista non ha disegni accesi.": "The view has no drawings turned on."
+  "La vista non ha disegni accesi.": "The view has no drawings turned on.",
+  "Interpretazione": "Interpretation",
+  "Osservazioni": "Remarks",
+  "Elementi datanti": "Dating elements",
+  "Criteri di distinzione": "Distinguishing criteria"
  },
  "formats": {
   "Con l'esagerazione verticale x{0} la vista non è in scala: togli l'esagerazione, guarda dall'alto, o stampa la tavola non in scala.": "With the vertical exaggeration x{0} the view is not to scale: take the exaggeration off, look from above, or print the plate not to scale.",
