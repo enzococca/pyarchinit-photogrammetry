@@ -14420,12 +14420,13 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 self._plan_said.add(name)
                 self.log_pane.warning(said(tr("il layer {0} è disegnato dal programma dai suoi dati e si modifica nel "
                                               "programma: le modifiche fatte lì non sono riprese, il layer torna "
-                                              "com'era", name)))
+                                              "com'era", translate(name))))
             return True
 
         def title(name, text):
             text = str(text or "").strip()
-            return tr("elemento «{0}» del layer {1}", text, name) if text else tr("elemento del layer {0}", name)
+            shown = translate(name)  # the name stays the key; the user reads it in the language of the interface
+            return tr("elemento «{0}» del layer {1}", text, shown) if text else tr("elemento del layer {0}", shown)
 
         for table, kind in _PLAN_KINDS.items():
             ch = changes.get(table)

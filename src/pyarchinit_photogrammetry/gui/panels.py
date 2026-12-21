@@ -2840,7 +2840,7 @@ class LayersPane(QWidget):
                 child = top.child(idx) if 0 <= idx < min(top.childCount(), self.MAX_LISTED) else None
                 self.tree.setCurrentItem(child or top)
                 break
-        rows = [("layer", layer)] + [(k, v) for k, v in attrs.items() if not str(k).startswith("_")]
+        rows = [("layer", translate(layer))] + [(k, v) for k, v in attrs.items() if not str(k).startswith("_")]
         self._filling = True
         self.attrs.setRowCount(len(rows))
         for r, (k, v) in enumerate(rows):

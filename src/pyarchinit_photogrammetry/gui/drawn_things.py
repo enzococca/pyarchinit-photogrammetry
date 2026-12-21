@@ -45,10 +45,9 @@ STATES = {"original": ("Originale", "Original"), "restored": ("Restaurato", "Res
           "hypothesis": ("Ipotesi", "Hypothesis")}
 TO_DO = ("Reintegrazione da eseguire", "Reintegration to be done")
 CLASS_KEYS = ("tipo", "classe", "class", "codice", "code", "kind", "stato", "status", "side", "tin")  # never a person
-# layers without a name in the catalogue of the interface: those of the program and of the plugins that write them in Italian
-NAMES = {"Marker": "Markers", "Degrado": "Decay", "Lesioni": "Cracks", "Interventi": "Treatments", "Perso": "Lost",
-         "Proposte": "Proposals", "Tracce dei prospetti": "Traces of the elevations", "Disegni da QGIS": "Drawings from QGIS",
-         "Muri proposti": "Proposed walls"}
+# layers whose English name in a legend is not the one of the interface: the other layers of the program and of the
+# plugins that write them in Italian have theirs in the catalogue (translations/en.json)
+NAMES = {"Marker": "Markers"}
 FAINT = {Qt.BrushStyle.Dense1Pattern: 0.94, Qt.BrushStyle.Dense2Pattern: 0.88, Qt.BrushStyle.Dense3Pattern: 0.63,
          Qt.BrushStyle.Dense4Pattern: 0.5, Qt.BrushStyle.Dense5Pattern: 0.37, Qt.BrushStyle.Dense6Pattern: 0.12,
          Qt.BrushStyle.Dense7Pattern: 0.06}  # the part of the paper that the dots of a brush cover
