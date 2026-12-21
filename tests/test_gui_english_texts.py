@@ -93,3 +93,26 @@ def test_the_us_form_labels_in_english(qapp, english, tmp_path):
     pages = [d.tabs.tabText(i) for i in range(d.tabs.count())]
     assert "Description" in pages and "Descrizione" not in pages
     d.close()
+
+
+PUBLISHED = {
+    "ortofoto": {"id_media": 12, "id_documentazione": 4, "footprint_gid": 7,
+                 "paradata": "/Volumes/Disk/progetti/sito/media/Pianta_2026.tif.prov.jsonld"},
+    "dem": {"id_media": 13, "id_documentazione": 5, "footprint_gid": "skipped: mod_spatialite not found in /opt/x",
+            "paradata": "/Volumes/Disk/progetti/sito/media/Pianta_2026_DEM.tif.prov.jsonld"},
+}
+
+
+def test_the_published_box_is_a_short_sentence(english):
+    from pyarchinit_photogrammetry.gui.main_window import publish_summary
+
+    text = publish_summary(PUBLISHED, "Saggio", {"ortofoto": "Pianta 2026", "dem": "Pianta 2026 DEM"})
+    assert "{" not in text and "/" not in text and "Volumes" not in text and "id_media" not in text
+    assert "Saggio" in text and "Pianta_2026.tif" in text and "Pianta_2026_DEM.tif" in text
+    assert "Orthophoto" in text and "DEM" in text and "2 products" in text
+    assert "12" in text and "footprint" in text.lower()
+    i18n.set_current("it")
+    text = publish_summary({"modello": {"id_media": 3, "id_documentazione": 2, "path": "/a/b/Scavo.obj",
+                                        "paradata": "/a/b/Scavo.obj.prov.jsonld"}}, "Saggio",
+                           {"modello": "Scavo"})
+    assert "Modello 3D" in text and "Scavo.obj" in text and "/a/b" not in text

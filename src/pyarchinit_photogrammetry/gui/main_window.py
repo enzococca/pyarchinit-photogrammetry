@@ -545,6 +545,27 @@ def chunk_alignment_lines(report: dict, reference: str, metric: bool) -> list[st
     return lines
 
 
+def publish_summary(out: dict, sito: str, names: dict) -> str:
+    """What *PyArchInit > Pubblica* put in the database, in a few lines in the language of the interface: per
+    product its document, the file copied (its name, never the folders), the ids of the records and the paradata
+    beside it. ``out``: the results of ``publish_orthomosaic`` / ``publish_dem`` / ``publish_model`` by product
+    (``ortofoto``, ``dem``, ``modello``); ``names``: the name of each document."""
+    kinds = {"ortofoto": tr("Ortofoto"), "dem": tr("DEM"), "modello": tr("Modello 3D")}
+    lines = []
+    for key, res in out.items():
+        paradata = Path(str(res.get("paradata") or "")).name
+        file = Path(str(res["path"])).name if res.get("path") else paradata.removesuffix(".prov.jsonld")
+        lines.append(tr("{0} «{1}»: file {2} (media {3}, documentazione {4})", kinds.get(key, key),
+                        names.get(key, ""), file, res.get("id_media"), res.get("id_documentazione")))
+        if isinstance(res.get("footprint_gid"), str):  # SpatiaLite missing: media and documentation written
+            lines.append("  " + tr("contorno non disegnato in pyarchinit_documentazione (SpatiaLite assente)"))
+        if paradata:
+            lines.append("  " + tr("paradati: {0}", paradata))
+    head = (tr("{0} prodotti pubblicati in PyArchInit, sito «{1}»:", len(out), sito) if len(out) > 1
+            else tr("Pubblicato in PyArchInit, sito «{0}»:", sito))
+    return "\n".join([head] + lines)
+
+
 def licences_url() -> str:
     """Where the texts of the licences are: the folder ``licenses/`` of the packaged application (GPL 3 and 2, the
     third-party notices), else the licence of the source on GitHub."""
@@ -19313,9 +19334,11 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
                 out["modello"] = self.pa.publish_model(self.chunk, v["sito"], v["nome_doc"] + tr(" modello"), **kw)
             return out
 
+        names = {"ortofoto": v["nome_doc"], "dem": v["nome_doc"] + " DEM", "modello": v["nome_doc"] + tr(" modello")}
+
         def done(out):
             self.pa_pane.refresh()
-            self._info("PyArchInit", tr("Pubblicato:\n") + json.dumps(out, indent=1, default=str))
+            self._info("PyArchInit", publish_summary(out, v["sito"], names))
 
         self.run_task("Pubblicazione in PyArchInit", job, done, refresh=False, save=False)
 
