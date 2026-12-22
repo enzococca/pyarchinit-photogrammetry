@@ -217,6 +217,9 @@ of the reveals (the wall's thickness, measured or given); the **splay** of each 
 of the outer face, positive when the opening widens towards the inner face (an embrasure); left and right are as seen
 from outside; the area of the void on the outer face.
 
+With the [Masonry](masonry.md#net-area) plugin the openings are subtracted from the area of the wall's faces (*Net
+area...*).
+
 *Edit parameters...* changes the sill, the lintel (not with an arched top: that comes from the arch), the width at the
 outer face (both reveals moved by half the difference, their splay kept) and the wall thickness: what was measured stays
 as it is, only the solid changes.

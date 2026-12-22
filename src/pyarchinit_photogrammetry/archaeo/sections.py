@@ -54,16 +54,20 @@ class Section:
         return np.column_stack([xy, poly[:, 1]])
 
     # ----------------------------------------------------------- drawing
-    def to_dxf(self, path: str | Path, world: bool = False, grid: float | bool | None = True) -> Path:
+    def to_dxf(self, path: str | Path, world: bool = False, grid: float | bool | None = True,
+               mark: str | None = None) -> Path:
         """DXF in metres. ``world=False``: section coordinates (x = distance, y = elevation)
         with an elevation grid (``grid``: spacing in metres, True for a round spacing that
         suits the height of the section, None for no grid); ``world=True``: true 3D
-        polylines placed in the CRS. The profile has a 0.5 mm line weight, the grid 0.13 mm."""
+        polylines placed in the CRS. The profile has a 0.5 mm line weight, the grid 0.13 mm.
+        ``mark``: a text kept in the custom properties of the drawing (:data:`SERIES_TAG`), which a CAD ignores."""
         import ezdxf
 
         doc = ezdxf.new("R2010", setup=True)
         doc.units = ezdxf.units.M
         doc.header["$LWDISPLAY"] = 1  # show line weights
+        if mark:
+            doc.header.custom_vars.append(SERIES_TAG, mark)
         msp = doc.modelspace()
         for name, color, weight in (("SEZ_PROFILO", 7, 50), ("SEZ_PUNTI", 8, 18), ("SEZ_GRIGLIA", 9, 13),
                                     ("SEZ_TESTI", 1, 18)):
@@ -124,17 +128,35 @@ class Section:
         return path
 
 
+def _end_nodes(segments: np.ndarray, tol: float) -> np.ndarray:
+    """The number of the node of each end of the segments ``(N, 2)``: ends within ``tol`` of each other are one node.
+    By distance, not by rounding to a grid: two ends a nanometre apart on the two sides of a cell are the same."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    points, index = np.unique(segments.reshape(-1, 2), axis=0, return_inverse=True)
+    pairs = cKDTree(points - points.mean(axis=0)).query_pairs(tol, output_type="ndarray")
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(points), len(points)))
+    return connected_components(graph, directed=False)[1][index.ravel()].reshape(-1, 2)
+
+
 def _join_segments(segments: np.ndarray, tol: float) -> list[np.ndarray]:
-    """Chain 2D segments ``(N,2,2)`` into polylines."""
+    """Chain 2D segments ``(N,2,2)`` into polylines, joining the ends within ``tol``. A segment shorter than that is
+    a point of the line (left out: the walk could pass it by and leave it as a piece of its own)."""
     if len(segments) == 0:
         return []
     from collections import defaultdict
 
-    q = np.round(segments / tol).astype(np.int64)
+    q = _end_nodes(segments, tol)
+    long = q[:, 0] != q[:, 1]
+    if long.any():
+        segments, q = segments[long], q[long]
+    q = q.tolist()
     ends = defaultdict(list)
     for i, (a, b) in enumerate(q):
-        ends[tuple(a)].append((i, 0))
-        ends[tuple(b)].append((i, 1))
+        ends[a].append((i, 0))
+        ends[b].append((i, 1))
     used = np.zeros(len(segments), bool)
     lines = []
     for start in range(len(segments)):
@@ -143,7 +165,7 @@ def _join_segments(segments: np.ndarray, tol: float) -> list[np.ndarray]:
         used[start] = True
         chain = [segments[start, 0], segments[start, 1]]
         for direction in (1, 0):  # grow forward then backward
-            key = tuple(q[start, direction])
+            key = q[start][direction]
             while True:
                 nxt = next(((i, e) for i, e in ends[key] if not used[i]), None)
                 if nxt is None:
@@ -155,7 +177,7 @@ def _join_segments(segments: np.ndarray, tol: float) -> list[np.ndarray]:
                     chain.append(other)
                 else:
                     chain.insert(0, other)
-                key = tuple(q[i, 1 - e])
+                key = q[i][1 - e]
         lines.append(np.asarray(chain))
     return lines
 
@@ -168,23 +190,27 @@ def _world_mesh(chunk):
     return mesh
 
 
-def _segments_of_classes(chunk, segs: np.ndarray, classes, normal, origin) -> np.ndarray:
-    """The segments of a mesh cut (``(n, 2, 3)``, world) that lie on dense points of ``classes``:
-    each segment takes the class of the nearest point of the cloud (noise ignored) among
-    those near the cutting plane, so the parts the mesh interpolates (the sides of a bush
-    in a 2.5D model) go with the object they come from."""
-    from scipy.spatial import cKDTree
-
+def _class_points(chunk) -> tuple[np.ndarray, np.ndarray]:
+    """The dense points in world coordinates and their classes, noise left out."""
     from ..core.pointcloud import NOISE_CLASSES
 
     pc = chunk.point_cloud
     if pc is None:
         raise RuntimeError("the classes come from the dense cloud: build it first")
+    keep = pc.class_mask(exclude=NOISE_CLASSES)
+    return chunk.to_world(pc.xyz[keep]), pc.classification[keep]
+
+
+def _segments_of_classes(chunk, segs: np.ndarray, classes, normal, origin, points=None) -> np.ndarray:
+    """The segments of a mesh cut (``(n, 2, 3)``, world) that lie on dense points of ``classes``:
+    each segment takes the class of the nearest point of the cloud (noise ignored) among
+    those near the cutting plane, so the parts the mesh interpolates (the sides of a bush
+    in a 2.5D model) go with the object they come from. ``points``: :func:`_class_points` already read."""
+    from scipy.spatial import cKDTree
+
+    xyz, codes = _class_points(chunk) if points is None else points
     seg_len = np.linalg.norm(segs[:, 1] - segs[:, 0], axis=1)
     slab = 20.0 * float(np.median(seg_len))  # mesh edges on either side of the plane: the ground below too
-    keep_pts = pc.class_mask(exclude=NOISE_CLASSES)
-    xyz = chunk.to_world(pc.xyz[keep_pts])
-    codes = pc.classification[keep_pts]
     near = np.abs((xyz - np.asarray(origin, float)) @ np.asarray(normal, float)) <= slab
     wanted = np.isin(codes, np.asarray([int(c) for c in classes]))
     if not (near & wanted).any():
@@ -274,12 +300,16 @@ def sections_along(chunk, baseline, interval: float, half_width: float, source: 
 def plan_slice(chunk, elevation: float, label: str | None = None, classes=None) -> Section:
     """Horizontal slice of the model at ``elevation`` (e.g. the plan of a wall at a given level);
     ``classes``: only the parts next to dense points of these classes (see :func:`section`)."""
+    return _slice(chunk, _world_mesh(chunk), elevation, label, classes)
+
+
+def _slice(chunk, mesh, elevation: float, label: str | None = None, classes=None, points=None) -> Section:
+    """:func:`plan_slice` on a world ``mesh`` (and :func:`_class_points`) already read."""
     import trimesh
 
-    mesh = _world_mesh(chunk)
     segs = trimesh.intersections.mesh_plane(mesh, [0, 0, 1.0], [0, 0, float(elevation)])
     if len(segs) and classes is not None:
-        segs = _segments_of_classes(chunk, segs, classes, [0, 0, 1.0], [0, 0, float(elevation)])
+        segs = _segments_of_classes(chunk, segs, classes, [0, 0, 1.0], [0, 0, float(elevation)], points)
     sec = Section(np.array([0, 0, elevation], float), np.array([1, 0, elevation], float),
                   label=label or f"Pianta a quota {elevation:.3f}", kind="plan")
     if len(segs):
@@ -287,3 +317,126 @@ def plan_slice(chunk, elevation: float, label: str | None = None, classes=None) 
         scale = max(np.ptp(seg2d[..., 0]), 1e-3)
         sec.polylines = _join_segments(seg2d, tol=scale * 1e-7)
     return sec
+
+
+MIN_SLICE_STEP = 0.001  # metres
+MAX_SLICES = 2000
+
+
+def slice_heights(start: float, end: float, step: float) -> list[float]:
+    """The heights from ``start`` to ``end`` every ``step`` metres: ``end`` too when it falls on a step, never past it;
+    downwards when ``end`` is the lower one."""
+    start, end, step = float(start), float(end), float(step)
+    if not np.isfinite([start, end, step]).all():
+        raise ValueError("the heights and the step must be numbers")
+    if step < MIN_SLICE_STEP:
+        raise ValueError(f"the step between two heights must be at least {MIN_SLICE_STEP} m")
+    count = int(np.floor(abs(end - start) / step + 1e-6)) + 1
+    if count > MAX_SLICES:
+        raise ValueError(f"{count} heights are too many (at most {MAX_SLICES}): use a larger step")
+    way = 1.0 if end >= start else -1.0
+    return [round(start + way * i * step, 6) + 0.0 for i in range(count)]  # + 0.0: never a minus zero
+
+
+def plan_slice_path(folder: str | Path, elevation: float) -> Path:
+    """The DXF of the slice at ``elevation`` in ``folder``: :func:`height_text` in its name."""
+    return Path(folder) / f"pianta_{height_text(elevation)}.dxf"
+
+
+def height_text(elevation: float) -> str:
+    """A height with millimetres (``102.500``), with more decimals when it has them (``0.0035``): two heights of a
+    series never have the same text."""
+    z = round(float(elevation), 6) + 0.0
+    whole, decimals = f"{z:.6f}".split(".")
+    return f"{whole}.{decimals[:3]}{decimals[3:].rstrip('0')}"
+
+
+def export_plan_slices(chunk, folder: str | Path, start: float, end: float, step: float, classes=None,
+                       progress=None, overwrite: bool = False) -> dict:
+    """Horizontal slices of the model in series: at each of :func:`slice_heights` the line of the cut as 3D polylines
+    in the chunk's CRS, one DXF per height (``pianta_<height>.dxf``) in ``folder``. ``classes``: see
+    :func:`plan_slice`. Returns ``{"files": [(height, path)], "empty": [height], "removed": [path]}``: ``empty`` the
+    heights where there was nothing to cut, for which no file is written.
+
+    Each file carries the mark of the chunk (:func:`series_mark`). Files of these heights already in ``folder`` with
+    this mark are refused (``FileExistsError``) unless ``overwrite``: then they are replaced, and those of the heights
+    that cut nothing any more are ``removed``, so that a drawing of an earlier model is never taken for a result. A file
+    of such a name without this mark (another chunk's, made by hand, unreadable) is always refused, by its name, before
+    anything is written. No other file is touched."""
+    from ..core.progress import as_progress
+
+    progress = as_progress(progress)
+    heights = slice_heights(start, end, step)
+    there, foreign = existing_slices(chunk, folder, heights)
+    if foreign:
+        raise ForeignFiles(folder, foreign)
+    if there and not overwrite:
+        raise FileExistsError(f"already in {folder}: {', '.join(p.name for p in there)}")
+    progress(0.0, "Reading the model")
+    mesh = _world_mesh(chunk)
+    points = None if classes is None else _class_points(chunk)
+    folder = Path(folder)
+    files, empty, removed = [], [], []
+    mark = series_mark(chunk)
+    for i, z in enumerate(heights):
+        progress(0.1 + 0.9 * i / len(heights), f"Slice at {z:.3f} m ({i + 1}/{len(heights)})")
+        sec = _slice(chunk, mesh, z, classes=classes, points=points)
+        if not sec.polylines:
+            empty.append(z)
+            path = plan_slice_path(folder, z)
+            if path.exists():
+                path.unlink()
+                removed.append(path)
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        files.append((z, sec.to_dxf(plan_slice_path(folder, z), world=True, mark=mark)))
+    progress(1.0, f"{len(files)} slices written")
+    return {"files": files, "empty": empty, "removed": removed}
+
+
+SERIES_TAG = "PPG_PLAN_SLICES"  # the custom property of a DXF written by export_plan_slices
+
+
+class ForeignFiles(FileExistsError):
+    """Files of the names a series needs that are not of the series of this chunk: ``paths``."""
+
+    def __init__(self, folder, paths):
+        self.paths = list(paths)
+        super().__init__(f"not slices in series of this chunk, never replaced: "
+                         f"{', '.join(p.name for p in self.paths)} in {folder}. Move them or choose another folder")
+
+
+def series_mark(chunk) -> str:
+    """What tells the slices in series of ``chunk`` from any other file: a digest of where its files are, its key and
+    its name (nothing of them can be read in it). A project moved elsewhere has another one: its old files are then not
+    recognised, and kept."""
+    import hashlib
+
+    text = "\0".join((str(Path(chunk.data_dir).resolve()), str(chunk.key), str(chunk.label)))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def _marked(path: Path, mark: str) -> bool:
+    """Whether ``path`` is a DXF that can be read and carries ``mark``."""
+    import ezdxf
+
+    try:
+        return path.is_file() and ezdxf.readfile(path).header.custom_vars.get(SERIES_TAG) == mark
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, it is not known to be ours
+        return False
+
+
+def existing_slices(chunk, folder: str | Path, heights) -> tuple[list[Path], list[Path]]:
+    """``(own, foreign)``: the files of the slices at ``heights`` that ``folder`` already holds, those of the series of
+    ``chunk`` (:func:`series_mark`) and all the others."""
+    own, foreign, mark = [], [], series_mark(chunk)
+    for path in (plan_slice_path(folder, z) for z in heights):
+        if path.exists() or path.is_symlink():
+            (own if _marked(path, mark) else foreign).append(path)
+    return own, foreign
+
+
+def other_slices(folder: str | Path, heights) -> int:
+    """How many plan slices of other heights ``folder`` holds (another series, or slices made one by one)."""
+    mine = {plan_slice_path(folder, z).name for z in heights}
+    return sum(1 for p in Path(folder).glob("pianta_*.dxf") if p.name not in mine)

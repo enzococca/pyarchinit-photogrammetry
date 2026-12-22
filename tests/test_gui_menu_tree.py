@@ -221,6 +221,7 @@ Nuvola e modello >
         Dimentica le correzioni a mano
     Colori dalle foto (scansioni)...
     Pianta a quota (slice orizzontale)...
+    Piante a quota in serie (DXF)...
     Opzioni delle sezioni...
 Archeologia >
     Proponi US e rapporti (Extended Matrix)...
@@ -630,8 +631,8 @@ def test_no_command_of_before_is_lost_or_doubled(window):
             wrong[name] = count
     assert not wrong
     added = set(_leaves(_tree(WORKFLOW) + _tree(TOOLS))) - {NOW.get(n, n) for n in _leaves(_tree(BEFORE))}
-    # a move, nothing new: Traccia sezione only was the title of a submenu, that could not start the tool
-    assert added == {"Traccia sezione"}
+    # Traccia sezione only was the title of a submenu, that could not start the tool; the others are new since
+    assert added == {"Traccia sezione", "Piante a quota in serie (DXF)..."}
 
 
 def test_the_formats_of_the_plugins_have_a_submenu_only_when_there_are_some(window):

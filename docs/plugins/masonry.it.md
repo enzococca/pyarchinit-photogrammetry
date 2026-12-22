@@ -281,6 +281,58 @@ non salva niente, e con `--accept` le pietre doppie vengono saltate allo stesso 
 valore; per `usm` ne vuole uno (`all` o i numeri delle proposte): un `--accept` da solo lì è un errore, così nessun
 rapporto viene accettato per sbaglio.
 
+## Superficie netta
+
+**Superficie netta...** (sezione *Superfici* del pannello; plugin successivo alla 0.3.1) dà, per i computi e il
+restauro, la **superficie lorda** di ogni faccia del muro, l'area di **ogni apertura** e quello che resta: la
+**superficie netta**, in metri quadrati, con le somme del muro quando ha più facce. La tabella si esporta con
+**Esporta CSV...**; lì l'area di un'apertura è negativa, così le righe di una faccia sommate danno la netta.
+
+**Superficie lorda.** Si misura sulla superficie di riferimento della faccia, **non su quella scabra delle pietre**: il
+piano verticale della faccia, lo sviluppo del cilindro, il muro srotolato lungo la traccia. Una faccia inclinata vale
+la sua proiezione su quel piano.
+
+- Con un'area disegnata con **Area del muro...**, la lorda è quel poligono; un suo buco conta come apertura. Disegnala
+  per misurare il muro com'era prima che cadesse la cima, o per lasciare fuori terreno, piante o un altro edificio.
+- Senza un'area disegnata, è ciò che il modello copre sulla faccia: a ogni passo lungo il muro, dal punto più basso al
+  più alto con il modello. **Dove manca la cima del muro, manca anche nella lorda.** I vuoti dentro il muro ne fanno
+  parte. Un tratto senza modello a nessuna altezza resta fuori, e la tabella dice quanto è largo. Vi entra tutto ciò
+  che sta nella fascia di profondità: il terreno al piede, una pianta, un muro dietro o davanti. Lo dice la riga della
+  faccia, nella tabella e nel CSV, con i metri quadrati che stanno a più di 30 cm dalla superficie della faccia. Per il
+  solo muro disegna l'area.
+
+**Aperture.** Vengono da due parti:
+
+- **Disegna apertura...** traccia sulla faccia il contorno di una porta, di una finestra o di un vano. Funziona con
+  questo plugin da solo; *Togli l'apertura disegnata*, nella tabella, ne toglie una.
+- le porte, le finestre e le altre aperture misurate da [Elementi architettonici](architecture.md) nello stesso chunk
+  si trovano da sole, con l'arco che le chiude. Un'apertura è di una faccia quando il suo contorno esterno o interno
+  sta sul muro misurato subito accanto a lei, quindi anche fra le lesene, oltre una risega o dove il muro è curvo. Una
+  che è chiaramente di un altro muro, lasciato entrare dalla fascia di profondità, a più di mezzo metro da ciò che ha
+  accanto, è elencata con la sua distanza e **non si sottrae**. La larghezza è quella del contorno più vicino, quindi una finestra
+  strombata è più larga sulla faccia interna. Si leggono dal progetto: quel plugin può anche non essere installato.
+  Con quel plugin da solo la superficie netta non c'è, perché non conosce facce di muro.
+
+Un'apertura in parte fuori dal muro conta solo per la parte dentro. Dove due si sovrappongono (anche la stessa finestra
+disegnata e misurata) la parte comune si sottrae **una volta sola**, con la prima. Le note della tabella dicono l'una
+e l'altra cosa. Una porta che arriva a terra, senza modello sotto, va disegnata o misurata per far parte della lorda.
+
+**Quando il chunk si sposta.** Le aperture e l'area disegnate restano con il loro posto sul muro: se il chunk viene
+spostato o orientato di nuovo, e il prospetto ricostruito, vengono rimesse lì. Quando non si può - è cambiata la scala,
+le foto sono state allineate di nuovo - l'apertura non si sottrae e la sua riga dice di ridisegnarla, e un'area
+disegnata è rifiutata finché non la ridisegni. Un'apertura disegnata su una faccia è sempre di quella faccia: se il
+chunk si è allontanato dal suo piano si sottrae lo stesso, con una nota. Un'area o un'apertura disegnata con una
+versione precedente non ha un posto suo: si usa com'è, e la tabella lo dice.
+
+**Le facce che si sovrappongono** (lo stesso lato costruito due volte, due tratti uno sopra l'altro) sono nominate con
+i metri quadrati che hanno in comune: le somme del muro non cambiano, li contano due volte.
+
+Le superfici si rifiutano quando il chunk **non ha una scala**, o quando la faccia è stata costruita prima che
+cambiasse la georeferenziazione del chunk. Le aperture dell'altro plugin fatte prima di quel cambio non si sottraggono,
+e la tabella le nomina. Si sottrae ogni apertura, anche piccola, e la superficie degli stipiti non si aggiunge: le regole diverse di
+un prezzario si applicano a mano alla tabella. Senza un'area disegnata, il bordo del muro è noto a circa un pixel della
+faccia. Le superfici si misurano di nuovo ogni volta e non restano nel progetto; ci restano solo le aperture disegnate.
+
 ## USM e rapporti
 
 Disegna le unità sulla faccia con *Disegna US* del programma (`unita_tipo` USM) e compila i campi. **Proponi
@@ -381,6 +433,8 @@ ppg plugin masonry shape PROGETTO Torre --axis [--heights Z1,Z2,Z3]
 ppg plugin masonry stones PROGETTO "Muro nord" [FACCIA] [--region "POLYGON((u v, ...))"] [--export CARTELLA]
 ppg plugin masonry classified PROGETTO "Muro nord" [FACCIA] [--file DISEGNO] [--plate tavola.png] [--accept [--replace]]
     [--joint-cover 0.5] [--min-stone 0.05] [--pair-isolation 1.5] [--with-units] [--param CHIAVE=VALORE ...]
+ppg plugin masonry area PROGETTO "Muro nord" [FACCIA] [--out superfici.csv] [--json]
+    [--opening "POLYGON((u v, ...))" [--name Finestra]] [--remove-opening NOME]
 ppg plugin masonry usm PROGETTO "Muro nord" [FACCIA] [--accept all|1,3] [--write --config config.cfg]
 ppg plugin masonry plate|export PROGETTO "Muro nord" [FACCIA] --out CARTELLA [--scale 20]
 ppg plugin masonry ifc PROGETTO "Muro nord" --out muro.ifc [--thickness 0.6]

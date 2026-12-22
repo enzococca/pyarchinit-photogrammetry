@@ -178,6 +178,7 @@ Classificazione della nuvola > Salva il classificatore... | save_classifier
 Classificazione della nuvola > Dimentica le correzioni a mano | clear_manual_labels
 Nuvola e modello > Colori dalle foto (scansioni)... | colour_scan | processing
 Nuvola e modello > Pianta a quota (slice orizzontale)... | plan_slice = self.a_slice | processing
+Nuvola e modello > Piante a quota in serie (DXF)... | plan_slices | processing
 Nuvola e modello > Opzioni delle sezioni... | section_options
 Archeologia > Proponi US e rapporti (Extended Matrix)... | propose_units = self.a_propose_units | processing
 Archeologia > Fasi dello scavo (volumi e rapporti)... | excavation_phases | processing

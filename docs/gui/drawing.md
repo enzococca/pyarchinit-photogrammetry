@@ -277,9 +277,23 @@ The menu of the button, *Section options*, chooses whether to cut the model or t
 keep (from the model, the stretches lying on points of those classes). **Plan slice** cuts the model horizontally
 into its own layer, with the same choice.
 
+**Plan slices in series (DXF)...** (*Tools > Cloud and model*) cuts the model at regular heights in one go, for
+towers and walls: the first height, the last one and the step between them, and a folder. Each height becomes a DXF
+of its own (`pianta_102.500.dxf`), with the line of the cut as 3D polylines in the coordinates of the chunk, so the
+files lie one above the other in a CAD. The last height is cut too when it falls on a step; it is never passed. At
+the end the program lists the heights that had **nothing to cut** (above or below the model): no file is written for
+them. If the folder already holds slices of these heights, the program asks before replacing them; those of the heights
+that cut nothing any more are removed, so that a drawing of an earlier model does not pass for a result. Only the
+slices of this chunk are replaced, known by a mark inside the DXF: when a file with one of these names is something else
+(another chunk's, drawn by hand, unreadable, or made before the project was moved or the chunk renamed) the program
+names it and writes nothing. The slices of other heights left in the folder are counted at the end. The series is an export: it
+draws nothing on the orthophoto and changes nothing in the project.
+
 ??? example "Command line and API"
     `ppg section scavo.ppg x1 y1 x2 y2 --out sezione.svg`; `archaeo.sections.section(chunk, p1, p2)`,
     `sections_along(chunk, baseline, interval, half_width)`, `plan_slice(chunk, elevation)`;
+    `ppg plan-slices scavo.ppg cartella --start 100 --end 106 --step 0.5 [--overwrite]`,
+    `sections.export_plan_slices(chunk, folder, 100, 106, 0.5)`;
     `pa.publish_section_trace`
 
 ## Measures
