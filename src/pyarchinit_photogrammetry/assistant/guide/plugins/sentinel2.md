@@ -15,7 +15,7 @@ of the survey and go into QGIS. It needs no account and no key.
 
 <small>Contains modified Copernicus Sentinel data 2024.</small>
 
-This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later.
+This page describes version 0.2.1 of the plugin, which needs pyarchinit-photogrammetry 1.3.3 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/sentinel2).
 

@@ -21,7 +21,7 @@ The plugin never judges for you. Terms come from the standards' glossaries and a
 urgency classes of EN 16096 are yours, the plugin only shows a *suggestion* with the rule that gives it; what the
 detectors find is a *proposal* until you accept it.
 
-This page describes version 0.5.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.8**; elevations along a wall traced on the plan need 2.0.0. The README and the code are in the [plugin
+This page describes version 0.6.1 of the plugin, which **requires pyarchinit-photogrammetry 1.7.8**; elevations along a wall traced on the plan need 2.0.0. The README and the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/conservation).
 
 ## In short
@@ -543,6 +543,12 @@ areas in a table and the pages for a report. (Any view of the program goes on pa
 
 A hypothesis has the colour of its epoch. A colour too close to another one on the plate is changed, and the log says so.
 The orthophoto under the drawing is the one of the later survey.
+
+**On a plate of the program.** With pyarchinit-photogrammetry 2.5.2 or later, on a plate of [Print view](../gui/print-view.md) the
+areas, the cracks and the treatments have the name of their term in the legend, not its code, and the restored and lost parts are
+among the states of the restoration. The tick *Show original and hypotheses on the elevation* in the pane (off at first) also shows in
+the view the original stones and the hypotheses, so that the plate has the four states. The stones are those that *Restoration
+elevation* proposes first. With a large mesh the first reading can take some seconds. With an older program the tick is not there.
 
 <figure markdown="span">
   ![A restoration elevation with the four states](../img/plugins/conservation/restoration-plate.jpg)

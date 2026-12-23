@@ -16,7 +16,7 @@ cranes and the drones of the excavation, and a thin object that spoils a mesh or
 are classed, the DEM and the model can be built without them, by unticking their classes
 ([DEM and model without the wires](#dem)).
 
-This page describes version 0.1.1 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later.
+This page describes version 0.1.2 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/powerlines).
 

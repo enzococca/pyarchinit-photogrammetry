@@ -11,7 +11,7 @@ campaign after campaign, and be opened in QGIS or in any GIS.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-gis-archive.jpg" src="https://ppg-video.pyarchinit.com/pl-gis-archive.mp4" width="100%"></video>
 
-This page describes version 0.1.1 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later.
+This page describes version 0.1.4 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/gis-archive).
 
@@ -112,7 +112,8 @@ the chunk in the project, which does not change when the chunk is renamed).
 * **Stones**: `gruppo` is the file of the image they were drawn on - `orthomosaic.tif` for the
   orthophoto. Stones drawn on the elevation of a wall are in the coordinates of the elevation (metres
   along the wall and height), not of the map: they are left out of the table, and the summary says how
-  many and on which image (`elevation.tif`).
+  many and on which image (`elevation.tif`). The same holds for units and spot heights kept with an elevation or a
+  section (program 1.10.0): since 0.1.3 the summary says how many were left out.
 * **Markers** are placed at their position estimated by the survey (or at their reference coordinates
   when they have no position); `errore_m` is the distance between the two, `controllo` is 1 for a
   control point (its reference used by the georeferencing), 0 for a check point, for a marker whose

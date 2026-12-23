@@ -15,7 +15,7 @@ e vanno in QGIS. Non servono account né chiavi.
 
 <small>Contains modified Copernicus Sentinel data 2024.</small>
 
-Questa pagina descrive la versione 0.1.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
+Questa pagina descrive la versione 0.2.1 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/sentinel2).
 

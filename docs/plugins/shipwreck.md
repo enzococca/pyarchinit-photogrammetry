@@ -9,7 +9,7 @@ fair a line away from the model.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-shipwreck.jpg" src="https://ppg-video.pyarchinit.com/pl-shipwreck.mp4" width="100%"></video>
 
-This page describes version 0.5.0 of the plugin, which needs pyarchinit-photogrammetry 1.7.1 or later (1.7.7 for the classified drawings and the water level of the chunk). The README and the
+This page describes version 0.7.0 of the plugin, which needs pyarchinit-photogrammetry 1.7.1 or later (1.7.7 for the classified drawings and the water level of the chunk). The README and the
 code are in the [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/shipwreck).
 
 <figure markdown="span">
@@ -356,7 +356,7 @@ proposes again what was accepted or rejected. The limits, plainly:
 - strays at the bow may take rank 1;
 - on a real wreck frames lying close together, or with planking between them, are read as one wide item, proposed as
   `ordinata ?` (or *other* when even shorter): correct the outline, or trace the frames by hand with *Add...*; splitting
-  merged frames is planned for version 0.4.0; flat patches of sediment may be proposed as a keelson;
+  merged frames is planned for a later version; flat patches of sediment may be proposed as a keelson;
 - the strakes are bands between the seams read, not the outlines of the planks: where seams are missing they are boxes
   over whatever lies there (sediment, longitudinal timbers); correct or trace them by hand.
 
@@ -452,9 +452,17 @@ Sizes at 5 mm, measured on a 12 m synthetic hull (1.9 million cells): proposals 
 about 20 s and 290 MB. A 20 m hull at 5 mm has about 16 million cells: count on several GB of memory for the proposals
 (about 3.5 GB) and the 3D timbers, an IFC of a few GB taking minutes, and about ten minutes for the relief of a
 photogrammetric model. For the 3D exports of a long hull build the relief at 1 cm (four times fewer cells); the
-decimation of the solids is planned for version 0.4.0.
+decimation of the solids is planned for a later version.
 
 Hypotheses end in `_ric`, lighter and half transparent, with their status in the Pset.
+
+### In the project IFC and on the web site
+
+With pyarchinit-photogrammetry 2.2.0 or later the timbers built in 3D and the keel also go into the one IFC of the project
+(*File > Export > Project IFC (IFC 4.3)*), with the same GlobalIds and properties as the IFC of the plugin (since 0.7.0). A chunk
+without a wreck adds nothing there.
+
+**Web site** (since 0.6.0, program 1.10.0 or later). When the program builds the web site of a survey (*File > Export > Web site*, `ppg web build`), each chunk with a catalogue adds the layer *Timbers of the wreck* on the plan (every timber outlined as drawn, coloured by kind, a tick per kind, name, kind, side, station, status and length on a click) and the tab *Timber catalogue* (a card per timber with its measures: x along the keel, y across, length, width, heights from the start of the keel line, also corrected for the water when it is on). The program moves the outlines into the site's frame (local by default: shifted, no system) and cleans every text; the measures are in the ship frame and tell nothing of the place, the heights never absolute (those of the site where the program's site hook tells its frame, `site_hook` 2, with the words in both languages). A ship frame set before the chunk's system changed gives the tab without the layer and the measures. Nothing with an older program.
 
 ### The plan of the wreck
 

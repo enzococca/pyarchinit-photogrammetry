@@ -16,7 +16,7 @@ Produce la tavola in scala, il DXF, le tabelle e l'IFC del muro.
 Le misure dicono come sta un muro. Non lo giudicano mai: uno strapiombo è un numero con la sua direzione, e un tipo è
 quello che le misure *suggeriscono*, con le regole che lo suggeriscono.
 
-Questa pagina descrive la versione 0.2.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.0** (i disegni
+Questa pagina descrive la versione 0.3.1 del plugin, che **richiede pyarchinit-photogrammetry 1.7.0** (i disegni
 tenuti con i prospetti); corsi e giunti da un disegno classificato vogliono la 1.7.7, le facce lungo un muro tracciato
 in pianta la 2.0.0. Il README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/masonry).

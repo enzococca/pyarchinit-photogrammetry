@@ -17,7 +17,7 @@ the coverage obtained.
     buildings, cranes), the weather or the rules of your country. Checking that the flight is allowed and safe, and
     asking for the permits, is the pilot's job. Look at the route on the map and in the flight app before taking off.
 
-This page describes version 0.1.2 of the plugin, which **requires pyarchinit-photogrammetry 1.7.4**. The planner -
+This page describes version 0.2.1 of the plugin, which **requires pyarchinit-photogrammetry 1.7.4**. The planner -
 serpentine grids, rings, routes given point by point, legs that fit a battery, the camera profiles - is ported from the
 author's Photo3D planner. The README and the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/flightplan).

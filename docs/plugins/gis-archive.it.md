@@ -11,7 +11,7 @@ in QGIS o in qualsiasi GIS.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-gis-archive.jpg" src="https://ppg-video.pyarchinit.com/pl-gis-archive.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.1.1 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
+Questa pagina descrive la versione 0.1.4 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/gis-archive).
 
@@ -113,7 +113,8 @@ progetto, che non cambia quando il chunk viene rinominato).
 * **Pietre**: `gruppo` è il file dell'immagine su cui sono state disegnate - `orthomosaic.tif` per
   l'ortofoto. Le pietre disegnate sul prospetto di un muro stanno nelle coordinate del prospetto (metri
   lungo il muro e quota), non della carta: restano fuori dalla tabella, e il riepilogo dice quante e su
-  quale immagine (`elevation.tif`).
+  quale immagine (`elevation.tif`). Lo stesso vale per le unità e le quote tenute con un prospetto o una sezione
+  (programma 1.10.0): dalla 0.1.3 il riepilogo dice quante sono rimaste fuori.
 * **I marker** vengono messi nella posizione stimata dal rilievo (o nelle coordinate di riferimento
   quando non hanno una posizione); `errore_m` è la distanza fra le due, `controllo` vale 1 per un punto
   di appoggio (il suo riferimento è usato dalla georeferenziazione), 0 per un punto di verifica, per un

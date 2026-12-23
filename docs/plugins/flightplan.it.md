@@ -16,7 +16,7 @@ HTML. **Dopo il volo** confronta il piano con le foto scattate e la copertura ot
     gru), il meteo né le regole del tuo paese. Controllare che il volo sia consentito e sicuro, e chiedere i permessi,
     spetta al pilota. Guarda la rotta sulla mappa e nell'app di volo prima di decollare.
 
-Questa pagina descrive la versione 0.1.2 del plugin, che **richiede pyarchinit-photogrammetry 1.7.4**. Il pianificatore -
+Questa pagina descrive la versione 0.2.1 del plugin, che **richiede pyarchinit-photogrammetry 1.7.4**. Il pianificatore -
 griglie a serpentina, anelli, percorsi punto per punto, tratte che stanno in una batteria, i profili delle camere -
 viene dal pianificatore di Photo3D dello stesso autore. Il README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/flightplan).

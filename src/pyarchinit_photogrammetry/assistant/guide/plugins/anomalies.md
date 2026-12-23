@@ -15,7 +15,7 @@ field boundary as an edge. Two sources that see the same thing in the same place
 harder to fool. The map does not replace reading each source. It points to where reading them together is most
 worth it, and it tells how well this held where boreholes were drilled.
 
-This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 2.2.0 or later (the
+This page describes version 0.1.2 of the plugin, which needs pyarchinit-photogrammetry 2.2.0 or later (the
 register of the layers). Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/anomalies).
 

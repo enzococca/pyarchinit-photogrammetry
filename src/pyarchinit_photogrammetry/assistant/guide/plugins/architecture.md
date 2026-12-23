@@ -10,7 +10,7 @@ model and always says **how far the model is from the solid**, so that nobody ta
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-architecture.jpg" src="https://ppg-video.pyarchinit.com/pl-architecture.mp4" width="100%"></video>
 
-This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later. The README and
+This page describes version 0.3.2 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later. The README and
 the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/architecture).
 

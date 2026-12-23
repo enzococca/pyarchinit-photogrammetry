@@ -14,7 +14,7 @@ com'era.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-mesh-tools.jpg" src="https://ppg-video.pyarchinit.com/pl-mesh-tools.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.1.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
+Questa pagina descrive la versione 0.1.2 del plugin, che richiede pyarchinit-photogrammetry 1.3.3 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/mesh-tools).
 
@@ -117,9 +117,8 @@ fette)...*), la texture (*Flusso di lavoro > Costruisci texture...*) e i volumi 
   piccolo, nessun difetto - il modello resta com'è, non si aggiunge nessuna versione e un messaggio
   dice perché.
 * **Versioni e nomi.** La nuova versione prende il nome da ciò che ha fatto MeshLab, per esempio
-  *MeshLab: decimazione a 100.000 facce (texture conservata)*, oppure quello che le dai. Come i nomi che
-  il programma dà alle proprie versioni, restano in italiano nel progetto qualunque sia la lingua
-  dell'interfaccia. Il progetto viene salvato con la nuova versione, come fa il programma dopo le sue
+  *MeshLab: decimazione a 100.000 facce (texture conservata)*, oppure quello che le dai. Dalla 0.1.2 il nome è
+  nella lingua che l'interfaccia aveva quando la versione è stata fatta; le versioni fatte prima tengono il loro. Il progetto viene salvato con la nuova versione, come fa il programma dopo le sue
   elaborazioni, e registra ogni operazione con i suoi parametri.
 
 ## Passo per passo nel programma { #program }
