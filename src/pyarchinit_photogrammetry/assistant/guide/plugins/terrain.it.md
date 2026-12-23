@@ -11,7 +11,7 @@ griglia del DEM, nel sistema di riferimento del chunk, sopra l'ortofoto o il DEM
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.1.1 del plugin, che richiede pyarchinit-photogrammetry 1.2.2 o
+Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/terrain).
 

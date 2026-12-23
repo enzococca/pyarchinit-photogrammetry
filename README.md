@@ -9,7 +9,9 @@ cut/fill volumes, point-cloud classification, Segment Anything 2.1, IFC export, 
 publishing into a PyArchInit database. Everything is scriptable in Python and runs on CPU,
 Apple Silicon included.
 
-> Status: **1.0**. Python library, command line and desktop application (on the same
+[![Latest version](https://img.shields.io/pypi/v/pyarchinit-photogrammetry?label=latest%20version&color=2f80ed)](https://github.com/enzococca/pyarchinit-photogrammetry/releases/latest)
+
+> Status: **stable**. Python library, command line and desktop application (on the same
 > API, with a built-in Python console). Italian version: [README.it.md](README.it.md).
 
 Documentation, tutorials and a benchmark against Metashape and WebODM/ODM:
@@ -241,8 +243,13 @@ is installed on first use (PyTorch in a separate environment, see the same page)
   coloured from its photos.
 * **Plugins**: packages that add menu actions, commands and export formats, installed from
   *Strumenti > Plugin* or with `ppg plugins install` from the
-  [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins); writing one:
-  [plugins.md](docs/plugins.md).
+  [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins), 23 so far, each with its
+  [guide](docs/plugins/guides.md); writing one: [plugins.md](docs/plugins.md).
+    * *terrain and landscape*: Terrain (streams, landforms, micro-relief, rain and flooding), Landscape through time,
+      Geoarchaeology, Sentinel-2, CORONA, Anomaly map, Geophysics;
+    * *buildings and drawing*: Masonry, Conservation, Architectural elements, PhotoCAD, Blender and EMtools, Mesh (MeshLab);
+    * *recognition*: Samgeo, GeoAI, Roboflow;
+    * *survey and data*: Flight plans, Underwater, Shipwreck, Powerlines, terrio, GIS archive, Spirula.
 * **Assistant** (*Tools > Assistant*): questions about the project and the program answered from the guide and the
   project, Python scripts run with one click and undone in one step; a local model by default, Claude or OpenAI with
   nothing private leaving the computer ([assistant.md](docs/gui/assistant.md)).
