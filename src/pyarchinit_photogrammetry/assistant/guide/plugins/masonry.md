@@ -16,7 +16,7 @@ It makes the plate at scale, the DXF, the tables and the wall's IFC.
 The measures say how a wall stands. They never judge it: a lean is a number with its direction, and a type is what the
 measures *suggest*, with the rules that suggest it.
 
-This page describes version 0.2.0 of the plugin, which **requires pyarchinit-photogrammetry 1.7.0** (the drawings kept
+This page describes version 0.3.1 of the plugin, which **requires pyarchinit-photogrammetry 1.7.0** (the drawings kept
 with the elevations); courses and joints from a classified drawing need 1.7.7, faces along a wall traced on the plan
 need 2.0.0. The README and the code are in the [plugin
 repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/masonry).

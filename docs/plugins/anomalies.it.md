@@ -16,7 +16,7 @@ magnetico, il confine di un campo come un gradino. Due fonti che vedono la stess
 fisica diversa, si ingannano molto meno. La mappa non sostituisce la lettura di ogni fonte. Indica dove conviene
 leggerle insieme, e dice come è andata dove sono stati fatti i carotaggi.
 
-Questa pagina descrive la versione 0.1.0 del plugin, che richiede pyarchinit-photogrammetry 2.2.0 o successiva (il
+Questa pagina descrive la versione 0.1.2 del plugin, che richiede pyarchinit-photogrammetry 2.2.0 o successiva (il
 registro dei livelli). Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/anomalies).
 

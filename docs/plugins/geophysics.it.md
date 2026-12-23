@@ -12,7 +12,7 @@ nello stesso sistema di riferimento.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geophysics.jpg" src="https://ppg-video.pyarchinit.com/pl-geophysics.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o
+Questa pagina descrive la versione 0.3.1 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o
 successiva. La
 versione 0.2.0 aggiunge la [tomografia di resistività elettrica](#ert): le letture di un
 georesistivimetro, invertite con pyGIMLi, diventano una sezione di resistività posata sul rilievo. Il README e il codice sono nel
@@ -195,6 +195,7 @@ come etichetta (`slice_045cm.tif` dà l'etichetta `slice_045cm`).
 | un'immagine senza world file | 1 m per pixel | marker o coppie digitate, *Scala fissa 1* non spuntata |
 | un GeoTIFF in un altro sistema di riferimento | la griglia finisce nel posto sbagliato | riproiettalo nel sistema del chunk |
 | georeferenziazione in un chunk senza sistema di riferimento | *Il chunk non è georeferenziato: la griglia resterebbe in metri locali.* | georeferenzia prima il rilievo |
+| georeferenziazione in un chunk in coordinate locali (dalla 0.3.1) | *...questo chunk è in coordinate locali: la griglia resterebbe nei suoi metri locali...* | georeferenzia prima il chunk: marker con le coordinate, o foto con il GPS, poi *Aggiorna* |
 | *Sovrapponi alla vista* con una griglia locale | *La griglia è in metri locali: georeferenziala prima.* | *Georeferenzia...* |
 | *Sovrapponi alla vista* con una griglia lontana dal raster mostrato | *La griglia sta fuori dal raster mostrato nella vista...* | controlla la posa, o mostra un altro raster |
 | un marker sull'angolo sbagliato, o angoli scambiati | un residuo di metri | controlla quale marker sta su quale angolo e posa di nuovo la griglia |

@@ -16,7 +16,7 @@ gru e i droni dello scavo, e un oggetto sottile che rovina una mesh o un DEM: un
 suoi punti, DEM e modello si possono costruire senza di essi, togliendo le loro classi
 ([DEM e modello senza i cavi](#dem)).
 
-Questa pagina descrive la versione 0.1.1 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
+Questa pagina descrive la versione 0.1.2 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/powerlines).
 

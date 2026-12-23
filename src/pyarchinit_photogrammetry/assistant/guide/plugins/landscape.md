@@ -14,7 +14,7 @@ the volumes moved.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-landscape.jpg" src="https://ppg-video.pyarchinit.com/pl-landscape.mp4" width="100%"></video>
 
-This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
+This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/landscape).
 

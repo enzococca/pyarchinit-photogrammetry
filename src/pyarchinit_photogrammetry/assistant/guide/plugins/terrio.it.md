@@ -18,9 +18,9 @@ mappe web.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-terrio.jpg" src="https://ppg-video.pyarchinit.com/pl-terrio.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.4.0 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
+Questa pagina descrive la versione 0.4.2 del plugin, che richiede pyarchinit-photogrammetry 1.1.0 o
 successiva (1.3.4 o successiva per vedere nella vista 3D i punti trovati e i valori e per avere il pannello
-*terrio*) e terrio dalla 0.5 alle 0.14 (il programma scarica la 0.14.0). Un
+*terrio*) e terrio dalla 0.5 alle 0.14 (il programma scarica la 0.14.2). Un
 terrio più vecchio (la 0.3.2 e le versioni 0.4) fa ancora l'importazione, la classificazione del terreno, i
 raster di riferimento da un URL e le esportazioni; gli altri passi dicono che serve terrio 0.5 e propongono
 di scaricarlo. I passi aggiunti nella 0.4.0 vogliono un terrio più recente - i vettori nel DEM la 0.10, i

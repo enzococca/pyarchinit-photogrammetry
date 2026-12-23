@@ -8,7 +8,7 @@ Il plugin misura quello che c'è. Non ricostruisce quello che manca e non sposta
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-shipwreck.jpg" src="https://ppg-video.pyarchinit.com/pl-shipwreck.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.5.0 del plugin, che richiede pyarchinit-photogrammetry 1.7.1 o successiva (1.7.7 per i disegni classificati e il livello dell'acqua del chunk). Il README e il codice
+Questa pagina descrive la versione 0.7.0 del plugin, che richiede pyarchinit-photogrammetry 1.7.1 o successiva (1.7.7 per i disegni classificati e il livello dell'acqua del chunk). Il README e il codice
 sono nel [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/shipwreck).
 
 <figure markdown="span">
@@ -359,7 +359,7 @@ ripropone ciò che è stato accettato o scartato. I limiti, detti chiaramente:
 - pezzi spuri a prua possono prendere il rango 1;
 - su un relitto vero ordinate vicine, o con il fasciame fra di loro, sono lette come un elemento largo, proposto come
   `ordinata ?` (o *altro* se ancora più corto): correggine il contorno o ricalca le ordinate a mano con *Aggiungi...*;
-  separare le ordinate unite è previsto per la versione 0.4.0; zone piatte di sedimento possono essere proposte come
+  separare le ordinate unite è previsto per una versione successiva; zone piatte di sedimento possono essere proposte come
   paramezzale;
 - le fasce sono bande fra i comenti letti, non i contorni delle tavole: dove mancano comenti sono rettangoli sopra
   qualsiasi cosa ci sia (sedimento, legni longitudinali); correggile o ricalcale a mano.
@@ -461,9 +461,17 @@ memoria, legni 3D circa 0,75 GB durante la costruzione (le due fasce sui bordi 1
 160 MB, IFC circa 20 s e 290 MB. Uno scafo di 20 m a 5 mm ha circa 16 milioni di celle: conta su diversi GB di memoria
 per le proposte (circa 3,5 GB) e i legni 3D, un IFC di qualche GB che richiede minuti e una decina di minuti per il
 rilievo di un modello fotogrammetrico. Per le esportazioni 3D di uno scafo lungo costruisci il rilievo a 1 cm (quattro
-volte meno celle); la decimazione dei solidi è prevista per la versione 0.4.0.
+volte meno celle); la decimazione dei solidi è prevista per una versione successiva.
 
 Le ipotesi finiscono in `_ric`, più chiare e semitrasparenti, con il loro stato nel Pset.
+
+### Nell'IFC del progetto e nel sito web
+
+Con pyarchinit-photogrammetry 2.2.0 o successivo i legni costruiti in 3D e la chiglia entrano anche nell'IFC unico del progetto
+(*File > Esporta > IFC del progetto (IFC 4.3)*), con gli stessi GlobalId e le stesse proprietà dell'IFC del plugin (dalla 0.7.0). Un
+chunk senza relitto non vi aggiunge nulla.
+
+**Sito web** (dalla 0.6.0, programma 1.10.0 o successivo). Quando il programma costruisce il sito web di un rilievo (*File > Esporta > Sito web*, `ppg web build`), ogni chunk con un catalogo aggiunge il livello *Legni del relitto* sulla pianta (ogni legno col contorno disegnato, colorato per tipo, una spunta per tipo, nome, tipo, lato, stazione, stato e lunghezza al clic) e la scheda *Catalogo dei legni* (una cartolina per legno con le misure: x lungo la chiglia, y di traverso, lunghezza, larghezza, quote dall'inizio della linea di chiglia, anche corrette dall'acqua quando la correzione è attiva). Il programma porta i contorni nel sistema del sito (locale di default: traslati, nessun sistema) e ripulisce ogni testo; le misure sono nel sistema della nave e non dicono nulla del luogo, le quote mai assolute (quelle del sito dove l'aggancio del sito del programma ne dice il sistema, `site_hook` 2, con le parole nelle due lingue). Un sistema della nave impostato prima che cambiasse il sistema del chunk dà la scheda senza livello e senza misure. Niente con un programma più vecchio.
 
 ### La pianta del relitto
 

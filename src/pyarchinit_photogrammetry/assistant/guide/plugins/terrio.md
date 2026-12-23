@@ -17,9 +17,9 @@ the survey only; it exports the cloud for laser-scanning software and the orthop
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-terrio.jpg" src="https://ppg-video.pyarchinit.com/pl-terrio.mp4" width="100%"></video>
 
-This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later
+This page describes version 0.4.2 of the plugin, which needs pyarchinit-photogrammetry 1.1.0 or later
 (1.3.4 or later to see the points found and the values in the 3D view and to have the *terrio* pane) and
-terrio 0.5 up to the 0.14 releases (0.14.0 is the one the program downloads). An older terrio
+terrio 0.5 up to the 0.14 releases (0.14.2 is the one the program downloads). An older terrio
 (0.3.2 and the 0.4 releases) still runs the import, the ground classification, the reference rasters
 from a URL and the exports; the other steps say that they need terrio 0.5 and offer to download it. The
 steps added in 0.4.0 need a newer terrio - the vectors into the DEM 0.10, the web layers 0.11, the

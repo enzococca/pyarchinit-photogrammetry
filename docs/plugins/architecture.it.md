@@ -11,7 +11,7 @@ parametrico accanto alla mesh, per un modello HBIM; ognuno tiene il profilo misu
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-architecture.jpg" src="https://ppg-video.pyarchinit.com/pl-architecture.mp4" width="100%"></video>
 
-Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o successivo. Il
+Questa pagina descrive la versione 0.3.2 del plugin, che richiede pyarchinit-photogrammetry 1.3.4 o successivo. Il
 README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/architecture).
 

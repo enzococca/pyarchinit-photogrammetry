@@ -12,7 +12,7 @@ magnetic map and orthophoto end up in the same place and the same reference syst
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/pl-geophysics.jpg" src="https://ppg-video.pyarchinit.com/pl-geophysics.mp4" width="100%"></video>
 
-This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
+This page describes version 0.3.1 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
 Version 0.2.0 adds
 [electrical resistivity tomography](#ert): the readings of a resistivity meter, inverted with pyGIMLi,
 become a resistivity section placed in the survey.
@@ -191,6 +191,7 @@ A folder of slices becomes one grid with a band per file, the band labelled with
 | an image without a world file | 1 m per pixel | markers or typed pairs, *Scale fixed at 1* unticked |
 | a GeoTIFF in another reference system | the grid lands in the wrong place | reproject it to the system of the chunk |
 | georeferencing in a chunk without a reference system | *The chunk is not georeferenced: the grid would stay in local metres.* | georeference the survey first |
+| georeferencing in a chunk in local coordinates (since 0.3.1) | *...this chunk is in local coordinates: the grid would stay in its own local metres...* | georeference the chunk first: markers with coordinates, or photos with GPS, then *Update* |
 | *Overlay on the view* with a local grid | *The grid is in local metres: georeference it first.* | *Georeference...* |
 | *Overlay on the view* with a grid far from the raster shown | *The grid lies outside the raster shown in the view...* | check its placement, or show another raster |
 | a marker on the wrong corner, or corners swapped | a residual of metres | check which marker is on which corner, and place the grid again |

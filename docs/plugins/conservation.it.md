@@ -21,7 +21,7 @@ Il plugin non giudica al posto tuo. I termini vengono dai glossari delle norme e
 e di urgenza della EN 16096 sono tue, il plugin mostra solo un *suggerimento* con la regola che lo dà; quello che
 trovano i rilevatori automatici è una *proposta* finché non la accetti.
 
-Questa pagina descrive la versione 0.5.0 del plugin, che **richiede pyarchinit-photogrammetry 1.7.8**; i prospetti lungo un muro tracciato in pianta vogliono la 2.0.0. Il README e il codice sono nel [repository dei
+Questa pagina descrive la versione 0.6.1 del plugin, che **richiede pyarchinit-photogrammetry 1.7.8**; i prospetti lungo un muro tracciato in pianta vogliono la 2.0.0. Il README e il codice sono nel [repository dei
 plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/conservation).
 
 ## In breve
@@ -553,6 +553,12 @@ in una tabella e le pagine per una relazione. (Ogni vista del programma va su ca
 
 Un'ipotesi ha il colore della sua epoca. Un colore troppo vicino a un altro della tavola viene cambiato, e il log lo dice.
 L'ortofoto sotto il disegno è quella del rilievo successivo.
+
+**Su una tavola del programma.** Con pyarchinit-photogrammetry 2.5.2 o successivo, su una tavola di [Stampa vista](../gui/print-view.it.md)
+le aree, le lesioni e gli interventi hanno nella legenda il nome del loro termine, non il codice, e le parti restaurate e perse stanno fra
+gli stati del restauro. La spunta *Mostra originale e ipotesi sul prospetto* del pannello (all'inizio spenta) mostra nella vista anche le
+pietre originali e le ipotesi, così la tavola ha i quattro stati. Le pietre sono quelle che *Prospetto di restauro* propone per prime. Con
+una mesh grande la prima lettura può richiedere qualche secondo. Con un programma precedente la spunta non c'è.
 
 <figure markdown="span">
   ![Un prospetto di restauro con i quattro stati](../img/plugins/conservation/restoration-plate.it.jpg)
