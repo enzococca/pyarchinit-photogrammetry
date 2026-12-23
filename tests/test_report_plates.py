@@ -3,6 +3,7 @@ and the command. Every name is invented."""
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 import numpy as np
 import pytest
@@ -12,6 +13,7 @@ import pyarchinit_photogrammetry as ppg
 from pyarchinit_photogrammetry.core.progress import Cancelled, Progress
 from pyarchinit_photogrammetry.io import print_plates as pp
 from pyarchinit_photogrammetry.io import print_sheet as ps
+from pyarchinit_photogrammetry.io import report_content
 from pyarchinit_photogrammetry.io.pdf_report import generate_pdf_report
 from pyarchinit_photogrammetry.io.report import generate_report
 
@@ -146,7 +148,14 @@ def test_a_plate_without_a_logo_that_is_gone_is_said(doc, tmp_path):
     assert "Plate 2, “Beta”: without 2 logos, their files are gone" in page
 
 
-def test_without_the_plates_the_report_is_as_before(doc, tmp_path):
+def test_without_the_plates_the_report_is_as_before(doc, tmp_path, monkeypatch):
+    # the page says when the report was made, to the minute: two reports across a change of minute would differ
+    class Stopped(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 19, 9, 24, tzinfo=tz)
+
+    monkeypatch.setattr(report_content, "datetime", Stopped)
     plain = _read(generate_pdf_report(doc, tmp_path / "a.pdf", language="it"))
     assert "print_scaling" not in str(plain.trailer["/Root"]) and "/ViewerPreferences" not in plain.trailer["/Root"]
     entry = _three(doc)[0]
