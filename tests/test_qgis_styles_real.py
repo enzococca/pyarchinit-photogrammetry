@@ -238,3 +238,28 @@ def test_a_project_of_1_7_8_is_converted_keeping_the_layers_of_the_user(tmp_path
     assert set(state) == {UNITS, "Catasto"} and state["Catasto"]["group"] == "Miei"
     assert state[UNITS]["subset"] == layer_subset(UNITS)
     link.close()
+
+
+def test_the_multi_types_are_drawn_as_the_single_ones(tmp_path):
+    """The vectors of a plugin declared MULTIPOLYGON, MULTILINESTRING, MULTIPOINT (the basins of Terreno): styled by
+    their kind - they were taken for points, and the project was not written - and so are they when restyled."""
+    from shapely.geometry import MultiLineString, MultiPoint, MultiPolygon, box
+
+    from pyarchinit_photogrammetry.io import gpkg
+
+    q = _qgis()
+    path = tmp_path / "terreno.gpkg"
+    shapes = {"MULTIPOLYGON": MultiPolygon([box(X0, Y0, X0 + 1, Y0 + 1), box(X0 + 2, Y0, X0 + 3, Y0 + 1)]),
+              "MULTILINESTRING": MultiLineString([[(X0, Y0), (X0 + 1, Y0)], [(X0, Y0 + 2), (X0 + 1, Y0 + 2)]]),
+              "MULTIPOINT": MultiPoint([(X0, Y0), (X0 + 1, Y0 + 1)])}
+    for kind, geom in shapes.items():
+        gpkg.write_table(path, kind.lower(), kind, {"n": "INTEGER"}, [(geom, {"n": 1})], CRS)
+    vectors = [{"name": kind, "path": str(path), "table": kind.lower(), "geometry": kind, "color": "#2b6cb0"}
+               for kind in shapes]
+    project = tmp_path / "p.qgs"
+    for restyle in (False, True):
+        rep = build_project(project, CRS, {}, [], qgis=q, extra_vectors=vectors, restyle=restyle)
+        assert rep["written"] and [(v["valid"], v["features"]) for v in rep["vectors"]] == [(True, 1)] * 3
+        state = _run(q, _INSPECT, tmp_path, project)
+        assert {state[kind]["colour"] for kind in shapes} == {"#2b6cb0"}
+        assert state["MULTIPOLYGON"]["stroke"] == "#2b6cb0" and state["MULTIPOLYGON"]["stroke_width"] == 0.5

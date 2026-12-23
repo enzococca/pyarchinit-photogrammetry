@@ -1608,9 +1608,10 @@ def build_project(project_path: str | Path, crs: str, layer_files: dict[str, Pat
         vectors += live_vectors(path, tables)
     for v in extra_vectors or []:
         if v.get("path") and Path(v["path"]).exists():
-            # the style by the 2D type: the 3D tables of the free drawings (LINESTRINGZ...) are drawn as the others
+            # the style by the single 2D type: the 3D tables of the free drawings (LINESTRINGZ...) and the MULTI ones
+            # of the plugins (the basins of Terreno) are drawn as the others
             vectors.append({"label": "", "label_color": "#202020", **v,
-                            "geometry": str(v.get("geometry") or "").upper().removesuffix("Z")})
+                            "geometry": str(v.get("geometry") or "").upper().removeprefix("MULTI").removesuffix("Z")})
     rasters = [r for r in rasters if r.get("path") and Path(r["path"]).exists()]
     if restyle:
         styles.reset(project_path)
