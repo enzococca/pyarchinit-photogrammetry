@@ -4,9 +4,10 @@ The *Giornale di Scavo* plugin brings into the project the points surveyed in RT
 Scavo ("excavation journal"), for iPhone and Android: the targets that georeference the model, the spot
 heights, the finds and the outlines of the stratigraphic units. It reads the ZIP the app exports for a
 site, with no CSV and no columns to pair: each point goes to its place by the type chosen in the app,
-brought from the antenna to the ground and into the reference system of the chunk.
+brought from the antenna to the ground and into the reference system of the chunk. The unit forms of the
+same ZIP, with their relationships, go into PyArchInit.
 
-This page describes version 0.1.0 of the plugin, which needs pyarchinit-photogrammetry 2.5.5 or later.
+This page describes version 0.2.0 of the plugin, which needs pyarchinit-photogrammetry 2.5.5 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/giornale-scavo).
 
@@ -32,7 +33,8 @@ Its README and source code are in the
 | Target | the coordinates of the marker with the same printed ID, else with the same name; a control or a check point |
 | Height | a 3D point in the layer *Survey: heights* |
 | Find | a 3D point in the layer *Survey: finds* |
-| Unit outline | a polygon of the unit, its vertices in the order they were surveyed |
+| Unit outline | a polygon of the unit, its vertices in the order they were surveyed; type, area and definition come from its form |
+| Unit form | a form of PyArchInit, with its relationships: only when you ask ([Unit forms](#forms)) |
 | Other | a 3D point in the layer *Survey: other points* |
 
 The 3D points are [free drawings](../gui/drawing.md): they show on the plan and on the model, and carry
@@ -108,6 +110,35 @@ with no doubles. A point renamed or corrected in the app is still the same point
 hand to the drawings and the units stay; the coordinates and the survey data go back to those of the app. A
 point deleted in the app is not removed from the project.
 
+## Unit forms into PyArchInit { #forms }
+
+*Plugins > Giornale di Scavo > Unit forms into PyArchInit...* writes the forms of the ZIP into the database the
+program is connected to (*PyArchInit* pane). It is a step of its own: importing the points does not touch the
+database.
+
+<figure markdown="span">
+  ![The unit forms of a site before they are written into PyArchInit](../img/plugins/giornale-scavo/forms.png)
+  <figcaption>The two forms of the test site, both new, with their relationship.</figcaption>
+</figure>
+
+1. Check the **site**: the program proposes that of the project, else the name of the site in the app. If it is
+   not in PyArchInit, the line below the table says that it will be created.
+2. Write the **area** of the forms that have none in the app. If the site already has a single unit with that
+   number, its area is used.
+3. Take the tick away from the forms you do not want, then *Write into PyArchInit*.
+
+* **What is already in PyArchInit is never changed.** A form already there stays as it is; with *Complete the
+  empty fields of the forms already there* the plugin fills only the empty fields.
+* **The relationships** go into both forms: *Taglia* (cuts) in 13, *Tagliato da* (cut by) in 12. If the database
+  already has a different relationship between the two units, that one stays and the summary says so. A
+  relationship with a unit that has no form is skipped and reported.
+* **The fields** go to the matching column: definition, description, interpretation, dating, colour,
+  consistency, lowest and highest height, measurements, person in charge. Those without a column of their own -
+  Munsell, phase, type of sediment, thickness, opening and closing dates - go into the observations
+  (*osservazioni*), each with its name.
+* **The polygons** of the units are saved into PyArchInit with the commands of the program
+  ([PyArchInit](../pyarchinit.md)): check first that the area and the number of the polygon are those of the form.
+
 ## Coordinates and heights { #coordinates }
 
 * **From the antenna to the ground.** The app keeps the position of the antenna. The plugin takes away the
@@ -143,6 +174,22 @@ ppg plugin giornale-scavo excavation.ppg site.zip --crs EPSG:6706 --chunk "Chunk
 
 The command saves the project. Types, IDs and outlines are corrected only in the table of the program.
 
+The unit forms have a command of their own, which always needs the database:
+
+```bash
+ppg plugin giornale-scavo-us site.zip --database excavations.sqlite --dry-run
+ppg plugin giornale-scavo-us site.zip --database excavations.sqlite --sito "My excavation" --area 1
+```
+
+| Option | What it does |
+|---|---|
+| `--database` | the SQLite file of PyArchInit, or the address of a PostgreSQL database |
+| `--config` | in place of `--database`: the `config.cfg` of PyArchInit |
+| `--sito` | the site of PyArchInit (by default the name of the site in the app) |
+| `--area` | the area of the forms that do not say it (1 by default) |
+| `--fill` | completes the empty fields of the forms already there |
+| `--dry-run` | lists the forms and says which are new, writing nothing |
+
 ## If something goes wrong { #problems }
 
 | Message | What to do |
@@ -156,7 +203,7 @@ The command saves the project. Types, IDs and outlines are corrected only in the
 
 ## Limits { #limits }
 
-* Photos, unit forms with their relationships, diary, benchmarks and levelling points are not imported.
+* Photos, diary, benchmarks and levelling points are not imported.
 * The plugin reads from the app and writes nothing to it.
 * The outlines are polygons in plan: the lowest and the highest height of the vertices stay among the data of
   the unit.

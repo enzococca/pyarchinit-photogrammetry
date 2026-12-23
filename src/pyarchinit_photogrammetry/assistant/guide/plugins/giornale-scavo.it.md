@@ -4,9 +4,9 @@ Il plugin *Giornale di Scavo* porta nel progetto i punti battuti in RTK con l'ap
 iPhone e Android: i target che georiferiscono il modello, le quote, i reperti e i limiti delle unità
 stratigrafiche. Legge lo ZIP che l'app esporta per un sito, senza CSV e senza colonne da abbinare: ogni
 punto va al suo posto secondo il tipo scelto nell'app, portato dall'antenna al terreno e nel sistema di
-riferimento del chunk.
+riferimento del chunk. Le schede US dello stesso ZIP, con i loro rapporti, vanno in PyArchInit.
 
-Questa pagina descrive la versione 0.1.0 del plugin, che richiede pyarchinit-photogrammetry 2.5.5 o
+Questa pagina descrive la versione 0.2.0 del plugin, che richiede pyarchinit-photogrammetry 2.5.5 o
 successiva. Il README e il codice sono nel
 [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/giornale-scavo).
 
@@ -32,7 +32,8 @@ successiva. Il README e il codice sono nel
 | Target | le coordinate del marker con lo stesso ID stampato, altrimenti con lo stesso nome; punto di controllo o di verifica |
 | Quota | un punto 3D nel layer *Rilievo: quote* |
 | Reperto | un punto 3D nel layer *Rilievo: reperti* |
-| Limite US | un poligono della US, con i vertici nell'ordine in cui sono stati battuti |
+| Limite US | un poligono della US, con i vertici nell'ordine in cui sono stati battuti; tipo, area e definizione vengono dalla sua scheda |
+| Scheda US | una scheda di PyArchInit, con i suoi rapporti: solo quando lo chiedi ([Schede US](#forms)) |
 | Altro | un punto 3D nel layer *Rilievo: altri punti* |
 
 I punti 3D sono [disegni liberi](../gui/drawing.md): si vedono sulla pianta e sul modello, e portano con sé
@@ -107,6 +108,33 @@ importati, senza doppioni. Un punto rinominato o corretto nell'app resta lo stes
 aggiunto a mano ai disegni e alle US restano; le coordinate e i dati del rilievo tornano quelli dell'app.
 Un punto cancellato nell'app non viene tolto dal progetto.
 
+## Schede US in PyArchInit { #forms }
+
+*Plugin > Giornale di Scavo > Schede US in PyArchInit...* scrive le schede dello ZIP nel database a cui il
+programma è collegato (pannello *PyArchInit*). È un passo a parte: importare i punti non tocca il database.
+
+<figure markdown="span">
+  ![Le schede US di un sito prima di scriverle in PyArchInit](../img/plugins/giornale-scavo/forms.png)
+  <figcaption>Le due schede del sito di prova, tutte e due nuove, con il loro rapporto.</figcaption>
+</figure>
+
+1. Controlla il **sito**: il programma propone quello del progetto, altrimenti il nome del sito nell'app. Se in
+   PyArchInit non esiste, sotto la tabella si legge che verrà creato.
+2. Scrivi l'**area** delle schede che nell'app non ce l'hanno. Se nel sito c'è già una sola US con quel numero,
+   vale la sua area.
+3. Togli la spunta alle schede che non vuoi, poi *Scrivi in PyArchInit*.
+
+* **Quello che è già in PyArchInit non viene mai cambiato.** Una scheda già presente resta com'è; con *Completa
+  i campi vuoti delle schede già presenti* il plugin riempie solo i campi vuoti.
+* **I rapporti** vanno in tutte e due le schede: *Taglia* nella 13, *Tagliato da* nella 12. Se fra le due US il
+  database ha già un rapporto diverso, resta quello e il riepilogo lo dice. Un rapporto con una US senza scheda
+  viene saltato e segnalato.
+* **I campi** vanno nella colonna corrispondente: definizione, descrizione, interpretazione, datazione, colore,
+  consistenza, quote minima e massima, misure, responsabile. Quelli senza una colonna loro - Munsell, fase,
+  tipo di sedimento, potenza, date di apertura e chiusura - vanno nelle osservazioni, ognuno con il suo nome.
+* **I poligoni** delle US si salvano in PyArchInit con i comandi del programma ([PyArchInit](../pyarchinit.md)):
+  prima controlla che area e numero del poligono siano quelli della scheda.
+
 ## Coordinate e quote { #coordinates }
 
 * **Dall'antenna al terreno.** L'app conserva la posizione dell'antenna. Il plugin toglie l'altezza
@@ -142,6 +170,22 @@ ppg plugin giornale-scavo scavo.ppg sito.zip --crs EPSG:6706 --chunk "Chunk 2"
 
 Il comando salva il progetto. Tipi, ID e contorni si correggono solo nella tabella del programma.
 
+Le schede US hanno un comando loro, che vuole sempre il database:
+
+```bash
+ppg plugin giornale-scavo-us sito.zip --database scavi.sqlite --dry-run
+ppg plugin giornale-scavo-us sito.zip --database scavi.sqlite --sito "Il mio scavo" --area 1
+```
+
+| Opzione | Che cosa fa |
+|---|---|
+| `--database` | il file SQLite di PyArchInit, o l'indirizzo di un database PostgreSQL |
+| `--config` | al posto di `--database`: il `config.cfg` di PyArchInit |
+| `--sito` | il sito di PyArchInit (come predefinito, il nome del sito nell'app) |
+| `--area` | l'area delle schede che non la dicono (1, come predefinito) |
+| `--fill` | completa i campi vuoti delle schede già presenti |
+| `--dry-run` | elenca le schede e dice quali sono nuove, senza scrivere nulla |
+
 ## Se qualcosa non va { #problems }
 
 | Messaggio | Che cosa fare |
@@ -155,6 +199,6 @@ Il comando salva il progetto. Tipi, ID e contorni si correggono solo nella tabel
 
 ## Limiti { #limits }
 
-* Foto, schede US con i loro rapporti, diario, capisaldi e punti di livellazione non vengono importati.
+* Foto, diario, capisaldi e punti di livellazione non vengono importati.
 * Il plugin legge dall'app e non scrive verso l'app.
 * I contorni sono poligoni in pianta: le quote minima e massima dei vertici restano fra i dati della US.
