@@ -52,6 +52,7 @@ successiva. Il README e il codice sono nel
 | Ore di luce | la parte delle ore di luce dell'anno che ogni cella passa fuori dall'ombra del rilievo | l'esposizione di un versante, di un terrazzo, di un ingresso |
 | Depressioni e rilievi | le conche e i rilievi, ognuno affettato in livelli annidati, con livello, profondità o altezza, area, volume, allungamento | fosse, cisterne, fornaci, buche di spoliazione, tane; tumuli, cumuli di terra di scavo, dossi in un campo |
 | Microrilievo | otto mappe - dominanza locale, rilievo locale di Hesse, differenza delle aperture, mappa rossa... - e due scelte per cominciare con quelle del programma | muri bassi, terrapieni, fossi, dossi sotto l'erba |
+| Pioggia e allagamento | le ore prima che l'acqua di una pioggia raggiunga ogni cella, le conche con capienza, acqua e ora in cui sono piene, gli sfiori, le curve livello-volume, un'animazione | quali trincee si allagano, dove pompare o drenare, le conche che tengono l'acqua |
 | Visibilità | le celle visibili da un punto, con l'occhio a un'altezza sul terreno | che cosa domina una torre, una tomba o un'altura |
 
 Serve ogni volta che la forma del terreno racconta qualcosa: un terrapieno sotto l'erba, l'erosione di
@@ -147,8 +148,8 @@ analisi, e *Nascondi la sovrapposizione*.
 </figure>
 
 Dall'alto: una breve descrizione; il WhiteboxTools in uso (o l'avviso che verrà scaricato alla prima
-analisi); i pulsanti *Idrologia...*, *Geomorfometria...*, *Depressioni e rilievi...*, *Visibilità...* e
-*Microrilievo...*; la tabella dei prodotti del chunk; *Palette* e *Opacità*; *Sovrapponi alla vista*, *Nascondi*, *Vettori
+analisi); i pulsanti *Idrologia...*, *Geomorfometria...*, *Depressioni e rilievi...*, *Visibilità...*,
+*Microrilievo...* e *Pioggia e allagamento...*; la tabella dei prodotti del chunk; *Palette* e *Opacità*; *Sovrapponi alla vista*, *Nascondi*, *Vettori
 nei layer*, *Esporta...*, *QGIS* e *Rimuovi*; in fondo, i valori ai due estremi dei colori mostrati.
 
 La tabella ha una riga per prodotto: *Nome*, *Tipo* (*accumulo*, *classi / id*, *± 0* per i valori
@@ -175,6 +176,7 @@ e cella, la visibilità uno per punto.
 | *Altezza dei rilievi* | altezza dei rilievi | metri sopra il livello che si chiude intorno al rilievo |
 | *Livelli dei rilievi* | livelli dei rilievi | quanti rilievi annidati contengono la cella |
 | *Visibilità da (x, y), occhio a 1.7 m* | visibilità | 1 visibile, 0 nascosta |
+| *Ore di allagamento* | ore di allagamento | ore dall'inizio della pioggia |
 
 Il progetto conserva i nomi in italiano, come dati (al pari dei nomi dei layer del programma), e così li
 scrivono anche i GeoTIFF e i GeoPackage; l'interfaccia inglese li mostra in inglese nel pannello, nei
@@ -346,7 +348,46 @@ scuro ciò che sta in basso. I colori comprimono gli estremi.
   minuto e mezzo per strutture di 15 m senza una cella più grande, con 1-1,5 GB di memoria, su un computer recente: il DEM è
   lavorato a riquadri.
 
-### 6. I prodotti sulla vista { #overlay }
+### 6. Pioggia e allagamento { #flood }
+
+*Pioggia e allagamento...*, dal plugin 0.4.0
+
+Dove ristagna l'acqua di una pioggia sul DEM, dopo quante ore, dove tracima e quanta ne resta alla fine: quali trincee si
+allagano con un temporale, dove mettere una pompa o una canaletta, quali conche di un sito tengono l'acqua. Non serve
+WhiteboxTools: la simulazione è quella di [lidar-rs](https://github.com/opengeos/lidar-rs), che il plugin scarica la prima
+volta (circa 20 MB) e tiene nella propria cartella.
+
+**Video** - *Pioggia e allagamento su un DEM* (1:18) (in inglese)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain-flood.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain-flood.mp4" width="100%"></video>
+
+| Campo | Predefinito | Che cosa fa |
+|---|---|---|
+| *Pioggia totale (mm)* | 50 | la pioggia di tutta la durata, uniforme nel tempo e su tutto il DEM |
+| *Durata (ore)* | 2 | quanto piove; la simulazione finisce con la pioggia |
+| *Infiltrazione nel terreno (mm/h)* | 0 | tolta dalla pioggia su tutto il DEM; 0 è un terreno impermeabile o già saturo |
+| *Conca minima (m²)* | 1 | le conche più piccole restano fuori |
+| *Profondità minima (m)* | 0,05 | quelle meno profonde restano fuori |
+| *Cella di calcolo (m, 0 = quella del DEM)* | 0 | celle più grandi sono più veloci e meno rumorose |
+| *Crea l'animazione (GIF)* | no | l'acqua che sale sul terreno ombreggiato, con l'ora scritta su ogni fotogramma |
+
+La pioggia scende lungo il DEM e riempie le conche; una conca piena si versa nella successiva, o fuori dal rilievo. Alla fine le
+*Ore di allagamento* vengono sovrapposte alla vista, le conche e gli sfiori sono disegnati come layer *Terreno: conche allagate*
+e *Terreno: sfiori*, e la barra di stato dà il bilancio: le conche, gli sfiori, l'acqua ferma e la pioggia caduta. Una nuova
+pioggia sostituisce la precedente. Come leggerli: [Pioggia e allagamento](#reading-flood).
+
+<figure markdown="span">
+  ![Dove ristagna la pioggia su un tell](../img/plugins/terrain/flood.png)
+  <figcaption>50 mm di pioggia in 2 ore su un tell, con 5 mm/h assorbiti dal terreno e conche di almeno 10 m² e 10 cm: di 3.237 m³
+  di pioggia ne restano 226 in 94 conche. Il tell resta asciutto, il terreno piano intorno tiene l'acqua; le linee sottili sono
+  gli sfiori. Un DEM reale a 19 cm, in un sistema di riferimento locale.</figcaption>
+</figure>
+
+Parti da un DEM della sola classe *Terreno* ([Superficie o terreno](#dsm-dtm)) e, su un sito grande, alza l'area e la profondità
+minime: con i valori predefiniti ogni solco è una conca. Oltre 16 milioni di celle il calcolo prende da sé una cella più grande, e
+lo dice; a quella dimensione ha richiesto da 6 a 11 secondi e circa 3 GB di memoria.
+
+### 7. I prodotti sulla vista { #overlay }
 
 Seleziona un prodotto nella tabella, poi:
 
@@ -406,6 +447,7 @@ ppg plugin terrain viewshed scavo.ppg 500120.5 4500812.0 --height 1.7
 ppg plugin terrain relief scavo.ppg walls
 ppg plugin terrain relief scavo.ppg rrim --size 15 --cell 0.5
 ppg plugin terrain relief maps
+ppg plugin terrain flood scavo.ppg --rain 50 --hours 2 --infiltration 5 --min-area 10 --min-depth 0.1 --gif
 ppg plugin terrain list scavo.ppg
 ppg plugin terrain export scavo.ppg tpi_10 tpi_10m.tif
 ppg plugin terrain export scavo.ppg terreno.gpkg
@@ -420,6 +462,7 @@ ppg plugin terrain remove scavo.ppg tpi_10
 | `depressions PROGETTO` | `--min-area` m² (1); `--min-depth` m (0.05); `--interval` m (0: un decimo della profondità); `--mounds` |
 | `viewshed PROGETTO X Y` | il punto nel sistema di riferimento del chunk; `--height` dell'occhio, m (1.7) |
 | `relief PROGETTO MAPPA` | `MAPPA`: `walls`, `mounds` o una delle mappe (`ppg plugin terrain relief maps` le elenca); `--size` delle strutture, m; `--cell` cella di calcolo, m; `--smooth` m (0: nessuna); `--azimuth` gradi, per `svf_anisotropic` |
+| `flood PROGETTO` | `--rain` mm (50); `--hours` ore (2); `--infiltration` mm/h (0); `--min-area` m² (1); `--min-depth` m (0.05); `--cell` cella di calcolo, m (0: quella del DEM); `--gif` anche l'animazione |
 | `list PROGETTO` | ogni prodotto con id, nome, tipo, file, parametri e statistiche |
 | `export PROGETTO [ID] USCITA` | `USCITA` che finisce in `.gpkg`: tutte le linee e i poligoni in un GeoPackage; altrimenti il prodotto `ID` come GeoTIFF |
 | `remove PROGETTO ID` | elimina il prodotto senza chiedere, e il suo GeoPackage quando nessun altro prodotto lo usa; stampa i file cancellati |
@@ -559,6 +602,21 @@ I poligoni di `depressioni.gpkg` (e di `rilievi.gpkg`) hanno questi attributi:
   una conca. 5-10 cm e uno o pochi metri quadrati vanno bene per uno scavo; 30-50 cm e decine di metri
   quadrati per un paesaggio.
 
+### Pioggia e allagamento { #reading-flood }
+
+* **Ore di allagamento**: le ore dall'inizio della pioggia fino a quando l'acqua copre la cella; nessun valore dove resta asciutto.
+* **Le conche** (`conche_allagate` in `allagamento.gpkg`): `capacity_m3` è quanto tiene la conca fino a `spill_level`, `water_m3`
+  quanta acqua c'è a fine pioggia, `filled_pct` il rapporto fra le due; `fill_h` l'ora in cui è piena, vuoto se non si riempie mai;
+  `spilled_m3` quanta è uscita dal bordo; `bottom`, `depth_max`, `area_m2` la sua forma da piena. Due conche che riempiendosi si
+  uniscono stanno dentro una terza: `parent` è il suo numero (0: nessuna), `merge_h` l'ora in cui si uniscono. Non sommare l'acqua di
+  una conca a quella delle conche che contiene.
+* **Gli sfiori** (`sfiori`): il percorso da una conca piena alla successiva, con `from_id`, `to_id` (0: fuori dal rilievo), l'ora
+  `spill_h` e `length_m`.
+* **Le curve** (`allagamento_curve.csv`): per ogni conca, livello per livello, la profondità, l'area e il volume dell'acqua. Lì si
+  legge quanto deve togliere una pompa, e quanto resta quando l'acqua è scesa a un livello.
+* **Uno scenario, non una previsione.** L'acqua che arriva da fuori del rilievo non è contata, i drenaggi nemmeno, e la pioggia non
+  rallenta lungo il percorso. Vegetazione, teli e bordi del DEM possono creare conche che non ci sono.
+
 ### Visibilità { #reading-viewshed }
 
 Una cella è visibile quando dall'occhio si vede il suo terreno. Una persona o un muro su una cella
@@ -590,6 +648,8 @@ stesso.
   (poligoni: `basin`, `area_m2`).
 * `depressioni.gpkg`, `rilievi.gpkg`: una tabella ciascuno (`depressioni`, `rilievi`) con i poligoni
   annidati e le colonne descritte sopra.
+* `allagamento.gpkg`: le tabelle `conche_allagate` (poligoni) e `sfiori` (linee); `allagamento_curve.csv`: `basin`, `level`, `depth_m`,
+  `area_m2`, `volume_m3`; `allagamento.gif`, se richiesta. *Esporta...* mette il CSV e la GIF accanto al GeoTIFF.
 * `_work/`: le copie del DEM che legge WhiteboxTools (float32, con un sistema di riferimento: uno di
   comodo per un progetto locale) e i raster intermedi. Può pesare qualche volta il DEM; si può
   cancellare e viene rifatta quando serve.

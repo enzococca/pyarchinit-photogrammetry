@@ -160,6 +160,12 @@ Il pannello Terreno: idrologia, vettori come layer, geomorphons, rilievi, micro-
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain.mp4" width="100%"></video>
 
+### Pioggia e allagamento su un DEM
+
+Una pioggia sul DEM: le impostazioni, dove ristagna l'acqua e dopo quante ore, gli sfiori, l'animazione, i volumi di una conca, le esportazioni. (1:18) - [pagina della guida](../plugins/terrain.md#flood)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain-flood.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain-flood.mp4" width="100%"></video>
+
 ### Muri e torri per facce
 
 Un prospetto sul fianco di una torre, inclinazione e spanciamento, pietre trovate da SAM per tasselli, il catalogo delle pietre. (0:43) - [pagina della guida](../plugins/masonry.md)
