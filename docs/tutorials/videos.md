@@ -160,6 +160,12 @@ The Terrain pane: hydrology, vectors to layers, geomorphons, mounds, micro-relie
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain.mp4" width="100%"></video>
 
+### Rain and flooding on a DEM
+
+A rain on the DEM: the settings, where the water stands and after how many hours, the spills, the animation, the volumes of a basin, the exports. (1:18) - [guide page](../plugins/terrain.md#flood)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain-flood.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain-flood.mp4" width="100%"></video>
+
 ### Walls and towers by their faces
 
 An elevation on the side of a tower, lean and bulge, stones found by SAM in tiles, the stone catalogue. (0:43) - [guide page](../plugins/masonry.md)

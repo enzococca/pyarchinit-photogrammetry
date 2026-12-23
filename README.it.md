@@ -9,7 +9,9 @@ curve di livello, volumi di scavo, classificazione della nuvola, Segment Anythin
 esportazione IFC e salvataggio diretto nel database di PyArchInit. Tutto è utilizzabile da
 Python e gira su CPU, anche su Mac Apple Silicon.
 
-> Stato: **1.0**. Libreria Python, riga di comando e applicazione desktop (sulla stessa
+[![Ultima versione](https://img.shields.io/pypi/v/pyarchinit-photogrammetry?label=ultima%20versione&color=2f80ed)](https://github.com/enzococca/pyarchinit-photogrammetry/releases/latest)
+
+> Stato: **stabile**. Libreria Python, riga di comando e applicazione desktop (sulla stessa
 > API, con console Python integrata).
 
 Documentazione, tutorial e un confronto con Metashape e WebODM/ODM:
@@ -226,8 +228,13 @@ si installa al primo uso (PyTorch in un ambiente separato, stessa pagina).
   colorati con le sue foto.
 * **Plugin**: pacchetti che aggiungono azioni ai menu, comandi ed esportazioni, installati da
   *Strumenti > Plugin* o con `ppg plugins install` dal
-  [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins); come scriverne
-  uno: [plugins.md](docs/plugins.md).
+  [repository dei plugin](https://github.com/enzococca/pyarchinit-photogrammetry-plugins), finora 23, ognuno con la sua
+  [guida](docs/plugins/guides.it.md); come scriverne uno: [plugins.md](docs/plugins.md).
+    * *terreno e paesaggio*: Terreno (reticolo, forme, microrilievo, pioggia e allagamento), Paesaggio nel tempo,
+      Geoarcheologia, Sentinel-2, CORONA, Mappa delle anomalie, Geofisica;
+    * *edifici e disegno*: Murature, Conservazione, Elementi architettonici, PhotoCAD, Blender ed EMtools, Mesh (MeshLab);
+    * *riconoscimento*: Samgeo, GeoAI, Roboflow;
+    * *rilievo e dati*: Piani di volo, Subacqueo, Relitto, Linee elettriche, terrio, Archivio GIS, Spirula.
 * **Assistente** (*Strumenti > Assistente*): domande sul progetto e sul programma con le risposte dalla guida e dal
   progetto, script Python eseguiti con un clic e annullati in un solo passo; un modello locale di base, Claude o
   OpenAI senza che niente di privato esca dal computer ([assistant.it.md](docs/gui/assistant.it.md)).

@@ -12,7 +12,7 @@ the view.
 
 <video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain.mp4" width="100%"></video>
 
-This page describes version 0.1.1 of the plugin, which needs pyarchinit-photogrammetry 1.2.2 or later.
+This page describes version 0.4.0 of the plugin, which needs pyarchinit-photogrammetry 1.3.4 or later.
 Its README and source code are in the
 [plugin repository](https://github.com/enzococca/pyarchinit-photogrammetry-plugins/tree/main/plugins/terrain).
 
@@ -53,6 +53,7 @@ Its README and source code are in the
 | Time in daylight | the share of the daylight hours of the year that every cell spends out of the shadow of the relief | the exposure of a slope, of a terrace, of an entrance |
 | Depressions and mounds | the hollows and the mounds, each one sliced into nested levels, with level, depth or height, area, volume, elongation | pits, cisterns, kilns, robber pits, burrows; tumuli, spoil heaps, mounds in a field |
 | Micro-relief | eight maps - local dominance, Hesse's local relief, difference of the opennesses, red relief... - and two first choices with the program's own | low walls, banks, ditches, mounds under the grass |
+| Rain and flooding | the hours until the water of a rain reaches every cell, the basins with capacity, water and hour they are full, the spills, the level-volume curves, an animation | which trenches flood, where to pump or drain, the hollows that hold water |
 | Viewshed | the cells visible from a point, with the eye at a height above the ground | what a tower, a tomb or a hilltop overlooks |
 
 It helps wherever the shape of the ground tells something: an earthwork under the grass, the
@@ -147,7 +148,7 @@ overlay*.
 
 From the top: a short description; the WhiteboxTools in use (or the notice that it will be downloaded
 at the first analysis); the buttons *Hydrology...*, *Geomorphometry...*, *Depressions and mounds...*,
-*Viewshed...* and *Micro-relief...*; the table of the products of the chunk; *Palette* and *Opacity*; *Overlay on the
+*Viewshed...*, *Micro-relief...* and *Rain and flooding...*; the table of the products of the chunk; *Palette* and *Opacity*; *Overlay on the
 view*, *Hide*, *Vectors into the layers*, *Export...*, *QGIS* and *Remove*; at the bottom, the values at
 the two ends of the colours shown.
 
@@ -179,6 +180,7 @@ it reads the same in both languages; the GeoTIFFs and the GeoPackages keep the I
 | *Height of the mounds* | metres above the level that closes around the mound |
 | *Levels of the mounds* | how many nested mounds hold the cell |
 | *Viewshed from (x, y), eye at 1.7 m* | 1 visible, 0 hidden |
+| *Hours to flooding* | hours from the beginning of the rain |
 
 The analyses run in the background with the progress bar. When one ends, its main product is laid
 over the view at once and the project is marked as modified: save it (*File > Save*) to keep the list
@@ -345,7 +347,46 @@ what lies low is dark. The colours compress the extremes.
   minute and a half for features of 15 m without a larger cell, with 1 to 1.5 GB of memory, on a recent computer: the DEM is
   worked in tiles.
 
-### 6. Products on the view { #overlay }
+### 6. Rain and flooding { #flood }
+
+*Rain and flooding...*, since the plugin 0.4.0
+
+Where the water of a rain stands on the DEM, after how many hours, where it spills and how much is left at the end: which
+trenches flood in a storm, where to put a pump or a gutter, which hollows of a site hold water. It needs no WhiteboxTools:
+the simulation is that of [lidar-rs](https://github.com/opengeos/lidar-rs), which the plugin downloads the first time
+(about 20 MB) and keeps in its own folder.
+
+**Video** - *Rain and flooding on a DEM* (1:18)
+
+<video controls preload="none" playsinline poster="https://ppg-video.pyarchinit.com/plugin-terrain-flood.jpg" src="https://ppg-video.pyarchinit.com/plugin-terrain-flood.mp4" width="100%"></video>
+
+| Field | Default | What it does |
+|---|---|---|
+| *Total rain (mm)* | 50 | the rain over the whole duration, even in time and over the whole DEM |
+| *Duration (hours)* | 2 | how long it rains; the simulation stops with the rain |
+| *Infiltration into the ground (mm/h)* | 0 | taken from the rain over the whole DEM; 0 is ground that is impervious or already soaked |
+| *Least basin (m²)* | 1 | smaller basins are left out |
+| *Least depth (m)* | 0.05 | shallower ones are left out |
+| *Cell of the computation (m, 0 = the DEM's)* | 0 | larger cells are faster and quieter |
+| *Make the animation (GIF)* | off | the water rising over the shaded ground, the hour written on every frame |
+
+The rain runs down the DEM and fills the basins; a full one spills into the next, or out of the survey. At the end the *Hours
+to flooding* are laid over the view, the basins and the spills are drawn as the layers *Terrain: flooded basins* and *Terrain:
+spills*, and the status bar gives the balance: the basins, the spills, the water standing and the rain fallen. A new rain
+replaces the previous one. How to read them: [Rain and flooding](#reading-flood).
+
+<figure markdown="span">
+  ![Where the rain stands on a tell](../img/plugins/terrain/flood.png)
+  <figcaption>50 mm of rain in 2 hours on a tell, 5 mm/h going into the ground, basins of at least 10 m² and 10 cm: of 3,237 m³
+  of rain 226 m³ stand in 94 basins. The mound stays dry, the flat ground around it holds the water; the thin lines are the
+  spills. A real DEM at 19 cm, in a local reference system.</figcaption>
+</figure>
+
+Start from a DEM of the *Ground* class only ([Surface or ground](#dsm-dtm)), and raise the least area and depth on a large
+site: with the defaults every furrow is a basin. Above 16 million cells the computation takes a larger cell by itself and says
+so; at that size it took 6 to 11 seconds and about 3 GB of memory.
+
+### 7. Products on the view { #overlay }
 
 Select a product in the table, then:
 
@@ -406,6 +447,7 @@ ppg plugin terrain viewshed scavo.ppg 500120.5 4500812.0 --height 1.7
 ppg plugin terrain relief scavo.ppg walls
 ppg plugin terrain relief scavo.ppg rrim --size 15 --cell 0.5
 ppg plugin terrain relief maps
+ppg plugin terrain flood scavo.ppg --rain 50 --hours 2 --infiltration 5 --min-area 10 --min-depth 0.1 --gif
 ppg plugin terrain list scavo.ppg
 ppg plugin terrain export scavo.ppg tpi_10 tpi_10m.tif
 ppg plugin terrain export scavo.ppg terreno.gpkg
@@ -420,6 +462,7 @@ ppg plugin terrain remove scavo.ppg tpi_10
 | `depressions PROJECT` | `--min-area` m² (1); `--min-depth` m (0.05); `--interval` m (0: a tenth of the depth); `--mounds` |
 | `viewshed PROJECT X Y` | the point in the reference system of the chunk; `--height` of the eye, m (1.7) |
 | `relief PROJECT MAP` | `MAP`: `walls`, `mounds` or one of the maps (`ppg plugin terrain relief maps` lists them); `--size` of the features, m; `--cell` cell of the computation, m; `--smooth` m (0: none); `--azimuth` degrees, for `svf_anisotropic` |
+| `flood PROJECT` | `--rain` mm (50); `--hours` (2); `--infiltration` mm/h (0); `--min-area` m² (1); `--min-depth` m (0.05); `--cell` cell of the computation, m (0: the DEM's); `--gif` the animation too |
 | `list PROJECT` | every product with its id, name, kind, file, parameters and statistics |
 | `export PROJECT [ID] OUT` | `OUT` ending in `.gpkg`: every line and polygon in a GeoPackage; otherwise the product `ID` as a GeoTIFF |
 | `remove PROJECT ID` | deletes the product without asking, and its GeoPackage when no other product uses it; prints the files deleted |
@@ -559,6 +602,21 @@ The polygons of `depressioni.gpkg` (and `rilievi.gpkg`) have these attributes:
 * The least depth matters: on a surface model, or a detailed DEM, every footprint is a hollow. 5-10 cm
   and one or a few square metres suit an excavation; 30-50 cm and tens of square metres a landscape.
 
+### Rain and flooding { #reading-flood }
+
+* **Hours to flooding**: the hours from the beginning of the rain until the water covers the cell; no value where it stays dry.
+* **The basins** (`conche_allagate` in `allagamento.gpkg`): `capacity_m3` is what the basin holds up to `spill_level`, `water_m3`
+  what is in it when the rain ends, `filled_pct` the ratio of the two; `fill_h` the hour it is full, empty when it never is;
+  `spilled_m3` what has gone over its edge; `bottom`, `depth_max`, `area_m2` its shape when full. Two basins that join as they
+  fill are inside a third: `parent` is its number (0: none), `merge_h` the hour they join. Do not add the water of a basin to that
+  of the ones inside it.
+* **The spills** (`sfiori`): the path from a full basin to the next, with `from_id`, `to_id` (0: out of the survey), the hour
+  `spill_h` and `length_m`.
+* **The curves** (`allagamento_curve.csv`): for every basin, level by level, the depth, the area and the volume of the water. Read
+  there how much a pump has to take out, and what is left when the water is down to a level.
+* **A scenario, not a forecast.** The water coming from outside the survey is not counted, nor are drains, and the rain does not
+  slow down on its way. Vegetation, tarpaulins and the edges of the DEM can make basins that are not there.
+
 ### Viewshed { #reading-viewshed }
 
 A cell is visible when the ground of the cell can be seen from the eye. A person or a wall standing on
@@ -590,6 +648,8 @@ project itself.
   (polygons: `basin`, `area_m2`).
 * `depressioni.gpkg`, `rilievi.gpkg`: one table each (`depressioni`, `rilievi`) with the nested
   polygons and the columns described above.
+* `allagamento.gpkg`: tables `conche_allagate` (polygons) and `sfiori` (lines); `allagamento_curve.csv`: `basin`, `level`, `depth_m`,
+  `area_m2`, `volume_m3`; `allagamento.gif`, when asked for. *Export...* puts the CSV and the GIF beside the GeoTIFF.
 * `_work/`: the copies of the DEM WhiteboxTools reads (float32, with a reference system: a stand-in one
   for a local project) and the intermediate rasters. It can be several times the size of the DEM; it can
   be deleted, and is made again when needed.
