@@ -100,6 +100,7 @@ plugins:
             Terrain: Terreno
             Geophysics: Geofisica
             GIS archive: Archivio GIS
+            Giornale di Scavo: Giornale di Scavo
             terrio: terrio
             Spirula: Spirula
             Powerlines: Linee elettriche
@@ -221,6 +222,7 @@ nav:
       - Terrain: plugins/terrain.md
       - Geophysics: plugins/geophysics.md
       - GIS archive: plugins/gis-archive.md
+      - Giornale di Scavo: plugins/giornale-scavo.md
       - terrio: plugins/terrio.md
       - Spirula: plugins/spirula.md
       - Powerlines: plugins/powerlines.md
