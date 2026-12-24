@@ -81,6 +81,16 @@ def render_icons() -> None:
         print("ico not written:", exc)
 
 
+def check_python() -> None:
+    """The Python of the application must load SQLite extensions (mod_spatialite: the geometries of a PyArchInit
+    database). That of python.org for macOS, which GitHub's setup-python installs, cannot (application 2.5.6)."""
+    import sqlite3
+
+    if not hasattr(sqlite3.Connection, "enable_load_extension"):
+        raise SystemExit(f"{sys.executable}: its sqlite3 cannot load extensions, needed by mod_spatialite. "
+                         "On macOS build with the Python of uv or Homebrew.")
+
+
 def run_pyinstaller() -> Path:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
            "--workpath", str(BUILD / "work"), str(ROOT / "packaging" / "ppg_gui.spec")]
@@ -310,6 +320,7 @@ def main() -> int:
     ap.add_argument("--no-smoke", action="store_true")
     ap.add_argument("--skip-build", action="store_true", help="package the existing dist/ bundle")
     args = ap.parse_args()
+    check_python()
     render_icons()
     bundle = (DIST / f"{NAME}.app" if sys.platform == "darwin" else DIST / NAME) if args.skip_build else run_pyinstaller()
     fix_private_dylibs(bundle)

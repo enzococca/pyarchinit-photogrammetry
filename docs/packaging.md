@@ -64,6 +64,9 @@ python packaging/build.py            # icons, PyInstaller, smoke test (--check),
 python packaging/build.py --no-smoke
 ```
 
+On macOS the Python must be able to load SQLite extensions, that is `mod_spatialite`: the one of `uv` or Homebrew can, the
+one of python.org cannot. `build.py` checks it before it starts.
+
 * `packaging/ppg_gui.spec`: PyInstaller spec (one-folder build, windowed, the hooks for
   rasterio, pyproj, Open3D, VTK, qtawesome and pycolmap data, Qt modules that are not used
   are excluded).

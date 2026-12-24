@@ -64,6 +64,9 @@ python packaging/build.py            # icone, PyInstaller, smoke test (--check),
 python packaging/build.py --no-smoke
 ```
 
+Su macOS serve un Python che sappia caricare le estensioni di SQLite, cioè `mod_spatialite`: va bene quello di `uv` o di
+Homebrew, non quello di python.org. `build.py` lo controlla prima di cominciare.
+
 * `packaging/ppg_gui.spec`: lo spec di PyInstaller (build in una cartella, con finestra, gli hook per
   i dati di rasterio, pyproj, Open3D, VTK, qtawesome e pycolmap, esclusi i moduli Qt che non si
   usano).

@@ -31,8 +31,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
+        if: runner.os != 'macOS'
         with:
           python-version: "3.12"
+      # setup-python installs the Python of python.org on macOS, whose sqlite3 cannot load
+      # mod_spatialite (application 2.5.6): that of uv can
+      - name: Python for macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install uv
+          uv venv --seed --managed-python --python 3.12 "$RUNNER_TEMP/python"
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
       - name: Install
         run: |
           python -m pip install --upgrade pip

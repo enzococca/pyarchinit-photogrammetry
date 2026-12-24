@@ -198,7 +198,10 @@ class PyArchInitDB:
 
     # ------------------------------------------------------------ plumbing
     def _load_spatialite(self, dbapi_conn, _record):
-        dbapi_conn.enable_load_extension(True)
+        try:
+            dbapi_conn.enable_load_extension(True)
+        except AttributeError:  # a Python built without them (python.org on macOS): no geometries, the rest works
+            return
         for path in _spatialite_paths():
             try:
                 dll_folder_on_path(path)

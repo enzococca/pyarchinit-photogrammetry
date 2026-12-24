@@ -76,3 +76,30 @@ def test_the_folder_of_spatialite_on_path_on_windows(monkeypatch):
     database.dll_folder_on_path(dll)
     database.dll_folder_on_path(dll)
     assert os.environ["PATH"] == os.pathsep.join(["/a", "/b", os.path.dirname(dll)])
+
+
+class _NoExtensions(sqlite3.Connection):
+    """A connection of a Python built without loadable extensions (python.org on macOS): the method is not there."""
+
+    def __getattribute__(self, name):
+        if name in ("enable_load_extension", "load_extension"):
+            raise AttributeError(f"'sqlite3.Connection' object has no attribute '{name}'")
+        return super().__getattribute__(name)
+
+
+def test_a_python_without_sqlite_extensions_still_connects(tmp_path, monkeypatch):
+    """The desktop application 2.5.6 for macOS could not connect to any SQLite database: without the extensions only
+    the geometries are missing, forms are read and written."""
+    from pyarchinit_photogrammetry.pyarchinit.bridge import PyArchInit
+    from pyarchinit_photogrammetry.pyarchinit.demo_db import create_demo_database
+
+    connect = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: connect(*a, **{**k, "factory": _NoExtensions}))
+    monkeypatch.setattr(sqlite3.dbapi2, "connect", sqlite3.connect)
+    cfg = create_demo_database(tmp_path, demo_content=False)
+    pa = PyArchInit.connect(config_path=cfg, media_root=tmp_path / "media")
+    assert pa.db.spatialite is False
+    pa.create_us("Saggio nuovo", "1", "7", d_stratigrafica="Strato")
+    assert [str(r["us"]) for r in pa.stratigraphic_units("Saggio nuovo")] == ["7"]
+    with pytest.raises(RuntimeError, match="mod_spatialite"), pa.db.begin() as conn:
+        pa.db.insert_geometry(conn, "pyunitastratigrafiche", {}, "POINT(0 0)")
