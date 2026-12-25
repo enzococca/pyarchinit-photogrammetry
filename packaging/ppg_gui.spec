@@ -79,11 +79,11 @@ if extra:
 
 excludes = ["torch", "torchvision", "sam2", "tkinter", "PyQt5", "PyQt6", "PySide2", "IPython", "jupyter",
             "notebook", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
-            "PySide6.Qt3DCore", "PySide6.Qt3DRender", "PySide6.QtQuick3D", "PySide6.QtMultimedia",
+            "PySide6.Qt3DCore", "PySide6.Qt3DRender", "PySide6.QtQuick3D",
             "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtLocation", "PySide6.QtPdf",
             "PySide6.QtPdfWidgets", "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtBluetooth",
             "PySide6.QtNfc", "PySide6.QtRemoteObjects", "PySide6.QtSensors", "PySide6.QtSerialPort",
-            "PySide6.QtTextToSpeech", "PySide6.QtWebSockets", "PySide6.QtWebChannel", "PySide6.QtHttpServer",
+            "PySide6.QtTextToSpeech", "PySide6.QtWebChannel", "PySide6.QtHttpServer",
             "PySide6.QtGraphs", "PySide6.QtSpatialAudio", "PySide6.QtWebView"]
 
 a = Analysis([str(ROOT / "packaging" / "launcher.py")], pathex=[str(ROOT / "src")], binaries=binaries, datas=datas,
@@ -110,6 +110,9 @@ if sys.platform == "darwin":
     app = BUNDLE(coll, name=f"{NAME}.app", icon=ICON, bundle_identifier="org.pyarchinit.photogrammetry",
                  info_plist={"CFBundleShortVersionString": __version__, "CFBundleVersion": __version__,
                              "NSHighResolutionCapable": True, "LSMinimumSystemVersion": "15.0",
+                             # Jarvis, the spoken assistant (gui/jarvis_live.py)
+                             "NSMicrophoneUsageDescription": "Jarvis ascolta le domande sul progetto / Jarvis listens "
+                                                             "to your questions about the project.",
                              "CFBundleDocumentTypes": [{"CFBundleTypeExtensions": ["ppg"],
                                                         "CFBundleTypeName": "pyarchinit-photogrammetry project",
                                                         "CFBundleTypeRole": "Editor"}]})

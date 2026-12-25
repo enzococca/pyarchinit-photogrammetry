@@ -216,3 +216,27 @@ azioni. Il modello del servizio da scegliere è Qwen4-35B-A3B: tutte le domande 
 l'intero set in meno di tre minuti. gpt-oss-120b è altrettanto veloce ma chiama le funzioni con argomenti sbagliati
 (2/6 script). Claude e OpenAI
 non sono ancora stati valutati (nessuna chiave sul computer della valutazione).
+
+## Jarvis: parlare con il progetto { #jarvis }
+
+Nel pannello **Assistente** il pulsante **Jarvis** apre una conversazione a voce sul progetto aperto, con GPT-Live
+di OpenAI. Gli chiedi a voce, per esempio, quanti marker ci sono, se l'allineamento ha problemi, di mostrare il
+DEM o di ricostruire l'ortofoto; risponde a voce e quello che vi dite compare nella conversazione.
+
+- **Serve** la stessa chiave OpenAI dell'assistente (**Impostazioni...**), un microfono e un altoparlante. La prima
+  volta il sistema chiede il permesso di usare il microfono.
+- **A tasto** (di partenza): tieni premuto **Tieni per parlare** (col mouse, o con la barra spaziatrice quando il
+  pulsante è selezionato) e rilascia quando hai finito. **Sempre in ascolto**: parli e lui capisce quando hai
+  finito. Non c'è cancellazione dell'eco: con le casse sentirebbe la propria voce, quindi usalo in cuffia.
+- **Il modello che ragiona** si sceglie prima di avviarlo: `gpt-6-luna` è il più economico, `gpt-6-sol` e
+  `gpt-6.3-astra` ragionano di più e costano di più.
+- **Le azioni** seguono le stesse regole dell'assistente scritto (*Vista > Assistente > Azioni*): le stesse schede
+  di conferma, **Annulla** in *Modifica*. Un «sì» a voce non conferma nulla.
+- «Fai una foto» salva l'immagine della vista aperta nella cartella `jarvis` del progetto.
+- Mentre Jarvis è acceso non si scrivono domande. Si chiude con **Ferma Jarvis**, cambiando progetto, o dopo
+  cinque minuti di silenzio.
+
+**Cosa esce dal computer e quanto costa.** A differenza dell'assistente scritto, Jarvis **non usa segnaposto**:
+vanno a OpenAI l'audio della stanza e ciò che legge del progetto così com'è (nomi di siti e persone, testi,
+coordinate, nomi dei file). Si paga a consumo sulla tua chiave: circa 0,05 $ al minuto di conversazione più il
+modello che ragiona.

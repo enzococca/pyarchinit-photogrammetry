@@ -211,3 +211,27 @@ requests to act (with two orthophotos it chose one instead of asking which) and 
 DEM of the ground - the whole set in under three minutes. gpt-oss-120b is as fast but calls functions with the wrong
 arguments (2/6 scripts). Claude and
 OpenAI were not evaluated yet (no key on the computer of the evaluation).
+
+## Jarvis: talking with the project { #jarvis }
+
+In the **Assistant** pane the **Jarvis** button opens a spoken conversation about the open project, with OpenAI's
+GPT-Live. Ask aloud, for example, how many markers there are, whether the alignment has problems, to show the DEM
+or to build the orthophoto again; it answers aloud and what you both say appears in the conversation.
+
+- **You need** the assistant's OpenAI key (**Settings...**), a microphone and a loudspeaker. The first time the
+  system asks permission to use the microphone.
+- **On a button** (the default): hold **Hold to talk** (with the mouse, or the space bar when the button has the
+  focus) and release when done. **Always listening**: you speak and it understands when you have finished. There is
+  no echo cancellation: on loudspeakers it would hear its own voice, so use headphones.
+- **The model that reasons** is chosen before starting: `gpt-6-luna` is the cheapest, `gpt-6-sol` and
+  `gpt-6.3-astra` reason more and cost more.
+- **Actions** follow the written assistant's rules (*View > Assistant > Actions*): the same confirmation cards,
+  **Undo** in *Edit*. A spoken "yes" confirms nothing.
+- "Take a picture" saves the view that is open in the project's `jarvis` folder.
+- While Jarvis is on no written questions are asked. It ends with **Stop Jarvis**, when the project changes, or
+  after five minutes of silence.
+
+**What leaves your computer, and the cost.** Unlike the written assistant, Jarvis **uses no placeholders**: the
+room's audio and what it reads of the project go to OpenAI as they are (names of sites and people, texts,
+coordinates, file names). You pay per use on your key: about $0.05 a minute of conversation plus the reasoning
+model.
