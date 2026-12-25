@@ -9,7 +9,6 @@ import time
 import pytest
 
 pytest.importorskip("PySide6.QtWebSockets")
-pytest.importorskip("PySide6.QtMultimedia")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtNetwork import QHostAddress  # noqa: E402
@@ -224,3 +223,12 @@ def test_other_formats_of_a_device_are_converted():
 def test_an_odd_piece_from_the_device_keeps_the_samples_aligned():
     whole = jarvis_live.Whole()
     assert whole(b"\x01\x00\x02", 2) == b"\x01\x00" and whole(b"\x00\x03\x00", 2) == b"\x02\x00\x03\x00"
+
+
+def test_a_system_without_the_audio_libraries_is_told(world):
+    def missing(feed):
+        raise ImportError("libva-drm.so.2: cannot open shared object file")
+
+    world.mic.start = missing
+    world.session.start("gpt-6-luna", "hold", [], "i")
+    assert any(k == "failed" and "libva-drm" in v for k, v in world.log) and not world.session.active

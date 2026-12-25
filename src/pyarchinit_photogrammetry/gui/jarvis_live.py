@@ -265,7 +265,7 @@ class LiveSession(QObject):
         try:
             self._sink.start()
             self._source.start(self._microphone)
-        except OSError as exc:
+        except (OSError, ImportError) as exc:  # ImportError: Qt's audio lacks a library of the system (Linux)
             self._sink.stop()
             self.failed.emit(tr("Audio non disponibile: {0}. Controlla i dispositivi e il permesso del microfono.",
                                 str(exc)))
