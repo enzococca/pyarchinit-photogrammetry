@@ -58,6 +58,8 @@ per avviarlo.
   rilascia quando hai finito.
 - **Microfono: sempre**: parli e lui capisce quando hai finito. Comodo da soli o in cuffia; in una sala affollata
   meglio il tasto.
+- **Lingua delle risposte**: il pulsante **Risponde in ...** (italiano, inglese, spagnolo, francese, tedesco,
+  arabo): risponde in quella qualunque lingua tu parli.
 - **Voce completa** o **economica**: si sceglie prima di avviarlo.
 
 ### Cosa chiedergli
@@ -75,9 +77,9 @@ DEM, ortofoto, nuvole o modello, segmentare le US, esportare, eseguire uno scrip
 
 ![La scheda di conferma, con il codice di uno script](../img/plugins/virtualp/card.png)
 
-- Ciò che cambia solo la vista parte subito. **Tutto il resto aspetta la tua conferma** sulla scheda: col mouse,
-  col dito o con `Invio`; `Esc` rifiuta. Un «sì» a voce non basta.
-- **Uno script** si conferma solo col mouse o la tastiera. Leggilo: gira con tutti i tuoi permessi.
+- **Quello che chiedi viene eseguito subito** (pulsante **Esegue subito**). Premendolo diventa **Chiede conferma**:
+  allora ciò che modifica il progetto aspetta la scheda, col mouse, col dito o con `Invio`; `Esc` rifiuta.
+- **Uno script** scritto dal modello si conferma sempre, col mouse o la tastiera. Leggilo: gira con tutti i tuoi permessi.
 - Quello che il programma sa annullare si annulla da **Modifica > Annulla**. Le finestre per scegliere dove salvare
   i file si aprono nel programma.
 

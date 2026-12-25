@@ -59,6 +59,8 @@ Jarvis speaks Italian.
   done.
 - **Always listening**: you speak and it understands when you have finished. Handy alone or with headphones; in a
   crowded room use the key.
+- **Language of the answers**: the **Risponde in ...** button (Italian, English, Spanish, French, German, Arabic):
+  it answers in that one whatever you speak.
 - **Complete** or **cheaper** voice: chosen before starting.
 
 ### What to ask
@@ -76,9 +78,9 @@ clouds or model, segment units, export, run a script and save.
 
 ![The confirmation card, with the code of a script](../img/plugins/virtualp/card.png)
 
-- What only changes the view runs at once. **Everything else waits for your confirmation** on the card: by mouse,
-  finger or `Enter`; `Esc` refuses. A spoken "yes" is not enough.
-- **A script** is confirmed only by mouse or keyboard. Read it: it runs with all your rights.
+- **What you ask is done at once** (button **Esegue subito**). Press it to get **Chiede conferma**: then whatever
+  changes the project waits for its card, by mouse, finger or `Enter`; `Esc` refuses.
+- **A script** written by the model is always confirmed, by mouse or keyboard. Read it: it runs with all your rights.
 - What the program can undo is undone from **Edit > Undo**. The dialogs asking where to save files open in the
   program.
 
