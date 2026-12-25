@@ -117,12 +117,18 @@ def resample(pcm: bytes, rate_in: int, rate_out: int) -> bytes:
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.int16).tobytes()
 
 
+def _broken(error) -> bool:
+    """Whether a device's ``error()`` says something went wrong. By name: in PySide 6.12 the value it gives
+    (``QtAudio.Error.NoError``) is not equal to ``QAudio.Error.NoError``."""
+    return error.name != "NoError"
+
+
 class Microphone:
     def __init__(self):
         self._source = None
 
     def start(self, feed) -> None:
-        from PySide6.QtMultimedia import QAudio, QAudioSource, QMediaDevices
+        from PySide6.QtMultimedia import QAudioSource, QMediaDevices
 
         device = QMediaDevices.defaultAudioInput()
         if device.isNull():
@@ -130,7 +136,7 @@ class Microphone:
         form, channels, kind = _format(device)
         self._source = QAudioSource(device, form)
         stream = self._source.start()
-        if stream is None or self._source.error() != QAudio.Error.NoError:
+        if stream is None or _broken(self._source.error()):
             raise OSError(tr("il microfono non si apre"))
         whole, size = Whole(), max(1, form.bytesPerFrame())
         stream.readyRead.connect(lambda: feed(resample(to_pcm(whole(bytes(stream.readAll()), size), channels, kind),
@@ -151,7 +157,7 @@ class Speaker:
         self._rate, self._channels, self._kind = live.RATE, 1, "int16"
 
     def start(self) -> None:
-        from PySide6.QtMultimedia import QAudio, QAudioSink, QMediaDevices
+        from PySide6.QtMultimedia import QAudioSink, QMediaDevices
 
         device = QMediaDevices.defaultAudioOutput()
         if device.isNull():
@@ -160,7 +166,7 @@ class Speaker:
         self._rate, self._frame = form.sampleRate(), max(1, form.bytesPerFrame())
         self._sink = QAudioSink(device, form)
         self._stream = self._sink.start()
-        if self._stream is None or self._sink.error() != QAudio.Error.NoError:
+        if self._stream is None or _broken(self._sink.error()):
             raise OSError(tr("l'altoparlante non si apre"))
         self._timer.start(20)
 

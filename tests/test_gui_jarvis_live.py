@@ -232,3 +232,31 @@ def test_a_system_without_the_audio_libraries_is_told(world):
     world.mic.start = missing
     world.session.start("gpt-6-luna", "hold", [], "i")
     assert any(k == "failed" and "libva-drm" in v for k, v in world.log) and not world.session.active
+
+
+def test_no_error_is_recognised_whatever_the_enum_qt_gives():
+    import enum
+
+    class Error(enum.Enum):  # as QtAudio.Error in PySide 6.12: it does not equal QAudio.Error
+        NoError = 0
+        OpenError = 1
+
+    assert not jarvis_live._broken(Error.NoError) and jarvis_live._broken(Error.OpenError)
+
+
+@pytest.mark.parametrize("name", ["Speaker", "Microphone"])
+def test_the_real_device_of_this_computer_opens(name):
+    """Where Qt's audio and a device are there (not on the CI's runner): the stand-ins of the other tests cannot
+    tell that a device Qt opened is taken for a failure."""
+    pytest.importorskip("PySide6.QtMultimedia", exc_type=ImportError)
+    from PySide6.QtMultimedia import QMediaDevices
+
+    QApplication.instance() or QApplication([])
+    device = (QMediaDevices.defaultAudioOutput if name == "Speaker" else QMediaDevices.defaultAudioInput)()
+    if device.isNull():
+        pytest.skip("no audio device")
+    opened = getattr(jarvis_live, name)()
+    try:
+        opened.start() if name == "Speaker" else opened.start(lambda pcm: None)
+    finally:
+        opened.stop()
