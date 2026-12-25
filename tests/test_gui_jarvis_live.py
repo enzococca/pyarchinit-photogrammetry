@@ -1,0 +1,181 @@
+"""Jarvis's socket and audio: a stand-in for OpenAI on this computer and stand-in devices; never the network."""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import time
+
+import pytest
+
+pytest.importorskip("PySide6.QtWebSockets")
+pytest.importorskip("PySide6.QtMultimedia")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtNetwork import QHostAddress  # noqa: E402
+from PySide6.QtWebSockets import QWebSocketServer  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from pyarchinit_photogrammetry.gui import jarvis_live  # noqa: E402
+
+
+class Mic:
+    def __init__(self, fail=None):
+        self.fail, self.feed, self.running = fail, None, False
+
+    def start(self, feed):
+        if self.fail:
+            raise OSError(self.fail)
+        self.feed, self.running = feed, True
+
+    def stop(self):
+        self.running = False
+
+
+class Speaker:
+    def __init__(self):
+        self.played, self.cleared, self.running = bytearray(), 0, False
+
+    def start(self):
+        self.running = True
+
+    def play(self, pcm):
+        self.played += pcm
+
+    def clear(self):
+        self.cleared += 1
+
+    def stop(self):
+        self.running = False
+
+
+class OpenAI:
+    def __init__(self):
+        self.server = QWebSocketServer("finto", QWebSocketServer.SslMode.NonSecureMode)
+        assert self.server.listen(QHostAddress(QHostAddress.SpecialAddress.LocalHost))
+        self.got, self.header, self.socket = [], None, None
+        self.server.newConnection.connect(self._new)
+
+    def _new(self):
+        self.socket = self.server.nextPendingConnection()
+        self.header = bytes(self.socket.request().rawHeader("Authorization")).decode()
+        self.socket.textMessageReceived.connect(lambda m: self.got.append(json.loads(m)))
+
+    def say(self, event):
+        self.socket.sendTextMessage(json.dumps(event))
+
+    @property
+    def url(self):
+        return f"ws://127.0.0.1:{self.server.serverPort()}"
+
+    def audio(self):
+        return b"".join(base64.b64decode(m["audio"]) for m in self.got if m["type"] == "session.input_audio.append")
+
+
+def until(condition, seconds=5.0):
+    app, end = QApplication.instance(), time.monotonic() + seconds
+    while time.monotonic() < end:
+        app.processEvents()
+        if condition():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+@pytest.fixture
+def world():
+    QApplication.instance() or QApplication([])
+    server, mic, speaker, log = OpenAI(), Mic(), Speaker(), []
+    clock = {"now": 0.0}
+    session = jarvis_live.LiveSession(lambda name, args: {"marker": 7}, source=mic, sink=speaker, url=server.url,
+                                      key=lambda kind: "sk-prova", clock=lambda: clock["now"])
+    session.state.connect(lambda s: log.append(("state", s)))
+    session.text.connect(lambda who, piece: log.append((who, piece)))
+    session.failed.connect(lambda why: log.append(("failed", why)))
+
+    def begin(mode="hold"):
+        session.start("gpt-6-luna", mode, [{"type": "function", "name": "markers"}], "istruzioni")
+        assert until(lambda: server.got)
+        server.say({"type": "session.started", "session": {}})
+        assert until(lambda: ("state", "listening") in log)
+
+    yield type("W", (), dict(session=session, server=server, mic=mic, speaker=speaker, log=log, begin=staticmethod(begin),
+                             clock=clock))
+    session.stop()
+    server.server.close()
+
+
+def test_the_key_goes_in_the_header_and_the_session_starts(world):
+    world.begin()
+    assert world.server.header == "Bearer sk-prova"
+    assert world.server.got[0]["type"] == "session.start" and world.server.got[0]["session"]["instructions"] == "istruzioni"
+    assert world.mic.running and world.speaker.running
+
+
+def test_hold_to_talk_sends_silence_until_held(world):
+    world.begin("hold")
+    world.mic.feed(b"\x11" * 6000)
+    assert until(lambda: len(world.server.audio()) >= 4800)
+    assert world.server.audio() == b"\0" * 4800
+    world.session.hold(True)
+    assert world.speaker.cleared == 1
+    world.mic.feed(b"\x11" * 3600)
+    assert until(lambda: len(world.server.audio()) >= 9600)
+    assert world.server.audio()[4800:9600] == b"\0" * 1200 + b"\x11" * 3600  # what was waiting stays silent
+
+
+def test_always_listening_sends_what_it_hears(world):
+    world.begin("always")
+    world.mic.feed(b"\x22" * 4800)
+    assert until(lambda: world.server.audio() == b"\x22" * 4800)
+
+
+def test_what_comes_back_is_played_and_written_and_the_tools_answer(world):
+    world.begin()
+    world.server.say({"type": "session.output_audio.delta", "delta": base64.b64encode(b"\x01\x00").decode()})
+    world.server.say({"type": "session.output_transcript.delta", "delta": "Eccomi"})
+    world.server.say({"type": "response.event", "event": {"type": "response.output_item.done", "item": {
+        "type": "function_call", "call_id": "a", "name": "markers", "arguments": "{}"}}})
+    world.server.say({"type": "response.event", "event": {"type": "response.completed"}})
+    assert until(lambda: any(m["type"] == "response.create" for m in world.server.got))
+    assert world.speaker.played == b"\x01\x00" and ("jarvis", "Eccomi") in world.log
+    assert ("state", "working") in world.log
+
+
+def test_stop_releases_everything(world):
+    world.begin()
+    world.session.stop()
+    assert not world.mic.running and not world.speaker.running and ("state", "off") in world.log
+    assert until(lambda: world.server.got[-1]["type"] == "session.close")
+    assert not world.session.active
+
+
+def test_silence_for_five_minutes_stops_it(world):
+    world.begin()
+    world.clock["now"] = 301
+    assert until(lambda: ("state", "off") in world.log)
+
+
+def test_no_microphone_no_key_and_a_lost_server_say_what_to_do(world):
+    world.mic.fail = "nessun microfono"
+    world.session.start("gpt-6-luna", "hold", [], "i")
+    assert any(k == "failed" and "microfono" in v for k, v in world.log) and not world.session.active
+    world.mic.fail, world.session._key = None, lambda kind: None
+    world.log.clear()
+    world.session.start("gpt-6-luna", "hold", [], "i")
+    assert any(k == "failed" and "chiave" in v.lower() for k, v in world.log)
+    world.session._key = lambda kind: "sk"
+    world.log.clear()
+    world.begin()
+    world.server.socket.close()
+    assert until(lambda: any(k == "failed" for k, v in world.log)) and not world.mic.running
+
+
+def test_the_play_buffer_never_grows_past_two_seconds():
+    buffer = jarvis_live.PlayBuffer()
+    for _ in range(100):
+        buffer.add(b"\x01" * 4800)
+    assert len(buffer) == 96000
+    assert buffer.take(100) == b"\x01" * 100 and len(buffer) == 95900
+    buffer.clear()
+    assert buffer.take(10) == b""
