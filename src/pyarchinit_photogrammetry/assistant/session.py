@@ -284,6 +284,25 @@ def read_label(name: str, result: Any, lang: str = "it") -> str:
     return name
 
 
+def offered_plugin_tools(document: Any) -> list:
+    """The tools the plugins offer for ``document`` that may reach the model: a name longer than TOOL_NAME_LIMIT
+    characters or with other characters than letters, digits, ``_`` and ``-`` (what the services accept), or one of
+    the program's own tools, is left out."""
+    program = {t.name for t in TOOLS}
+    out = []
+    for tool in _plugin_tools.tools(document):
+        name = tool.spec.name
+        if len(name) > TOOL_NAME_LIMIT:
+            log.warning("assistant tool %s left out: its name is longer than %d characters", name, TOOL_NAME_LIMIT)
+        elif not _TOOL_NAME.fullmatch(name):
+            log.warning("assistant tool %r left out: a name holds only letters, digits, _ and -", name)
+        elif name in program:
+            log.warning("assistant tool %s left out: the program has a tool of that name", name)
+        else:
+            out.append(tool)
+    return out
+
+
 class Assistant:
     """A conversation with ``provider`` about the project ``document()`` gives (None: no project open).
 
@@ -442,22 +461,7 @@ class Assistant:
         return value
 
     def _plugin_tools(self, document: Any) -> list:
-        """The tools the plugins offer for ``document`` that may reach the model: a name longer than
-        TOOL_NAME_LIMIT characters or with other characters than letters, digits, ``_`` and ``-`` (what the services
-        accept), or one of the program's own tools, is left out."""
-        program = {t.name for t in TOOLS}
-        out = []
-        for tool in _plugin_tools.tools(document):
-            name = tool.spec.name
-            if len(name) > TOOL_NAME_LIMIT:
-                log.warning("assistant tool %s left out: its name is longer than %d characters", name, TOOL_NAME_LIMIT)
-            elif not _TOOL_NAME.fullmatch(name):
-                log.warning("assistant tool %r left out: a name holds only letters, digits, _ and -", name)
-            elif name in program:
-                log.warning("assistant tool %s left out: the program has a tool of that name", name)
-            else:
-                out.append(tool)
-        return out
+        return offered_plugin_tools(document)
 
     def _run_call(self, call: ToolCall, document: Any, act: Callable | None = None,
                   plugins: dict | None = None, deeds: Deeds | None = None) -> tuple[Message, str, dict]:
