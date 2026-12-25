@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -16,6 +17,8 @@ log = logging.getLogger(__name__)
 
 CHUNK = live.RATE * 2 // 10  # 100 ms
 SILENCE = 300  # seconds without a word before Jarvis stops
+CONNECT = 15  # seconds for OpenAI to say the session started
+NOTHING = 5  # seconds of a microphone that gives only zeros before it is said
 
 
 class PlayBuffer:
@@ -42,17 +45,66 @@ class PlayBuffer:
         self._data.clear()
 
 
+_KINDS = {"int16": ("int16", 32767), "int32": ("int32", 2147483647), "float": ("float32", 1.0),
+          "uint8": ("uint8", 127)}
+
+
+def to_pcm(data: bytes, channels: int, kind: str) -> bytes:
+    """A device's frames as mono PCM 16 bit (same rate)."""
+    if channels == 1 and kind == "int16":
+        return data
+    import numpy as np
+
+    dtype, full = _KINDS[kind]
+    x = np.frombuffer(data, dtype).astype(np.float64)
+    if kind == "uint8":
+        x -= 128
+    x = x[:len(x) // channels * channels].reshape(-1, channels).mean(axis=1)
+    return np.clip(x / full * 32767, -32768, 32767).astype(np.int16).tobytes()
+
+
+def from_pcm(pcm: bytes, channels: int, kind: str) -> bytes:
+    """Mono PCM 16 bit as a device's frames."""
+    if channels == 1 and kind == "int16":
+        return pcm
+    import numpy as np
+
+    dtype, full = _KINDS[kind]
+    x = np.frombuffer(pcm, np.int16).astype(np.float64) / 32767 * full
+    if kind == "uint8":
+        x += 128
+    return np.repeat(x, channels).astype(dtype).tobytes()
+
+
+class Whole:
+    """Only whole frames: what is left of a piece waits for the next, or every later sample would shift."""
+
+    def __init__(self):
+        self._rest = b""
+
+    def __call__(self, data: bytes, size: int) -> bytes:
+        data = self._rest + data
+        n = len(data) // size * size
+        self._rest = data[n:]
+        return data[:n]
+
+
 def _format(device):
-    """PCM 16 bit mono at 24 kHz, or the rate the device prefers (converted on the way)."""
+    """(format, channels, kind): mono PCM 16 bit at 24 kHz, else the device's preferred one, converted on the way."""
     from PySide6.QtMultimedia import QAudioFormat
 
     wanted = QAudioFormat()
     wanted.setSampleRate(live.RATE)
     wanted.setChannelCount(1)
     wanted.setSampleFormat(QAudioFormat.SampleFormat.Int16)
-    if not device.isFormatSupported(wanted):
-        wanted.setSampleRate(device.preferredFormat().sampleRate())
-    return wanted
+    if device.isFormatSupported(wanted):
+        return wanted, 1, "int16"
+    form = device.preferredFormat()
+    kinds = {QAudioFormat.SampleFormat.Int16: "int16", QAudioFormat.SampleFormat.Int32: "int32",
+             QAudioFormat.SampleFormat.Float: "float", QAudioFormat.SampleFormat.UInt8: "uint8"}
+    if form.sampleFormat() not in kinds:
+        raise OSError(tr("formato audio del dispositivo non supportato"))
+    return form, form.channelCount(), kinds[form.sampleFormat()]
 
 
 def resample(pcm: bytes, rate_in: int, rate_out: int) -> bytes:
@@ -60,7 +112,7 @@ def resample(pcm: bytes, rate_in: int, rate_out: int) -> bytes:
         return pcm
     import numpy as np
 
-    x = np.frombuffer(pcm[:len(pcm) // 2 * 2], np.int16)
+    x = np.frombuffer(pcm, np.int16)
     n = int(round(len(x) * rate_out / rate_in))
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.int16).tobytes()
 
@@ -70,17 +122,19 @@ class Microphone:
         self._source = None
 
     def start(self, feed) -> None:
-        from PySide6.QtMultimedia import QAudioSource, QMediaDevices
+        from PySide6.QtMultimedia import QAudio, QAudioSource, QMediaDevices
 
         device = QMediaDevices.defaultAudioInput()
         if device.isNull():
             raise OSError(tr("nessun microfono collegato"))
-        form = _format(device)
+        form, channels, kind = _format(device)
         self._source = QAudioSource(device, form)
         stream = self._source.start()
-        if stream is None:
+        if stream is None or self._source.error() != QAudio.Error.NoError:
             raise OSError(tr("il microfono non si apre"))
-        stream.readyRead.connect(lambda: feed(resample(bytes(stream.readAll()), form.sampleRate(), live.RATE)))
+        whole, size = Whole(), max(1, form.bytesPerFrame())
+        stream.readyRead.connect(lambda: feed(resample(to_pcm(whole(bytes(stream.readAll()), size), channels, kind),
+                                                       form.sampleRate(), live.RATE)))
 
     def stop(self) -> None:
         if self._source is not None:
@@ -94,18 +148,20 @@ class Speaker:
         self._buffer = PlayBuffer()
         self._timer = QTimer()
         self._timer.timeout.connect(self._write)
-        self._rate = live.RATE
+        self._rate, self._channels, self._kind = live.RATE, 1, "int16"
 
     def start(self) -> None:
-        from PySide6.QtMultimedia import QAudioSink, QMediaDevices
+        from PySide6.QtMultimedia import QAudio, QAudioSink, QMediaDevices
 
         device = QMediaDevices.defaultAudioOutput()
         if device.isNull():
             raise OSError(tr("nessun altoparlante"))
-        form = _format(device)
-        self._rate = form.sampleRate()
+        form, self._channels, self._kind = _format(device)
+        self._rate, self._frame = form.sampleRate(), max(1, form.bytesPerFrame())
         self._sink = QAudioSink(device, form)
         self._stream = self._sink.start()
+        if self._stream is None or self._sink.error() != QAudio.Error.NoError:
+            raise OSError(tr("l'altoparlante non si apre"))
         self._timer.start(20)
 
     def play(self, pcm: bytes) -> None:
@@ -117,10 +173,10 @@ class Speaker:
     def _write(self) -> None:
         if self._stream is None:
             return
-        free = self._sink.bytesFree() * live.RATE // self._rate // 2 * 2
+        free = self._sink.bytesFree() // self._frame * live.RATE // self._rate * 2
         piece = self._buffer.take(free)
         if piece:
-            self._stream.write(resample(piece, live.RATE, self._rate))
+            self._stream.write(from_pcm(resample(piece, live.RATE, self._rate), self._channels, self._kind))
 
     def stop(self) -> None:
         self._timer.stop()
@@ -128,6 +184,22 @@ class Speaker:
         if self._sink is not None:
             self._sink.stop()
             self._sink = self._stream = None
+
+
+def _permission(parent, then) -> None:
+    """``then(allowed)`` once the system has said whether the microphone may be used. Only the packaged Mac app is
+    asked: a program run by a Python without the usage description is told "denied" whatever the truth (there the
+    silent microphone is noticed by the session)."""
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return then(True)
+    from PySide6.QtCore import QCoreApplication, QMicrophonePermission, Qt
+
+    app, wanted = QCoreApplication.instance(), QMicrophonePermission()
+    status = app.checkPermission(wanted)
+    if status == Qt.PermissionStatus.Undetermined:
+        return app.requestPermission(wanted, parent,
+                                     lambda p: then(p.status() == Qt.PermissionStatus.Granted))
+    then(status == Qt.PermissionStatus.Granted)
 
 
 class LiveSession(QObject):
@@ -139,10 +211,16 @@ class LiveSession(QObject):
     failed = Signal(str)
 
     def __init__(self, run_tool, parent=None, source=None, sink=None, url: str = live.URL, key=keys.get_key,
-                 clock=time.monotonic):
+                 clock=time.monotonic, permission=_permission):
         super().__init__(parent)
         self._run_tool, self._key, self._url, self._clock = run_tool, key, url, clock
         self._source, self._sink = source, sink
+        self._permission = permission
+        self._asking = False
+        self._state = "off"
+        self.state.connect(self._remember)
+        self._began = 0.0
+        self._ready = self._heard_something = self._told = False
         self._socket = self._conversation = None
         self._heard = bytearray()
         self._held = False
@@ -155,9 +233,25 @@ class LiveSession(QObject):
     def active(self) -> bool:
         return self._conversation is not None
 
+    def _remember(self, state: str) -> None:
+        self._state = state
+
     def start(self, backend: str, mode: str, declarations: list, instructions: str) -> None:
-        if self.active:
+        if self.active or self._asking:
             return
+
+        def then(allowed: bool) -> None:
+            self._asking = False
+            if not allowed:
+                self.failed.emit(tr("Il microfono non è permesso: consentilo in Impostazioni di Sistema > Privacy e "
+                                    "sicurezza > Microfono (Privacy), poi riprova."))
+                return
+            self._open(backend, mode, declarations, instructions)
+
+        self._asking = True
+        self._permission(self, then)
+
+    def _open(self, backend: str, mode: str, declarations: list, instructions: str) -> None:
         key = self._key("openai")
         if not key:
             self.failed.emit(tr("Manca la chiave OpenAI: registrala nelle impostazioni dell'assistente."))
@@ -183,7 +277,8 @@ class LiveSession(QObject):
         socket.textMessageReceived.connect(self._message)
         socket.disconnected.connect(lambda: self._lost(socket))
         socket.errorOccurred.connect(lambda _e: self._lost(socket))
-        self._spoke = self._clock()
+        self._spoke = self._began = self._clock()
+        self._ready = self._heard_something = self._told = False
         self._timer.start(50)
         self.state.emit("connecting")
         request = QNetworkRequest(QUrl(self._url))
@@ -230,6 +325,8 @@ class LiveSession(QObject):
     def _microphone(self, pcm: bytes) -> None:
         if not self.active:
             return
+        if not self._heard_something and pcm.count(0) != len(pcm):
+            self._heard_something = True
         if self._mode == "hold" and not self._held:
             pcm = bytes(len(pcm))  # silence: the model needs the stream to know the turn is over
         self._heard += pcm
@@ -248,6 +345,7 @@ class LiveSession(QObject):
 
     def _on(self, kind: str, value) -> None:
         if kind == "started":
+            self._ready, self._began = True, self._clock()
             self.state.emit("listening")
         elif kind == "audio":
             if not self._held:
@@ -270,5 +368,18 @@ class LiveSession(QObject):
         if not self.active:
             return
         self._conversation.pump()
-        if self._clock() - self._spoke > SILENCE:
+        now = self._clock()
+        if not self._ready:
+            if now - self._began > CONNECT:
+                self.stop()
+                self.failed.emit(tr("OpenAI non risponde: controlla la rete e riprova."))
+            return
+        if not self._heard_something and not self._told and now - self._began > NOTHING:
+            self._told = True
+            self.failed.emit(tr("Dal microfono non arriva niente: controlla che sia quello giusto e che il sistema "
+                                "permetta di usarlo."))
+        if now - self._spoke > SILENCE:
             self.stop()
+            self.failed.emit(tr("Jarvis si è chiuso dopo cinque minuti di silenzio."))
+        elif self._state in ("speaking", "hearing") and not self._held and now - self._spoke > 1.5:
+            self.state.emit("listening")

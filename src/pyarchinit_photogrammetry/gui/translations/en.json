@@ -4600,7 +4600,14 @@
   "Ti ascolto": "I am listening",
   "Jarvis parla": "Jarvis is speaking",
   "Ci sta lavorando...": "Working on it...",
-  "Jarvis manda a OpenAI l'audio della stanza e ciò che legge del progetto, così com'è (nomi, testi, coordinate, nomi dei file), e si paga a consumo sulla tua chiave: circa 0,05 $ al minuto più il modello che ragiona. Premi ancora Jarvis per avviarlo.": "Jarvis sends OpenAI the room's audio and what it reads of the project, as they are (names, texts, coordinates, file names), and you pay per use on your key: about $0.05 a minute plus the reasoning model. Press Jarvis again to start it."
+  "Jarvis manda a OpenAI l'audio della stanza e ciò che legge del progetto, così com'è (nomi, testi, coordinate, nomi dei file), e si paga a consumo sulla tua chiave: circa 0,05 $ al minuto più il modello che ragiona. Premi ancora Jarvis per avviarlo.": "Jarvis sends OpenAI the room's audio and what it reads of the project, as they are (names, texts, coordinates, file names), and you pay per use on your key: about $0.05 a minute plus the reasoning model. Press Jarvis again to start it.",
+  "formato audio del dispositivo non supportato": "unsupported audio format of the device",
+  "l'altoparlante non si apre": "the loudspeaker does not open",
+  "Il microfono non è permesso: consentilo in Impostazioni di Sistema > Privacy e sicurezza > Microfono (Privacy), poi riprova.": "The microphone is not allowed: allow it in System Settings > Privacy & Security > Microphone (Privacy), then try again.",
+  "OpenAI non risponde: controlla la rete e riprova.": "OpenAI does not answer: check the network and try again.",
+  "Dal microfono non arriva niente: controlla che sia quello giusto e che il sistema permetta di usarlo.": "Nothing comes from the microphone: check it is the right one and that the system allows it.",
+  "Jarvis si è chiuso dopo cinque minuti di silenzio.": "Jarvis stopped after five minutes of silence.",
+  "Usa le cuffie: con le casse Jarvis sentirebbe la propria voce.": "Use headphones: on loudspeakers Jarvis would hear its own voice."
  },
  "formats": {
   "Con l'esagerazione verticale x{0} la vista non è in scala: togli l'esagerazione, guarda dall'alto, o stampa la tavola non in scala.": "With the vertical exaggeration x{0} the view is not to scale: take the exaggeration off, look from above, or print the plate not to scale.",

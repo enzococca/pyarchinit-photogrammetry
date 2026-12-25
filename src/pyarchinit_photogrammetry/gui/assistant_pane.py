@@ -555,7 +555,7 @@ class AssistantPane(QWidget):
         if cancelled():  # Ferma already pressed: nothing more is asked
             return {"stopped": True}
         future: Future = Future()
-        future.where = where
+        future.where, future.cancelled_by = where, cancelled
         self._act_request.emit(name, dict(args or {}), future)
         while True:
             try:
@@ -579,6 +579,10 @@ class AssistantPane(QWidget):
         """In the interface thread: the card, or the action at once, as the setting says."""
         if future.done():
             return
+        gone = getattr(future, "cancelled_by", None)
+        if gone is not None and gone():  # stopped while the request was on its way
+            resolve_future(future, {"stopped": True, "began": False})
+            return
         doc_ref, key, label = getattr(future, "where", None) or self._asked_on or self._where()
         mode = self.action_mode()
         quick = _actions.is_quick(name, args, label)
@@ -586,6 +590,9 @@ class AssistantPane(QWidget):
         at_once = (mode == "all" and name not in _actions.ASK_ALWAYS) or (mode == "quick" and quick)
         action = {"future": future, "card": None, "running": False, "name": name, "args": args,
                   "doc": doc_ref, "chunk": key}
+        if doc_ref is not None and doc_ref() is not self._main.doc:  # another project meanwhile: nothing runs
+            resolve_future(future, {"stopped": True, "began": False, "reason": "project_changed"})
+            return
         if not (at_once and quick):  # a quick action that runs at once leaves only a line in the chat
             action["card"] = self._add_card(name, args, future, label)
         self._action = action

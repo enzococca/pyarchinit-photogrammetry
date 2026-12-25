@@ -161,3 +161,29 @@ def test_hold_and_the_way_of_talking(jarvis):
     bar.mode.setCurrentIndex(1)
     bar.mode.activated.emit(1)
     assert session.mode == "always" and bar.talk.isHidden()
+
+
+def test_nothing_runs_on_another_project_or_after_stop(jarvis, fake_actions):
+    w, app, pane, bar = jarvis
+    session = on(bar)
+    pane._settings().setValue("assistant_actions", "all")
+    out = []
+    t = threading.Thread(target=lambda: out.append(session.run_tool("act_stones", {})))
+    t.start()
+    t.join(0.3)  # the request is queued, the window has not seen it yet
+    bar.stop()
+    while t.is_alive():
+        app.processEvents()
+        t.join(0.01)
+    app.processEvents()
+    assert out[0].get("stopped") and not fake_actions and not pane.cards
+    pane._settings().setValue("assistant_actions", "quick")
+
+
+def test_always_listening_asks_for_headphones(jarvis):
+    w, app, pane, bar = jarvis
+    bar.mode.setCurrentIndex(1)
+    bar.mode.activated.emit(1)
+    assert "cuffie" in pane.chat.toPlainText()
+    bar.mode.setCurrentIndex(0)
+    bar.mode.activated.emit(0)

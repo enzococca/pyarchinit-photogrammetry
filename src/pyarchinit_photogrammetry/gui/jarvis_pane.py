@@ -6,6 +6,7 @@ import html
 import logging
 import threading
 import time
+import weakref
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt, Signal
 from PySide6.QtGui import QImage, QTextCursor
@@ -109,6 +110,8 @@ class JarvisBar(QWidget):
         if self.active:
             self.session.set_mode(self.mode.currentData())
         self._show_state("listening" if self.active else "off")
+        if self.mode.currentData() == "always":
+            self._line(tr("Usa le cuffie: con le casse Jarvis sentirebbe la propria voce."))
 
     def _show_state(self, state: str) -> None:
         self.state.setText(tr(STATES.get(state, "")) if state != "off" else "")
@@ -142,7 +145,10 @@ class JarvisBar(QWidget):
                 return {"error": "actions are asked from the conversation's thread"}
             self._acting = True
             try:
-                return self.pane.act(action, args, cancelled=lambda: not self.active, where=self.pane._where())
+                chunk = doc.chunk
+                where = (weakref.ref(doc), chunk.key if chunk is not None else None,
+                         chunk.label if chunk is not None else None)  # the project of the conversation
+                return self.pane.act(action, args, cancelled=lambda: not self.active, where=where)
             finally:
                 self._acting = False
 

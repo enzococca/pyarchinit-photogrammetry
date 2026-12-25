@@ -140,3 +140,24 @@ def test_tools_run_one_after_the_other_in_the_order_asked():
         c.receive(call(name, name))
     assert done.wait(5) and order == ["uno", "due", "tre"]
     c.close()
+
+
+def delegated(message, delegation):
+    return {**message, "delegation_id": delegation}
+
+
+def test_two_delegations_are_answered_each_on_its_own():
+    later = []
+    c, sent, _ = conversation(spawn=later.append)
+    c.receive(delegated(call("a", "act_build"), "d1"))
+    c.receive(delegated(DONE, "d1"))
+    c.receive(delegated(call("b", "markers"), "d2"))
+    c.receive(delegated(DONE, "d2"))
+    assert len(later) == 2  # a read never waits behind an action and its card
+    later[1]()
+    c.pump()
+    assert [m["item"]["call_id"] for m in sent if m["type"] == "response.item.create"] == ["b"]
+    later[0]()
+    c.pump()
+    assert [m["item"]["call_id"] for m in sent if m["type"] == "response.item.create"] == ["b", "a"]
+    assert [m["type"] for m in sent].count("response.create") == 2

@@ -81,13 +81,13 @@ class Conversation:
     def __init__(self, send, run_tool, on, spawn=_in_thread):
         self._send, self._run_tool, self._on, self._spawn = send, run_tool, on, spawn
         self._started = self._closed = False
-        self._asked: queue.Queue = queue.Queue()  # calls waiting for the one worker: in the order asked
-        self._done: queue.Queue = queue.Queue()  # (call_id, output text) to send from the caller's thread
-        self._working = False
+        # calls waiting for their worker, in the order asked: one for the reads, one for the actions, so that a
+        # read never waits behind a card
+        self._asked = {False: queue.Queue(), True: queue.Queue()}
+        self._working = {False: False, True: False}
+        self._done: queue.Queue = queue.Queue()  # (delegation, call_id, output) to send from the caller's thread
         self._lock = threading.Lock()
-        self._pending: set[str] = set()  # calls of the answer without their output yet
-        self._ready: list[tuple[str, str]] = []
-        self._completed = False  # the answer that asked them is over
+        self._answers: dict[str, dict] = {}  # delegation -> {"pending": set, "ready": list, "completed": bool}
 
     def cancelled(self) -> bool:
         return self._closed
@@ -120,34 +120,37 @@ class Conversation:
             self._closed = True
             self._on("closed", str(event.get("reason") or ""))
         elif kind == "response.event":
-            self._response(event.get("event") or {})
+            self._response(event.get("event") or {}, str(event.get("delegation_id") or ""))
 
-    def _response(self, event: dict) -> None:
+    def _response(self, event: dict, delegation: str) -> None:
         item = event.get("item") or {}
         if event.get("type") == "response.output_item.done" and item.get("type") == "function_call":
-            call = (str(item.get("call_id")), str(item.get("name")), item.get("arguments") or "")
-            self._pending.add(call[0])
-            self._completed = False
-            self._on("working", call[1])
-            self._asked.put(call)
+            call_id, name = str(item.get("call_id")), str(item.get("name"))
+            answer = self._answers.setdefault(delegation, {"pending": set(), "ready": [], "completed": False})
+            answer["pending"].add(call_id)
+            answer["completed"] = False
+            self._on("working", name)
+            acts = name.startswith(facts.ACTION_PREFIX)
+            self._asked[acts].put((delegation, call_id, name, item.get("arguments") or ""))
             with self._lock:
-                if self._working:
+                if self._working[acts]:
                     return
-                self._working = True
-            self._spawn(self._work)
+                self._working[acts] = True
+            self._spawn(lambda: self._work(acts))
         elif event.get("type") in ("response.completed", "response.incomplete", "response.failed"):
-            self._completed = True
+            if delegation in self._answers:
+                self._answers[delegation]["completed"] = True
 
-    def _work(self) -> None:
+    def _work(self, acts: bool) -> None:
         while True:
             with self._lock:
                 try:
-                    call_id, name, text = self._asked.get_nowait()
+                    delegation, call_id, name, text = self._asked[acts].get_nowait()
                 except queue.Empty:
-                    self._working = False
+                    self._working[acts] = False
                     return
             if not self._closed:
-                self._done.put((call_id, self._output(name, text)))
+                self._done.put((delegation, call_id, self._output(name, text)))
 
     def _output(self, name: str, text: str) -> str:
         try:
@@ -162,14 +165,22 @@ class Conversation:
         return json.dumps({"tagliato": True, "testo": out[:MOST]}, ensure_ascii=False)
 
     def pump(self) -> None:
-        """From the caller's thread: sends the outputs once every call of a finished answer has its own."""
+        """From the caller's thread: sends the outputs of a delegation once its answer is finished and every one of
+        its calls has its own."""
         while not self._done.empty():
-            self._ready.append(self._done.get())
-            self._pending.discard(self._ready[-1][0])
-        if self._closed or not self._ready or self._pending or not self._completed:
+            delegation, call_id, output = self._done.get()
+            answer = self._answers.get(delegation)
+            if answer is not None:
+                answer["ready"].append((call_id, output))
+                answer["pending"].discard(call_id)
+        if self._closed:
             return
-        for call_id, output in self._ready:
-            self._send({"type": "response.item.create",
-                        "item": {"type": "function_call_output", "call_id": call_id, "output": output}})
-        self._send({"type": "response.create"})
-        self._ready, self._completed = [], False
+        for delegation, answer in list(self._answers.items()):
+            if not answer["completed"] or answer["pending"]:
+                continue
+            for call_id, output in answer["ready"]:
+                self._send({"type": "response.item.create",
+                            "item": {"type": "function_call_output", "call_id": call_id, "output": output}})
+            if answer["ready"]:
+                self._send({"type": "response.create"})
+            del self._answers[delegation]

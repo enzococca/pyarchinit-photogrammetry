@@ -179,3 +179,48 @@ def test_the_play_buffer_never_grows_past_two_seconds():
     assert buffer.take(100) == b"\x01" * 100 and len(buffer) == 95900
     buffer.clear()
     assert buffer.take(10) == b""
+
+
+def test_a_denied_microphone_says_where_to_allow_it(world):
+    world.session._permission = lambda parent, then: then(False)
+    world.session.start("gpt-6-luna", "hold", [], "i")
+    assert any(k == "failed" and "Privacy" in v for k, v in world.log) and not world.session.active
+    assert not world.mic.running
+
+
+def test_a_microphone_that_gives_nothing_is_said(world):
+    world.begin("always")
+    world.mic.feed(bytes(4800))
+    world.clock["now"] = 6
+    assert until(lambda: any(k == "failed" and "microfono" in v for k, v in world.log))
+    assert world.session.active  # said, not stopped: the room may just be silent
+
+
+def test_the_state_goes_back_to_listening_and_a_dead_line_is_given_up(world):
+    world.begin()
+    world.server.say({"type": "session.output_transcript.delta", "delta": "Ciao"})
+    assert until(lambda: ("state", "speaking") in world.log)
+    world.log.clear()
+    world.clock["now"] = 2
+    assert until(lambda: ("state", "listening") in world.log)
+    world.clock["now"] = 400
+    assert until(lambda: any(k == "failed" and "silenzio" in v for k, v in world.log))
+    world.log.clear()
+    world.session.start("gpt-6-luna", "hold", [], "i")  # the server never says it started
+    world.clock["now"] = 420
+    assert until(lambda: any(k == "failed" and "risponde" in v for k, v in world.log)) and not world.session.active
+
+
+def test_other_formats_of_a_device_are_converted():
+    import numpy as np
+
+    stereo = np.array([0.5, 0.5, -0.5, -0.5], np.float32).tobytes()
+    assert np.frombuffer(jarvis_live.to_pcm(stereo, 2, "float"), np.int16).tolist() == [16383, -16383]
+    back = np.frombuffer(jarvis_live.from_pcm(np.array([16383], np.int16).tobytes(), 2, "float"), np.float32)
+    assert back.shape == (2,) and abs(back[0] - 0.5) < 0.001
+    assert jarvis_live.to_pcm(b"\x01\x00", 1, "int16") == b"\x01\x00"
+
+
+def test_an_odd_piece_from_the_device_keeps_the_samples_aligned():
+    whole = jarvis_live.Whole()
+    assert whole(b"\x01\x00\x02", 2) == b"\x01\x00" and whole(b"\x00\x03\x00", 2) == b"\x02\x00\x03\x00"
