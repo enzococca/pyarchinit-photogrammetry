@@ -721,3 +721,38 @@ def test_pcss_default_model_is_the_best_evaluated(monkeypatch):
     monkeypatch.setenv("PCSS_API_KEY", "k")
     assert providers.PCSS_DEFAULT == "Qwen4-35B-A3B"
     assert providers.make_provider("pcss").model == "Qwen4-35B-A3B"
+
+
+REFUSED_EFFORT = {"error": {"message": "On this model, function tools conflict with the default 'reasoning_effort' "
+                                       "in Chat Completions. To disable reasoning in Chat, set 'reasoning_effort' to "
+                                       "'none'.", "type": "invalid_request_error"}}
+
+
+def test_a_model_that_refuses_tools_with_its_default_effort_is_asked_again_without_it(openai_fake, monkeypatch):
+    monkeypatch.setattr(providers, "_NO_EFFORT", set())
+    answer, bodies = openai_fake.post, []
+
+    def post(handler):
+        body = openai_fake.requests[-1][2]
+        bodies.append(body)
+        if "tools" in body and body.get("reasoning_effort") != "none":
+            return openai_fake.json_answer(handler, REFUSED_EFFORT, 400)
+        answer(handler)
+
+    openai_fake.post = post
+    openai_fake.script = [({"content": "Fatto"}, "stop")]
+    provider = OpenAICompatible(openai_fake.url, "gpt-6-luna")
+    assert provider.complete([Message("user", "Statistiche?")], [TOOL]).text == "Fatto"
+    assert [b.get("reasoning_effort") for b in bodies] == [None, "none"]
+    # remembered for this model, not sent to the others and not without tools
+    OpenAICompatible(openai_fake.url, "gpt-6-luna").complete([Message("user", "Ancora?")], [TOOL])
+    OpenAICompatible(openai_fake.url, "altro").complete([Message("user", "Ciao")])
+    OpenAICompatible(openai_fake.url, "gpt-6-luna").complete([Message("user", "Ciao")])
+    assert [b.get("reasoning_effort") for b in bodies[2:]] == ["none", None, None]
+
+
+def test_another_refusal_is_not_asked_again(openai_fake):
+    openai_fake.post = lambda handler: openai_fake.json_answer(handler, {"error": {"message": "bad tools"}}, 400)
+    with pytest.raises(ProviderError, match="bad tools"):
+        OpenAICompatible(openai_fake.url, "m1").complete([Message("user", "?")], [TOOL])
+    assert len([r for r in openai_fake.requests if r[0] == "POST"]) == 1

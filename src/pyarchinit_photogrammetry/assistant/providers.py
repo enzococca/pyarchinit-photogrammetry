@@ -87,6 +87,11 @@ class Reply:
     usage: dict
 
 
+# (address, model) of those that take function tools only with reasoning switched off (OpenAI's newer models in
+# chat completions say so with a 400): remembered for the run, so only the first request is refused
+_NO_EFFORT: set[tuple[str, str]] = set()
+
+
 class ProviderError(Exception):
     """A provider cannot answer (address refused, server down or cut off, key missing or rejected)."""
 
@@ -374,6 +379,8 @@ class OpenAICompatible:
         if tools:
             body["tools"] = [self._tool(t) for t in tools]
             body["tool_choice"] = "auto"
+            if (self.base_url, self.model) in _NO_EFFORT:
+                body["reasoning_effort"] = "none"
         # The request is read in a thread of its own and its lines handed over a queue: this thread looks at
         # cancel() every CANCEL_POLL seconds whatever the socket does. Shutting the socket down from another thread
         # does not wake a blocked recv() on Windows: waiting for it made a cancel last until the server answered.
@@ -381,9 +388,20 @@ class OpenAICompatible:
         items: queue.Queue = queue.Queue()
         stop = threading.Event()
 
+        def ask():
+            try:
+                return self._open("/chat/completions", body, stream=True, sockets=sockets)
+            except ProviderError as exc:
+                if not tools or "reasoning_effort" in body or "reasoning_effort" not in str(exc):
+                    raise
+                body["reasoning_effort"] = "none"
+                response = self._open("/chat/completions", body, stream=True, sockets=sockets)
+                _NO_EFFORT.add((self.base_url, self.model))
+                return response
+
         def read():
             try:
-                response = self._open("/chat/completions", body, stream=True, sockets=sockets)
+                response = ask()
                 try:
                     if "json" in (response.headers.get("Content-Type") or ""):  # a server that does not stream
                         items.put(("whole", response.read()))
