@@ -237,6 +237,10 @@ class AssistantPane(QWidget):
         self.warning.setStyleSheet(f"color: {COLOURS['orange']};")
         self.warning.hide()
         ll.addWidget(self.warning)
+        from .jarvis_pane import JarvisBar
+
+        self.jarvis = JarvisBar(self)  # the spoken conversation
+        ll.addWidget(self.jarvis)
         self.question = QPlainTextEdit()
         self.question.setPlaceholderText(tr("Scrivi una domanda (Ctrl+Invio per inviare)"))
         self.question.setMaximumHeight(64)
@@ -427,6 +431,7 @@ class AssistantPane(QWidget):
 
     def shutdown(self) -> None:
         """Before the window closes: the question in progress stopped, the thread ended."""
+        self.jarvis.stop()
         if self._thread is None:
             return
         self._worker.cancel()
@@ -454,12 +459,18 @@ class AssistantPane(QWidget):
     def _send(self) -> None:
         text = self.question.toPlainText().strip()
         if text and not self._busy:
+            if self.jarvis.active:  # the question stays in the box
+                self.jarvis._line(tr("Jarvis è acceso: fermalo per scrivere una domanda."))
+                return
             self.question.clear()
             self.ask(text)
 
     def ask(self, text: str) -> None:
         """Asks ``text``: shown at once, answered in the assistant's thread."""
         if self._busy:
+            return
+        if self.jarvis.active:
+            self.jarvis._line(tr("Jarvis è acceso: fermalo per scrivere una domanda."))
             return
         self._request_answer("ask", text)
 
@@ -531,7 +542,7 @@ class AssistantPane(QWidget):
         """*Vista > Assistente > Azioni*: "ask", "quick" (default) or "all"."""
         return action_mode(self._settings())
 
-    def act(self, name: str, args: dict) -> dict:
+    def act(self, name: str, args: dict, cancelled=None, where: tuple | None = None) -> dict:
         """The action ``name`` with ``args`` (real names), asked by the model: called in the assistant's thread, it
         hands the call to the interface thread and waits for the answer (``{"ran": True, ...}``,
         ``{"declined": True}``, ``{"stopped": True}`` or ``{"error": ...}``). The question stopped while it waits
@@ -539,15 +550,18 @@ class AssistantPane(QWidget):
         if threading.current_thread() is threading.main_thread():  # never wait on the thread that answers
             return {"error": "actions are asked from the assistant's thread"}
         worker = self._worker
-        if worker is not None and worker.cancelled():  # Ferma already pressed: nothing more is asked
+        if cancelled is None:  # the written question: its Ferma; a spoken one gives its own
+            cancelled = worker.cancelled if worker is not None else (lambda: False)
+        if cancelled():  # Ferma already pressed: nothing more is asked
             return {"stopped": True}
         future: Future = Future()
+        future.where = where
         self._act_request.emit(name, dict(args or {}), future)
         while True:
             try:
                 return future.result(timeout=0.1)
             except FutureTimeout:
-                if worker is not None and worker.cancelled():
+                if cancelled():
                     try:
                         return future.result(timeout=0.5)  # Ferma answers in the interface thread
                     except FutureTimeout:
@@ -565,7 +579,7 @@ class AssistantPane(QWidget):
         """In the interface thread: the card, or the action at once, as the setting says."""
         if future.done():
             return
-        doc_ref, key, label = self._asked_on or self._where()
+        doc_ref, key, label = getattr(future, "where", None) or self._asked_on or self._where()
         mode = self.action_mode()
         quick = _actions.is_quick(name, args, label)
         # under "all" too the model's own code and files written outside the project wait for Esegui
@@ -700,6 +714,7 @@ class AssistantPane(QWidget):
         """The window shows another project: an action of the old one waiting or running is stopped (the model is
         told the project changed); the conversation itself ends at the next question."""
         self._stop_action("project_changed")
+        self.jarvis.project_changed()
 
     def _end(self) -> QTextCursor:
         cursor = self.chat.textCursor()
