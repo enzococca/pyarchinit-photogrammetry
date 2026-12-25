@@ -99,8 +99,31 @@ def test_a_read_tool_answers_and_another_project_gets_nothing(jarvis, monkeypatc
     assert "error" in run_tool(app, session, "markers", {})
 
 
-def test_an_action_waits_on_the_assistants_own_card(jarvis, fake_actions):
+def test_asked_to_it_does_it_at_once(jarvis, fake_actions):
     w, app, pane, bar = jarvis
+    session = on(bar)
+    assert not bar.ask.isChecked()
+    assert run_tool(app, session, "act_stones", {})["ran"] and fake_actions[0][0] == "stones"
+
+
+def test_the_models_own_code_still_waits(jarvis, fake_actions):
+    w, app, pane, bar = jarvis
+    session = on(bar)
+    out = []
+    t = threading.Thread(target=lambda: out.append(session.run_tool("act_run_script", {"source": "print(1)"})))
+    t.start()
+    while not pane.cards:
+        app.processEvents()
+    assert pane.cards[-1].state == "waiting"
+    bar.stop()
+    while t.is_alive():
+        app.processEvents()
+        t.join(0.01)
+
+
+def test_with_confirmations_on_an_action_waits_on_the_assistants_own_card(jarvis, fake_actions):
+    w, app, pane, bar = jarvis
+    bar.ask.setChecked(True)
     session = on(bar)
     out = []
     t = threading.Thread(target=lambda: out.append(session.run_tool("act_stones", {})))
@@ -117,6 +140,7 @@ def test_an_action_waits_on_the_assistants_own_card(jarvis, fake_actions):
 
 def test_stopping_jarvis_stops_a_waiting_card(jarvis, fake_actions):
     w, app, pane, bar = jarvis
+    bar.ask.setChecked(True)
     session = on(bar)
     out = []
     t = threading.Thread(target=lambda: out.append(session.run_tool("act_stones", {})))
@@ -187,3 +211,15 @@ def test_always_listening_asks_for_headphones(jarvis):
     assert "cuffie" in pane.chat.toPlainText()
     bar.mode.setCurrentIndex(0)
     bar.mode.activated.emit(0)
+
+
+def test_the_language_jarvis_answers_in(jarvis):
+    w, app, pane, bar = jarvis
+    assert bar.reply.currentData() == "it"  # the interface's
+    bar.reply.setCurrentIndex(bar.reply.findData("en"))
+    bar.reply.activated.emit(bar.reply.currentIndex())
+    session = on(bar)
+    assert "Rispondi sempre in inglese" in session.started[3] and pane._settings().value("jarvis/reply") == "en"
+    bar.stop()
+    bar.reply.setCurrentIndex(bar.reply.findData("it"))
+    bar.reply.activated.emit(bar.reply.currentIndex())

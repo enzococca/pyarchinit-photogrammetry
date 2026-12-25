@@ -542,7 +542,7 @@ class AssistantPane(QWidget):
         """*Vista > Assistente > Azioni*: "ask", "quick" (default) or "all"."""
         return action_mode(self._settings())
 
-    def act(self, name: str, args: dict, cancelled=None, where: tuple | None = None) -> dict:
+    def act(self, name: str, args: dict, cancelled=None, where: tuple | None = None, mode: str | None = None) -> dict:
         """The action ``name`` with ``args`` (real names), asked by the model: called in the assistant's thread, it
         hands the call to the interface thread and waits for the answer (``{"ran": True, ...}``,
         ``{"declined": True}``, ``{"stopped": True}`` or ``{"error": ...}``). The question stopped while it waits
@@ -555,7 +555,7 @@ class AssistantPane(QWidget):
         if cancelled():  # Ferma already pressed: nothing more is asked
             return {"stopped": True}
         future: Future = Future()
-        future.where, future.cancelled_by = where, cancelled
+        future.where, future.cancelled_by, future.mode = where, cancelled, mode
         self._act_request.emit(name, dict(args or {}), future)
         while True:
             try:
@@ -584,10 +584,11 @@ class AssistantPane(QWidget):
             resolve_future(future, {"stopped": True, "began": False})
             return
         doc_ref, key, label = getattr(future, "where", None) or self._asked_on or self._where()
-        mode = self.action_mode()
+        mode = getattr(future, "mode", None) or self.action_mode()
         quick = _actions.is_quick(name, args, label)
         # under "all" too the model's own code and files written outside the project wait for Esegui
-        at_once = (mode == "all" and name not in _actions.ASK_ALWAYS) or (mode == "quick" and quick)
+        at_once = (mode == "all" and name not in _actions.ASK_ALWAYS) or (mode == "quick" and quick) \
+            or (mode == "spoken" and name != "run_script")  # Jarvis told to do it: the model's own code still asks
         action = {"future": future, "card": None, "running": False, "name": name, "args": args,
                   "doc": doc_ref, "chunk": key}
         if doc_ref is not None and doc_ref() is not self._main.doc:  # another project meanwhile: nothing runs

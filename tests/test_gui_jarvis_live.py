@@ -126,7 +126,8 @@ def test_hold_to_talk_sends_silence_until_held(world):
 def test_always_listening_sends_what_it_hears(world):
     world.begin("always")
     world.mic.feed(b"\x22" * 4800)
-    assert until(lambda: world.server.audio() == b"\x22" * 4800)
+    world.mic.feed(b"\x22" * 4800)  # a voice goes on: then all of it is sent
+    assert until(lambda: world.server.audio() == bytes(4800) + b"\x22" * 9600)
 
 
 def test_what_comes_back_is_played_and_written_and_the_tools_answer(world):
@@ -260,3 +261,41 @@ def test_the_real_device_of_this_computer_opens(name):
         opened.start() if name == "Speaker" else opened.start(lambda pcm: None)
     finally:
         opened.stop()
+
+
+def loud(level, n=4800):
+    import numpy as np
+
+    return (np.sin(np.arange(n // 2) * 0.3) * level).astype(np.int16).tobytes()
+
+
+def test_always_listening_a_noise_stays_out_and_a_voice_goes_through():
+    gate = jarvis_live.Gate()
+    quiet, knock, voice = loud(150), loud(12000), loud(5000)
+    for _ in range(20):
+        assert gate(quiet, False) == bytes(4800)
+    assert gate(knock, False) == bytes(4800)  # one short bang
+    assert gate(quiet, False) == bytes(4800)
+    assert gate(voice, False) == bytes(4800)  # not yet sure
+    out = gate(voice, False)
+    assert out == voice + voice  # what it was waiting on is not lost
+    assert gate(voice, False) == voice
+    assert gate(quiet, False) == quiet  # the pause inside a sentence
+
+
+def test_while_jarvis_speaks_only_a_voice_over_it_gets_through():
+    gate = jarvis_live.Gate()
+    for _ in range(20):
+        gate(loud(150), True)
+    soft = loud(1500)  # enough in a silent room, not over Jarvis
+    assert all(gate(soft, True) == bytes(4800) for _ in range(5))
+    over = loud(9000)
+    out = [gate(over, True) for _ in range(3)]
+    assert out[0] == out[1] == bytes(4800) and out[2] == over * 3
+
+
+def test_the_model_that_reasons_gets_the_instructions_too():
+    from pyarchinit_photogrammetry.assistant import live
+
+    message = live.start("gpt-6-luna", "marin", [], "fai")
+    assert message["session"]["delegation"]["responses"]["instructions"] == "fai"

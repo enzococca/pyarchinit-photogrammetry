@@ -222,11 +222,15 @@ or to build the orthophoto again; it answers aloud and what you both say appears
   system asks permission to use the microphone.
 - **On a button** (the default): hold **Hold to talk** (with the mouse, or the space bar when the button has the
   focus) and release when done. **Always listening**: you speak and it understands when you have finished. There is
-  no echo cancellation: on loudspeakers it would hear its own voice, so use headphones.
+  no echo cancellation: on loudspeakers it would hear its own voice, so use headphones. Always listening, it keeps
+  short noises out and, while it speaks, stops only when you speak clearly over it.
+- **The language of the answers** is chosen before starting (Italian, English, Spanish, French, German, Arabic):
+  it answers in that one whatever language you speak.
 - **The model that reasons** is chosen before starting: `gpt-6-luna` is the cheapest, `gpt-6-sol` and
   `gpt-6.3-astra` reason more and cost more.
-- **Actions** follow the written assistant's rules (*View > Assistant > Actions*): the same confirmation cards,
-  **Undo** in *Edit*. A spoken "yes" confirms nothing.
+- **Actions** run at once: what you ask is done, and can be undone from *Edit > Undo*. Only scripts written by the
+  model wait for the confirmation on their card. With **Ask for confirmation** on, Jarvis follows the written
+  assistant's rules instead (*View > Assistant > Actions*). A spoken "yes" confirms nothing.
 - "Take a picture" saves the view that is open in the project's `jarvis` folder.
 - While Jarvis is on no written questions are asked. It ends with **Stop Jarvis**, when the project changes, or
   after five minutes of silence.

@@ -117,6 +117,37 @@ def resample(pcm: bytes, rate_in: int, rate_out: int) -> bytes:
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.int16).tobytes()
 
 
+class Gate:
+    """Always listening: what goes to the model is silence until somebody really speaks, so that a knock or the
+    room's noise does not cut Jarvis short. The level of the room is learnt as it goes; while Jarvis speaks a voice
+    has to be louder and longer (the loudspeakers feed the microphone)."""
+
+    def __init__(self):
+        self._floor, self._waiting, self._open = 200.0, [], 0
+
+    def __call__(self, pcm: bytes, speaking: bool) -> bytes:
+        import numpy as np
+
+        x = np.frombuffer(pcm, np.int16).astype(np.float64)
+        level = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
+        need = max(2500.0, self._floor * 6) if speaking else max(700.0, self._floor * 3)
+        if level >= need:
+            if self._open:
+                self._open = 5  # half a second of pause stays inside the sentence
+                return pcm
+            self._waiting.append(pcm)
+            if len(self._waiting) < (3 if speaking else 2):
+                return bytes(len(pcm))
+            out, self._waiting, self._open = b"".join(self._waiting), [], 5
+            return out
+        self._waiting = []
+        self._floor += (level - self._floor) * 0.05
+        if self._open:
+            self._open -= 1
+            return pcm
+        return bytes(len(pcm))
+
+
 def _broken(error) -> bool:
     """Whether a device's ``error()`` says something went wrong. By name: in PySide 6.12 the value it gives
     (``QtAudio.Error.NoError``) is not equal to ``QAudio.Error.NoError``."""
@@ -223,6 +254,8 @@ class LiveSession(QObject):
         self._source, self._sink = source, sink
         self._permission = permission
         self._asking = False
+        self._gate = Gate()
+        self._voice_until = 0.0  # Jarvis's voice is being played until then
         self._state = "off"
         self.state.connect(self._remember)
         self._began = 0.0
@@ -285,6 +318,7 @@ class LiveSession(QObject):
         socket.errorOccurred.connect(lambda _e: self._lost(socket))
         self._spoke = self._began = self._clock()
         self._ready = self._heard_something = self._told = False
+        self._gate, self._voice_until = Gate(), 0.0
         self._timer.start(50)
         self.state.emit("connecting")
         request = QNetworkRequest(QUrl(self._url))
@@ -337,8 +371,12 @@ class LiveSession(QObject):
             pcm = bytes(len(pcm))  # silence: the model needs the stream to know the turn is over
         self._heard += pcm
         while len(self._heard) >= CHUNK:
-            self._conversation.audio(bytes(self._heard[:CHUNK]))
+            piece = bytes(self._heard[:CHUNK])
             del self._heard[:CHUNK]
+            if self._mode == "always":
+                piece = self._gate(piece, self._clock() < self._voice_until)
+            for start in range(0, len(piece), CHUNK):
+                self._conversation.audio(piece[start:start + CHUNK])
 
     def _message(self, text: str) -> None:
         if not self.active:
@@ -356,6 +394,8 @@ class LiveSession(QObject):
         elif kind == "audio":
             if not self._held:
                 self._sink.play(value)
+                if value.count(0) < len(value) * 0.9:  # a voice, not the silence of the stream
+                    self._voice_until = self._clock() + 0.6
         elif kind in ("heard", "said"):
             self._spoke = self._clock()
             self.state.emit("hearing" if kind == "heard" else "speaking")

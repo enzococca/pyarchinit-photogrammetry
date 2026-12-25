@@ -30,7 +30,8 @@ def test_the_session_start_message():
     assert message["session"]["audio"] == {"format": {"type": "audio/pcm", "rate": 24000},
                                            "output": {"voice": "marin"}}
     assert message["session"]["delegation"] == {"type": "responses", "responses": {
-        "model": "gpt-6-luna", "tool_choice": "auto", "tools": [{"type": "function", "name": "markers"}]}}
+        "model": "gpt-6-luna", "instructions": "istruzioni", "tool_choice": "auto",
+        "tools": [{"type": "function", "name": "markers"}]}}
 
 
 def test_tools_are_the_reads_the_actions_and_the_plugins_ones_that_openai_accepts():
@@ -161,3 +162,11 @@ def test_two_delegations_are_answered_each_on_its_own():
     c.pump()
     assert [m["item"]["call_id"] for m in sent if m["type"] == "response.item.create"] == ["b", "a"]
     assert [m["type"] for m in sent].count("response.create") == 2
+
+
+def test_the_language_of_the_answers_is_chosen_apart_from_the_one_spoken():
+    english = live.instructions("it", "en")
+    assert "Rispondi sempre in inglese" in english and "Sei Jarvis" in english
+    assert "Rispondi sempre in italiano" in live.instructions("it", "it")
+    assert "Always answer in Arabic" in live.instructions("en", "ar")
+    assert live.instructions("it", "boh") == live.instructions("it", "it")

@@ -227,11 +227,15 @@ DEM o di ricostruire l'ortofoto; risponde a voce e quello che vi dite compare ne
   volta il sistema chiede il permesso di usare il microfono.
 - **A tasto** (di partenza): tieni premuto **Tieni per parlare** (col mouse, o con la barra spaziatrice quando il
   pulsante è selezionato) e rilascia quando hai finito. **Sempre in ascolto**: parli e lui capisce quando hai
-  finito. Non c'è cancellazione dell'eco: con le casse sentirebbe la propria voce, quindi usalo in cuffia.
+  finito. Non c'è cancellazione dell'eco: con le casse sentirebbe la propria voce, quindi usalo in cuffia. In ascolto continuo lascia fuori i rumori brevi
+  e, mentre parla, si interrompe solo se gli parli sopra con voce chiara.
+- **La lingua delle risposte** si sceglie prima di avviarlo (italiano, inglese, spagnolo, francese, tedesco, arabo):
+  risponde in quella qualunque lingua tu parli.
 - **Il modello che ragiona** si sceglie prima di avviarlo: `gpt-6-luna` è il più economico, `gpt-6-sol` e
   `gpt-6.3-astra` ragionano di più e costano di più.
-- **Le azioni** seguono le stesse regole dell'assistente scritto (*Vista > Assistente > Azioni*): le stesse schede
-  di conferma, **Annulla** in *Modifica*. Un «sì» a voce non conferma nulla.
+- **Le azioni** partono subito: quello che chiedi viene eseguito, e si annulla da *Modifica > Annulla*. Solo gli
+  script scritti dal modello aspettano la conferma sulla scheda. Con **Chiedi conferma** acceso Jarvis segue invece
+  le regole dell'assistente scritto (*Vista > Assistente > Azioni*). Un «sì» a voce non conferma nulla.
 - «Fai una foto» salva l'immagine della vista aperta nella cartella `jarvis` del progetto.
 - Mentre Jarvis è acceso non si scrivono domande. Si chiude con **Ferma Jarvis**, cambiando progetto, o dopo
   cinque minuti di silenzio.

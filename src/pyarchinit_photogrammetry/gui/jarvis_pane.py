@@ -10,7 +10,7 @@ import weakref
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt, Signal
 from PySide6.QtGui import QImage, QTextCursor
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ..assistant import facts, live
 from ..assistant.knowledge import default_index
@@ -37,6 +37,7 @@ class JarvisBar(QWidget):
         self.make_session = LiveSession
         self.session = None
         self._doc = None
+        self._ask = False
         self._speaker = None  # who the last piece of the conversation was of
         self._acting = False
         row = QHBoxLayout(self)
@@ -57,13 +58,24 @@ class JarvisBar(QWidget):
             self.backend.addItem(name, name)
         self.backend.activated.connect(lambda _i: pane._settings().setValue("jarvis/model",
                                                                             self.backend.currentData()))
+        self.reply = QComboBox()
+        self.reply.setToolTip(tr("La lingua in cui Jarvis risponde, qualunque lingua tu parli"))
+        for code, names in live.LANGUAGES.items():
+            self.reply.addItem(names[2], code)
+        self.reply.activated.connect(lambda _i: pane._settings().setValue("jarvis/reply", self.reply.currentData()))
+        self.ask = QCheckBox(tr("Chiedi conferma"))
+        self.ask.setToolTip(tr("Spento: Jarvis esegue subito ciò che gli chiedi (gli script del modello restano da "
+                               "confermare). Acceso: come l'assistente scritto."))
+        self.ask.setChecked(pane._settings().value("jarvis/ask", False, type=bool))
+        self.ask.toggled.connect(lambda on: pane._settings().setValue("jarvis/ask", on))
         self.state = QLabel()
-        for w in (self.button, self.talk, self.mode, self.backend):
+        for w in (self.button, self.talk, self.mode, self.backend, self.reply, self.ask):
             row.addWidget(w)
         row.addWidget(self.state, 1)
         s = pane._settings()
         self.mode.setCurrentIndex(max(0, self.mode.findData(s.value("jarvis/mode", "hold"))))
         self.backend.setCurrentIndex(max(0, self.backend.findData(s.value("jarvis/model", live.BACKENDS[0]))))
+        self.reply.setCurrentIndex(max(0, self.reply.findData(s.value("jarvis/reply", i18n.current()))))
         self._shot.connect(self._grab, Qt.ConnectionType.QueuedConnection)
         self._show_state("off")
 
@@ -95,8 +107,9 @@ class JarvisBar(QWidget):
             self.session.text.connect(self._said)
             self.session.failed.connect(self._line)
         self._plugins, self._language = plugins, language
+        self._ask = self.ask.isChecked()
         self.session.start(self.backend.currentData(), self.mode.currentData(), declarations,
-                           live.INSTRUCTIONS.get(language, live.INSTRUCTIONS["it"]))
+                           live.instructions(language, self.reply.currentData()))
 
     def stop(self) -> None:
         if self.session is not None:
@@ -118,6 +131,8 @@ class JarvisBar(QWidget):
         on = state != "off"
         self.button.setText(tr("Ferma Jarvis") if on else "Jarvis")
         self.talk.setVisible(on and self.mode.currentData() == "hold")
+        self.ask.setEnabled(not on)
+        self.reply.setEnabled(not on)
         self.backend.setEnabled(not on)
         if not on and self._acting:
             self.pane._stop_action()  # a card of Jarvis's waiting or running stops with it
@@ -148,7 +163,8 @@ class JarvisBar(QWidget):
                 chunk = doc.chunk
                 where = (weakref.ref(doc), chunk.key if chunk is not None else None,
                          chunk.label if chunk is not None else None)  # the project of the conversation
-                return self.pane.act(action, args, cancelled=lambda: not self.active, where=where)
+                return self.pane.act(action, args, cancelled=lambda: not self.active, where=where,
+                                     mode=None if self._ask else "spoken")
             finally:
                 self._acting = False
 
