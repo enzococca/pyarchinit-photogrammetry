@@ -27,8 +27,10 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-LANGUAGES = {"it": "Italiano", "en": "English"}
+LANGUAGES = {"it": "Italiano", "en": "English", "ar": "العربية"}
 CATALOG = Path(__file__).with_name("translations") / "en.json"
+ARABIC = CATALOG.with_name("ar.json")
+RIGHT_TO_LEFT = ("ar",)
 NO_TRANSLATE = "ppg_no_translate"  # widget property: leave its texts alone
 _FIELD = re.compile(r"\{(\d+)(?:![rsa])?(?::[^{}]*)?\}")
 _PERCENT = re.compile(r"%[sd]")
@@ -37,15 +39,15 @@ _current: str | None = None
 
 
 def system_language() -> str:
-    """``it`` when the first language of the system is Italian, else ``en``."""
+    """``it`` or ``ar`` when that is the first language of the system, else ``en``."""
     try:
         from PySide6.QtCore import QLocale
 
         langs = QLocale.system().uiLanguages()
     except Exception:  # pragma: no cover - Qt missing
         langs = []
-    first = (langs[0] if langs else os.environ.get("LANG", "")).lower()
-    return "it" if first.startswith("it") else "en"
+    first = (langs[0] if langs else os.environ.get("LANG", "")).lower()[:2]
+    return first if first in LANGUAGES else "en"
 
 
 def saved_language() -> str | None:
@@ -96,16 +98,30 @@ def speaking(code: str):
         _current = before
 
 
-@lru_cache(maxsize=1)
-def _data() -> dict:
-    return json.loads(CATALOG.read_text(encoding="utf-8"))
+def _language() -> str:
+    """The language the catalog is read in: that of the interface, English for Italian (who asks then, wants it)."""
+    return "ar" if current() == "ar" else "en"
 
 
-@lru_cache(maxsize=1)
-def catalog() -> dict[str, str]:
-    """Italian text or template -> English."""
-    data = _data()
+@lru_cache(maxsize=2)
+def _data(code: str) -> dict:
+    """The catalog of ``code``: what Arabic does not have yet is in English."""
+    english = json.loads(CATALOG.read_text(encoding="utf-8"))
+    if code != "ar":
+        return english
+    arabic = json.loads(ARABIC.read_text(encoding="utf-8"))
+    return {section: {**english.get(section, {}), **arabic.get(section, {})} for section in english}
+
+
+@lru_cache(maxsize=2)
+def _catalog(code: str) -> dict[str, str]:
+    data = _data(code)
     return {**data.get("texts", {}), **data.get("formats", {})}
+
+
+def catalog() -> dict[str, str]:
+    """Italian text or template -> English (or Arabic, when the interface is in Arabic)."""
+    return _catalog(_language())
 
 
 def tr(text: str, *args, context: str | None = None) -> str:
@@ -167,10 +183,14 @@ def _regex(template: str):
     return re.compile("^" + "".join(parts) + "$", re.S), fields
 
 
-@lru_cache(maxsize=1)
 def _patterns() -> list:
+    return _patterns_of(_language())
+
+
+@lru_cache(maxsize=2)
+def _patterns_of(code: str) -> list:
     """(regex, fields, English template) of the messages with values, the most specific first."""
-    data = _data()
+    data = _data(code)
     items = list(data.get("formats", {}).items())
     for it, en in data.get("texts", {}).items():  # "%s" texts of the logger
         if _PERCENT.search(it):
@@ -212,13 +232,16 @@ def translate(text: str) -> str:
     return text
 
 
-@lru_cache(maxsize=1)
-def _engine_patterns() -> tuple[dict[str, str], list]:
-    """The section ``engine`` of the catalog read the other way: English text -> Italian, and (longest fixed piece,
-    regex, fields, Italian template) of its messages with values, the most specific first."""
+@lru_cache(maxsize=2)
+def _engine_patterns(code: str) -> tuple[dict[str, str], list]:
+    """The section ``engine`` of the catalog read from the English side: English text -> Italian (or Arabic), and
+    (longest fixed piece, regex, fields, template) of its messages with values, the most specific first."""
     fixed: dict[str, str] = {}
     out = []
-    for it, en in _data().get("engine", {}).items():
+    arabic = _data("ar").get("engine", {}) if code == "ar" else None
+    for it, en in _data("en").get("engine", {}).items():
+        if arabic is not None:
+            it = arabic.get(it, en)
         if not _FIELD.search(en):
             fixed.setdefault(en, it)
             continue
@@ -229,9 +252,14 @@ def _engine_patterns() -> tuple[dict[str, str], list]:
     return fixed, [x[1:] for x in out]
 
 
-@lru_cache(maxsize=512)
 def _engine_it(text: str) -> str:
-    fixed, patterns = _engine_patterns()
+    """``text`` of the engine in the language of the interface (Italian or Arabic)."""
+    return _engine_shown(text, "ar" if current() == "ar" else "it")
+
+
+@lru_cache(maxsize=1024)
+def _engine_shown(text: str, code: str) -> str:
+    fixed, patterns = _engine_patterns(code)
     hit = fixed.get(text)
     if hit is not None:
         return hit
@@ -285,7 +313,10 @@ def engine(text: str) -> str:
     :func:`translate` gives it (the interface writes its own messages in Italian)."""
     if not text:
         return text
-    return _engine_it(text) if current() == "it" else translate(text)
+    if current() == "en":
+        return translate(text)
+    shown = _engine_it(text)
+    return translate(shown) if shown == text and current() == "ar" else shown
 
 
 def _swap(old: str, setter) -> None:
@@ -399,6 +430,13 @@ def install(qapp) -> bool:
     QLocale.setDefault(QLocale(QLocale.Language.English, QLocale.Country.UnitedKingdom))
 
     show = QEvent.Type.Show
+    if current() in RIGHT_TO_LEFT:
+        from PySide6.QtCore import QLibraryInfo, Qt, QTranslator
+
+        qapp.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        qt = QTranslator(qapp)  # Qt's own buttons and dialogs
+        if qt.load("qtbase_ar", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+            qapp.installTranslator(qt)
 
     class ShowTranslator(QObject):
         def eventFilter(self, obj, event):  # noqa: N802 - Qt name
@@ -418,6 +456,9 @@ def uninstall(qapp) -> None:
     """Undo :func:`install` (tests)."""
     from PySide6.QtCore import QLocale
 
+    from PySide6.QtCore import Qt
+
+    qapp.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     translator = getattr(qapp, "_ppg_translator", None)
     if translator is not None:
         qapp.removeEventFilter(translator)

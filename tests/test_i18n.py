@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import ast
+import json
 import os
 import re
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -480,3 +482,23 @@ def test_about_window_states_both_licences(qapp, tmp_path, monkeypatch, language
     else:
         assert "source code GNU GPL v2 or later" in text and "native core wheels GNU GPL v3 or later" in text
     assert "blob/main/LICENSE" in text  # not packaged: the licence of the source; the application: its licenses/
+
+
+def test_arabic_has_every_text_and_is_written_from_the_right(qapp, monkeypatch):
+    english = i18n._data("en")
+    arabic = json.loads(i18n.ARABIC.read_text(encoding="utf-8"))
+    for section, texts in english.items():
+        missing = [it for it in texts if it not in arabic[section]]
+        assert not missing, (section, missing[:5])
+        for it, en in texts.items():
+            assert sorted(set(FIELD.findall(en))) == sorted(set(FIELD.findall(arabic[section][it]))), it
+    monkeypatch.setenv("PPG_LANG", "ar")
+    i18n.set_current(None)
+    try:
+        assert i18n.current() == "ar" and i18n.tr("Salva") != "Save" and i18n.tr("Salva") != "Salva"
+        assert any("\u0600" <= c <= "\u06ff" for c in i18n.tr("Salva"))
+        assert i18n.install(qapp) and qapp.layoutDirection() == Qt.LayoutDirection.RightToLeft
+    finally:
+        i18n.uninstall(qapp)
+        i18n.set_current(None)
+    assert qapp.layoutDirection() == Qt.LayoutDirection.LeftToRight

@@ -138,7 +138,7 @@ def axis_text(tilt: dict | None) -> str:
 
     if not tilt or float(tilt.get("tilt_deg") or 0.0) < 0.05:
         return tr("asse verticale")
-    points = COMPASS["en" if current() == "en" else "it"]
+    points = COMPASS["it" if current() == "it" else "en"]
     where = points[int((float(tilt.get("azimuth_deg") or 0.0) % 360.0) / 45.0 + 0.5) % 8]
     return tr("asse inclinato di {0}° verso {1}", number(float(tilt["tilt_deg"]), 1), where)
 

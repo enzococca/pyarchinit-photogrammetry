@@ -3809,7 +3809,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             fields.append(Field("chunks", "Chunk", "active", choices=[
                 ("active", tr("Solo il chunk attivo ({0})", ch.label)),
                 ("all", tr("Tutti i chunk attivi ({0})", len(enabled) or len(doc.chunks)))]))
-        fields.append(Field("language", "Lingua", i18n.current(), choices=[("it", "Italiano"), ("en", "English")]))
+        fields.append(Field("language", "Lingua", "it" if i18n.current() == "it" else "en", choices=[("it", "Italiano"), ("en", "English")]))
         fields.append(self._plates_field())
         v = ParamDialog.ask(self, "Rapporto PDF", fields,
                             intro="Il rapporto si apre alla fine. Contiene i dati del rilievo, la calibrazione delle "
@@ -16506,7 +16506,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             rec = (pa.db.query("pottery_table", id_rep=int(rid)) or [{}])[0]
             forms.append((int(rid), tr("Aggiorna la scheda n. {0} ({1}, US {2})", rec.get("id_number") or rid,
                                        rec.get("sito") or "", rec.get("us") or "")))
-        lang = "EN" if i18n.current() == "en" else "IT"
+        lang = "IT" if i18n.current() == "it" else "EN"
 
         def values(code):
             return [(x, x) for _, x in pa.thesaurus(code, lingua=lang)]
@@ -18868,7 +18868,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         options = {"survey": bool(v["survey"]), "survey_faces": int(v["faces"]) or None, "units": v["units"],
                    "spot_heights": bool(v["spots"]), "same_local_frame": bool(v["local"]),
                    "no_plugins": [o for o in owners if o not in (v.get("plugins") or [])],
-                   "language": "en" if i18n_current() == "en" else "it"}
+                   "language": "it" if i18n_current() == "it" else "en"}
         chunks = [c for c in doc.chunks if c.label in v["chunks"]]
         plugins = getattr(self, "plugins", None)
 
@@ -18884,7 +18884,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
 
         def done(report):
             self.log_pane.info(tr("IFC del progetto salvato in {0}", report.path))
-            text = report.text("en" if i18n_current() == "en" else "it")
+            text = report.text("it" if i18n_current() == "it" else "en")
             if report.errors:
                 self._warn(tr("Il file IFC è stato scritto ma la validazione ha trovato {0} errori (dettagli nel "
                               "log).", len(report.errors)))
