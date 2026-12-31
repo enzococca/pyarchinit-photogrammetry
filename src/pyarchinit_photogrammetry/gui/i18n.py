@@ -110,7 +110,7 @@ def _language() -> str:
 
 
 @lru_cache(maxsize=2)
-def _data(code: str) -> dict:
+def _data(code: str = "en") -> dict:
     """The catalog of ``code``: what Arabic does not have yet is in English."""
     english = json.loads(CATALOG.read_text(encoding="utf-8"))
     if code != "ar":
