@@ -99,7 +99,7 @@ class JarvisBar(QWidget):
         doc = self._doc = self.pane._main.doc
         if doc is None:
             return self._line(tr("Apri prima un progetto."))
-        language = i18n.current()
+        language = i18n.written()
         declarations, plugins = live.tools(doc, language)
         if self.session is None:
             self.session = self.make_session(self._run_tool)

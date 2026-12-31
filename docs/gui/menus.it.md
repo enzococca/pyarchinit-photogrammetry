@@ -485,7 +485,7 @@ Come funziona il collegamento nei due sensi è spiegato in [QGIS dal vivo](../in
 | **Trackball** | quando si disegna la sfera di rotazione della vista 3D: quando il mouse è sulla vista, sempre, mai ([Vista 3D e trackball](view3d.md)) |
 | **Barre** | *Barra di disegno classica*: la vecchia barra orizzontale degli strumenti di disegno sotto la barra in alto, al posto della [barra laterale](index.md#la-barra-laterale-della-vista-2d) della vista 2D; ricordata |
 | **Tema** | chiaro o scuro, ricordato |
-| **Lingua / Language** | italiano o inglese, al prossimo avvio (*Riavvia ora* riapre subito il progetto) |
+| **Lingua / Language** | italiano, inglese o arabo, al prossimo avvio (*Riavvia ora* riapre subito il progetto) |
 
 ### Vista > Pannelli
 

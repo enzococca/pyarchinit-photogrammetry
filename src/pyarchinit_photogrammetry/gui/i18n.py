@@ -87,6 +87,12 @@ def set_current(code: str | None) -> None:
     _current = code if code in LANGUAGES else None
 
 
+def written() -> str:
+    """The language documents, reports and the assistant's texts are written in: they have Italian and English,
+    so another language of the interface reads English."""
+    return "it" if current() == "it" else "en"
+
+
 @contextmanager
 def speaking(code: str):
     """``tr`` in the language ``code`` inside a ``with``: the texts of a document that has one of its own."""

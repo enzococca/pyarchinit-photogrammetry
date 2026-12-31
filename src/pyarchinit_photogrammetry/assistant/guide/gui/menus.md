@@ -485,7 +485,7 @@ How the link works both ways is in [QGIS, live](../integrations.md#qgis-live).
 | **Trackball** | when the sphere of rotation of the 3D view is drawn: when the mouse is over the view, always, never ([3D view and trackball](view3d.md)) |
 | **Bars** | *Classic drawing bar*: the old horizontal bar of the drawing tools under the top bar, instead of the [tool rail](index.md#the-tool-rail-of-the-2d-view) of the 2D view; remembered |
 | **Theme** | light or dark, remembered |
-| **Lingua / Language** | Italian or English, at the next start (*Restart now* opens the project again at once) |
+| **Lingua / Language** | Italian, English or Arabic, at the next start (*Restart now* opens the project again at once) |
 
 ### View > Panes
 

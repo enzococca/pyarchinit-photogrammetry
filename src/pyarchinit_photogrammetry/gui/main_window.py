@@ -3757,7 +3757,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
             return
         path, _ = QFileDialog.getSaveFileName(self, "Report", self._last_dir() + "/report.html", "HTML (*.html)")
         if path:
-            ch, language, out, plates = self.chunk, i18n.current(), [], True
+            ch, language, out, plates = self.chunk, i18n.written(), [], True
             if hides_coordinates(self.doc):
                 answer = choice(self, "warning", "Report", tr(
                     "Una tavola del progetto nasconde le coordinate, ma il rapporto scrive il sistema di riferimento e le "
@@ -3864,7 +3864,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if not path.lower().endswith(".xlsx"):
             path += ".xlsx"
         self._store_drawings()
-        language = i18n.current()
+        language = i18n.written()
         from ..io.tables import export_tables
 
         def done(out):
@@ -10496,7 +10496,7 @@ class MainWindow(FreeDrawingActions, ElevationDrawingActions, ModelMeasureAction
         if not v:
             return
         order = targets + context  # the units with their form only for their relations with the others
-        units, chunk, lang = [self.units[i] for i in order], self.chunk, i18n.current()
+        units, chunk, lang = [self.units[i] for i in order], self.chunk, i18n.written()
 
         def job(p):
             return us_proposal.propose_for_chunk(chunk, units, v["first"], area=v["area"].strip() or None,

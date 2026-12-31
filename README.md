@@ -412,7 +412,7 @@ Command line: `ppg scalebar PROJECT --markers "target 3,target 9" --distance 0.1
 
 ## Desktop interface
 
-`ppg-gui` opens the desktop application (Italian or English UI, *Vista > Lingua / Language*;
+`ppg-gui` opens the desktop application (Italian, English or Arabic UI - Arabic right to left; reports and the assistant are in Italian or English - *Vista > Lingua / Language*;
 by default the language of the system): start page with recent projects; a
 toolbar with the workflow (photos, markers, alignment, references, dense cloud, model,
 texture, DEM, orthophoto, *Elabora tutto*); workspace with chunks, cameras, markers and

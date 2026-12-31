@@ -234,7 +234,7 @@ l'area di lavoro rimuove. Il menu dice cosa verrà annullato.
 
 ## Lingua e tema
 
-L'interfaccia parla italiano, come PyArchInit, o inglese: si sceglie da *Vista > Lingua / Language*; il
+L'interfaccia parla italiano, come PyArchInit, inglese o arabo (da destra a sinistra; rapporti e assistente restano in italiano o inglese): si sceglie da *Vista > Lingua / Language*; il
 cambio vale dal prossimo avvio, e *Riavvia ora* riavvia subito con il progetto aperto. Senza una scelta segue
 la lingua del sistema; `PPG_LANG=it` o `PPG_LANG=en` ne impone una per una sessione.
 

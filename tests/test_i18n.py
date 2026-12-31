@@ -502,3 +502,23 @@ def test_arabic_has_every_text_and_is_written_from_the_right(qapp, monkeypatch):
         i18n.uninstall(qapp)
         i18n.set_current(None)
     assert qapp.layoutDirection() == Qt.LayoutDirection.LeftToRight
+
+
+def test_with_arabic_what_only_has_two_languages_is_written_in_english(monkeypatch):
+    from pyarchinit_photogrammetry.assistant import live
+    from pyarchinit_photogrammetry.io import report_content
+
+    monkeypatch.setenv("PPG_LANG", "ar")
+    i18n.set_current(None)
+    try:
+        assert i18n.written() == "en"
+        assert report_content.language_of(None) == "en"
+        said = live.instructions(i18n.written(), i18n.current())
+        assert said.startswith(live.INSTRUCTIONS["en"]) and "Arabic" in said  # Jarvis still answers in Arabic
+    finally:
+        i18n.set_current(None)
+    for code, expected in (("it", "it"), ("en", "en")):
+        monkeypatch.setenv("PPG_LANG", code)
+        i18n.set_current(None)
+        assert i18n.written() == expected and report_content.language_of(None) == expected
+    i18n.set_current(None)

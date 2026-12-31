@@ -78,7 +78,7 @@ class Entry:
                 language = current()
             except Exception:  # the program without its interface
                 language = ""
-        texts = self.i18n.get(language)
+        texts = self.i18n.get(language) or (self.i18n.get("en") if language == "ar" else None)
         text = texts.get(name) if isinstance(texts, dict) else None
         return text if isinstance(text, str) and text else getattr(self, name)
 

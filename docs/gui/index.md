@@ -230,7 +230,7 @@ what the workspace removes. The menu names what will be undone.
 
 ## Language and theme
 
-The interface speaks Italian, like PyArchInit, or English: *View > Lingua / Language* chooses; the change
+The interface speaks Italian, like PyArchInit, English or Arabic (written from right to left; reports and the assistant remain in Italian or English): *View > Lingua / Language* chooses; the change
 takes effect at the next start, and *Restart now* restarts at once with the open project. Without a choice
 it follows the language of the system; `PPG_LANG=en` or `PPG_LANG=it` forces one for a session.
 

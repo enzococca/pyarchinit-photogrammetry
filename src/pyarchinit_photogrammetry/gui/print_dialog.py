@@ -500,7 +500,7 @@ class PrintDialog(QDialog):
 
         self._section(tr("Cartiglio"))
         self.language = self._combo((("it", tr("Italiano")), ("en", tr("Inglese"))))
-        self.language.setCurrentIndex(max(self.language.findData(kept.get("language") or i18n.current()), 0))
+        self.language.setCurrentIndex(max(self.language.findData(kept.get("language") or i18n.written()), 0))
         self.fields: dict[str, QLineEdit] = {}
         for key, title in (("title", tr("Titolo:")), ("subtitle", tr("Sottotitolo:")), ("author", tr("Autore:")),
                            ("institution", tr("Istituzione:")), ("date", tr("Data:")), ("heights", tr("Quote riferite a:"))):

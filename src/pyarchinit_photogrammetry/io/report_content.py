@@ -614,8 +614,7 @@ def language_of(language: str | None = None) -> str:
         from ..gui.i18n import current
 
         code = current()
-        if code in LANGUAGES:
-            return code
+        return code if code in LANGUAGES else "en"
     except Exception:  # noqa: BLE001 - the interface is not installed
         pass
     code = os.environ.get("PPG_LANG", "").strip().lower()[:2]
